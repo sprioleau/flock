@@ -1,7 +1,6 @@
 "use client";
 
 import { useQuery } from "convex/react";
-import { SparklesIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "@convex/_generated/api";
 import { Button } from "@/components/ui/button";
@@ -19,6 +18,10 @@ import { requestPersonaSweep } from "@/lib/personas/persona-sweep";
   findings. That is the human and agent collaboration the landing exists to
   show, and asking keeps it something the visitor invited rather than
   something that happened to them.
+
+  Docked bottom-right, just above the zoom controls (owner: at the top it
+  sat under every header menu that opens downward). Bottom-left is the
+  brand switcher and claim control, so the two corners never compete.
 
   Asked once per canvas; either answer is remembered. "Not now" leaves the
   agents enabled, so they still react to the visitor's own edits.
@@ -108,7 +111,7 @@ export function AgentReviewPrompt() {
     <div
       role="dialog"
       aria-label="Agent review"
-      className="absolute top-16 right-4 z-30 w-[22rem] rounded-xl border bg-background/95 p-4 shadow-lg backdrop-blur animate-in fade-in-0 slide-in-from-top-2 duration-500"
+      className="absolute right-4 bottom-[4.5rem] z-20 w-[22rem] rounded-xl border bg-background/95 p-4 shadow-lg backdrop-blur animate-in fade-in-0 slide-in-from-bottom-2 duration-500"
       data-testid="agent-review-prompt"
     >
       <div className="flex items-start gap-3">
@@ -142,7 +145,6 @@ export function AgentReviewPrompt() {
           Not now
         </Button>
         <Button type="button" size="sm" onClick={handleAccept}>
-          <SparklesIcon />
           Yes, review it
         </Button>
       </div>

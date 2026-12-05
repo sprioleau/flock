@@ -226,3 +226,26 @@ export function useUiSurfaceAttentionRequest(
     onRequested: onAttentionRequested,
   });
 }
+
+/*
+  CHANNEL 3 — "open this surface" for surfaces the copilot cannot name.
+
+  The toolbar's Brand menu opens several dialogs whose own triggers no longer
+  sit in the header. Most are UiPanel names (channel 1). HTML import is not,
+  and adding it to UiPanel would widen the model-facing schema for a purely
+  human menu item, so it gets this app-only channel instead.
+*/
+export type ToolbarOnlySurface = "html-import";
+
+const toolbarOnlyOpenChannel = createUiIntentChannel<ToolbarOnlySurface>();
+
+export function requestToolbarSurfaceOpen(surface: ToolbarOnlySurface): void {
+  toolbarOnlyOpenChannel.request(surface);
+}
+
+export function useToolbarSurfaceOpenRequest(
+  surface: ToolbarOnlySurface,
+  onOpenRequested: () => void,
+): void {
+  useUiIntentRequest({ channel: toolbarOnlyOpenChannel, name: surface, onRequested: onOpenRequested });
+}

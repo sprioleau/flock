@@ -11,6 +11,7 @@ import {
 } from "@/lib/html-email-import";
 import { Button } from "@/components/ui/button";
 import { useEditorStore } from "@/lib/editor-store";
+import { useToolbarSurfaceOpenRequest } from "@/lib/ui-surfaces";
 import { getOrCreateSessionId } from "@/lib/session";
 import {
   Dialog,
@@ -109,7 +110,15 @@ export function isHtmlImportFile(file: Pick<File, "name" | "type" | "size">): bo
   );
 }
 
-export function HtmlEmailImportDialog() {
+export function HtmlEmailImportDialog({
+  isTriggerHidden = false,
+}: {
+  /*
+    The studio header opens this from its Brand menu
+    (requestToolbarSurfaceOpen) instead of showing its own button.
+  */
+  isTriggerHidden?: boolean;
+} = {}) {
   const convexClient = useConvex();
   const router = useRouter();
   const canvasId = useEditorStore((state) => state.canvasId);
@@ -137,6 +146,7 @@ export function HtmlEmailImportDialog() {
       reset();
     }
   }
+  useToolbarSurfaceOpenRequest("html-import", () => handleOpenChange(true));
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>): Promise<void> {
     const file = event.target.files?.[0];
@@ -224,12 +234,14 @@ export function HtmlEmailImportDialog() {
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-      <DialogTrigger
-        render={<Button variant="ghost" size="icon-sm" aria-label="Import HTML email" title="Import HTML email" />}
-        data-testid="html-import-trigger"
-      >
-        <UploadIcon />
-      </DialogTrigger>
+      {!isTriggerHidden && (
+        <DialogTrigger
+          render={<Button variant="ghost" size="icon-sm" aria-label="Import HTML email" title="Import HTML email" />}
+          data-testid="html-import-trigger"
+        >
+          <UploadIcon />
+        </DialogTrigger>
+      )}
       <DialogContent className="grid h-[88vh] w-[min(96vw,78rem)] grid-rows-[auto_minmax(0,1fr)] max-w-none sm:max-w-[78rem]">
         <DialogHeader>
           <DialogTitle>Import HTML email</DialogTitle>

@@ -71,20 +71,16 @@ export function StudioToolbar({
       */}
       <div className="flex min-w-0 shrink items-center gap-2 overflow-hidden">
         {leading}
+        {/*
+          ONE Brand menu (owner, toolbar option A): the theme list, then
+          Brand kit, Asset library and Import HTML email. Those three keep
+          their dialogs mounted here with their own buttons hidden; the menu
+          opens them by name.
+        */}
         <ThemeMenu />
-        {/*
-          ONE brand entry point (owner: the modal button and the "Open the
-          brand page" link used to sit side by side here). The immersive
-          /brand workspace is still reachable — from a link inside this
-          modal — it just no longer gets its own header icon.
-        */}
-        <BrandKitPanel />
-        {/*
-          The session's asset library — user-level like the brand kit
-          beside it (Content Studio Stage S, owner placement decision).
-        */}
-        <LibraryPanel />
-        <HtmlEmailImportDialog />
+        <BrandKitPanel isTriggerHidden />
+        <LibraryPanel isTriggerHidden />
+        <HtmlEmailImportDialog isTriggerHidden />
       </div>
 
       <div className="flex min-w-0 items-center gap-1.5">

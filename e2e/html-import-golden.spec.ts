@@ -83,7 +83,8 @@ test.describe("HTML import golden corpus", () => {
 
   for (const goldenCase of GOLDEN_CASES) {
     test(`renders ${goldenCase.fixture} as an editable preview`, async ({ page }) => {
-      await page.getByRole("button", { name: "Import HTML email" }).click();
+      await page.getByTestId("theme-menu-trigger").click();
+      await page.getByRole("menuitem", { name: "Import HTML email" }).click();
       await page
         .getByLabel("Upload HTML file")
         .setInputFiles(resolve(FIXTURE_DIRECTORY, goldenCase.fixture));
@@ -122,7 +123,8 @@ test.describe("HTML import golden corpus", () => {
     const sourceDocumentId = new URL(page.url()).searchParams.get("doc");
     expect(sourceDocumentId).not.toBeNull();
 
-    await page.getByRole("button", { name: "Import HTML email" }).click();
+    await page.getByTestId("theme-menu-trigger").click();
+    await page.getByRole("menuitem", { name: "Import HTML email" }).click();
     await page
       .getByLabel("Upload HTML file")
       .setInputFiles(resolve(FIXTURE_DIRECTORY, "product-catalog.html"));

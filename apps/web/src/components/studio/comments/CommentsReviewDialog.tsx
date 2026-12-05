@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { MessagesSquareIcon, SparklesIcon } from "lucide-react";
+import { MessagesSquareIcon } from "lucide-react";
 import { api } from "@convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import {
@@ -142,7 +142,6 @@ export function CommentsReviewDialog({
             onClick={() => runFix(activeDraftDispatchables)}
             data-testid="comments-fix-all-button"
           >
-            <SparklesIcon className="size-3.5" />
             Fix all open comments ({activeDraftDispatchables.length})
           </Button>
         )}

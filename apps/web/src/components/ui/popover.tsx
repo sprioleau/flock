@@ -25,15 +25,21 @@ function PopoverContent({
   sideOffset = 6,
   align = "start",
   side = "bottom",
+  anchor,
   ...props
 }: PopoverPrimitive.Popup.Props & {
+  /*
+    Position against this element instead of the trigger, e.g. a whole
+    control group whose left edge the popup should line up with.
+  */
+  anchor?: PopoverPrimitive.Positioner.Props["anchor"]
   sideOffset?: number
   align?: "start" | "center" | "end"
   side?: "top" | "bottom" | "left" | "right"
 }) {
   return (
     <PopoverPrimitive.Portal>
-      <PopoverPrimitive.Positioner sideOffset={sideOffset} align={align} side={side} className="z-50">
+      <PopoverPrimitive.Positioner anchor={anchor} sideOffset={sideOffset} align={align} side={side} className="z-50">
         <PopoverPrimitive.Popup
           data-slot="popover-content"
           className={cn(

@@ -88,9 +88,9 @@ describe("the 'Open it' exit", () => {
   });
 
   it("opens each stop's own surface", () => {
-    openTourStopSurface(requireStop("library"));
+    openTourStopSurface(requireStop("brand-kit"));
     openTourStopSurface(requireStop("agents"));
-    expect(requestUiSurfaceOpen.mock.calls).toEqual([["library"], ["agents"]]);
+    expect(requestUiSurfaceOpen.mock.calls).toEqual([["brand-kit"], ["agents"]]);
   });
 
   it("reports that it opened nothing for a stop with no named surface", () => {

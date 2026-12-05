@@ -9,12 +9,12 @@ import {
   ChevronRightIcon,
   CopyIcon,
   FrameIcon,
+  LightbulbIcon,
   Link2Icon,
   LinkIcon,
   PencilLineIcon,
   PlusIcon,
   RotateCcwIcon,
-  SparklesIcon,
   Trash2Icon,
   WandSparklesIcon,
 } from "lucide-react";
@@ -790,7 +790,7 @@ export function DraftSelector({
                   onClick={() => openGenerationDialog("ideate")}
                   data-testid="draft-menu-generate"
                 >
-                  <SparklesIcon /> Ideate with AI
+                  <LightbulbIcon /> Ideate with AI
                 </DropdownMenuItem>
               </MaybeDisabledTooltip>
               <MaybeDisabledTooltip

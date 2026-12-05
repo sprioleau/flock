@@ -93,7 +93,7 @@ describe("the openable surfaces", () => {
       exit that would finish the tour and open nothing.
     */
     const stopsWithSurface = TOUR_STOPS.filter((stop) => stop.surface !== undefined);
-    expect(stopsWithSurface.map((stop) => stop.id)).toEqual(["brand-kit", "library", "agents"]);
+    expect(stopsWithSurface.map((stop) => stop.id)).toEqual(["brand-kit", "agents"]);
   });
 });
 

@@ -42,7 +42,7 @@ import type { UiPanel } from "@flock/email-sdk";
   in tour-progress.ts handles that by resuming them at the start rather than
   crashing.
 */
-export type TourStopId = "chat" | "brand-kit" | "library" | "agents" | "comments";
+export type TourStopId = "chat" | "brand-kit" | "agents" | "comments";
 
 /*
   A named thing the app must DO before a stop's anchor is worth pointing at.
@@ -174,20 +174,11 @@ export const TOUR_STOPS: readonly TourStop[] = [
   {
     id: "brand-kit",
     title: "Bring in your brand",
-    body: "Paste your website address here and Flock reads your colors, fonts and logo straight off it, then turns them into a theme any draft can wear.",
-    anchorTestId: "brand-kit-open-button",
+    body: "Your theme, brand kit, image library and HTML import all live in this menu. Paste your website into the brand kit and Flock reads your colors, fonts and logo straight off it.",
+    anchorTestId: "theme-menu-trigger",
     side: "bottom",
     align: "start",
     surface: "brand-kit",
-  },
-  {
-    id: "library",
-    title: "Keep your own images here",
-    body: "Upload or import an image once and drop it into any draft from here. Renaming and deleting live in the same place.",
-    anchorTestId: "library-open-button",
-    side: "bottom",
-    align: "start",
-    surface: "library",
   },
   {
     id: "agents",

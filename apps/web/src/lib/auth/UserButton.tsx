@@ -78,12 +78,10 @@ export function UserButton() {
               >
                 {isUnclaimed ? <UserIcon /> : <UserRoundCheckIcon />}
                 {/*
-                  The unclaimed state gets words, the claimed state gets an
-                  icon: one is a call to action, the other is just status.
+                  Icon only in both states (owner, toolbar option A): the
+                  canvas's "Claim this canvas" control is the call to action
+                  now, so the header no longer repeats it in words.
                 */}
-                {isUnclaimed ? (
-                  <span className="hidden max-w-32 truncate lg:inline">Save your work</span>
-                ) : null}
               </DropdownMenuTrigger>
             }
           />

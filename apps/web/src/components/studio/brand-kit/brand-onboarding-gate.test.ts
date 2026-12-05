@@ -14,10 +14,22 @@ import {
 */
 
 describe("shouldShowBrandOnboardingGate", () => {
+  it("stays hidden while the kit lookup is still loading, so it never flashes", () => {
+    expect(
+      shouldShowBrandOnboardingGate({
+        isDocumentReady: true,
+        isBrandKitLoading: true,
+        hasSavedKit: false,
+        isDismissed: false,
+      }),
+    ).toBe(false);
+  });
+
   it("shows for a ready document with no saved kit and no dismissal", () => {
     expect(
       shouldShowBrandOnboardingGate({
         isDocumentReady: true,
+        isBrandKitLoading: false,
         hasSavedKit: false,
         isDismissed: false,
       }),
@@ -28,6 +40,7 @@ describe("shouldShowBrandOnboardingGate", () => {
     expect(
       shouldShowBrandOnboardingGate({
         isDocumentReady: false,
+        isBrandKitLoading: false,
         hasSavedKit: false,
         isDismissed: false,
       }),
@@ -38,6 +51,7 @@ describe("shouldShowBrandOnboardingGate", () => {
     expect(
       shouldShowBrandOnboardingGate({
         isDocumentReady: true,
+        isBrandKitLoading: false,
         hasSavedKit: true,
         isDismissed: false,
       }),
@@ -48,6 +62,7 @@ describe("shouldShowBrandOnboardingGate", () => {
     expect(
       shouldShowBrandOnboardingGate({
         isDocumentReady: true,
+        isBrandKitLoading: false,
         hasSavedKit: false,
         isDismissed: true,
       }),

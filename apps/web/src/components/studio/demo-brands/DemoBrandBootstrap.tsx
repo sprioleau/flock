@@ -1,6 +1,6 @@
 "use client";
 
-import { useConvex } from "convex/react";
+import { useConvex, useConvexAuth } from "convex/react";
 import { Loader2Icon, TriangleAlertIcon } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -50,6 +50,8 @@ import { getOrCreateSessionId } from "@/lib/session";
   into a demo brand by a plain visit: that would overwrite their kit. They go
   to their dashboard instead. Only an explicit switch (?brand=) replaces it.
 */
+const CONVEX_IDENTITY_WAIT_MS = 15_000;
+
 export function DemoBrandBootstrap() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -58,12 +60,48 @@ export function DemoBrandBootstrap() {
   const [hasFailed, setHasFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const isStartedRef = useRef(false);
+  /*
+    Signing in anonymously sets the session cookie, but the Convex client
+    only starts sending the new identity once it has fetched a token for it.
+    A mutation fired in between reaches the server signed out and is refused
+    ("You're signed out…"). A first visit that lands straight on /start (a
+    shared /start?brand= link) hits that window every time, so the provisioning
+    below waits for the Convex client to report the identity first.
+  */
+  const { isAuthenticated: isConvexAuthenticated } = useConvexAuth();
+  const isConvexAuthenticatedRef = useRef(isConvexAuthenticated);
+  const convexAuthWaitersRef = useRef<Array<() => void>>([]);
+
+  useEffect(() => {
+    isConvexAuthenticatedRef.current = isConvexAuthenticated;
+    if (!isConvexAuthenticated) {
+      return;
+    }
+    for (const resolveWaiter of convexAuthWaitersRef.current) {
+      resolveWaiter();
+    }
+    convexAuthWaitersRef.current = [];
+  }, [isConvexAuthenticated]);
 
   useEffect(() => {
     if (isStartedRef.current) {
       return;
     }
     isStartedRef.current = true;
+
+    function waitForConvexIdentity(): Promise<void> {
+      if (!isAuthEnabled() || isConvexAuthenticatedRef.current) {
+        return Promise.resolve();
+      }
+      return new Promise((resolve) => {
+        convexAuthWaitersRef.current.push(resolve);
+        /*
+          Never hang the loading screen: after a while, go ahead and let the
+          mutation's own error drive the "Try again" screen.
+        */
+        window.setTimeout(resolve, CONVEX_IDENTITY_WAIT_MS);
+      });
+    }
 
     async function openDemoBrand(): Promise<string> {
       await ensureAnonymousIdentity({
@@ -73,6 +111,7 @@ export function DemoBrandBootstrap() {
           await authClient.signIn.anonymous();
         },
       });
+      await waitForConvexIdentity();
       const sessionId = getOrCreateSessionId();
 
       const isExplicitSwitch = requestedSlug !== null;

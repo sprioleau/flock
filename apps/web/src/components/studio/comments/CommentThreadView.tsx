@@ -155,7 +155,6 @@ export function CommentThreadView({
             onClick={onFix}
             data-testid="comment-fix-button"
           >
-            <SparklesIcon className="size-3.5" />
             Fix with AI
           </Button>
           <div className="ml-auto flex items-center gap-1">

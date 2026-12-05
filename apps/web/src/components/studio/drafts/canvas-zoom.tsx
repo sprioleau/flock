@@ -224,7 +224,7 @@ export function CanvasZoomControls({
   const isZoomInDisabled = zoomPercent >= MAX_CANVAS_ZOOM_PERCENT;
   return (
     <div
-      className="absolute bottom-4 right-4 z-30 flex items-center rounded-lg border bg-background/95 p-1 shadow-lg backdrop-blur"
+      className="absolute right-4 bottom-4 z-30 flex h-12 items-center rounded-xl border bg-background/95 px-1.5 shadow-lg backdrop-blur"
       data-testid="canvas-zoom-controls"
     >
       <TooltipProvider delay={250}>

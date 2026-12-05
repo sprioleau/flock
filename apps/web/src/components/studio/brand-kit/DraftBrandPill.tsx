@@ -2,7 +2,6 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { useQuery } from "convex/react";
-import { SparklesIcon } from "lucide-react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -84,7 +83,6 @@ export function DraftBrandPill({
         title={`${binding.name} changed since this draft was styled — click to update it.`}
         data-testid={`brand-stale-pill-${documentId}`}
       >
-        <SparklesIcon className="size-3" />
         Updated brand available
       </button>
       <BrandApplyDialog

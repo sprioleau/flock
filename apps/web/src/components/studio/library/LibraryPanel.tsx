@@ -97,7 +97,15 @@ function formatFileSize(sizeBytes: number): string {
   return `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function LibraryPanel() {
+export function LibraryPanel({
+  isTriggerHidden = false,
+}: {
+  /*
+    The studio header opens this from its Brand menu (requestUiSurfaceOpen)
+    instead of showing its own button.
+  */
+  isTriggerHidden?: boolean;
+} = {}) {
   const sessionId = useEditorStore((state) => state.authorId);
   const isImageBlockSelected = useEditorStore(
     (state) =>
@@ -330,6 +338,7 @@ export function LibraryPanel() {
           Tooltip + dialog trigger on ONE element (base-ui render composition)
           — below xl the trigger is icon-only, so hover carries the label.
         */}
+        {!isTriggerHidden && (
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger
@@ -352,6 +361,7 @@ export function LibraryPanel() {
             <TooltipContent side="bottom">Asset Library</TooltipContent>
           </Tooltip>
         </TooltipProvider>
+        )}
         <DialogContent className="sm:max-w-xl" data-testid="library-panel">
           <DialogHeader>
             <DialogTitle>Asset Library</DialogTitle>

@@ -73,6 +73,12 @@ export function useSessionBrandKit(): {
   */
   hasSavedKit: boolean;
   /*
+    True until the kit lookup has answered. "No kit yet" and "not loaded yet"
+    look the same through hasSavedKit, and anything that prompts for a brand
+    must not mistake the second for the first.
+  */
+  isLoading: boolean;
+  /*
     The saved kit's stable row id (null for the mock fallback) — compared against the canvas binding.
   */
   kitId: Id<"brandKits"> | null;
@@ -86,6 +92,7 @@ export function useSessionBrandKit(): {
   return {
     brandKit: hasSavedKit ? (savedKit as unknown as BrandKit) : MOCK_BRAND_KIT,
     hasSavedKit,
+    isLoading: savedKit === undefined,
     kitId: hasSavedKit ? savedKit.kitId : null,
   };
 }

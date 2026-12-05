@@ -26,14 +26,21 @@ function getStorageKey(sessionId: string): string {
 */
 export function shouldShowBrandOnboardingGate({
   isDocumentReady,
+  isBrandKitLoading,
   hasSavedKit,
   isDismissed,
 }: {
   isDocumentReady: boolean;
+  /*
+    The kit lookup has not answered yet. Until it does, "no kit" is unknown,
+    and showing the gate then flashes it at visitors who do have a kit (every
+    demo-brand visitor, whose kit was saved a moment before the studio opened).
+  */
+  isBrandKitLoading: boolean;
   hasSavedKit: boolean;
   isDismissed: boolean;
 }): boolean {
-  return isDocumentReady && !hasSavedKit && !isDismissed;
+  return isDocumentReady && !isBrandKitLoading && !hasSavedKit && !isDismissed;
 }
 
 /*

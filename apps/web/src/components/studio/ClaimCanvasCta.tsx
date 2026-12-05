@@ -1,20 +1,42 @@
 "use client";
 
-import { ArrowRightIcon, CloudOffIcon, MailCheckIcon, XIcon } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import {
+  CloudOffIcon,
+  EraserIcon,
+  EyeOffIcon,
+  MailCheckIcon,
+  MoreHorizontalIcon,
+  Undo2Icon,
+} from "lucide-react";
+import { useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { toast } from "@/components/ui/toast";
 import { useFlockAuth } from "@/lib/auth/use-flock-auth";
+import { useClearContent } from "./ClearContentAction";
+import { CLEAR_CONTENT_UNDO_ACTION } from "./clear-content-client";
 
 /*
   "Claim this canvas": the quiet offer to keep what an anonymous visitor made.
 
   Visitors now land straight in the editor (app/page.tsx), so nobody has been
   asked for an email by the time they are making things. This card is where
-  that question lives instead: docked bottom-right of the canvas, just above
-  the zoom controls, small enough to ignore and present enough to find.
+  that question lives instead: docked bottom-left of the canvas, to the right
+  of the demo brand switcher and the same height (CanvasCornerDock), small
+  enough to ignore and present enough to find. Its form opens above it,
+  aligned to its left edge.
+
+  The "⋯" menu beside it holds "Start over" (the Blocks panel's clear the
+  content, same confirmation and same one-click undo) and "Hide for now".
 
   One form does both jobs. A new email claims this anonymous canvas; an email
   that already has an account signs in to it, and Better Auth's onLinkAccount
@@ -22,13 +44,23 @@ import { useFlockAuth } from "@/lib/auth/use-flock-auth";
   The link brings them back to this exact draft (`returnTo`), not the
   dashboard, because that is where they were.
 
-  Dismissing hides it for this tab only. The header's "Save your work" button
+  Hiding it lasts for this tab only. The header's account button
   (lib/auth/UserButton.tsx) still offers the same thing.
 */
 const DISMISSED_KEY = "flock:claim-cta-dismissed";
 
 export function ClaimCanvasCta() {
   const auth = useFlockAuth();
+  const clear = useClearContent({
+    onOutcome: ({ isCleared, message }) => {
+      if (isCleared) {
+        toast.success(message, { description: "Changed your mind? Put it back from the ⋯ menu." });
+        return;
+      }
+      toast.info(message);
+    },
+  });
+  const anchorRef = useRef<HTMLDivElement>(null);
   const [email, setEmail] = useState("");
   /*
     Read lazily: there is no sessionStorage on the server, but the card never
@@ -61,7 +93,8 @@ export function ClaimCanvasCta() {
 
   return (
     <div
-      className="absolute right-4 bottom-[4.5rem] z-30 flex items-center gap-1 rounded-xl border bg-background/95 p-1 pl-1 shadow-lg backdrop-blur animate-in fade-in-0 slide-in-from-bottom-2 duration-300"
+      ref={anchorRef}
+      className="flex h-12 items-center rounded-xl border bg-background/95 shadow-lg backdrop-blur animate-in fade-in-0 slide-in-from-bottom-2 duration-300"
       data-testid="claim-canvas-cta"
     >
       <Popover>
@@ -69,24 +102,32 @@ export function ClaimCanvasCta() {
           render={
             <button
               type="button"
-              className="group flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="flex h-full items-center gap-2.5 rounded-l-xl pr-3 pl-2 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             />
           }
         >
-          <span className="relative flex size-2" aria-hidden>
-            <span className="absolute inline-flex size-full animate-ping rounded-full bg-amber-400/60 [animation-duration:2.5s]" />
-            <span className="relative inline-flex size-2 rounded-full bg-amber-400" />
+          {/*
+            Same 32px tile, same 8px inset as the brand switcher's logo, so
+            the two pills' text lines start at the same offset.
+          */}
+          <span
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-amber-400/10"
+            aria-hidden
+          >
+            <span className="size-2 rounded-full bg-amber-400" />
           </span>
           <span className="flex flex-col leading-tight">
             <span className="text-sm font-medium text-foreground">Claim this canvas</span>
             <span className="text-xs text-muted-foreground">Log in to save your drafts</span>
           </span>
-          <ArrowRightIcon
-            className="size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-            aria-hidden
-          />
         </PopoverTrigger>
-        <PopoverContent side="top" align="end" sideOffset={10} className="w-80 p-4 shadow-lg">
+        <PopoverContent
+          anchor={anchorRef}
+          side="top"
+          align="start"
+          sideOffset={8}
+          className="w-80 p-4 shadow-lg"
+        >
           {magicLinkRequest.status === "sent" ? (
             <div className="flex gap-3">
               <MailCheckIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -110,6 +151,7 @@ export function ClaimCanvasCta() {
                   </p>
                 </div>
               </div>
+              <div className="flex flex-col gap-3 pl-7">
               <Label htmlFor="claim-canvas-email" className="sr-only">
                 Email
               </Label>
@@ -134,20 +176,67 @@ export function ClaimCanvasCta() {
                 Already have an account? Use the same email. This canvas joins
                 the rest of your work.
               </p>
+              </div>
             </form>
           )}
         </PopoverContent>
       </Popover>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        className="text-muted-foreground"
-        aria-label="Dismiss"
-        onClick={handleDismiss}
-      >
-        <XIcon />
-      </Button>
+      <div className="h-6 w-px bg-border" aria-hidden />
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-full w-10 rounded-l-none rounded-r-xl text-muted-foreground"
+              aria-label="More canvas options"
+            />
+          }
+        >
+          <MoreHorizontalIcon />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          anchor={anchorRef}
+          side="top"
+          align="start"
+          sideOffset={8}
+          className="w-(--anchor-width) min-w-60"
+        >
+          <DropdownMenuItem
+            className="items-start py-2 [&_svg]:mt-0.5"
+            disabled={!clear.isDocumentReady}
+            onClick={clear.requestClear}
+          >
+            <EraserIcon />
+            <MenuItemText title="Start over" detail="Same layout, placeholder content" />
+          </DropdownMenuItem>
+          {clear.hasUndo ? (
+            <DropdownMenuItem
+              className="items-start py-2 [&_svg]:mt-0.5"
+              disabled={clear.isRevertPending}
+              onClick={() => void clear.undoClear()}
+            >
+              <Undo2Icon />
+              <MenuItemText title={CLEAR_CONTENT_UNDO_ACTION} detail="Undo the last start over" />
+            </DropdownMenuItem>
+          ) : null}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem className="items-start py-2 [&_svg]:mt-0.5" onClick={handleDismiss}>
+            <EyeOffIcon />
+            <MenuItemText title="Hide this bar" detail="It comes back in a new tab" />
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {clear.confirmDialog}
     </div>
+  );
+}
+
+function MenuItemText({ title, detail }: { title: string; detail: string }) {
+  return (
+    <span className="flex flex-col gap-0.5 leading-tight">
+      <span>{title}</span>
+      <span className="text-xs text-muted-foreground">{detail}</span>
+    </span>
   );
 }

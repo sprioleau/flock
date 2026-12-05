@@ -3,7 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
-import { Loader2Icon, SparklesIcon } from "lucide-react";
+import { Loader2Icon } from "lucide-react";
 import { api } from "@convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -54,7 +54,7 @@ import { useSessionBrandKit } from "./useActiveBrandKit";
 export function BrandOnboardingGate() {
   const sessionId = useEditorStore((state) => state.authorId);
   const isDocumentReady = useEditorStore((state) => state.isDocumentReady);
-  const { hasSavedKit } = useSessionBrandKit();
+  const { hasSavedKit, isLoading: isBrandKitLoading } = useSessionBrandKit();
   const saveBrandKit = useMutation(api.brandKits.saveBrandKit);
 
   /*
@@ -160,7 +160,12 @@ export function BrandOnboardingGate() {
 
   if (
     sessionId === null ||
-    !shouldShowBrandOnboardingGate({ isDocumentReady, hasSavedKit, isDismissed })
+    !shouldShowBrandOnboardingGate({
+      isDocumentReady,
+      isBrandKitLoading,
+      hasSavedKit,
+      isDismissed,
+    })
   ) {
     return null;
   }
@@ -210,7 +215,7 @@ export function BrandOnboardingGate() {
                   disabled={isGenerating || websiteUrl.trim().length === 0}
                   data-testid="brand-onboarding-generate-button"
                 >
-                  {isGenerating ? <Loader2Icon className="animate-spin" /> : <SparklesIcon />}
+                  {isGenerating ? <Loader2Icon className="animate-spin" /> : null}
                   {isGenerating ? "Scanning…" : "Scan"}
                 </Button>
               </form>

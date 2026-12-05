@@ -19,9 +19,8 @@ import { PresenceProvider } from "@/lib/presence";
 import { getOrCreateSessionId } from "@/lib/session";
 import { BrandOnboardingGate } from "./brand-kit/BrandOnboardingGate";
 import { ChatPanel } from "./chat/ChatPanel";
-import { ClaimCanvasCta } from "./ClaimCanvasCta";
+import { CanvasCornerDock } from "./CanvasCornerDock";
 import { AgentReviewPrompt } from "./demo-brands/AgentReviewPrompt";
-import { DemoBrandSwitcher } from "./demo-brands/DemoBrandSwitcher";
 import { DemoRunPanel } from "./demo/DemoRunPanel";
 import { CanvasDndContext } from "./dnd/CanvasDndContext";
 import { DraftFramesCanvas } from "./drafts/DraftFramesCanvas";
@@ -272,17 +271,14 @@ export function StudioShell() {
           */}
           <DemoRunPanel />
           {/*
-            Inside <main> for the same reason: it docks to the canvas's
-            bottom-right corner, above the zoom controls, without covering
-            the property panel.
+            Inside <main> for the same reason: bottom-left of the canvas,
+            the demo brand switcher and "Claim this canvas" side by side.
           */}
-          <ClaimCanvasCta />
+          <CanvasCornerDock />
           {/*
-            Demo-brand canvases only (convex/demoBrands.ts): the brand
-            switcher bottom-left and the agents' "can we review this?" offer
-            top-right. Both render null everywhere else.
+            Demo-brand canvases only (convex/demoBrands.ts): the agents'
+            "can we review this?" offer, top-right. Null everywhere else.
           */}
-          <DemoBrandSwitcher />
           <AgentReviewPrompt />
           <EditorNotice />
         </main>

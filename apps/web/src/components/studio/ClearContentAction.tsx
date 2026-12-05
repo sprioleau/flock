@@ -49,7 +49,21 @@ import {
   (the same history.revertBatch the chat panel's turn-revert uses), so taking
   a clear back is ONE action rather than one undo per rewritten block.
 */
-export function ClearContentAction() {
+/*
+  The clear itself, its confirmation and its one-click undo, as a hook, so
+  the same behaviour can sit behind more than one control: the Blocks panel
+  section below, and the "Start over" item on the canvas's claim control
+  (ClaimCanvasCta). Render `confirmDialog` wherever the hook is used.
+*/
+export function useClearContent({
+  onOutcome,
+}: {
+  /*
+    Called once a clear has run, e.g. to announce the result where the
+    Blocks panel's inline message is not on screen.
+  */
+  onOutcome?: (outcome: { isCleared: boolean; message: string }) => void;
+} = {}) {
   /*
     The one piece of store state worth subscribing to: a boolean that flips
     once. Reading `doc` here instead would re-render this on every keystroke
@@ -61,22 +75,34 @@ export function ClearContentAction() {
   const [message, setMessage] = useState<string | null>(null);
   const [isRevertPending, setIsRevertPending] = useState(false);
 
-  const runClear = () => {
+  function requestClear() {
+    /*
+      Close any open inline text editor FIRST: its session commit must land
+      before the clear, not on top of it.
+    */
+    useEditorStore.getState().stopTextEditing();
+    setMessage(null);
+    setIsConfirmOpen(true);
+  }
+
+  function runClear() {
     const store = useEditorStore.getState();
     const outcome = clearContent({ store, batchId: createClearContentBatchId() });
     setIsConfirmOpen(false);
     if (outcome.kind === "cleared") {
       setClearedBatchId(outcome.batchId);
       setMessage(CLEAR_CONTENT_DONE_MESSAGE);
+      onOutcome?.({ isCleared: true, message: CLEAR_CONTENT_DONE_MESSAGE });
       return;
     }
+    const failureMessage =
+      outcome.kind === "nothing-to-clear" ? CLEAR_CONTENT_NOTHING_MESSAGE : outcome.message;
     setClearedBatchId(null);
-    setMessage(
-      outcome.kind === "nothing-to-clear" ? CLEAR_CONTENT_NOTHING_MESSAGE : outcome.message,
-    );
-  };
+    setMessage(failureMessage);
+    onOutcome?.({ isCleared: false, message: failureMessage });
+  }
 
-  const undoClear = async () => {
+  async function undoClear() {
     if (clearedBatchId === null || isRevertPending) {
       return;
     }
@@ -89,7 +115,49 @@ export function ClearContentAction() {
       return;
     }
     setMessage(result.message);
+  }
+
+  const confirmDialog = (
+    <Dialog open={isConfirmOpen} onOpenChange={setIsConfirmOpen}>
+      <DialogContent className="max-w-sm" data-testid="clear-content-dialog">
+        <DialogHeader>
+          <DialogTitle>{CLEAR_CONTENT_CONFIRM_TITLE}</DialogTitle>
+          <DialogDescription>{CLEAR_CONTENT_CONFIRM_BODY}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          {/*
+            render target is our own Button, which IS a native <button> —
+            so no nativeButton={false} here.
+          */}
+          <DialogClose render={<Button variant="outline" size="sm" />}>
+            {CLEAR_CONTENT_CANCEL_ACTION}
+          </DialogClose>
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={runClear}
+            data-testid="clear-content-confirm"
+          >
+            {CLEAR_CONTENT_CONFIRM_ACTION}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+
+  return {
+    isDocumentReady,
+    requestClear,
+    undoClear,
+    hasUndo: clearedBatchId !== null,
+    isRevertPending,
+    message,
+    confirmDialog,
   };
+}
+
+export function ClearContentAction() {
+  const clear = useClearContent();
 
   return (
     <section className="flex flex-col gap-1.5" data-testid="clear-content-area">
@@ -103,33 +171,24 @@ export function ClearContentAction() {
         variant="outline"
         size="sm"
         className="justify-start"
-        disabled={!isDocumentReady}
-        onClick={() => {
-          /*
-            Close any open inline text editor FIRST: its session commit must
-            land before the clear, not on top of it. Clicking here is already
-            an outside-pointerdown for that editor; this makes it explicit.
-          */
-          useEditorStore.getState().stopTextEditing();
-          setMessage(null);
-          setIsConfirmOpen(true);
-        }}
+        disabled={!clear.isDocumentReady}
+        onClick={clear.requestClear}
         data-testid="clear-content-open"
       >
         <EraserIcon />
         {CLEAR_CONTENT_BUTTON_LABEL}
       </Button>
 
-      {message !== null && (
+      {clear.message !== null && (
         <div className="flex flex-col gap-1.5 px-1" data-testid="clear-content-result">
-          <p className="text-xs leading-relaxed text-muted-foreground">{message}</p>
-          {clearedBatchId !== null && (
+          <p className="text-xs leading-relaxed text-muted-foreground">{clear.message}</p>
+          {clear.hasUndo && (
             <Button
               variant="ghost"
               size="sm"
               className="justify-start self-start"
-              disabled={isRevertPending}
-              onClick={() => void undoClear()}
+              disabled={clear.isRevertPending}
+              onClick={() => void clear.undoClear()}
               data-testid="clear-content-undo"
             >
               <Undo2Icon />
@@ -139,32 +198,7 @@ export function ClearContentAction() {
         </div>
       )}
 
-      <Dialog open={isConfirmOpen} onOpenChange={setIsConfirmOpen}>
-        <DialogContent className="max-w-sm" data-testid="clear-content-dialog">
-          <DialogHeader>
-            <DialogTitle>{CLEAR_CONTENT_CONFIRM_TITLE}</DialogTitle>
-            <DialogDescription>{CLEAR_CONTENT_CONFIRM_BODY}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            {/*
-              render target is our own Button, which IS a native <button> —
-              so no nativeButton={false} here (that is only needed when the
-              render target is something else, e.g. a Link's <a>).
-            */}
-            <DialogClose render={<Button variant="outline" size="sm" />}>
-              {CLEAR_CONTENT_CANCEL_ACTION}
-            </DialogClose>
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={runClear}
-              data-testid="clear-content-confirm"
-            >
-              {CLEAR_CONTENT_CONFIRM_ACTION}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {clear.confirmDialog}
     </section>
   );
 }

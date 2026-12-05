@@ -19,7 +19,7 @@ import { useEditorStore } from "@/lib/editor-store";
 /*
   "Viewing: Patagonia ▾" — swap the demo brand.
 
-  Docked bottom-left of the canvas, and only on a demo-brand canvas: an
+  Docked bottom-left of the canvas (CanvasCornerDock), and only on a demo-brand canvas: an
   ordinary canvas has no demo brand to swap. Picking another brand goes
   through /start?brand=…, which remembers the choice in the cookie, saves
   that brand's kit and reopens (or creates) that brand's canvas. Coming back
@@ -38,10 +38,10 @@ export function DemoBrandSwitcher() {
   }
 
   return (
-    <div className="absolute bottom-4 left-4 z-30 animate-in fade-in-0 duration-300">
+    <div className="animate-in fade-in-0 duration-300">
       <DropdownMenu>
         <DropdownMenuTrigger
-          className="flex items-center gap-2.5 rounded-xl border bg-background/95 py-1.5 pr-2.5 pl-1.5 text-left shadow-lg backdrop-blur transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="flex h-12 items-center gap-2.5 rounded-xl border bg-background/95 pr-2.5 pl-2 text-left shadow-lg backdrop-blur transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           data-testid="demo-brand-switcher"
         >
           <BrandMark brand={activeBrand} />

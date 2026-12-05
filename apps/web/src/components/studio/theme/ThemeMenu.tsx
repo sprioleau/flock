@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useMutation } from "convex/react";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, ImagesIcon, PaletteIcon, UploadIcon } from "lucide-react";
 import { resolveGlobalStyles, ROOT_BLOCK_ID } from "@flock/email-sdk";
 import { api } from "@convex/_generated/api";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -23,7 +24,11 @@ import {
 } from "@/components/ui/tooltip";
 import { findMatchingVariation, type ThemeVariation } from "@/lib/brand-kit";
 import { useEditorStore } from "@/lib/editor-store";
-import { useUiSurfaceOpenRequest } from "@/lib/ui-surfaces";
+import {
+  requestToolbarSurfaceOpen,
+  requestUiSurfaceOpen,
+  useUiSurfaceOpenRequest,
+} from "@/lib/ui-surfaces";
 import { DraftBrandPill } from "../brand-kit/DraftBrandPill";
 import { useActiveBrandKit } from "../brand-kit/useActiveBrandKit";
 import { ThemeOverrideDot } from "./ThemeOverrideDot";
@@ -115,25 +120,26 @@ export function ThemeMenu() {
                   <Button
                     variant="outline"
                     size="sm"
-                    aria-label="Email theme"
+                    aria-label="Brand and theme"
                     disabled={!isDocumentReady}
                   />
                 }
                 data-testid="theme-menu-trigger"
               >
                 <ThemeSwatch globals={currentGlobals} />
+                <span>Brand</span>
                 {/*
-                  Narrow-width degradation: the swatch alone identifies the
-                  control below xl — the name label is the first thing to go.
+                  Narrow-width degradation: the theme name is the first thing
+                  to go; "Brand" and the swatch stay.
                 */}
-                <span className="hidden max-w-28 truncate xl:inline">
-                  {activeVariation?.name ?? "Custom"}
+                <span className="hidden max-w-28 truncate text-muted-foreground xl:inline">
+                  · {activeVariation?.name ?? "Custom"}
                 </span>
                 <ChevronDownIcon className="text-muted-foreground" />
               </DropdownMenuTrigger>
             }
           />
-          <TooltipContent side="bottom">Email theme</TooltipContent>
+          <TooltipContent side="bottom">Brand and theme</TooltipContent>
         </Tooltip>
       </TooltipProvider>
         {/*
@@ -163,6 +169,41 @@ export function ThemeMenu() {
                 <span className="truncate">{variation.name}</span>
               </DropdownMenuCheckboxItem>
             ))}
+          </DropdownMenuGroup>
+          {/*
+            Owner, toolbar option A: theme, brand kit, library and HTML import
+            are one subject ("what this email is made to look like and made
+            from"), so they share this one menu instead of four header
+            buttons. Each item opens its surface through the same named
+            open-request the copilot uses; the surfaces stay mounted in the
+            toolbar with their own buttons hidden.
+          */}
+          <DropdownMenuSeparator className="mx-0 my-1.5" />
+          <DropdownMenuGroup>
+            <DropdownMenuItem
+              className="gap-3 px-2 py-2"
+              onClick={() => requestUiSurfaceOpen("brand-kit")}
+              data-testid="brand-menu-brand-kit"
+            >
+              <PaletteIcon />
+              Brand kit
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="gap-3 px-2 py-2"
+              onClick={() => requestUiSurfaceOpen("library")}
+              data-testid="brand-menu-library"
+            >
+              <ImagesIcon />
+              Asset library
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="gap-3 px-2 py-2"
+              onClick={() => requestToolbarSurfaceOpen("html-import")}
+              data-testid="brand-menu-html-import"
+            >
+              <UploadIcon />
+              Import HTML email
+            </DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>

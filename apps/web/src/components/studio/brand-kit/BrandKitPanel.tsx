@@ -7,7 +7,6 @@ import {
   CheckIcon,
   Loader2Icon,
   PaletteIcon,
-  SparklesIcon,
   SquareArrowOutUpRightIcon,
   XIcon,
   ZoomInIcon,
@@ -101,7 +100,15 @@ import { useSessionBrandKit } from "./useActiveBrandKit";
   All persistence is per anonymous session (the store's authorId), which is
   exactly what makes the kit shared across every canvas of this browser.
 */
-export function BrandKitPanel() {
+export function BrandKitPanel({
+  isTriggerHidden = false,
+}: {
+  /*
+    The studio header opens this from its Brand menu (requestUiSurfaceOpen)
+    instead of showing its own button.
+  */
+  isTriggerHidden?: boolean;
+} = {}) {
   const sessionId = useEditorStore((state) => state.authorId);
   const canvasId = useEditorStore((state) => state.canvasId);
   /*
@@ -656,6 +663,7 @@ export function BrandKitPanel() {
         Tooltip + sheet trigger on ONE element (base-ui render composition)
         — below xl the trigger is icon-only, so hover carries the label.
       */}
+      {!isTriggerHidden && (
       <TooltipProvider>
         <Tooltip>
           <TooltipTrigger
@@ -678,6 +686,7 @@ export function BrandKitPanel() {
           <TooltipContent side="bottom">Brand kit</TooltipContent>
         </Tooltip>
       </TooltipProvider>
+      )}
       {/*
         A bottom sheet that enters and exits from the bottom of the editor.
         Equal top and side gaps reveal the dimmed canvas while the flush
@@ -780,7 +789,7 @@ export function BrandKitPanel() {
                 disabled={isGenerating || websiteUrl.trim().length === 0}
                 data-testid="brand-kit-generate-button"
               >
-                {isGenerating ? <Loader2Icon className="animate-spin" /> : <SparklesIcon />}
+                {isGenerating ? <Loader2Icon className="animate-spin" /> : null}
                 {isGenerating ? "Starting…" : "Build in chat"}
               </Button>
             </form>
