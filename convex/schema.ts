@@ -112,6 +112,13 @@ export default defineSchema({
       Optional; absent means "no preview text chosen yet".
     */
     previewText: v.optional(v.string()),
+    /*
+      Set only on a canvas provisioned as a first-visit demo brand
+      (convex/demoBrands.ts): the slug of the demo brand it showcases. Lets
+      the studio offer the demo-brand switcher on exactly these canvases.
+      Absent on every ordinary canvas.
+    */
+    demoBrandSlug: v.optional(v.string()),
     createdAtMs: v.number(),
     updatedAtMs: v.number(),
   }).index("by_sessionId", ["sessionId"]),

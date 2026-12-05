@@ -68,7 +68,7 @@ export function useFlockAuth(): {
   */
   credits: CreditBalance | null | undefined;
   magicLinkRequest: MagicLinkRequestState;
-  sendMagicLink: (args: { email: string }) => Promise<void>;
+  sendMagicLink: (args: { email: string; returnTo?: string }) => Promise<void>;
   resetMagicLinkRequest: () => void;
   signOut: () => Promise<void>;
 } {
@@ -100,7 +100,7 @@ export function useFlockAuth(): {
     status: "idle",
   });
 
-  const sendMagicLink = useCallback(async ({ email }: { email: string }) => {
+  const sendMagicLink = useCallback(async ({ email, returnTo }: { email: string; returnTo?: string }) => {
     const trimmedEmail = email.trim();
     if (trimmedEmail.length === 0) {
       setMagicLinkRequest({
@@ -113,7 +113,10 @@ export function useFlockAuth(): {
     try {
       const { error } = await authClient.signIn.magicLink({
         email: trimmedEmail,
-        callbackURL: AUTH_CALLBACK_PATH,
+        callbackURL:
+          returnTo === undefined
+            ? AUTH_CALLBACK_PATH
+            : `${AUTH_CALLBACK_PATH}?${new URLSearchParams({ next: returnTo }).toString()}`,
       });
       if (error) {
         setMagicLinkRequest({

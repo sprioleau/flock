@@ -14,7 +14,7 @@ import {
 /*
   The redemption form.
 
-  Shaped after the front door's LoginPanel (app/LoginPanel.tsx) on purpose:
+  Shaped after the sign-in page's LoginPanel (app/login/LoginPanel.tsx) on purpose:
   one field, one button, a single line of plain result copy. A page that asks
   for a password should look like the other page that asks for a password.
 

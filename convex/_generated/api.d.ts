@@ -24,6 +24,7 @@ import type * as chat from "../chat.js";
 import type * as cleanup from "../cleanup.js";
 import type * as comments from "../comments.js";
 import type * as crons from "../crons.js";
+import type * as demoBrands from "../demoBrands.js";
 import type * as documents from "../documents.js";
 import type * as draftGroups from "../draftGroups.js";
 import type * as files from "../files.js";
@@ -65,6 +66,7 @@ declare const fullApi: ApiFromModules<{
   cleanup: typeof cleanup;
   comments: typeof comments;
   crons: typeof crons;
+  demoBrands: typeof demoBrands;
   documents: typeof documents;
   draftGroups: typeof draftGroups;
   files: typeof files;

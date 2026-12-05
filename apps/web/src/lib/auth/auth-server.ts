@@ -1,5 +1,6 @@
 import "server-only";
 import { convexBetterAuthNextJs } from "@convex-dev/better-auth/nextjs";
+import { api } from "@convex/_generated/api";
 import { AUTH_BASE_PATH } from "./config";
 
 /*
@@ -48,6 +49,29 @@ export async function isAuthenticatedSafely(): Promise<boolean> {
     return await isAuthenticated();
   } catch {
     return false;
+  }
+}
+
+/*
+  Who is at the door: nobody, an anonymous session, or a claimed account.
+  The front door (`/`) and /login both route on it. Any failure answers
+  "signed-out", for the same reason `isAuthenticatedSafely` answers "no": a
+  broken auth backend must never strand anyone on a redirect loop.
+*/
+export type VisitorState = "signed-out" | "anonymous" | "claimed";
+
+export async function readVisitorStateSafely(): Promise<VisitorState> {
+  if (!(await isAuthenticatedSafely())) {
+    return "signed-out";
+  }
+  try {
+    const identity = await fetchAuthQuery(api.auth.getCurrentUser, {});
+    if (identity === null) {
+      return "signed-out";
+    }
+    return identity.isAnonymous ? "anonymous" : "claimed";
+  } catch {
+    return "signed-out";
   }
 }
 

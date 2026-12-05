@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAuthenticated } from "@/lib/auth/auth-server";
-import { DASHBOARD_PATH, LOGIN_PATH } from "@/lib/auth/config";
+import { resolveWelcomeDestination } from "@/lib/auth/welcome-destination";
 
 /*
   GET /api/auth/welcome — where a magic link lands after it verifies.
@@ -18,6 +18,9 @@ import { DASHBOARD_PATH, LOGIN_PATH } from "@/lib/auth/config";
   draft — the one destination that shows them none of it. Starting something
   new is one click from here; finding an old draft was not.
 
+  A link sent from "Claim this canvas" carries `?next=/studio?doc=…` and
+  returns to that draft instead (lib/auth/welcome-destination.ts).
+
   Lives under /api on purpose — it is a redirect endpoint, not a page. The
   static `welcome` segment takes precedence over the sibling `[...all]`
   catch-all, so it never shadows a Better Auth endpoint.
@@ -30,8 +33,9 @@ export async function GET(request: Request): Promise<Response> {
     isVerified = false;
   }
 
+  const next = new URL(request.url).searchParams.get("next");
   return NextResponse.redirect(
-    new URL(isVerified ? DASHBOARD_PATH : LOGIN_PATH, request.url),
+    new URL(resolveWelcomeDestination({ isVerified, next }), request.url),
     303,
   );
 }

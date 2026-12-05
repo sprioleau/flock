@@ -31,9 +31,17 @@ export function isAuthEnabled(): boolean {
 export const AUTH_BASE_PATH = "/api/auth";
 
 /*
-  The front door.
+  The explicit sign-in page. No longer the front door: `/` drops a new visitor
+  straight into a fresh anonymous canvas (app/page.tsx), and this page is where
+  "Sign in" links go for someone who wants to reach an existing account.
 */
-export const LOGIN_PATH = "/";
+export const LOGIN_PATH = "/login";
+
+/*
+  Where `/` sends anyone without a claimed account: opens the studio on a
+  demo-brand canvas (components/studio/demo-brands/DemoBrandBootstrap.tsx).
+*/
+export const START_PATH = "/start";
 
 /*
   The editor. Bare (no `?doc=`) mints a fresh draft — StudioShell creates one

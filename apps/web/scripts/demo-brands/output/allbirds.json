@@ -1,0 +1,185 @@
+{
+  "sourceUrl": "https://www.allbirds.com/",
+  "name": "Allbirds",
+  "fonts": {
+    "heading": "Helvetica, Arial, sans-serif",
+    "body": "Helvetica, Arial, sans-serif"
+  },
+  "logoUrl": "data:image/svg+xml;base64,PHN2ZyBjbGFzcz0ic2l6ZS02IiBmaWxsPSJub25lIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBjbGlwLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik04LjMxNTM5IDYuODk4MDdDOC4xMjAxMyA2LjcwMjggNy44MDM1NCA2LjcwMjggNy42MDgyOCA2Ljg5ODA3QzcuNDEzMDIgNy4wOTMzMyA3LjQxMzAyIDcuNDA5OTEgNy42MDgyOCA3LjYwNTE3TDExLjcxMDQgMTEuNzA3M0w3LjMxNTU3IDE2LjEwMjFDNy4xMjAzMSAxNi4yOTc0IDcuMTIwMzEgMTYuNjE0IDcuMzE1NTcgMTYuODA5MkM3LjUxMDgzIDE3LjAwNDUgNy44Mjc0MiAxNy4wMDQ1IDguMDIyNjggMTYuODA5MkwxMi40MTc1IDEyLjQxNDRMMTYuODAwNyAxNi43OTc2QzE2Ljk5NTkgMTYuOTkyOCAxNy4zMTI1IDE2Ljk5MjggMTcuNTA3OCAxNi43OTc2QzE3LjcwMyAxNi42MDIzIDE3LjcwMyAxNi4yODU3IDE3LjUwNzggMTYuMDkwNUwxMy4xMjQ2IDExLjcwNzNMMTcuMjE1MSA3LjYxNjg0QzE3LjQxMDMgNy40MjE1NyAxNy40MTAzIDcuMTA0OTkgMTcuMjE1MSA2LjkwOTczQzE3LjAxOTggNi43MTQ0NyAxNi43MDMyIDYuNzE0NDcgMTYuNTA4IDYuOTA5NzNMMTIuNDE3NSAxMS4wMDAyTDguMzE1MzkgNi44OTgwN1oiIGZpbGw9ImN1cnJlbnRDb2xvciI+PC9wYXRoPjwvc3ZnPg==",
+  "faviconUrl": "https://www.allbirds.com/cdn/shop/files/favicon.png?v=1719584207",
+  "socialImageUrl": "http://www.allbirds.com/cdn/shop/files/logo-seo.jpg?v=1753720776",
+  "socialLinks": [
+    {
+      "platform": "x",
+      "url": "https://twitter.com/allbirds"
+    },
+    {
+      "platform": "facebook",
+      "url": "https://facebook.com/weareallbirds"
+    },
+    {
+      "platform": "instagram",
+      "url": "https://instagram.com/allbirds"
+    },
+    {
+      "platform": "youtube",
+      "url": "https://youtube.com/channel/UCnGErLCau5qNJ0Xwe6uEyTw"
+    },
+    {
+      "platform": "tiktok",
+      "url": "https://tiktok.com/@weareallbirds"
+    }
+  ],
+  "colors": [
+    {
+      "id": "color-212121",
+      "hex": "#212121",
+      "name": "Black",
+      "category": "primary",
+      "orderIndex": 0,
+      "origin": "agent",
+      "sourceVariableName": "--color-black",
+      "sourceUsageCount": 44
+    },
+    {
+      "id": "color-575757",
+      "hex": "#575757",
+      "name": "Light Charcoal",
+      "category": "secondary",
+      "orderIndex": 0,
+      "origin": "agent",
+      "sourceVariableName": "--color-light-charcoal",
+      "sourceUsageCount": 7
+    },
+    {
+      "id": "color-e0dacf",
+      "hex": "#e0dacf",
+      "name": "Natural White",
+      "category": "secondary",
+      "orderIndex": 1,
+      "origin": "agent",
+      "sourceVariableName": "--color-natural-white",
+      "sourceUsageCount": 3
+    }
+  ],
+  "toneOfVoice": {
+    "descriptors": [
+      "warm",
+      "plainspoken",
+      "optimistic"
+    ],
+    "formality": "casual",
+    "person": "first-person-plural",
+    "guidance": "The copy is concise, straightforward, and conversational. It uses short sentences and straightforward product-focused language to highlight sustainability and comfort.",
+    "origin": "agent"
+  },
+  "emailDesignDoc": {
+    "markdown": "## Brand Essence\n\nAllbirds is built on a foundation of comfort, sustainability, and natural materials like merino wool, eucalyptus, and sugar cane. The brand aesthetic is clean, minimalist, and earthy, emphasizing premium simplicity and eco-conscious modern living.\n\nFor email, this translates to an airy, uncluttered experience dominated by generous white/natural backgrounds, high-contrast black typography, pill-shaped primary calls to action, and lifestyle-focused imagery that feels authentic and down-to-earth.\n\n## Signature Moves\n\n1. **Pill-Shaped Action Buttons**: Fully rounded pill buttons (`border-radius: 9999px`) used for primary shopping links like Shop Men or Shop Women, offering a soft yet modern interaction point.\n2. **High-Contrast Monochrome Blocks**: Striking dark charcoal and solid black sections paired with stark white text to create clear visual hierarchy and structure.\n3. **Natural Neutral Framing**: Frequent use of soft natural white backgrounds (#e0dacf) to establish a warm, earthy tone distinct from stark digital white.\n\n## Color System\n\nThis is primarily a light-background brand utilizing clean naturals and stark contrasts.\n- Page Background: Natural White (#e0dacf) or crisp white.\n- Surface / Card: Solid white (a saved brand color) or light neutral blocks.\n- Body Text: Black (#212121) for maximum readability.\n- Muted Text: Light Charcoal (#575757) for secondary metadata or captions.\n- Accent / Primary Action: Solid Black (#212121) or high-contrast fill.\n- Hairline / Border: Subtle neutral rules (rgba(0,0,0,0.15)).\nRule: Keep the palette disciplined to natural neutrals, charcoal, and black to maintain an earthy, understated aesthetic.\n\n## Typography\n\nDetected fonts map to email-safe stacks:\n- Heading Font: Geograph → Helvetica, Arial, sans-serif\n- Body Font: Geograph → Helvetica, Arial, sans-serif\n- Accent Font: Akkurat Mono → Courier New, monospace\n\nType Scale:\n- Display / H1: 24px / line-height 32px / Bold / Black (#212121)\n- H2: 18px / line-height 24px / Bold / Black (#212121)\n- Body: 14px / line-height 20px / Regular / Black (#212121)\n- Caption: 12px / line-height 16px / Regular / Light Charcoal (#575757)\n\n## Layout & Structure\n\n- Maximum content width: 600px centered container.\n- Section padding: Generous vertical spacing (24px to 32px) between modular blocks.\n- Vertical rhythm: Single-column-first stacking for optimal mobile responsiveness.\n- Dividers: Subtle 1px solid or transparent space rules to separate content groupings.\n\n## Components\n\n### Header\n\nClean minimalist header featuring the Allbirds shortcut icon logo centered or left-aligned, accompanied by top navigation links for Holiday SALE and Shop All set in 12px uppercase text.\n\n### Hero\n\nHero blocks feature full-width lifestyle photography with overlaid text elements including an optional eyebrow, a strong H1 headline, and dual pill-shaped action buttons for targeted segments.\n\n### CTA\n\nPill-shaped buttons featuring full background fill (#212121) with high-contrast white text, generous horizontal padding, and a fully rounded border radius.\n\n### Card\n\nProduct and category cards use a clean white surface background, subtle padding, centered product imagery, and clear text labels indicating pricing and category variants.\n\n### Divider\n\nMinimalist hairline dividers using subtle 1px border lines in rgba(0,0,0,0.15) to partition content cleanly.\n\n### Footer\n\nDark charcoal or neutral footer band containing standard policy links, copyright notices, and customer support contact details set in muted light charcoal type.\n\n## Voice & Tone\n\nThe voice is warm, direct, and community-oriented, using first-person plural framing ('we') to express environmental mission and product values.\n\n- Do use: Clear, benefit-driven phrasing, earthy descriptors, and straightforward calls to action.\n- Don't use: Overly formal corporate jargon or aggressive sales hyperbole.\n\n- Subject line guidance: Keep it conversational and benefit-focused (e.g., 'Gifts they'll actually wear.').\n- Preheader guidance: Complement the subject with a timely offer or material detail.\n- CTA microcopy: Direct and actionable (e.g., 'Shop Men', 'Shop Women', 'Explore New Arrivals').",
+    "origin": "agent"
+  },
+  "imageStyleDoc": {
+    "markdown": "## Overview\n\nImagery is clean, lifestyle-oriented, and focused on natural textures, environmental consciousness, and footwear craftsmanship. Photographs showcase products in realistic outdoor or neutral studio settings.\n\n## Color\n\nColor treatment favors natural lighting, earthy backdrops, and true-to-life product hues. Backgrounds lean towards clean whites, soft natural grays, and warm organic neutrals (#e0dacf).\n\n## Subjects & Composition\n\nSubjects center around footwear and sustainable apparel photographed with clear negative space. Compositions emphasize clean grid layouts, balanced product angles, and lifestyle context.\n\n## Signature Elements\n\nClean product isolation against neutral backdrops, consistent lifestyle framing, and clear labeling of material variants (e.g., wool, tree fiber).\n\n## Lighting & Mood\n\nBright, even, natural daylight lighting that highlights tactile fabric textures, soft shadows, and an overall calm, optimistic mood.\n\n## Camera / Rendering\n\nClean commercial photography with shallow depth of field focusing sharply on product details, clean angles, and realistic color rendering.\n\n## Do Not\n\n- Do not use overly saturated or synthetic-looking filters.\n- Do not clutter image compositions with distracting props.\n- Do not introduce unharvested brand colors into graphic overlays.",
+    "origin": "agent"
+  },
+  "variations": [
+    {
+      "id": "natural-white",
+      "name": "Natural White",
+      "globals": {
+        "contentWidth": 600,
+        "baseSpacing": 24,
+        "buttonBorderSize": 0,
+        "buttonHorizontalPadding": 24,
+        "buttonVerticalPadding": 12,
+        "imageBorderRadius": 0,
+        "heading1TextAlign": "left",
+        "heading2TextAlign": "left",
+        "heading3TextAlign": "left",
+        "paragraphTextAlign": "left",
+        "emailBackgroundColor": "#e0dacf",
+        "contentBackgroundColor": "#ffffff",
+        "buttonBackgroundColor": "#212121",
+        "buttonTextColor": "#ffffff",
+        "buttonBorderRadius": 999,
+        "buttonBorderColor": "#212121",
+        "buttonFontFamily": "Helvetica, Arial, sans-serif",
+        "heading1FontFamily": "Helvetica, Arial, sans-serif",
+        "heading1TextColor": "#212121",
+        "heading2FontFamily": "Helvetica, Arial, sans-serif",
+        "heading2TextColor": "#212121",
+        "heading3FontFamily": "Helvetica, Arial, sans-serif",
+        "heading3TextColor": "#212121",
+        "paragraphFontFamily": "Helvetica, Arial, sans-serif",
+        "paragraphTextColor": "#575757",
+        "linkTextColor": "#212121",
+        "dividerColor": "#e1e1e1"
+      }
+    },
+    {
+      "id": "charcoal-minimal",
+      "name": "Charcoal Minimal",
+      "globals": {
+        "contentWidth": 600,
+        "baseSpacing": 24,
+        "buttonBorderSize": 0,
+        "buttonHorizontalPadding": 24,
+        "buttonVerticalPadding": 12,
+        "imageBorderRadius": 0,
+        "heading1TextAlign": "left",
+        "heading2TextAlign": "left",
+        "heading3TextAlign": "left",
+        "paragraphTextAlign": "left",
+        "emailBackgroundColor": "#212121",
+        "contentBackgroundColor": "#212121",
+        "buttonBackgroundColor": "#e0dacf",
+        "buttonTextColor": "#111111",
+        "buttonBorderRadius": 999,
+        "buttonBorderColor": "#e0dacf",
+        "buttonFontFamily": "Helvetica, Arial, sans-serif",
+        "heading1FontFamily": "Helvetica, Arial, sans-serif",
+        "heading1TextColor": "#ffffff",
+        "heading2FontFamily": "Helvetica, Arial, sans-serif",
+        "heading2TextColor": "#ffffff",
+        "heading3FontFamily": "Helvetica, Arial, sans-serif",
+        "heading3TextColor": "#ffffff",
+        "paragraphFontFamily": "Helvetica, Arial, sans-serif",
+        "paragraphTextColor": "#e0dacf",
+        "linkTextColor": "#e0dacf",
+        "dividerColor": "#434240"
+      }
+    },
+    {
+      "id": "brand-contrast",
+      "name": "Brand Contrast",
+      "globals": {
+        "contentWidth": 600,
+        "baseSpacing": 24,
+        "buttonBorderSize": 0,
+        "buttonHorizontalPadding": 24,
+        "buttonVerticalPadding": 12,
+        "imageBorderRadius": 0,
+        "heading1TextAlign": "left",
+        "heading2TextAlign": "left",
+        "heading3TextAlign": "left",
+        "paragraphTextAlign": "left",
+        "emailBackgroundColor": "#212121",
+        "contentBackgroundColor": "#ffffff",
+        "buttonBackgroundColor": "#212121",
+        "buttonTextColor": "#ffffff",
+        "buttonBorderRadius": 999,
+        "buttonBorderColor": "#212121",
+        "buttonFontFamily": "Helvetica, Arial, sans-serif",
+        "heading1FontFamily": "Helvetica, Arial, sans-serif",
+        "heading1TextColor": "#212121",
+        "heading2FontFamily": "Helvetica, Arial, sans-serif",
+        "heading2TextColor": "#212121",
+        "heading3FontFamily": "Helvetica, Arial, sans-serif",
+        "heading3TextColor": "#212121",
+        "paragraphFontFamily": "Helvetica, Arial, sans-serif",
+        "paragraphTextColor": "#575757",
+        "linkTextColor": "#212121",
+        "dividerColor": "#e1e1e1"
+      }
+    }
+  ]
+}

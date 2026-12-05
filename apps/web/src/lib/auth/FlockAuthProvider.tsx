@@ -75,12 +75,13 @@ const EDITOR_ENTRY_PATHS: ReadonlySet<string> = new Set([STUDIO_PATH, "/demo"]);
   stranger who has landed somewhere that is already a working editor.
 
   WHY THIS IS NOT EVERY PAGE, and specifically why it is never the login page
-  (`/`). Anonymous sign-in is an explicit choice there — "Continue without an
+  (`/login`). (`/` itself only redirects: visitors without a claimed account go to
+  /start, which signs them in itself; see DemoBrandBootstrap.) Anonymous sign-in is an explicit choice there — "Continue without an
   account" — and a silent sign-in on page load would make that choice
   meaningless, because the visitor would already be holding a session before
   anyone offered them the option. LoginPanel.handleAnonymousEntry is what mints
   an identity on that route, when the visitor presses the button and not
-  before. Everything here is scoped so that it cannot reach `/`.
+  before. Everything here is scoped so that it cannot reach `/login`.
 
   The routes it DOES reach could not route through that page even if we wanted
   them to. A share link's document id is the capability, the multiplayer trick

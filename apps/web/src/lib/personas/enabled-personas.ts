@@ -14,6 +14,17 @@ import { useSyncExternalStore } from "react";
 */
 
 const ENABLED_PERSONAS_STORAGE_KEY = "flock_enabled_agents";
+
+/*
+  Agents are ON by default (owner decision, 2026-12): a visitor should see
+  the human and agent collaboration immediately, not find it behind a
+  setting. Applies only while this browser has never stored a choice; turning
+  every agent off stores "[]", which is then respected forever.
+*/
+export const DEFAULT_ENABLED_PERSONA_SLUGS: readonly string[] = [
+  "builtin/styling-recommender",
+  "builtin/tone-police",
+];
 /*
   Pause flag ("1" = paused) — persisted beside the enablement list.
 */
@@ -31,7 +42,7 @@ function readSlugsFromStorage(): readonly string[] {
   try {
     const raw = window.localStorage.getItem(ENABLED_PERSONAS_STORAGE_KEY);
     if (raw === null) {
-      return [];
+      return DEFAULT_ENABLED_PERSONA_SLUGS;
     }
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) {
