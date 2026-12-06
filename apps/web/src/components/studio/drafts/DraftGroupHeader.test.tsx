@@ -42,6 +42,20 @@ describe("DraftGroupHeader", () => {
     expect(markup).toContain('title="Click to rename Dark theme"');
   });
 
+  it("never outlines a focused group, so only the selected draft frame shows a ring", () => {
+    const focusedMarkup = renderToStaticMarkup(
+      <DraftGroupHeader groupId="group-dark" name="Dark theme" isFocused onFocusGroup={vi.fn()} />,
+    );
+    const unfocusedMarkup = renderToStaticMarkup(
+      <DraftGroupHeader groupId="group-dark" name="Dark theme" onFocusGroup={vi.fn()} />,
+    );
+
+    expect(focusedMarkup).not.toContain("border-primary");
+    expect(focusedMarkup).not.toContain("bg-primary/5");
+    const getHeaderClass = (markup: string) => markup.match(/<header[^>]*class="([^"]*)"/)?.[1];
+    expect(getHeaderClass(focusedMarkup)).toBe(getHeaderClass(unfocusedMarkup));
+  });
+
   it("treats Enter and Space as group activation keys but not other keys", () => {
     expect(isDraftGroupActivationKey({ key: "Enter" })).toBe(true);
     expect(isDraftGroupActivationKey({ key: " " })).toBe(true);

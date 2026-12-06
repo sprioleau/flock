@@ -197,8 +197,13 @@ export function DraftGroupHeader({
   return (
     <header
       className={cn(
-        "flex min-h-14 items-center gap-2 rounded-xl border bg-card/80 px-2 py-1.5 shadow-sm",
-        isFocused ? "border-primary/60 bg-primary/5" : "border-border",
+        /*
+          No focused treatment on the group itself: when a draft inside is
+          selected, only that draft's frame carries the selection ring. A
+          second purple outline on the group read as two selections at once.
+          Focus stays exposed to assistive tech through aria-current.
+        */
+        "flex min-h-14 items-center gap-2 rounded-xl border border-border bg-card/80 px-2 py-1.5 shadow-sm",
         className,
       )}
       data-draft-group-header
