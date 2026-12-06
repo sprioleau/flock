@@ -18,12 +18,8 @@ await page.goto(`${baseUrl}/start`, { waitUntil: "domcontentloaded" });
 await page.waitForURL(/\/studio/, { timeout: 120_000 });
 await page.getByTestId("presence-facepile").waitFor({ timeout: 60_000 });
 await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
-const yes = page.getByRole("button", { name: "Yes, review it" });
-if (await yes.isVisible().catch(() => false)) {
-  await yes.click();
-} else {
-  await page.getByTestId("agent-collaborators-button").click().catch(() => {});
-}
+/* The review prompt appears 2.5s after the draft is ready. */
+await page.getByRole("button", { name: "Yes, review it" }).click({ timeout: 30_000 });
 const chip = page.getByTestId("block-presence-label").first();
 try {
   await chip.waitFor({ timeout: 90_000 });
