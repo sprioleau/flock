@@ -22,6 +22,11 @@ import { useUiSurfaceAttentionRequest } from "@/lib/ui-surfaces";
 import { getIsEditableEventTarget } from "../shortcuts/keyboard-guards";
 import { getIsApplePlatform } from "../shortcuts/shortcut-keys";
 import { cn } from "@/lib/utils";
+import {
+  AgentAvatar,
+  usePersonaAvatars,
+  type AgentAvatarValue,
+} from "../personas/AgentAvatar";
 import { handOffPromptToComposer } from "./composer-handoff";
 
 /*
@@ -407,6 +412,9 @@ function PersonaFindingCard({
   onRevert: () => void;
 }) {
   const { suggestion, appliedState } = card;
+  const personaAvatars = usePersonaAvatars(
+    suggestion.personaSlug !== undefined ? [suggestion.personaSlug] : [],
+  );
   return (
     <div
       className="rounded-lg border bg-muted/30 px-2.5 py-2"
@@ -441,7 +449,11 @@ function PersonaFindingCard({
       ) : (
         <div className="flex flex-col gap-1">
           <div className="flex items-start gap-2">
-            <PersonaChip name={suggestion.personaName} color={suggestion.personaColor} />
+            <PersonaChip
+              name={suggestion.personaName}
+              color={suggestion.personaColor}
+              avatar={personaAvatars.get(suggestion.personaSlug ?? "")}
+            />
             <button
               type="button"
               aria-label={`Dismiss ${suggestion.personaName} suggestion`}
@@ -497,16 +509,24 @@ function PersonaFindingCard({
 }
 
 /*
-  The persona identity chip: color dot + name, quiet by design.
+  The persona identity chip: the agent's avatar + name, quiet by design.
 */
-function PersonaChip({ name, color }: { name: string; color: string }) {
+function PersonaChip({
+  name,
+  color,
+  avatar,
+}: {
+  name: string;
+  color: string;
+  avatar: AgentAvatarValue | undefined;
+}) {
   return (
     <span
       className="inline-flex items-center gap-1.5 rounded-full border px-1.5 py-0.5 text-[10px] font-medium"
       style={{ borderColor: color, color }}
       data-testid="persona-finding-chip"
     >
-      <span className="size-1.5 rounded-full" style={{ backgroundColor: color }} aria-hidden />
+      <AgentAvatar name={name} color={color} avatar={avatar} size={12} />
       {name}
     </span>
   );

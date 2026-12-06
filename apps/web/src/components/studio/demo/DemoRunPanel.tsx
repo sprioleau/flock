@@ -45,7 +45,14 @@ import { useDemoRun } from "@/lib/demo/use-demo-run";
 import { useEditorStore } from "@/lib/editor-store";
 import { requestUiSurfaceAttention } from "@/lib/ui-surfaces";
 import { cn } from "@/lib/utils";
+import {
+  AgentAvatar,
+  usePersonaAvatars,
+  type AgentAvatarValue,
+} from "../personas/AgentAvatar";
 import { getRecommendationOutcome } from "../personas/recommendation-outcome";
+
+const EMPTY_AVATARS: ReadonlyMap<string, AgentAvatarValue> = new Map();
 
 /*
   The /demo card: a PORTRAIT card docked beside the canvas that walks a
@@ -126,6 +133,10 @@ export function DemoRunPanel() {
     closed rail is a card pointing at nothing. This writes through the user's
     real preference — the exact call the panel's own expand button makes.
   */
+  /*
+    Agent thumbnails for the turn list and recommendation rows.
+  */
+  const personaAvatars = usePersonaAvatars(runState.turns.map((turn) => turn.script.personaSlug));
   useEffect(() => {
     if (stepId === "recommendations") {
       updatePanelPreferences({ isChatPanelExpanded: true });
@@ -143,6 +154,7 @@ export function DemoRunPanel() {
     .sort((a, b) => a.createdAtMs - b.createdAtMs)
     .map((row) => ({
       findingId: row.findingId,
+      personaSlug: row.personaSlug,
       personaName: row.personaName,
       personaColor: row.personaColor,
       title: row.title,
@@ -169,6 +181,7 @@ export function DemoRunPanel() {
     <>
       <DemoCanvasScrim stepId={stepId} progress={progress} />
       <DemoRunCardView
+        personaAvatars={personaAvatars}
         stepId={stepId}
         runState={runState}
         recommendations={recommendations}
@@ -306,6 +319,7 @@ export function DemoCanvasScrim({
 */
 export interface DemoRecommendationRow {
   findingId: string;
+  personaSlug?: string;
   personaName: string;
   personaColor: string;
   title: string;
@@ -314,6 +328,10 @@ export interface DemoRecommendationRow {
 }
 
 export interface DemoRunCardViewProps {
+  /*
+    Thumbnails by persona slug; absent ones fall back to the initial.
+  */
+  personaAvatars?: ReadonlyMap<string, AgentAvatarValue>;
   stepId: DemoStepId;
   runState: DemoRunState;
   recommendations: readonly DemoRecommendationRow[];
@@ -365,6 +383,7 @@ const DOCK_CLASS_NAMES: Record<DemoCardDock, string> = {
   surface makes is testable without a DOM (vitest pins `environment: "node"`).
 */
 export function DemoRunCardView({
+  personaAvatars = EMPTY_AVATARS,
   stepId,
   runState,
   recommendations,
@@ -443,9 +462,10 @@ export function DemoRunCardView({
           <p className="text-xs leading-relaxed text-muted-foreground">{step.body}</p>
         </div>
 
-        {stepId === "watch" && <DemoWatchStep runState={runState} />}
+        {stepId === "watch" && <DemoWatchStep runState={runState} personaAvatars={personaAvatars} />}
         {stepId === "recommendations" && (
           <DemoRecommendationsStep
+            personaAvatars={personaAvatars}
             recommendations={recommendations}
             onOpenRecommendations={onOpenRecommendations}
           />
@@ -537,7 +557,14 @@ export function DemoRunCardView({
 /*
   Step 1: the two agents, one taking its turn while the other waits.
 */
-export function DemoWatchStep({ runState }: { runState: DemoRunState }) {
+export function DemoWatchStep({
+  runState,
+  personaAvatars = EMPTY_AVATARS,
+}: {
+  runState: DemoRunState;
+  personaAvatars?: ReadonlyMap<string, AgentAvatarValue>;
+}) {
+  const demoAvatars = personaAvatars;
   const narration = selectActiveNarration(runState);
   return (
     <>
@@ -553,13 +580,12 @@ export function DemoWatchStep({ runState }: { runState: DemoRunState }) {
             data-testid={`demo-turn-${index + 1}`}
             data-turn-status={turn.status}
           >
-            <span
-              className={cn(
-                "size-2 shrink-0 rounded-full",
-                turn.status === "running" && "animate-pulse",
-              )}
-              style={{ backgroundColor: turn.script.personaColor }}
-              aria-hidden
+            <AgentAvatar
+              name={turn.script.personaName}
+              color={turn.script.personaColor}
+              avatar={demoAvatars.get(turn.script.personaSlug)}
+              size="xs"
+              className={cn(turn.status === "running" && "animate-pulse")}
             />
             <span className="min-w-0 truncate">{turn.script.personaName}</span>
             <span className="ml-auto shrink-0 whitespace-nowrap text-muted-foreground">
@@ -604,7 +630,9 @@ export function DemoWatchStep({ runState }: { runState: DemoRunState }) {
 export function DemoRecommendationsStep({
   recommendations,
   onOpenRecommendations,
+  personaAvatars = EMPTY_AVATARS,
 }: {
+  personaAvatars?: ReadonlyMap<string, AgentAvatarValue>;
   recommendations: readonly DemoRecommendationRow[];
   onOpenRecommendations: () => void;
 }) {
@@ -614,6 +642,7 @@ export function DemoRecommendationsStep({
     control and step 2's own Next go quiet on the same beat.
   */
   const hasUndecidedRecommendations = recommendations.some((row) => row.status === "open");
+  const demoAvatars = personaAvatars;
   return (
     <>
       {recommendations.length === 0 ? (
@@ -631,10 +660,12 @@ export function DemoRecommendationsStep({
                 data-testid="demo-recommendation"
                 data-finding-status={row.status}
               >
-                <span
-                  className="mt-1 size-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: row.personaColor }}
-                  aria-hidden
+                <AgentAvatar
+                  name={row.personaName}
+                  color={row.personaColor}
+                  avatar={demoAvatars.get(row.personaSlug ?? "")}
+                  size="xs"
+                  className="mt-0.5"
                 />
                 <div className="min-w-0 flex-1">
                   <p className="text-[11px] font-medium">{row.title}</p>
