@@ -504,6 +504,20 @@ export default defineSchema({
     */
     cooldownSeconds: v.number(),
     /*
+      Optional thumbnail. Either a Lucide icon from the allow-list in
+      convex/personas.ts (built-ins ship one) or a square image the owner
+      cropped and uploaded to Convex storage. Absent means the client falls
+      back to the name's initial on the persona color. Like the other typed
+      fields this is copy-on-edit: a thumbnail set on a built-in lands on
+      the session copy.
+    */
+    avatar: v.optional(
+      v.union(
+        v.object({ kind: v.literal("icon"), name: v.string() }),
+        v.object({ kind: v.literal("image"), storageId: v.id("_storage") }),
+      ),
+    ),
+    /*
       True for seeded registry rows (pristine; edits fork a session copy).
     */
     isBuiltIn: v.boolean(),
@@ -515,7 +529,13 @@ export default defineSchema({
     updatedAtMs: v.number(),
   })
     .index("by_slug", ["slug"])
-    .index("by_createdBySessionId", ["createdBySessionId"]),
+    .index("by_createdBySessionId", ["createdBySessionId"])
+    /*
+      Exclusive ownership of uploaded thumbnails: personas.ts refuses a
+      storage file another row already shows, so deleting a replaced
+      thumbnail can never take someone else's image with it.
+    */
+    .index("by_avatarStorageId", ["avatar.storageId"]),
 
   /*
     The per-session brand kit (Phase 7.x brand kit panel): at most ONE active

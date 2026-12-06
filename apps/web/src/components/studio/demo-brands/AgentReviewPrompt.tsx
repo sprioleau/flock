@@ -3,6 +3,7 @@
 import { useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { api } from "@convex/_generated/api";
+import { AgentAvatar } from "@/components/studio/personas/AgentAvatar";
 import { Button } from "@/components/ui/button";
 import { useEditorStore } from "@/lib/editor-store";
 import { setPersonaEnabled, useEnabledPersonaSlugs } from "@/lib/personas/enabled-personas";
@@ -117,13 +118,14 @@ export function AgentReviewPrompt() {
       <div className="flex items-start gap-3">
         <div className="flex -space-x-2 pt-0.5" aria-hidden>
           {shownPersonas.map((persona) => (
-            <span
+            <AgentAvatar
               key={persona.slug}
-              className="flex size-7 items-center justify-center rounded-full text-[11px] font-semibold text-white ring-2 ring-background"
-              style={{ backgroundColor: persona.color }}
-            >
-              {persona.name.charAt(0)}
-            </span>
+              name={persona.name}
+              color={persona.color}
+              avatar={persona.avatar}
+              size="md"
+              hasRing
+            />
           ))}
         </div>
         <div className="min-w-0">

@@ -18,6 +18,7 @@ import { useEditorStore } from "@/lib/editor-store";
 import { useEnabledPersonaSlugs } from "@/lib/personas/enabled-personas";
 import { getOrCreateSessionId } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { AgentAvatar, type AgentAvatarValue } from "./AgentAvatar";
 import { PersonaCheckNowButton } from "./PersonaCheckNowButton";
 import { getRecommendationOutcome } from "./recommendation-outcome";
 
@@ -182,7 +183,12 @@ export function PersonaRecommendationsDialog({
             </p>
           ) : (
             visibleRows.map((row) => (
-              <RecommendationRow key={row.findingId} row={row} onAskInChat={askInChat} />
+              <RecommendationRow
+                key={row.findingId}
+                row={row}
+                avatar={personas?.find((persona) => persona.slug === row.personaSlug)?.avatar}
+                onAskInChat={askInChat}
+              />
             ))
           )}
         </div>
@@ -260,9 +266,11 @@ export function formatRelativeTime({ atMs, nowMs }: { atMs: number; nowMs: numbe
 
 function RecommendationRow({
   row,
+  avatar,
   onAskInChat,
 }: {
   row: FindingHistoryRow;
+  avatar: AgentAvatarValue | undefined;
   onAskInChat: (prompt: string) => void;
 }) {
   const dismissFinding = useMutation(api.personaFindings.dismissFinding);
@@ -278,10 +286,12 @@ function RecommendationRow({
       data-finding-status={row.status}
     >
       <div className="flex items-start gap-2.5">
-        <span
-          className="mt-1 size-2.5 shrink-0 rounded-full"
-          style={{ backgroundColor: row.personaColor }}
-          aria-hidden
+        <AgentAvatar
+          name={row.personaName}
+          color={row.personaColor}
+          avatar={avatar}
+          size="sm"
+          className="mt-0.5"
         />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">

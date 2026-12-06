@@ -6,6 +6,7 @@ import { PauseIcon, PlayIcon, PlusIcon } from "lucide-react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { api } from "@convex/_generated/api";
+import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -34,6 +35,12 @@ import {
   type PersonaFormModel,
 } from "@/lib/personas/parse-persona-markdown";
 import { getOrCreateSessionId } from "@/lib/session";
+import { AgentAvatar, type AgentAvatarValue } from "./AgentAvatar";
+import {
+  AgentThumbnailField,
+  useUploadAgentThumbnail,
+  type AgentThumbnailDraft,
+} from "./AgentThumbnailField";
 import { cn } from "@/lib/utils";
 
 /*
@@ -183,10 +190,11 @@ export function PersonaPickerDialog({ isOpen, onOpenChange }: PersonaPickerDialo
                   className="mt-4 flex items-center gap-2.5"
                   data-testid="persona-detail-header"
                 >
-                  <span
-                    className="size-3 shrink-0 rounded-full"
-                    style={{ backgroundColor: selectedPersona.color }}
-                    aria-hidden
+                  <AgentAvatar
+                    name={selectedPersona.name}
+                    color={selectedPersona.color}
+                    avatar={selectedPersona.avatar}
+                    size="md"
                   />
                   <h3 className="min-w-0 truncate text-base font-medium">
                     {selectedPersona.name}
@@ -231,6 +239,7 @@ export function PersonaPickerDialog({ isOpen, onOpenChange }: PersonaPickerDialo
                   sessionId={sessionId}
                   isEditing={editingPersonaSlug === selectedPersona.slug}
                   onClose={() => setEditingPersonaSlug(null)}
+                  onSaved={(savedSlug) => setSelectedSlug(savedSlug)}
                 />
               )}
             </div>
@@ -297,6 +306,10 @@ export interface PersonaPayload {
     True ⇒ created from scratch by this session (deletable, no built-in behind it).
   */
   isUserCreated?: boolean;
+  /*
+    Thumbnail (images resolved to a URL). Absent: the initial on the color.
+  */
+  avatar?: AgentAvatarValue;
 }
 
 interface PersonaRowProps {
@@ -329,11 +342,7 @@ export function PersonaRow({ persona, isEnabled, isSelected, onSelect }: Persona
       role="listitem"
     >
       <div className="flex items-center gap-2.5 px-3 py-2.5">
-        <span
-          className="size-2.5 shrink-0 rounded-full"
-          style={{ backgroundColor: persona.color }}
-          aria-hidden
-        />
+        <AgentAvatar name={persona.name} color={persona.color} avatar={persona.avatar} size="sm" />
         <button
           type="button"
           onClick={onSelect}
@@ -378,6 +387,11 @@ interface PersonaDefinitionProps {
   sessionId: string;
   isEditing: boolean;
   onClose: () => void;
+  /*
+    A save may land on a new slug (copy-on-edit of a built-in). The picker
+    follows it so the saved agent stays selected.
+  */
+  onSaved: (savedSlug: string) => void;
 }
 
 /*
@@ -392,6 +406,7 @@ function PersonaDefinition({
   sessionId,
   isEditing,
   onClose,
+  onSaved,
 }: PersonaDefinitionProps) {
   const resetPersonaToBuiltIn = useMutation(api.personas.resetPersonaToBuiltIn);
   const deletePersona = useMutation(api.personas.deletePersona);
@@ -446,6 +461,7 @@ function PersonaDefinition({
         isCustomized={isSessionOwned}
         sessionId={sessionId}
         onClose={onClose}
+        onSaved={onSaved}
       />
     );
   }
@@ -633,6 +649,7 @@ interface PersonaEditFormProps {
   isCustomized: boolean;
   sessionId: string;
   onClose: () => void;
+  onSaved: (savedSlug: string) => void;
 }
 
 /*
@@ -648,9 +665,14 @@ function PersonaEditForm({
   isCustomized,
   sessionId,
   onClose,
+  onSaved,
 }: PersonaEditFormProps) {
   const updatePersonaMarkdown = useMutation(api.personas.updatePersonaMarkdown);
+  const uploadAgentThumbnail = useUploadAgentThumbnail();
   const [model, setModel] = useState<PersonaFormModel>(initialModel);
+  const [thumbnailDraft, setThumbnailDraft] = useState<AgentThumbnailDraft>({
+    kind: "unchanged",
+  });
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -695,11 +717,13 @@ function PersonaEditForm({
     const hasNameChange = effectiveName.trim() !== persona.name;
     const hasColorChange = effectiveColor !== persona.color;
     const hasCooldownChange = effectiveCooldownSeconds !== persona.cooldownSeconds;
+    const hasThumbnailChange = thumbnailDraft.kind !== "unchanged";
     if (
       serialized === persona.personaMarkdown &&
       !hasNameChange &&
       !hasColorChange &&
-      !hasCooldownChange
+      !hasCooldownChange &&
+      !hasThumbnailChange
     ) {
       /*
         Byte-identical round trip and no typed-field changes: nothing to save.
@@ -710,6 +734,10 @@ function PersonaEditForm({
     setIsSaving(true);
     setErrorMessage(null);
     try {
+      const avatar = await resolveThumbnailDraftForSave({
+        draft: thumbnailDraft,
+        uploadAgentThumbnail,
+      });
       const { savedSlug } = await updatePersonaMarkdown({
         slug: persona.slug,
         personaMarkdown: serialized,
@@ -717,6 +745,7 @@ function PersonaEditForm({
         ...(hasNameChange ? { name: effectiveName.trim() } : {}),
         ...(hasColorChange ? { color: effectiveColor } : {}),
         ...(hasCooldownChange ? { cooldownSeconds: effectiveCooldownSeconds } : {}),
+        ...(avatar !== undefined ? { avatar } : {}),
       });
       /*
         Copy-on-edit: a built-in's save lands on the session copy — move the
@@ -725,6 +754,7 @@ function PersonaEditForm({
       if (savedSlug !== persona.slug) {
         replaceEnabledPersonaSlug({ fromSlug: persona.slug, toSlug: savedSlug });
       }
+      onSaved(savedSlug);
       onClose();
     } catch (error: unknown) {
       console.error("[personas] persona save failed:", error);
@@ -736,6 +766,15 @@ function PersonaEditForm({
 
   return (
     <div className="mt-2 space-y-2.5 rounded-md border bg-muted/30 p-2.5">
+      <AgentThumbnailField
+        name={effectiveName}
+        color={effectiveColor}
+        savedAvatar={persona.avatar}
+        draft={thumbnailDraft}
+        onDraftChange={setThumbnailDraft}
+        isInitialOffered={persona.isUserCreated === true}
+        testIdSuffix={persona.slug}
+      />
       {model.isStructured ? (
         <StructuredPersonaFields
           model={model}
@@ -1046,7 +1085,11 @@ interface PersonaCreateFormProps {
 */
 function PersonaCreateForm({ sessionId, onClose }: PersonaCreateFormProps) {
   const createPersona = useMutation(api.personas.createPersona);
+  const uploadAgentThumbnail = useUploadAgentThumbnail();
   const [model, setModel] = useState<PersonaFormModel>(buildBlankPersonaFormModel);
+  const [thumbnailDraft, setThumbnailDraft] = useState<AgentThumbnailDraft>({
+    kind: "unchanged",
+  });
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -1084,12 +1127,17 @@ function PersonaCreateForm({ sessionId, onClose }: PersonaCreateFormProps) {
     setIsSaving(true);
     setErrorMessage(null);
     try {
+      const avatar = await resolveThumbnailDraftForSave({
+        draft: thumbnailDraft,
+        uploadAgentThumbnail,
+      });
       const { slug } = await createPersona({
         sessionId,
         name: effectiveName.trim(),
         color: effectiveColor,
         cooldownSeconds: effectiveCooldownSeconds,
         personaMarkdown: serialized,
+        ...(avatar !== undefined && avatar !== null ? { avatar } : {}),
       });
       /*
         New agents start enabled for this browser — they join the open
@@ -1110,6 +1158,15 @@ function PersonaCreateForm({ sessionId, onClose }: PersonaCreateFormProps) {
       data-testid="persona-create-form"
     >
       <p className="text-xs font-medium">New agent</p>
+      <AgentThumbnailField
+        name={effectiveName}
+        color={effectiveColor}
+        savedAvatar={undefined}
+        draft={thumbnailDraft}
+        onDraftChange={setThumbnailDraft}
+        isInitialOffered
+        testIdSuffix="new"
+      />
       <StructuredPersonaFields
         model={model}
         patchModel={patchModel}
@@ -1192,4 +1249,34 @@ function PersonaToggle({
       />
     </button>
   );
+}
+
+/*
+  Turn the thumbnail draft into the mutation's `avatar` argument: undefined
+  leaves the saved thumbnail alone, null clears it, and a cropped image is
+  uploaded first so only a saved form ever writes a file.
+*/
+async function resolveThumbnailDraftForSave({
+  draft,
+  uploadAgentThumbnail,
+}: {
+  draft: AgentThumbnailDraft;
+  uploadAgentThumbnail: (blob: Blob) => Promise<Id<"_storage">>;
+}): Promise<
+  | { kind: "icon"; name: string }
+  | { kind: "image"; storageId: Id<"_storage"> }
+  | null
+  | undefined
+> {
+  if (draft.kind === "unchanged") {
+    return undefined;
+  }
+  if (draft.kind === "initial") {
+    return null;
+  }
+  if (draft.kind === "icon") {
+    return { kind: "icon", name: draft.name };
+  }
+  const storageId = await uploadAgentThumbnail(draft.blob);
+  return { kind: "image", storageId };
 }

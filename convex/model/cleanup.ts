@@ -662,7 +662,11 @@ export async function sweepDeadSessionRows({
     Storage files count against the budget exactly as the cascade counts them.
   */
   const kitStorageIds = brandKitRows.flatMap((row) => collectRowStorageIds(row));
-  const plannedDeletionCount = allRows.length + kitStorageIds.length + assetRows.length;
+  const personaAvatarImageCount = personaCopyRows.filter(
+    (row) => row.avatar?.kind === "image",
+  ).length;
+  const plannedDeletionCount =
+    allRows.length + kitStorageIds.length + assetRows.length + personaAvatarImageCount;
   const isOverBound = [brandKitRows, assetRows, savedSectionRows, personaCopyRows].some(
     (rows) => rows.length > MAX_SESSION_ROWS_SWEPT,
   );
@@ -709,6 +713,15 @@ export async function sweepDeadSessionRows({
   }
 
   for (const row of personaCopyRows) {
+    /*
+      A copy's uploaded thumbnail is owned by the row alone (personas.ts
+      enforces exclusivity), so it goes with it.
+    */
+    if (row.avatar?.kind === "image") {
+      await ctx.storage.delete(row.avatar.storageId).catch(() => undefined);
+      stats.deletedStorageFiles += 1;
+      budget.remaining -= 1;
+    }
     await ctx.db.delete(row._id);
     stats.deletedPersonaCopies += 1;
     budget.remaining -= 1;

@@ -26,6 +26,7 @@ import {
   type PresenceRosterEntry,
 } from "@/lib/presence";
 import { cn } from "@/lib/utils";
+import { AgentAvatar, usePersonaAvatars, type AgentAvatarValue } from "@/components/studio/personas/AgentAvatar";
 import { AgentAvatarPentagon } from "./AgentAvatarPentagon";
 import { extractPersonaSlugFromPresenceUserId } from "./persona-cursor-helpers";
 
@@ -53,6 +54,11 @@ export function PresenceFacepile() {
   */
   const [recommendationsSlug, setRecommendationsSlug] = useState<string | null>(null);
   const [isRecommendationsOpen, setIsRecommendationsOpen] = useState(false);
+  const personaSlugs = (roster ?? [])
+    .filter((entry) => entry.isOnline && isPersonaEntry(entry))
+    .map((entry) => extractPersonaSlugFromPresenceUserId(entry.userId))
+    .filter((slug): slug is string => slug !== null);
+  const avatarsBySlug = usePersonaAvatars(personaSlugs);
   if (roster === null) {
     return null;
   }
@@ -79,6 +85,9 @@ export function PresenceFacepile() {
             <PersonaAvatar
               key={entry.userId}
               entry={entry}
+              avatar={avatarsBySlug.get(
+                extractPersonaSlugFromPresenceUserId(entry.userId) ?? "",
+              )}
               onOpenRecommendations={openRecommendationsForSlug}
             />
           ) : (
@@ -196,9 +205,11 @@ function MemberAvatar({ entry }: { entry: PresenceRosterEntry }) {
 */
 function PersonaAvatar({
   entry,
+  avatar,
   onOpenRecommendations,
 }: {
   entry: PresenceRosterEntry;
+  avatar: AgentAvatarValue | undefined;
   onOpenRecommendations: (slug: string) => void;
 }) {
   const [isHoverCardOpen, setIsHoverCardOpen] = useState(false);
@@ -220,10 +231,18 @@ function PersonaAvatar({
         data-testid="presence-avatar"
         data-presence-user={entry.userId}
       >
-        <AgentAvatarPentagon color={entry.data.color} />
-        <span className="relative">
-          <AvatarGlyph entry={entry} />
-        </span>
+        {/*
+          28px over the 24px box (-inset-0.5): the outer 2px is the ring band
+          that separates overlapping avatars, as the circles' ring-2 does.
+        */}
+        <AgentAvatar
+          name={entry.data.name}
+          color={entry.data.color}
+          avatar={avatar}
+          size={28}
+          hasRing
+          className="absolute -inset-0.5"
+        />
         <PersonaStatusDot status={entry.data.status} />
       </Popover.Trigger>
       <Popover.Portal>
@@ -236,6 +255,7 @@ function PersonaAvatar({
               slug={slug}
               name={entry.data.name}
               color={entry.data.color}
+              avatar={avatar}
               status={entry.data.status}
             />
           </Popover.Popup>
@@ -260,11 +280,13 @@ function PersonaHoverCard({
   slug,
   name,
   color,
+  avatar,
   status,
 }: {
   slug: string;
   name: string;
   color: string;
+  avatar: AgentAvatarValue | undefined;
   status: PresenceData["status"];
 }) {
   const documentId = useEditorStore((state) => state.documentId);
@@ -299,7 +321,7 @@ function PersonaHoverCard({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
-        <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden />
+        <AgentAvatar name={name} color={color} avatar={avatar} size="xs" />
         <p className="min-w-0 truncate text-sm font-medium">{name}</p>
         <span className="ml-auto shrink-0 rounded-full border px-1.5 py-px text-[10px] text-muted-foreground">
           AI agent

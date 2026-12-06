@@ -51,6 +51,132 @@ export const personaStatusValidator = v.union(
   v.literal("thinking"),
 );
 
+/*
+  ---------------------------------------------------------------------------
+  Persona thumbnails (avatar)
+  ---------------------------------------------------------------------------
+  Lucide icon names a persona may use as its thumbnail. The client maps each
+  name to a component (AgentAvatar.tsx) and a test keeps the two lists in
+  step. Kept to a short allow-list so a stored name always renders.
+*/
+export const PERSONA_AVATAR_ICON_NAMES = [
+  "MessageSquareQuote",
+  "Palette",
+  "ListChecks",
+  "CalendarCheck",
+] as const;
+
+/*
+  Largest uploaded thumbnail accepted. The editor exports 256x256, which
+  lands well under this; the cap only stops a hand-rolled oversized upload.
+*/
+const MAX_PERSONA_AVATAR_IMAGE_BYTES = 1024 * 1024;
+
+const storedPersonaAvatarValidator = v.union(
+  v.object({ kind: v.literal("icon"), name: v.string() }),
+  v.object({ kind: v.literal("image"), storageId: v.id("_storage") }),
+);
+
+/*
+  What a save may pass: a new thumbnail, or null to clear it. Clearing a
+  copy of a built-in falls back to the built-in's own icon.
+*/
+const personaAvatarInputValidator = v.union(storedPersonaAvatarValidator, v.null());
+
+type StoredPersonaAvatar = NonNullable<Doc<"agents">["avatar"]>;
+
+/*
+  The thumbnail as clients read it: images resolve to a serving URL.
+*/
+const personaAvatarPayloadValidator = v.union(
+  v.object({ kind: v.literal("icon"), name: v.string() }),
+  v.object({ kind: v.literal("image"), url: v.string() }),
+);
+
+type PersonaAvatarPayload = { kind: "icon"; name: string } | { kind: "image"; url: string };
+
+/*
+  Trust boundary for a submitted thumbnail. Icons must be on the allow-list.
+  Images must be a real image file of sane size that no OTHER persona row
+  or library asset already shows (`allowedOwnerRowId` is the row being
+  saved, which may already hold it). Exclusivity is what makes deleting a
+  replaced image safe.
+*/
+async function assertValidPersonaAvatar(
+  ctx: MutationCtx,
+  {
+    avatar,
+    allowedOwnerRowId,
+  }: { avatar: StoredPersonaAvatar; allowedOwnerRowId: Id<"agents"> | null },
+): Promise<void> {
+  if (avatar.kind === "icon") {
+    if (!(PERSONA_AVATAR_ICON_NAMES as readonly string[]).includes(avatar.name)) {
+      throw new Error(`"${avatar.name}" is not an available agent icon.`);
+    }
+    return;
+  }
+  const file = await ctx.db.system.get(avatar.storageId);
+  if (file === null) {
+    throw new Error("The uploaded thumbnail could not be found. Please upload it again.");
+  }
+  if (file.contentType === undefined || !file.contentType.startsWith("image/")) {
+    throw new Error("The thumbnail must be an image.");
+  }
+  if (file.size > MAX_PERSONA_AVATAR_IMAGE_BYTES) {
+    throw new Error("The thumbnail is too large. Crop it again to export a smaller image.");
+  }
+  const personaRowUsingImage = await ctx.db
+    .query("agents")
+    .withIndex("by_avatarStorageId", (q) => q.eq("avatar.storageId", avatar.storageId))
+    .first();
+  const assetRowUsingImage = await ctx.db
+    .query("assets")
+    .withIndex("by_storageId", (q) => q.eq("storageId", avatar.storageId))
+    .first();
+  const isUsedElsewhere =
+    assetRowUsingImage !== null ||
+    (personaRowUsingImage !== null && personaRowUsingImage._id !== allowedOwnerRowId);
+  if (isUsedElsewhere) {
+    throw new Error("That image is already in use. Please upload a new one.");
+  }
+}
+
+/*
+  Delete the storage file behind a thumbnail that is being replaced or whose
+  row is going away. Only images are files, and exclusivity (above) means
+  no other row shows it.
+*/
+export async function deletePersonaAvatarImage(
+  ctx: MutationCtx,
+  avatar: Doc<"agents">["avatar"],
+): Promise<void> {
+  if (avatar?.kind !== "image") {
+    return;
+  }
+  await ctx.storage.delete(avatar.storageId).catch(() => undefined);
+}
+
+function isSameAvatar(
+  first: Doc<"agents">["avatar"],
+  second: Doc<"agents">["avatar"],
+): boolean {
+  return JSON.stringify(first ?? null) === JSON.stringify(second ?? null);
+}
+
+async function toPersonaAvatarPayload(
+  ctx: QueryCtx,
+  avatar: Doc<"agents">["avatar"],
+): Promise<PersonaAvatarPayload | undefined> {
+  if (avatar === undefined) {
+    return undefined;
+  }
+  if (avatar.kind === "icon") {
+    return { kind: "icon", name: avatar.name };
+  }
+  const url = await ctx.storage.getUrl(avatar.storageId);
+  return url === null ? undefined : { kind: "image", url };
+}
+
 export function buildPersonaPresenceUserId({
   slug,
   documentId,
@@ -79,6 +205,7 @@ const BUILT_IN_PERSONAS: ReadonlyArray<{
   name: string;
   color: string;
   cooldownSeconds: number;
+  avatar: { kind: "icon"; name: (typeof PERSONA_AVATAR_ICON_NAMES)[number] };
   personaMarkdown: string;
 }> = [
   {
@@ -89,6 +216,7 @@ const BUILT_IN_PERSONAS: ReadonlyArray<{
     */
     color: "#e11d48",
     cooldownSeconds: 45,
+    avatar: { kind: "icon", name: "MessageSquareQuote" },
     personaMarkdown: `---
 name: Tone Police
 color: "#e11d48"
@@ -136,6 +264,7 @@ How you respond:
     */
     color: "#0d9488",
     cooldownSeconds: 45,
+    avatar: { kind: "icon", name: "Palette" },
     personaMarkdown: `---
 name: Styling Recommender
 color: "#0d9488"
@@ -177,6 +306,7 @@ How you respond:
       Relaxed vs the 45s built-ins: it reviews send-readiness, not keystrokes.
     */
     cooldownSeconds: 75,
+    avatar: { kind: "icon", name: "ListChecks" },
     personaMarkdown: `---
 name: QA Reviewer
 color: "#d97706"
@@ -231,6 +361,7 @@ How you respond:
       Most relaxed on the roster: dates change rarely between edits.
     */
     cooldownSeconds: 90,
+    avatar: { kind: "icon", name: "CalendarCheck" },
     personaMarkdown: `---
 name: Date Checker
 color: "#65a30d"
@@ -301,12 +432,14 @@ export const seedBuiltInPersonas = mutation({
           existing.personaMarkdown !== builtIn.personaMarkdown ||
           existing.name !== builtIn.name ||
           existing.color !== builtIn.color ||
-          existing.cooldownSeconds !== builtIn.cooldownSeconds;
+          existing.cooldownSeconds !== builtIn.cooldownSeconds ||
+          !isSameAvatar(existing.avatar, builtIn.avatar);
         if (isFixtureDrifted) {
           await ctx.db.patch(existing._id, {
             name: builtIn.name,
             color: builtIn.color,
             cooldownSeconds: builtIn.cooldownSeconds,
+            avatar: builtIn.avatar,
             personaMarkdown: builtIn.personaMarkdown,
             updatedAtMs: nowMs,
           });
@@ -419,6 +552,44 @@ const MAX_COOLDOWN_SECONDS = 600;
   and markdown never drift; frontmatter is still never parsed inside
   mutations (§4.5). Omitted typed args leave the source row's values.
 */
+/*
+  Work out what a save does to a session row's thumbnail. Returns the patch
+  to spread (empty when the save leaves the thumbnail alone; an explicit
+  undefined removes the field, which is the one place a patch carries one on
+  purpose) and the old thumbnail when it is replaced, so its image file can
+  be deleted after the patch lands.
+*/
+async function resolveAvatarChange(
+  ctx: MutationCtx,
+  {
+    requested,
+    targetRow,
+  }: {
+    requested: StoredPersonaAvatar | null | undefined;
+    targetRow: Doc<"agents">;
+  },
+): Promise<{
+  patch: { avatar?: StoredPersonaAvatar | undefined };
+  replaced: Doc<"agents">["avatar"];
+}> {
+  if (requested === undefined) {
+    return { patch: {}, replaced: undefined };
+  }
+  let nextAvatar: Doc<"agents">["avatar"];
+  if (requested === null) {
+    const shadowedSlug = getShadowedBuiltInSlug(targetRow);
+    const builtInRow = shadowedSlug === null ? null : await findPersonaBySlug(ctx, shadowedSlug);
+    nextAvatar = builtInRow?.avatar;
+  } else {
+    await assertValidPersonaAvatar(ctx, { avatar: requested, allowedOwnerRowId: targetRow._id });
+    nextAvatar = requested;
+  }
+  if (isSameAvatar(targetRow.avatar, nextAvatar)) {
+    return { patch: {}, replaced: undefined };
+  }
+  return { patch: { avatar: nextAvatar }, replaced: targetRow.avatar };
+}
+
 export const updatePersonaMarkdown = mutation({
   args: {
     slug: v.string(),
@@ -427,6 +598,11 @@ export const updatePersonaMarkdown = mutation({
     name: v.optional(v.string()),
     color: v.optional(v.string()),
     cooldownSeconds: v.optional(v.number()),
+    /*
+      Omitted: keep the thumbnail. null: clear it (a copy of a built-in
+      falls back to the built-in's icon).
+    */
+    avatar: v.optional(personaAvatarInputValidator),
   },
   returns: v.object({ savedSlug: v.string() }),
   handler: async (ctx, args) => {
@@ -471,11 +647,17 @@ export const updatePersonaMarkdown = mutation({
       if (row.createdBySessionId !== ownerId) {
         throw new Error("This persona belongs to a different session.");
       }
+      const avatarChange = await resolveAvatarChange(ctx, {
+        requested: args.avatar,
+        targetRow: row,
+      });
       await ctx.db.patch(row._id, {
         personaMarkdown: args.personaMarkdown,
         ...typedFieldChanges,
+        ...avatarChange.patch,
         updatedAtMs: nowMs,
       });
+      await deletePersonaAvatarImage(ctx, avatarChange.replaced);
       return { savedSlug: row.slug };
     }
 
@@ -488,13 +670,27 @@ export const updatePersonaMarkdown = mutation({
     });
     const existingCopy = await findPersonaBySlug(ctx, copySlug);
     if (existingCopy !== null) {
+      const avatarChange = await resolveAvatarChange(ctx, {
+        requested: args.avatar,
+        targetRow: existingCopy,
+      });
       await ctx.db.patch(existingCopy._id, {
         personaMarkdown: args.personaMarkdown,
         ...typedFieldChanges,
+        ...avatarChange.patch,
         updatedAtMs: nowMs,
       });
+      await deletePersonaAvatarImage(ctx, avatarChange.replaced);
       return { savedSlug: copySlug };
     }
+    /*
+      A new copy starts with the built-in's thumbnail unless the save sets one.
+    */
+    if (args.avatar !== undefined && args.avatar !== null) {
+      await assertValidPersonaAvatar(ctx, { avatar: args.avatar, allowedOwnerRowId: null });
+    }
+    const copyAvatar =
+      args.avatar === undefined || args.avatar === null ? row.avatar : args.avatar;
     await ctx.db.insert("agents", {
       slug: copySlug,
       name: row.name,
@@ -503,6 +699,7 @@ export const updatePersonaMarkdown = mutation({
       personaMarkdown: args.personaMarkdown,
       cooldownSeconds: row.cooldownSeconds,
       ...typedFieldChanges,
+      ...(copyAvatar !== undefined ? { avatar: copyAvatar } : {}),
       isBuiltIn: false,
       createdBySessionId: ownerId,
       createdAtMs: nowMs,
@@ -542,6 +739,7 @@ export const resetPersonaToBuiltIn = mutation({
       throw new Error("This persona is not a copy of a built-in — delete it instead.");
     }
     await ctx.db.delete(row._id);
+    await deletePersonaAvatarImage(ctx, row.avatar);
     return { builtInSlug };
   },
 });
@@ -639,6 +837,7 @@ export const createPersona = mutation({
     color: v.string(),
     cooldownSeconds: v.number(),
     personaMarkdown: v.string(),
+    avatar: v.optional(storedPersonaAvatarValidator),
   },
   returns: v.object({ slug: v.string() }),
   handler: async (ctx, args) => {
@@ -675,6 +874,9 @@ export const createPersona = mutation({
       ownerId,
       name: trimmedName,
     });
+    if (args.avatar !== undefined) {
+      await assertValidPersonaAvatar(ctx, { avatar: args.avatar, allowedOwnerRowId: null });
+    }
     const nowMs = Date.now();
     await ctx.db.insert("agents", {
       slug,
@@ -683,6 +885,7 @@ export const createPersona = mutation({
       capabilityMode: "advisory",
       personaMarkdown: args.personaMarkdown,
       cooldownSeconds: args.cooldownSeconds,
+      ...(args.avatar !== undefined ? { avatar: args.avatar } : {}),
       isBuiltIn: false,
       createdBySessionId: ownerId,
       createdAtMs: nowMs,
@@ -714,6 +917,7 @@ export const deletePersona = mutation({
       throw new Error("This persona belongs to a different session.");
     }
     await ctx.db.delete(row._id);
+    await deletePersonaAvatarImage(ctx, row.avatar);
     return null;
   },
 });
@@ -733,6 +937,7 @@ const personaPayloadValidator = v.object({
   cooldownSeconds: v.number(),
   isBuiltIn: v.optional(v.boolean()),
   isUserCreated: v.optional(v.boolean()),
+  avatar: v.optional(personaAvatarPayloadValidator),
 });
 
 interface PersonaPayload {
@@ -752,9 +957,17 @@ interface PersonaPayload {
     the one surface that offers delete vs reset; the runner doesn't care.
   */
   isUserCreated?: boolean;
+  /*
+    Thumbnail, images resolved to a serving URL. Absent: initials fallback.
+  */
+  avatar?: PersonaAvatarPayload;
 }
 
-function toPersonaPayload(row: Doc<"agents">): PersonaPayload {
+async function toPersonaPayload(
+  ctx: QueryCtx,
+  row: Doc<"agents">,
+): Promise<PersonaPayload> {
+  const avatar = await toPersonaAvatarPayload(ctx, row.avatar);
   return {
     slug: row.slug,
     name: row.name,
@@ -763,6 +976,7 @@ function toPersonaPayload(row: Doc<"agents">): PersonaPayload {
     personaMarkdown: row.personaMarkdown,
     cooldownSeconds: row.cooldownSeconds,
     isBuiltIn: row.isBuiltIn !== false,
+    ...(avatar !== undefined ? { avatar } : {}),
   };
 }
 
@@ -813,7 +1027,7 @@ export const listPersonas = query({
       ...builtIns.filter((row) => !shadowedSlugs.has(row.slug)),
       ...sessionCopies,
     ];
-    return visibleRows
+    const sortedEntries = visibleRows
       .map((row) => {
         /*
           getShadowedBuiltInSlug is pure string mechanics; a session row is a
@@ -828,8 +1042,13 @@ export const listPersonas = query({
           isUserCreated: row.isBuiltIn === false && !isShadowingCopy,
         };
       })
-      .sort((a, b) => (a.sortKey < b.sortKey ? -1 : 1))
-      .map((entry) => ({ ...toPersonaPayload(entry.row), isUserCreated: entry.isUserCreated }));
+      .sort((a, b) => (a.sortKey < b.sortKey ? -1 : 1));
+    return await Promise.all(
+      sortedEntries.map(async (entry) => ({
+        ...(await toPersonaPayload(ctx, entry.row)),
+        isUserCreated: entry.isUserCreated,
+      })),
+    );
   },
 });
 
@@ -850,7 +1069,11 @@ export const getPersonasBySlugs = query({
         rows.push(row);
       }
     }
-    return rows.sort((a, b) => (a.slug < b.slug ? -1 : 1)).map(toPersonaPayload);
+    return await Promise.all(
+      rows
+        .sort((a, b) => (a.slug < b.slug ? -1 : 1))
+        .map((row) => toPersonaPayload(ctx, row)),
+    );
   },
 });
 

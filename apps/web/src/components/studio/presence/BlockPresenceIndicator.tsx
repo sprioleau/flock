@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { SparklesIcon } from "lucide-react";
+import { AgentAvatar, usePersonaAvatars } from "@/components/studio/personas/AgentAvatar";
 import { FINDING_DWELL_MS } from "@/lib/personas/finding-presentation";
 import { useOptionalPresenceRoster, type PresenceRosterEntry } from "@/lib/presence";
 import { cn } from "@/lib/utils";
@@ -143,6 +144,17 @@ export function BlockPresenceIndicator({
   const revealedPersonaUserIds = useRevealedPersonaSelections({
     personaUserIds: pendingPersonaUserIds,
   });
+  /*
+    Thumbnails for personas on this block. Same query args on every block
+    share one subscription, so this stays one read per canvas.
+  */
+  const personaSlugsHere = (roster ?? []).flatMap((entry) => {
+    const slug = extractPersonaSlugFromPresenceUserId(entry.userId);
+    const isOnThisBlock =
+      entry.data.selectedBlockId === blockId || entry.data.editingBlockId === blockId;
+    return slug !== null && entry.isOnline && isOnThisBlock ? [slug] : [];
+  });
+  const avatarsBySlug = usePersonaAvatars(personaSlugsHere);
 
   if (roster === null) {
     return null;
@@ -198,7 +210,16 @@ export function BlockPresenceIndicator({
             data-testid="block-presence-label"
             data-presence-strength={isEditingHere ? "editing" : "selected"}
           >
-            {entry.data.isAgent === true && <SparklesIcon className="size-2.5 shrink-0" />}
+            {extractPersonaSlugFromPresenceUserId(entry.userId) !== null ? (
+              <AgentAvatar
+                name={entry.data.name}
+                color={entry.data.color}
+                avatar={avatarsBySlug.get(extractPersonaSlugFromPresenceUserId(entry.userId) ?? "")}
+                size={12}
+              />
+            ) : (
+              entry.data.isAgent === true && <SparklesIcon className="size-2.5 shrink-0" />
+            )}
             {entry.data.isAgent === true && isEditingHere
               ? `${entry.data.name} is editing…`
               : entry.data.name}
