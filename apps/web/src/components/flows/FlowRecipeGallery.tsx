@@ -23,6 +23,7 @@ type RecipeSummary = {
   id: string;
   title: string;
   description: string;
+  howTo: string;
   steps: FlowNodeKind[];
   credits: number;
 };
@@ -54,6 +55,7 @@ export function FlowRecipeGallery({
         id: recipe.id,
         title: recipe.title,
         description: recipe.description,
+        howTo: recipe.howTo,
         ...summarizeRecipe({ graph: recipe.createGraph() }),
       })),
     [],
@@ -98,6 +100,7 @@ export function FlowRecipeGallery({
             <div className="flex flex-1 flex-col gap-1">
               <h3 className="text-sm font-medium">{recipe.title}</h3>
               <p className="text-sm text-muted-foreground">{recipe.description}</p>
+              <p className="text-xs text-muted-foreground">{recipe.howTo}</p>
             </div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs text-muted-foreground tabular-nums">

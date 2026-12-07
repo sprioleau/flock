@@ -41,4 +41,9 @@ describe.each(FLOW_RECIPES)("$title", (recipe) => {
     const positions = graph.nodes.map((node) => `${node.position.x},${node.position.y}`);
     expect(new Set(positions).size).toBe(positions.length);
   });
+
+  it("keeps its instructions on the card, not on the canvas", () => {
+    expect(graph.nodes.some((node) => node.kind === "note")).toBe(false);
+    expect(recipe.howTo).toMatch(/Run flow/);
+  });
 });

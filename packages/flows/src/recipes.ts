@@ -7,13 +7,18 @@ import type { FlowEdge, FlowGraph, FlowNode, FlowPortType } from "./model";
 
   Recipes are written as nodes and wires only; positions come from the
   same Clean up layout an agent's flow gets, so they always read left to
-  right. A note above each one says how to use it.
+  right. The gallery card says how to use each one, so the canvas holds
+  only the flow itself.
 */
 
 export type FlowRecipe = {
   id: string;
   title: string;
   description: string;
+  /*
+    The one thing to change before pressing Run flow, shown on the card.
+  */
+  howTo: string;
   createGraph: () => FlowGraph;
 };
 
@@ -57,31 +62,22 @@ const LAYOUT_SIZES: Partial<Record<FlowNode["kind"], { width: number; height: nu
   router: { width: 280, height: 200 },
 };
 
-function buildRecipeGraph({ nodes, edges, note }: { nodes: RecipeNode[]; edges: FlowEdge[]; note: string }): FlowGraph {
+function buildRecipeGraph({ nodes, edges }: { nodes: RecipeNode[]; edges: FlowEdge[] }): FlowGraph {
   const placed = nodes.map((node) => ({ ...node, position: node.position ?? { x: 0, y: 0 } }) as FlowNode);
   const sizes = Object.fromEntries(
     placed.map((node) => [node.id, LAYOUT_SIZES[node.kind] ?? { width: 280, height: 240 }]),
   );
   const positions = layoutFlowGraph({ graph: { nodes: placed, edges }, sizes });
-  const laidOut = placed.map((node) => ({ ...node, position: positions[node.id] ?? node.position }));
-  const top = Math.min(...laidOut.map((node) => node.position.y));
-  const left = Math.min(...laidOut.map((node) => node.position.x));
-  const noteNode: FlowNode = {
-    id: "how-to",
-    kind: "note",
-    position: { x: left, y: top - 200 },
-    data: { text: note },
-  };
-  return { nodes: [noteNode, ...laidOut], edges };
+  return { nodes: placed.map((node) => ({ ...node, position: positions[node.id] ?? node.position })), edges };
 }
 
 const campaignCopyKit: FlowRecipe = {
   id: "campaign-copy-kit",
   title: "Campaign copy kit",
   description: "One brief becomes subject lines, preview text and the email's headline and body, in your voice.",
+  howTo: "Change the brief, then press Run flow. Switch off any line you don't want to keep.",
   createGraph: () =>
     buildRecipeGraph({
-      note: "Change the brief, then press Run flow. Each Prompt writes one part of the email; switch list items off on any wire to keep only the ones you like.",
       nodes: [
         { id: "brief", kind: "text", data: { text: "Winter sale: 20% off every jacket through Sunday." } },
         { id: "brand", kind: "brand", data: {} },
@@ -125,9 +121,9 @@ const productInPoses: FlowRecipe = {
   id: "product-in-poses",
   title: "Product in poses",
   description: "Your product photo placed in several settings at once, ready for a product grid.",
+  howTo: "Pick your product photo, then press Run flow. Each setting on the Scene node makes one picture.",
   createGraph: () =>
     buildRecipeGraph({
-      note: "Pick your product photo in the Image node. Each value of {setting} makes one picture; add or remove values on the Text node.",
       nodes: [
         { id: "product", kind: "image", title: "Your product", data: { source: { kind: "none" } } },
         {
@@ -158,9 +154,9 @@ const consistentCharacter: FlowRecipe = {
   id: "consistent-character",
   title: "Consistent character",
   description: "One character or mascot, kept the same across a set of new scenes.",
+  howTo: "Pick a clear picture of your character, then press Run flow.",
   createGraph: () =>
     buildRecipeGraph({
-      note: "Pick a clear picture of your character in the Image node. The Prompt writes the scenes; every image uses your picture as its reference.",
       nodes: [
         { id: "character", kind: "image", title: "Your character", data: { source: { kind: "none" } } },
         { id: "theme", kind: "text", title: "Theme", data: { text: "Getting ready for a cozy winter weekend." } },
@@ -190,9 +186,9 @@ const heroBanner: FlowRecipe = {
   id: "hero-banner",
   title: "Hero banner",
   description: "A headline and a matching picture, cropped to 1200 × 600 with your logo and the headline on it.",
+  howTo: "Change the brief, then press Run flow. Set the logo corner and text on the Compose node.",
   createGraph: () =>
     buildRecipeGraph({
-      note: "Change the brief and press Run flow. Compose puts your brand's logo in a corner and the headline on the picture; change both on the Compose node.",
       nodes: [
         { id: "brief", kind: "text", data: { text: "Winter sale: 20% off every jacket through Sunday." } },
         { id: "brand", kind: "brand", data: {} },
@@ -235,9 +231,9 @@ const cleanProductShot: FlowRecipe = {
   id: "clean-product-shot",
   title: "Clean product shot",
   description: "Your product on a plain studio background, cropped square for a product block.",
+  howTo: "Pick your product photo, then press Run flow. Change the background on the Studio node.",
   createGraph: () =>
     buildRecipeGraph({
-      note: "Pick your product photo in the Image node and press Run flow. Change the background in the Text node.",
       nodes: [
         { id: "product", kind: "image", title: "Your product", data: { source: { kind: "none" } } },
         {
