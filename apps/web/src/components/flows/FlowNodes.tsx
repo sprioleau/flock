@@ -54,18 +54,18 @@ export function RunDebugPanel({ flowId, nodeId }: { flowId: ReturnType<typeof us
     return null;
   }
   return (
-    <Collapsible defaultOpen className="nodrag nowheel rounded-md border bg-muted/40 text-xs" data-testid="flow-debug-panel">
+    <Collapsible className="nodrag nowheel rounded-md border bg-muted/40 text-xs" data-testid="flow-debug-panel">
       <CollapsibleTrigger className="group/debug flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50">
         <ChevronRightIcon
           aria-hidden="true"
           className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[panel-open]/debug:rotate-90"
         />
-        <span className="font-medium">Debug</span>
+        <span className="font-medium">Inspect</span>
         {latestRun === null ? (
           <span className="text-muted-foreground">No runs yet</span>
         ) : (
           <>
-            <Badge variant={latestRun.status === "failed" ? "destructive" : "secondary"}>
+            <Badge variant={latestRun.status === "failed" ? "destructive" : "success"}>
               {latestRun.status === "failed" ? "Failed" : "Succeeded"}
             </Badge>
             {latestRun.isMockRun && <Badge variant="outline">Mock</Badge>}
