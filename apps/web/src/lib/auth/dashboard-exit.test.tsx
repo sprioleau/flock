@@ -47,7 +47,7 @@ vi.mock("react", async () => {
   };
 });
 
-import { DASHBOARD_PATH } from "./config";
+import { EMAILS_PATH } from "./config";
 import { DashboardLinkFallback } from "./DashboardLinkFallback";
 import { UserButton } from "./UserButton";
 
@@ -93,7 +93,7 @@ function collectElements(node: ReactNode): ElementWithProps[] {
 }
 
 function findDashboardLinks(node: ReactNode): ElementWithProps[] {
-  return collectElements(node).filter((element) => element.props.href === DASHBOARD_PATH);
+  return collectElements(node).filter((element) => element.props.href === EMAILS_PATH);
 }
 
 /*

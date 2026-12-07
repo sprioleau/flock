@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/app-shell/AppShell";
-import { BrandSubNav } from "@/components/brand/BrandSubNav";
 
 export const metadata: Metadata = {
   title: "Brand — Flock",
@@ -9,18 +8,9 @@ export const metadata: Metadata = {
 };
 
 /*
-  The /brand workspace chrome: the app rail (AppShell) on the far left, the
-  section sub-nav next to it, and the selected section's content filling the
-  rest. Both navs live here so they persist while only the content column
-  swaps between sections.
+  The /brand workspace chrome. Its sections are listed under Brand in the
+  app sidebar, so the layout only has to hold the selected section.
 */
 export default function BrandLayout({ children }: { children: ReactNode }) {
-  return (
-    <AppShell>
-      <div className="flex h-full min-w-0">
-        <BrandSubNav />
-        <div className="min-w-0 flex-1 overflow-y-auto">{children}</div>
-      </div>
-    </AppShell>
-  );
+  return <AppShell>{children}</AppShell>;
 }

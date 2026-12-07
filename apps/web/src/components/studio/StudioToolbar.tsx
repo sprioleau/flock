@@ -1,6 +1,7 @@
 "use client";
 
 import { Redo2Icon, Undo2Icon } from "lucide-react";
+import { AppMenu } from "@/components/app-shell/AppMenu";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { DashboardLinkFallback } from "@/lib/auth/DashboardLinkFallback";
@@ -70,6 +71,11 @@ export function StudioToolbar({
         cluster starve it to nothing.
       */}
       <div className="flex min-w-0 shrink items-center gap-2 overflow-hidden">
+        {/*
+          The way back out of the full-screen editor: Home, Emails, Flows
+          and Brand behind the Flock logo.
+        */}
+        <AppMenu />
         {leading}
         {/*
           ONE Brand menu (owner, toolbar option A): the theme list, then

@@ -2,7 +2,7 @@
 
 import { api } from "@convex/_generated/api";
 import { useMutation, useQuery } from "convex/react";
-import { LogInIcon, PaletteIcon, PlusIcon, SparklesIcon } from "lucide-react";
+import { LogInIcon, PlusIcon, SparklesIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -17,8 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { BRAND_PATH, LOGIN_PATH, STUDIO_PATH } from "@/lib/auth/config";
-import { UserButton } from "@/lib/auth/UserButton";
+import { LOGIN_PATH, STUDIO_PATH } from "@/lib/auth/config";
 import { useFlockAuth } from "@/lib/auth/use-flock-auth";
 import { getOrCreateSessionId } from "@/lib/session";
 import { CanvasCard, type CanvasCardEntry } from "./CanvasCard";
@@ -140,7 +139,7 @@ export function DashboardShell() {
   }, [deleteCanvas, deleteTarget, sessionId]);
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col gap-8 px-6 py-10">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-6 py-10">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">Your emails</h1>
@@ -160,27 +159,19 @@ export function DashboardShell() {
         </div>
         <div className="flex items-center gap-2">
           {/*
-            UserButton renders nothing without an identity, so a signed-out
-            visitor who reached this URL directly (a bookmark, a link) would
-            otherwise have no way in from the page that is telling them to
-            sign in. This is an offer, never a gate — "New email" stays right
-            next to it and still works.
+            The account menu lives in the sidebar, but it has nothing to say
+            to a visitor the server cannot name. They still need a way in
+            from the page telling them to sign in. An offer, never a gate.
           */}
           {attribution === "unattributed" ? (
             <Button variant="outline" nativeButton={false} render={<Link href={LOGIN_PATH} />}>
               Sign in
             </Button>
-          ) : (
-            <UserButton />
-          )}
+          ) : null}
           {/*
             nativeButton={false}: this renders an <a>, not a <button>. Base UI
             warns otherwise, and in a production build that warning throws.
           */}
-          <Button variant="outline" nativeButton={false} render={<Link href={BRAND_PATH} />}>
-            <PaletteIcon />
-            Brand
-          </Button>
           <Button nativeButton={false} render={<Link href={STUDIO_PATH} />}>
             <PlusIcon />
             New email
@@ -301,7 +292,7 @@ export function DashboardShell() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </main>
+    </div>
   );
 }
 

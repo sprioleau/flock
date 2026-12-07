@@ -15,7 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { DASHBOARD_PATH } from "./config";
+import { EMAILS_PATH } from "./config";
 import { useFlockAuth } from "./use-flock-auth";
 import { willRenderUserMenu } from "./user-menu-visibility";
 
@@ -196,7 +196,7 @@ export function UserButton() {
             size="sm"
             className="w-full justify-start"
             nativeButton={false}
-            render={<Link href={DASHBOARD_PATH} />}
+            render={<Link href={EMAILS_PATH} />}
             data-testid="user-button-dashboard-link"
           >
             Your emails

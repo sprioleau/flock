@@ -50,11 +50,22 @@ export const START_PATH = "/start";
 export const STUDIO_PATH = "/studio";
 
 /*
-  Home base: everything this identity owns. This is where an existing user
-  belongs after signing in — dropping them straight into a NEW blank draft
-  (which is what /studio does) hides the work they came back for.
+  Home base: the start page with recent emails, flows and the brand. This is
+  where an existing user belongs after signing in. Dropping them straight
+  into a NEW blank draft (which is what /studio does) hides the work they
+  came back for. The old /dashboard address forwards here.
 */
-export const DASHBOARD_PATH = "/dashboard";
+export const DASHBOARD_PATH = "/home";
+
+/*
+  Every email this identity owns, as a grid.
+*/
+export const EMAILS_PATH = "/emails";
+
+/*
+  The Flows index; a flow itself opens at /flows/<id>.
+*/
+export const FLOWS_PATH = "/flows";
 
 /*
   The immersive brand workspace (brand-memory §1): the brand kit promoted from

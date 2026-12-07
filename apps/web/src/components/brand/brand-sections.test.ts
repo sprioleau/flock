@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  activeBrandSectionSlug,
   BRAND_SECTIONS,
   DEFAULT_BRAND_SECTION,
   resolveBrandSection,
@@ -41,5 +42,18 @@ describe("resolveBrandSection", () => {
     for (const section of BRAND_SECTIONS) {
       expect(section.slug).toBe(section.id);
     }
+  });
+});
+
+describe("activeBrandSectionSlug", () => {
+  it("lights up the section the page is showing, including bare /brand", () => {
+    expect(activeBrandSectionSlug("/brand")).toBe("email-design");
+    expect(activeBrandSectionSlug("/brand/colors")).toBe("colors");
+    expect(activeBrandSectionSlug("/brand/nonsense")).toBe("email-design");
+  });
+
+  it("lights up nothing away from the brand page", () => {
+    expect(activeBrandSectionSlug("/home")).toBeNull();
+    expect(activeBrandSectionSlug("/brandnew")).toBeNull();
   });
 });

@@ -1,0 +1,163 @@
+"use client";
+
+import {
+  ChevronsUpDownIcon,
+  CoinsIcon,
+  LogOutIcon,
+  MonitorIcon,
+  MoonIcon,
+  SettingsIcon,
+  SunIcon,
+  UserRoundIcon,
+} from "lucide-react";
+import { useTheme } from "next-themes";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useFlockAuth } from "@/lib/auth/use-flock-auth";
+import { useProfile } from "@/lib/profile";
+import { ProfileAvatar } from "./ProfileAvatar";
+import { SettingsDialog, type SettingsSection } from "./SettingsDialog";
+
+/*
+  The bottom of the sidebar: who you are and everything about your account.
+
+  The row shows the name collaborators see and, under it, either the email
+  you signed in with or that this work only lives in this browser. Clicking
+  it opens the account menu (Profile, Settings, Theme, Sign out), the pattern
+  most work apps use. A guest also gets a plain "Save your work" card above
+  it, because that is the one thing they should do next.
+*/
+export function AccountArea() {
+  const auth = useFlockAuth();
+  const profile = useProfile();
+  const { theme, setTheme } = useTheme();
+  const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
+
+  const isGuest = auth.isEnabled && auth.isUnclaimed;
+  const isSignedIn = auth.identity !== null && auth.identity !== undefined && !auth.identity.isAnonymous;
+  const subtitle = isSignedIn
+    ? auth.identity?.email
+    : isGuest
+      ? "Guest"
+      : "Saved in this browser";
+
+  return (
+    <div className="flex flex-col gap-2">
+      {isGuest && (
+        <div className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3">
+          <p className="text-xs text-muted-foreground">
+            Your work lives in this browser only. Add an email to keep it on every device.
+          </p>
+          <Button size="sm" onClick={() => setSettingsSection("account")}>
+            Save your work
+          </Button>
+        </div>
+      )}
+
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          className="flex w-full items-center gap-2.5 rounded-md p-1.5 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-muted"
+          data-testid="account-menu-trigger"
+        >
+          <ProfileAvatar profile={profile} />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-sm font-medium">{profile?.name ?? " "}</span>
+            <span className="truncate text-xs text-muted-foreground">{subtitle}</span>
+          </span>
+          <ChevronsUpDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="top" align="start" sideOffset={6} className="w-64">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className="flex items-center gap-2.5 py-2">
+              <ProfileAvatar profile={profile} />
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate text-sm font-medium text-foreground">{profile?.name}</span>
+                <span className="truncate text-xs font-normal text-muted-foreground">{subtitle}</span>
+              </span>
+            </DropdownMenuLabel>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuItem onClick={() => setSettingsSection("profile")}>
+              <UserRoundIcon />
+              Profile
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setSettingsSection("appearance")}>
+              <SettingsIcon />
+              Settings
+            </DropdownMenuItem>
+            {auth.credits !== null && auth.credits !== undefined && (
+              <DropdownMenuItem onClick={() => setSettingsSection("credits")}>
+                <CoinsIcon />
+                Credits
+                <span className="ml-auto text-xs text-muted-foreground">
+                  {auth.credits.remaining} of {auth.credits.limit} left
+                </span>
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <ThemeIcon theme={theme} />
+                Theme
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuRadioGroup value={theme ?? "system"} onValueChange={(value) => setTheme(value)}>
+                  <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="system">Match my system</DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          </DropdownMenuGroup>
+          {(isSignedIn || isGuest) && <DropdownMenuSeparator />}
+          {isSignedIn && (
+            /*
+              Only for a claimed account: signing out of a guest identity
+              would strand its work behind a key nothing can reach again.
+            */
+            <DropdownMenuItem onClick={() => void auth.signOut()}>
+              <LogOutIcon />
+              Sign out
+            </DropdownMenuItem>
+          )}
+          {isGuest && (
+            <DropdownMenuItem onClick={() => setSettingsSection("account")}>
+              <UserRoundIcon />
+              Save your work
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <SettingsDialog
+        section={settingsSection}
+        onSectionChange={setSettingsSection}
+        profile={profile}
+      />
+    </div>
+  );
+}
+
+function ThemeIcon({ theme }: { theme: string | undefined }) {
+  if (theme === "light") {
+    return <SunIcon />;
+  }
+  if (theme === "dark") {
+    return <MoonIcon />;
+  }
+  return <MonitorIcon />;
+}

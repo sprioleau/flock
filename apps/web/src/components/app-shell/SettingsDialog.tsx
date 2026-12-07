@@ -1,0 +1,281 @@
+"use client";
+
+import { CoinsIcon, PaletteIcon, UserRoundIcon, KeyRoundIcon, type LucideIcon } from "lucide-react";
+import { useTheme } from "next-themes";
+import { useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useFlockAuth } from "@/lib/auth/use-flock-auth";
+import { initialsFor } from "@/lib/initials";
+import { saveDisplayName, type Profile } from "@/lib/profile";
+import { cn } from "@/lib/utils";
+import { ProfileAvatar } from "./ProfileAvatar";
+
+export type SettingsSection = "profile" | "appearance" | "credits" | "account";
+
+const SECTIONS: readonly { id: SettingsSection; label: string; icon: LucideIcon }[] = [
+  { id: "profile", label: "Profile", icon: UserRoundIcon },
+  { id: "appearance", label: "Appearance", icon: PaletteIcon },
+  { id: "credits", label: "Credits", icon: CoinsIcon },
+  { id: "account", label: "Account", icon: KeyRoundIcon },
+];
+
+/*
+  One Settings window with its sections down the left. The account menu
+  opens it straight at the section that was picked.
+*/
+export function SettingsDialog({
+  section,
+  onSectionChange,
+  profile,
+}: {
+  section: SettingsSection | null;
+  onSectionChange: (section: SettingsSection | null) => void;
+  profile: Profile | null;
+}) {
+  return (
+    <Dialog
+      open={section !== null}
+      onOpenChange={(isOpen) => {
+        if (!isOpen) {
+          onSectionChange(null);
+        }
+      }}
+    >
+      <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-2xl">
+        <DialogTitle className="sr-only">Settings</DialogTitle>
+        <DialogDescription className="sr-only">Your profile, appearance, credits and account.</DialogDescription>
+        <div className="flex min-h-96">
+          <nav aria-label="Settings sections" className="flex w-44 shrink-0 flex-col gap-0.5 border-r bg-muted/30 p-2">
+            <p className="px-2.5 pt-1 pb-2 text-xs font-medium text-muted-foreground">Settings</p>
+            {SECTIONS.map((item) => {
+              const isActive = item.id === section;
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-current={isActive ? "page" : undefined}
+                  onClick={() => onSectionChange(item.id)}
+                  className={cn(
+                    "flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                    isActive ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                  )}
+                >
+                  <Icon className="size-4" aria-hidden />
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+          <div className="min-w-0 flex-1 p-6">
+            {section === "profile" && <ProfileSection profile={profile} />}
+            {section === "appearance" && <AppearanceSection />}
+            {section === "credits" && <CreditsSection />}
+            {section === "account" && <AccountSection />}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function SectionHeading({ title, description }: { title: string; description: string }) {
+  return (
+    <div className="mb-5 flex flex-col gap-1">
+      <h2 className="text-base font-semibold">{title}</h2>
+      <p className="text-sm text-muted-foreground">{description}</p>
+    </div>
+  );
+}
+
+function ProfileSection({ profile }: { profile: Profile | null }) {
+  const [draftName, setDraftName] = useState(profile?.hasCustomName === true ? profile.name : "");
+  const [isSaved, setIsSaved] = useState(false);
+  const previewName = draftName.trim().length > 0 ? draftName.trim() : (profile?.generatedName ?? "");
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    saveDisplayName(draftName);
+    setIsSaved(true);
+  }
+
+  return (
+    <form className="flex flex-col gap-5" onSubmit={handleSubmit}>
+      <SectionHeading
+        title="Profile"
+        description="How you show up when you edit an email with other people."
+      />
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="settings-display-name">Display name</Label>
+        <Input
+          id="settings-display-name"
+          value={draftName}
+          placeholder={profile?.generatedName}
+          onChange={(event) => {
+            setDraftName(event.target.value);
+            setIsSaved(false);
+          }}
+          maxLength={40}
+        />
+        <p className="text-xs text-muted-foreground">Leave it empty to use your generated name.</p>
+      </div>
+      <div className="flex flex-col gap-2">
+        <span className="text-sm font-medium">Preview</span>
+        <div className="flex items-center gap-3 rounded-lg border p-3">
+          <ProfileAvatar profile={profile === null ? null : { ...profile, name: previewName, initials: initialsFor(previewName) }} />
+          <span
+            className="rounded-full px-2 py-0.5 text-xs font-medium text-white"
+            style={profile === null ? undefined : { backgroundColor: profile.color }}
+          >
+            {previewName}
+          </span>
+          <span className="text-xs text-muted-foreground">Your avatar and cursor label</span>
+        </div>
+      </div>
+      <div className="flex items-center gap-3">
+        <Button type="submit">Save</Button>
+        {isSaved && <span className="text-sm text-muted-foreground">Saved</span>}
+      </div>
+    </form>
+  );
+}
+
+function AppearanceSection() {
+  const { theme, setTheme } = useTheme();
+  return (
+    <div className="flex flex-col gap-5">
+      <SectionHeading title="Appearance" description="Pick how Flock looks on this device." />
+      <div className="flex flex-col gap-2">
+        <span className="text-sm font-medium">Theme</span>
+        <ToggleGroup
+          variant="outline"
+          value={[theme ?? "system"]}
+          onValueChange={(values) => {
+            const next = values[0];
+            if (typeof next === "string") {
+              setTheme(next);
+            }
+          }}
+        >
+          <ToggleGroupItem value="light">Light</ToggleGroupItem>
+          <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
+          <ToggleGroupItem value="system">Match my system</ToggleGroupItem>
+        </ToggleGroup>
+      </div>
+    </div>
+  );
+}
+
+function CreditsSection() {
+  const { credits } = useFlockAuth();
+  return (
+    <div className="flex flex-col gap-5">
+      <SectionHeading
+        title="Credits"
+        description="Every AI step uses credits: writing copy, making images and running flows."
+      />
+      {credits === undefined ? (
+        <p className="text-sm text-muted-foreground">Checking your balance…</p>
+      ) : credits === null ? (
+        <p className="text-sm text-muted-foreground">Sign in to see your daily allowance.</p>
+      ) : (
+        <div className="flex flex-col gap-2 rounded-lg border p-4">
+          <div className="flex items-baseline justify-between">
+            <span className="text-sm font-medium">Today&rsquo;s allowance</span>
+            <span className="text-sm tabular-nums">
+              {credits.remaining} of {credits.limit} left
+            </span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-muted" role="presentation">
+            <div
+              className="h-full rounded-full bg-primary"
+              style={{ width: `${credits.limit === 0 ? 0 : Math.round((credits.remaining / credits.limit) * 100)}%` }}
+            />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Resets {new Date(credits.resetsAtMs).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}.
+            {credits.isClaimedTier ? "" : " Saving your work to an email raises it."}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AccountSection() {
+  const { isEnabled, identity, isUnclaimed, magicLinkRequest, sendMagicLink, signOut } = useFlockAuth();
+  const [email, setEmail] = useState("");
+  const isSending = magicLinkRequest.status === "sending";
+
+  if (!isEnabled) {
+    return (
+      <div className="flex flex-col gap-5">
+        <SectionHeading title="Account" description="Your work is saved in this browser." />
+      </div>
+    );
+  }
+
+  if (identity !== null && identity !== undefined && !identity.isAnonymous) {
+    return (
+      <div className="flex flex-col gap-5">
+        <SectionHeading title="Account" description="Your work follows you to every device you sign in from." />
+        <div className="flex items-center justify-between gap-3 rounded-lg border p-4">
+          <div className="flex min-w-0 flex-col">
+            <span className="text-sm font-medium">Signed in as</span>
+            <span className="truncate text-sm text-muted-foreground">{identity.email}</span>
+          </div>
+          <Button variant="outline" onClick={() => void signOut()}>
+            Sign out
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <SectionHeading
+        title="Save your work"
+        description="Right now your emails, flows, brand and images live in this browser only. Add an email and we'll send a link that keeps them. No password."
+      />
+      {magicLinkRequest.status === "sent" ? (
+        <p className="text-sm text-muted-foreground">
+          Check {magicLinkRequest.email}. Open the link and everything you&rsquo;ve made comes with you.
+        </p>
+      ) : (
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void sendMagicLink({ email });
+          }}
+        >
+          <Label htmlFor="settings-email">Email</Label>
+          <div className="flex gap-2">
+            <Input
+              id="settings-email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              disabled={isSending || !isUnclaimed}
+            />
+            <Button type="submit" disabled={isSending || !isUnclaimed}>
+              {isSending ? "Sending…" : "Email me a link"}
+            </Button>
+          </div>
+          {magicLinkRequest.status === "failed" && (
+            <p role="alert" className="text-sm text-destructive">
+              {magicLinkRequest.message}
+            </p>
+          )}
+        </form>
+      )}
+    </div>
+  );
+}

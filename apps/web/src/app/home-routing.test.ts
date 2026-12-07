@@ -50,11 +50,11 @@ describe("the front door", () => {
 
   it("sends a claimed account to its dashboard", async () => {
     state.visitor = "claimed";
-    expect(await visitHome()).toBe("/dashboard");
+    expect(await visitHome()).toBe("/home");
   });
 
   it("sends everyone to the dashboard when auth is off", async () => {
     state.isEnabled = false;
-    expect(await visitHome()).toBe("/dashboard");
+    expect(await visitHome()).toBe("/home");
   });
 });

@@ -113,3 +113,19 @@ export function resolveBrandSection(slug: string | undefined): BrandSection {
     DEFAULT_BRAND_SECTION
   );
 }
+
+/*
+  Which section a /brand pathname is showing, for the sidebar's highlight.
+  Bare /brand shows the default section, matching resolveBrandSection, so
+  the sidebar and the page never disagree. Null off the brand page.
+*/
+export function activeBrandSectionSlug(pathname: string): string | null {
+  if (pathname === "/brand" || pathname === "/brand/") {
+    return DEFAULT_BRAND_SECTION.slug;
+  }
+  if (!pathname.startsWith("/brand/")) {
+    return null;
+  }
+  const slug = pathname.slice("/brand/".length).split("/")[0];
+  return resolveBrandSection(slug).slug;
+}

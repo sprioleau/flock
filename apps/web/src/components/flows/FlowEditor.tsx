@@ -39,6 +39,7 @@ import {
   type FlowGraph,
   type FlowNodeKind,
 } from "@flock/flows";
+import { AppMenu } from "@/components/app-shell/AppMenu";
 import { Button } from "@/components/ui/button";
 import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
@@ -485,6 +486,7 @@ function FlowCanvas({
         </ReactFlow>
 
         <header className="pointer-events-none absolute top-3 right-3 left-3 flex items-center gap-2">
+          <AppMenu className="pointer-events-auto" />
           <IconButtonTooltip label="Back to all flows" side="bottom">
             <Button
               variant="outline"

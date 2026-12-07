@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AppShell } from "@/components/app-shell/AppShell";
 import { FlowsIndex } from "@/components/flows/FlowsIndex";
 
 export const metadata: Metadata = {
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function FlowsPage() {
-  return <FlowsIndex />;
+  return (
+    <AppShell>
+      <FlowsIndex />
+    </AppShell>
+  );
 }

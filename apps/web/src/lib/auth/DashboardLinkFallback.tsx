@@ -4,7 +4,7 @@ import { MailIcon } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { DASHBOARD_PATH } from "./config";
+import { EMAILS_PATH } from "./config";
 import { useFlockAuth } from "./use-flock-auth";
 import { willRenderUserMenu } from "./user-menu-visibility";
 
@@ -58,7 +58,7 @@ export function DashboardLinkFallback() {
               size="sm"
               aria-label="Your emails"
               nativeButton={false}
-              render={<Link href={DASHBOARD_PATH} />}
+              render={<Link href={EMAILS_PATH} />}
               data-testid="dashboard-link-fallback"
             />
           }
