@@ -12,6 +12,7 @@ import { useFlockAuth } from "@/lib/auth/use-flock-auth";
 import { initialsFor } from "@/lib/initials";
 import { saveDisplayName, type Profile } from "@/lib/profile";
 import { cn } from "@/lib/utils";
+import { rowStateClassName } from "./nav-styles";
 import { ProfileAvatar } from "./ProfileAvatar";
 
 export type SettingsSection = "profile" | "appearance" | "credits" | "account";
@@ -62,7 +63,7 @@ export function SettingsDialog({
                   onClick={() => onSectionChange(item.id)}
                   className={cn(
                     "flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                    isActive ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                    rowStateClassName(isActive),
                   )}
                 >
                   <Icon className="size-4" aria-hidden />

@@ -25,6 +25,7 @@ import { Logo } from "@/components/ui/logo";
 import { BRAND_PATH, DASHBOARD_PATH, EMAILS_PATH, FLOWS_PATH } from "@/lib/auth/config";
 import { cn } from "@/lib/utils";
 import { AccountArea } from "./AccountArea";
+import { rowStateClassName } from "./nav-styles";
 
 /*
   The app's one left sidebar: Home, Emails, Flows and Brand, with Brand's
@@ -79,12 +80,6 @@ const BRAND_SECTION_ICONS: Record<BrandSectionId, LucideIcon> = {
 
 const ROW_CLASSNAME =
   "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
-
-function rowStateClassName(isActive: boolean) {
-  return isActive
-    ? "bg-muted font-medium text-foreground"
-    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground";
-}
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
