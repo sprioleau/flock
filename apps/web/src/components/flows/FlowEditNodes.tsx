@@ -323,6 +323,7 @@ function GroupFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
         minWidth={240}
         minHeight={160}
         position="bottom-right"
+        autoScale={false}
         className="!size-5 !rounded-full !border-0 !bg-transparent"
         onResizeEnd={(_event, params) => {
           void dispatch({

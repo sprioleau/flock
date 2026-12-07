@@ -733,7 +733,6 @@ function FlowCanvas({
                   <IconButtonTooltip key={kind} label={label} side="right">
                     <Button variant="ghost" size="icon-lg" aria-label={label} onClick={() => addNode(kind)}>
                       <Icon
-                        className={kind === "router" ? "-rotate-90" : undefined}
                         style={{
                           color:
                             kind === "note" || kind === "group" || kind === "output"

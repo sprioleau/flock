@@ -1,6 +1,7 @@
 "use client";
 
 import { Handle, NodeResizeControl, Position } from "@xyflow/react";
+import { RouterMergeIcon } from "./router-icon";
 import {
   CropIcon,
   FlagIcon,
@@ -11,7 +12,6 @@ import {
   MessageSquareTextIcon,
   PaletteIcon,
   PlayIcon,
-  SplitIcon,
   SquareDashedIcon,
   StickyNoteIcon,
   Trash2Icon,
@@ -54,10 +54,7 @@ export const NODE_ICONS: Record<FlowNodeKind, LucideIcon> = {
   image: ImageIcon,
   generate: ImagePlusIcon,
   brand: PaletteIcon,
-  /*
-    Turned so its branches point left: many wires in, one out.
-  */
-  router: SplitIcon,
+  router: RouterMergeIcon,
   resize: CropIcon,
   compose: LayoutTemplateIcon,
   output: FlagIcon,
@@ -123,6 +120,12 @@ export function FlowNodeCard({
         minHeight={minHeight}
         position="bottom-right"
         /*
+          React Flow enlarges handles when zoomed out (autoScale), which
+          grew the arc away from the card's corner. The arc is drawn in the
+          card's own coordinates, so it zooms with the card instead.
+        */
+        autoScale={false}
+        /*
           The grip is one arc inside the card's corner, halfway between the
           card's edge and the corner of the content panel, so it reads as
           "this corner moves" and never covers content. The card is the
@@ -160,7 +163,7 @@ export function FlowNodeCard({
         }}
       >
         <Icon
-          className={cn("size-4 shrink-0", node.kind === "router" && "-rotate-90")}
+          className="size-4 shrink-0"
           style={{ color: accent }}
           aria-hidden="true"
         />

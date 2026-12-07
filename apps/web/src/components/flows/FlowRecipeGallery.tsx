@@ -86,7 +86,7 @@ export function FlowRecipeGallery({
                       title={FLOW_NODE_SPECS[kind].label}
                     >
                       <Icon
-                        className={kind === "router" ? "size-3.5 -rotate-90" : "size-3.5"}
+                        className="size-3.5"
                         style={{ color: PORT_COLOR_VARIABLE[type] }}
                         aria-hidden="true"
                       />
