@@ -97,16 +97,15 @@ function TextProperties({ node }: { node: FlowNode }) {
       <FlowTextField node={node} className="min-h-48 resize-y" />
       {!isSource && (
         <section className="flex flex-col gap-1.5" aria-label="Output">
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-muted-foreground">Output</span>
-            {outputText !== undefined && <CopyButton text={outputText} />}
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span>Output</span>
+            {outputText === undefined ? <span>None yet</span> : <CopyButton text={outputText} />}
           </div>
-          <div
-            className="min-h-24 rounded-md border border-dashed px-3 py-2.5 text-sm whitespace-pre-wrap select-text"
-            data-testid="flow-panel-output"
-          >
-            {outputText ?? <span className="text-muted-foreground">Run this node to see its copy here.</span>}
-          </div>
+          {outputText !== undefined && (
+            <div className="rounded-md border px-3 py-2.5 text-sm whitespace-pre-wrap select-text" data-testid="flow-panel-output">
+              {outputText}
+            </div>
+          )}
         </section>
       )}
     </>

@@ -3,7 +3,7 @@
 import { api } from "@convex/_generated/api";
 import type { Node, NodeProps } from "@xyflow/react";
 import { useQuery } from "convex/react";
-import { ChevronRightIcon, LinkIcon, XIcon } from "lucide-react";
+import { ArrowUpRightIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { isRunnableNode, isSourceNode, type FlowNode, type ImageSource } from "@flock/flows";
@@ -13,7 +13,9 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { fileNameFromUrl } from "@/lib/flows/image-library";
 import { useFlowEditor } from "./flow-editor-context";
+import { ImageLibraryPicker } from "./ImageLibraryPicker";
 import { FlowNodeCard } from "./FlowNodeCard";
 import { FlowTextField } from "./FlowTextField";
 
@@ -35,13 +37,18 @@ function TextFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
       <FlowTextField node={node} className="max-h-48 min-h-20 resize-none" />
       {!isSource && (
         <div className="flex flex-col gap-1">
-          <span className="text-xs text-muted-foreground">Output</span>
-          <div
-            className="nowheel max-h-56 min-h-12 overflow-y-auto rounded-md border border-dashed px-2.5 py-2 text-sm whitespace-pre-wrap select-text"
-            data-testid={`flow-output-${node.id}`}
-          >
-            {outputText ?? <span className="text-muted-foreground">Press ▶ to generate.</span>}
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span>Output</span>
+            {outputText === undefined && <span>None yet</span>}
           </div>
+          {outputText !== undefined && (
+            <div
+              className="nowheel max-h-56 overflow-y-auto rounded-md border px-2.5 py-2 text-sm whitespace-pre-wrap select-text"
+              data-testid={`flow-output-${node.id}`}
+            >
+              {outputText}
+            </div>
+          )}
         </div>
       )}
       {isDebugEnabled && !isSource && <RunDebugPanel flowId={flowId} nodeId={node.id} />}
@@ -170,28 +177,32 @@ function ModelCredit({ nodeId }: { nodeId: string }) {
   or their library. Shared by the canvas card and the properties panel.
 */
 export function ImageSourceEditor({ node }: { node: FlowNode }) {
-  const { dispatch, openLightbox, sessionId } = useFlowEditor();
+  const { dispatch, openLightbox } = useFlowEditor();
   const source: ImageSource = node.kind === "image" ? node.data.source : { kind: "none" };
-  const assets = useQuery(api.assets.listForSession, sessionId === null ? "skip" : { sessionId });
-  const libraryImages = (assets ?? []).filter((asset) => asset.mimeType?.startsWith("image/") ?? true);
   const [linkDraft, setLinkDraft] = useState("");
+  const isLinkValid = /^https?:\/\/\S+$/i.test(linkDraft.trim());
 
   function setSource(nextSource: ImageSource) {
     void dispatch({ name: "updateNodeData", input: { id: node.id, data: { source: nextSource } } });
   }
 
+  function applyLink(url: string) {
+    const trimmed = url.trim();
+    if (!/^https?:\/\/\S+$/i.test(trimmed)) {
+      return false;
+    }
+    setSource({ kind: "url", url: trimmed });
+    setLinkDraft("");
+    return true;
+  }
+
   function submitLink(event: FormEvent) {
     event.preventDefault();
-    const url = linkDraft.trim();
-    if (!/^https?:\/\//i.test(url)) {
-      return;
-    }
-    setSource({ kind: "url", url });
-    setLinkDraft("");
+    applyLink(linkDraft);
   }
 
   const imageUrl = source.kind === "none" ? null : source.url;
-  const title = source.kind === "asset" ? (source.name ?? "Library image") : "Linked image";
+  const title = source.kind === "asset" ? (source.name ?? "Library image") : source.kind === "url" ? fileNameFromUrl(source.url) : "";
   return (
     <>
       {imageUrl !== null ? (
@@ -220,42 +231,35 @@ export function ImageSourceEditor({ node }: { node: FlowNode }) {
         </div>
       ) : (
         <div className="flex flex-col gap-2">
+          <ImageLibraryPicker
+            onPick={(item) =>
+              setSource(
+                item.assetId === undefined
+                  ? { kind: "url", url: item.url }
+                  : { kind: "asset", assetId: item.assetId, url: item.url, name: item.name },
+              )
+            }
+          />
           <form className="flex gap-1.5" onSubmit={submitLink}>
             <Input
               className="nodrag h-8 text-sm"
-              placeholder="https://example.com/jacket.png"
+              placeholder="Or paste an image link"
               value={linkDraft}
               onChange={(event) => setLinkDraft(event.target.value)}
+              onPaste={(event) => {
+                /*
+                  A pasted link is used straight away; typing one needs Use.
+                */
+                if (applyLink(event.clipboardData.getData("text"))) {
+                  event.preventDefault();
+                }
+              }}
               aria-label="Image link"
             />
-            <IconButtonTooltip label="Use this link">
-              <Button type="submit" variant="outline" size="icon" className="nodrag" aria-label="Use link">
-                <LinkIcon />
-              </Button>
-            </IconButtonTooltip>
+            <Button type="submit" variant="outline" className="nodrag" disabled={!isLinkValid}>
+              Use
+            </Button>
           </form>
-          <span className="text-xs text-muted-foreground">Or pick from your library</span>
-          {libraryImages.length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              Your library is empty. Images from your brand kit and generated images show up here.
-            </p>
-          ) : (
-            <div className="nodrag nowheel grid max-h-44 grid-cols-3 gap-1.5 overflow-y-auto">
-              {libraryImages.map((asset) => (
-                <button
-                  key={asset._id}
-                  type="button"
-                  className="aspect-square overflow-hidden rounded-md border bg-muted hover:ring-2 hover:ring-primary/40"
-                  title={asset.name}
-                  aria-label={`Use ${asset.name}`}
-                  onClick={() => setSource({ kind: "asset", assetId: asset._id, url: asset.url, name: asset.name })}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={asset.url} alt="" className="size-full object-cover" draggable={false} />
-                </button>
-              ))}
-            </div>
-          )}
         </div>
       )}
     </>
@@ -294,7 +298,19 @@ export function BrandSummary() {
                 <img src={brandKit.logoUrl} alt={`${brandKit.name} logo`} className="h-7 max-w-24 object-contain" />
               </span>
             )}
-            <span className="truncate text-sm font-medium">{brandKit.name}</span>
+            <span className="min-w-0 flex-1 truncate text-sm font-medium">{brandKit.name}</span>
+            <IconButtonTooltip label="Open brand kit: email design, colors, voice">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="nodrag"
+                aria-label="Open brand kit"
+                render={<Link href="/brand" target="_blank" rel="noopener" />}
+                nativeButton={false}
+              >
+                <ArrowUpRightIcon />
+              </Button>
+            </IconButtonTooltip>
           </div>
           {(brandKit.colors?.length ?? 0) > 0 && (
             <div className="flex flex-wrap gap-1" aria-label="Brand colors">

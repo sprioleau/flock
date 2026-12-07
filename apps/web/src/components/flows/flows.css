@@ -66,6 +66,20 @@
   background: var(--card);
 }
 
+/*
+  Selected and focused nodes get an outline in their own port color, set a
+  few pixels outside the card so it reads clearly against any content.
+*/
+.flow-node-selected,
+.flows-canvas .react-flow__node:focus-visible > [data-testid^="flow-node-"] {
+  outline: 2px solid var(--node-accent);
+  outline-offset: 3px;
+}
+
+.flows-canvas .react-flow__node:focus-visible {
+  outline: none;
+}
+
 .flow-node-running {
   box-shadow:
     0 0 0 3px var(--flow-run),
