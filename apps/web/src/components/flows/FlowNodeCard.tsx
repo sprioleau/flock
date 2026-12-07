@@ -1,7 +1,7 @@
 "use client";
 
 import { Handle, NodeResizeControl, Position } from "@xyflow/react";
-import { ImageIcon, LoaderCircleIcon, PaletteIcon, PlayIcon, Trash2Icon, TypeIcon } from "lucide-react";
+import { ImageIcon, LoaderCircleIcon, MoveDiagonal2Icon, PaletteIcon, PlayIcon, Trash2Icon, TypeIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { FLOW_NODE_SPECS, type FlowNode, type FlowPortType } from "@flock/flows";
 import { Button } from "@/components/ui/button";
@@ -69,8 +69,12 @@ export function FlowNodeCard({
       <NodeResizeControl
         minWidth={220}
         minHeight={120}
-        className="!border-0 !bg-transparent"
         position="bottom-right"
+        /*
+          Sit the grip inside the card's rounded corner rather than on it.
+        */
+        className="group/resize flex items-center justify-center rounded-br-lg !border-0 !bg-transparent"
+        style={{ width: 20, height: 20, transform: "translate(-100%, -100%)", cursor: "nwse-resize" }}
         onResizeEnd={(_event, params) => {
           void dispatch({
             name: "resizeNode",
@@ -78,9 +82,9 @@ export function FlowNodeCard({
           });
         }}
       >
-        <span
+        <MoveDiagonal2Icon
           aria-hidden="true"
-          className="absolute right-1 bottom-1 size-2.5 border-r-2 border-b-2 border-muted-foreground/50"
+          className="size-3 text-muted-foreground/60 transition-colors group-hover/resize:text-foreground"
         />
       </NodeResizeControl>
       <header
@@ -150,7 +154,7 @@ export function FlowNodeCard({
           aria-label={`${port.label} output`}
         />
       ))}
-      <div className="flex flex-1 flex-col gap-2 px-3 pb-3">{children}</div>
+      <div className="flex flex-1 flex-col gap-2 px-3 pb-5">{children}</div>
     </div>
   );
 }

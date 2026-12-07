@@ -3,12 +3,15 @@
 import { api } from "@convex/_generated/api";
 import type { Node, NodeProps } from "@xyflow/react";
 import { useQuery } from "convex/react";
-import { LinkIcon, XIcon } from "lucide-react";
+import { ChevronRightIcon, LinkIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { isRunnableNode, isSourceNode, type FlowNode, type ImageSource } from "@flock/flows";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { useFlowEditor } from "./flow-editor-context";
 import { FlowNodeCard } from "./FlowNodeCard";
 import { FlowTextField } from "./FlowTextField";
@@ -50,19 +53,44 @@ export function RunDebugPanel({ flowId, nodeId }: { flowId: ReturnType<typeof us
   if (latestRun === undefined) {
     return null;
   }
-  if (latestRun === null) {
-    return <p className="font-mono text-[11px] text-muted-foreground">debug: no runs yet</p>;
-  }
   return (
-    <details className="nodrag nowheel rounded-md bg-muted/60 p-2 font-mono text-[11px]" open>
-      <summary className="cursor-pointer">
-        debug: {latestRun.status} · {latestRun.modelId}
-        {latestRun.isMockRun ? " (mock)" : ""} · {latestRun.creditCost} credit
-        {latestRun.creditCost === 1 ? "" : "s"}
-      </summary>
-      <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap">{latestRun.resolvedPrompt}</pre>
-      {latestRun.errorMessage !== undefined && <p className="mt-1 text-destructive">{latestRun.errorMessage}</p>}
-    </details>
+    <Collapsible defaultOpen className="nodrag nowheel rounded-md border bg-muted/40 text-xs" data-testid="flow-debug-panel">
+      <CollapsibleTrigger className="group/debug flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50">
+        <ChevronRightIcon
+          aria-hidden="true"
+          className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[panel-open]/debug:rotate-90"
+        />
+        <span className="font-medium">Debug</span>
+        {latestRun === null ? (
+          <span className="text-muted-foreground">No runs yet</span>
+        ) : (
+          <>
+            <Badge variant={latestRun.status === "failed" ? "destructive" : "secondary"}>
+              {latestRun.status === "failed" ? "Failed" : "Succeeded"}
+            </Badge>
+            {latestRun.isMockRun && <Badge variant="outline">Mock</Badge>}
+            <Badge variant="outline" className="ml-auto">
+              {latestRun.creditCost} credit{latestRun.creditCost === 1 ? "" : "s"}
+            </Badge>
+          </>
+        )}
+      </CollapsibleTrigger>
+      {latestRun !== null && (
+        <CollapsibleContent className="flex flex-col gap-2 border-t px-2 py-2">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+            <dt className="text-muted-foreground">Model</dt>
+            <dd className="truncate font-mono text-[11px]" title={latestRun.modelId}>
+              {latestRun.modelId}
+            </dd>
+          </dl>
+          <span className="text-muted-foreground">Prompt sent</span>
+          <ScrollArea className="rounded-md border bg-background [&>[data-slot=scroll-area-viewport]]:max-h-40">
+            <pre className="p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap">{latestRun.resolvedPrompt}</pre>
+          </ScrollArea>
+          {latestRun.errorMessage !== undefined && <p className="text-destructive">{latestRun.errorMessage}</p>}
+        </CollapsibleContent>
+      )}
+    </Collapsible>
   );
 }
 
