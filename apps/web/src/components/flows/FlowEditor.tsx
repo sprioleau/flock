@@ -106,6 +106,13 @@ function toCanvasNodes({
   return graph.nodes.map((flowNode) => {
     const previous = previousById.get(flowNode.id);
     const isDragging = previous?.dragging === true;
+    /*
+      While a resize is in progress React Flow owns the size and updates it
+      every frame; the saved size only takes over again once it is stored.
+    */
+    const isResizing = previous?.resizing === true;
+    const width = isResizing ? previous.width : (flowNode.size?.width ?? FLOW_NODE_DEFAULT_WIDTH);
+    const height = isResizing ? previous.height : flowNode.size?.height;
     return {
       id: flowNode.id,
       type: flowNode.kind,
@@ -113,12 +120,14 @@ function toCanvasNodes({
       data: { flowNode },
       selected: previous?.selected ?? flowNode.id === addedNodeId,
       dragging: isDragging,
+      resizing: isResizing,
       /*
         React Flow keeps a node hidden until it has measured it; dropping
         `measured` on every rebuild would hide the whole canvas.
       */
       ...(previous?.measured === undefined ? {} : { measured: previous.measured }),
-      ...(flowNode.size === undefined ? {} : { width: flowNode.size.width, height: flowNode.size.height }),
+      ...(width === undefined ? {} : { width }),
+      ...(height === undefined ? {} : { height }),
     };
   });
 }

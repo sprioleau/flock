@@ -53,15 +53,18 @@ export function FlowNodeCard({
   return (
     <div
       className={cn(
-        "flex h-full flex-col rounded-[var(--flow-node-radius)] border bg-card text-card-foreground shadow-sm transition-shadow",
+        "flex min-h-full flex-col rounded-[var(--flow-node-radius)] border bg-card text-card-foreground shadow-sm transition-shadow",
         isRunning && "flow-node-running",
         isQueued && "flow-node-queued",
         isSelected && !isRunning && "flow-node-selected",
       )}
       style={{
         ["--node-accent" as string]: accent,
-        width: node.size?.width ?? FLOW_NODE_DEFAULT_WIDTH,
-        minHeight: node.size?.height,
+        /*
+          The React Flow node owns the size (saved size, or live while
+          resizing); the card fills it.
+        */
+        width: "100%",
         borderColor: `color-mix(in oklch, ${accent} 55%, var(--border))`,
       }}
       data-testid={`flow-node-${node.id}`}
