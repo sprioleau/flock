@@ -173,18 +173,20 @@ function buildComponents(colors: BrandColor[] | undefined): Components {
   Element styling for the rendered doc, as arbitrary-variant classes on the
   container: there is no typography plugin in this app, and preflight strips
   heading/list defaults, so spacing and sizing are set here explicitly. All
-  semantic tokens — legible in both themes.
+  semantic tokens, legible in both themes. Reading rhythm: 1.7 line
+  height, room between list items and clear space above each heading, so
+  a long design doc reads like a page, not a dump.
 */
 const PROSE_CLASSNAME = cn(
-  "text-sm text-foreground",
+  "text-sm leading-[1.7] text-foreground",
   "[&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
-  "[&_h1]:mt-5 [&_h1]:mb-2 [&_h1]:text-lg [&_h1]:font-semibold",
-  "[&_h2]:mt-4 [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-semibold",
-  "[&_h3]:mt-3 [&_h3]:mb-1 [&_h3]:text-sm [&_h3]:font-semibold",
-  "[&_p]:my-2 [&_p]:leading-relaxed",
-  "[&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5",
-  "[&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5",
-  "[&_li]:my-0.5",
+  "[&_h1]:mt-8 [&_h1]:mb-3 [&_h1]:text-lg [&_h1]:font-semibold [&_h1]:leading-snug",
+  "[&_h2]:mt-7 [&_h2]:mb-2.5 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:leading-snug",
+  "[&_h3]:mt-5 [&_h3]:mb-2 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:leading-snug",
+  "[&_p]:my-3",
+  "[&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-5",
+  "[&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-5",
+  "[&_li]:my-1.5 [&_li]:pl-1 [&_li>p]:my-1",
   "[&_a]:text-primary [&_a]:underline",
   "[&_strong]:font-semibold [&_em]:italic",
   "[&_blockquote]:my-2 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground",
