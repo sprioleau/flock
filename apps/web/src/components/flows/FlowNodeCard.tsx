@@ -53,7 +53,7 @@ export function FlowNodeCard({
   return (
     <div
       className={cn(
-        "flex h-full flex-col rounded-lg border bg-card text-card-foreground shadow-sm transition-shadow",
+        "flex h-full flex-col rounded-[var(--flow-node-radius)] border bg-card text-card-foreground shadow-sm transition-shadow",
         isRunning && "flow-node-running",
         isQueued && "flow-node-queued",
         isSelected && !isRunning && "ring-2 ring-primary/40",
@@ -71,10 +71,11 @@ export function FlowNodeCard({
         minHeight={120}
         position="bottom-right"
         /*
-          Sit the grip inside the card's rounded corner rather than on it.
+          The grip sits centered on the card's corner point, in the empty
+          space the rounded corner leaves, so it never covers content.
         */
-        className="group/resize flex items-center justify-center rounded-br-lg !border-0 !bg-transparent"
-        style={{ width: 20, height: 20, transform: "translate(-100%, -100%)", cursor: "nwse-resize" }}
+        className="group/resize flex items-center justify-center !border-0 !bg-transparent"
+        style={{ width: 20, height: 20, transform: "translate(-50%, -50%)", cursor: "nwse-resize" }}
         onResizeEnd={(_event, params) => {
           void dispatch({
             name: "resizeNode",
@@ -88,7 +89,7 @@ export function FlowNodeCard({
         />
       </NodeResizeControl>
       <header
-        className="flex items-center gap-2 rounded-t-lg border-b px-3"
+        className="flex items-center gap-2 rounded-t-[var(--flow-node-radius)] border-b px-3"
         style={{
           height: HEADER_HEIGHT,
           background: `color-mix(in oklch, ${accent} 12%, var(--card))`,
@@ -154,7 +155,7 @@ export function FlowNodeCard({
           aria-label={`${port.label} output`}
         />
       ))}
-      <div className="flex flex-1 flex-col gap-2 px-3 pb-5">{children}</div>
+      <div className="flex flex-1 flex-col gap-2 px-3 pb-3">{children}</div>
     </div>
   );
 }

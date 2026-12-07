@@ -54,7 +54,7 @@ export function RunDebugPanel({ flowId, nodeId }: { flowId: ReturnType<typeof us
     return null;
   }
   return (
-    <Collapsible className="nodrag nowheel rounded-md border bg-muted/40 text-xs" data-testid="flow-debug-panel">
+    <Collapsible className="nodrag nowheel overflow-hidden rounded-md border bg-muted/40 text-xs" data-testid="flow-debug-panel">
       <CollapsibleTrigger className="group/debug flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50">
         <ChevronRightIcon
           aria-hidden="true"
@@ -76,18 +76,18 @@ export function RunDebugPanel({ flowId, nodeId }: { flowId: ReturnType<typeof us
         )}
       </CollapsibleTrigger>
       {latestRun !== null && (
-        <CollapsibleContent className="flex flex-col gap-2 border-t px-2 py-2">
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        <CollapsibleContent className="flex flex-col border-t">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-2 pt-2">
             <dt className="text-muted-foreground">Model</dt>
             <dd className="truncate font-mono text-[11px]" title={latestRun.modelId}>
               {latestRun.modelId}
             </dd>
           </dl>
-          <span className="text-muted-foreground">Prompt sent</span>
-          <ScrollArea className="rounded-md border bg-background [&>[data-slot=scroll-area-viewport]]:max-h-40">
+          <span className="px-2 pt-2 pb-1.5 text-muted-foreground">Prompt sent</span>
+          <ScrollArea className="border-t bg-background [&>[data-slot=scroll-area-viewport]]:max-h-40">
             <pre className="p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap">{latestRun.resolvedPrompt}</pre>
           </ScrollArea>
-          {latestRun.errorMessage !== undefined && <p className="text-destructive">{latestRun.errorMessage}</p>}
+          {latestRun.errorMessage !== undefined && <p className="border-t px-2 py-2 text-destructive">{latestRun.errorMessage}</p>}
         </CollapsibleContent>
       )}
     </Collapsible>

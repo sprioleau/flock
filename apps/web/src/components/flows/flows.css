@@ -11,6 +11,12 @@
   --flow-brand: oklch(0.62 0.17 50);
   --flow-run: oklch(0.6 0.13 210);
   --flow-dot: color-mix(in oklch, var(--foreground) 14%, transparent);
+  /*
+    Concentric corners: a node's radius is its inner blocks' radius
+    (radius-md) plus the node's 12px padding, so the gap around each
+    rounded corner stays even.
+  */
+  --flow-node-radius: calc(var(--radius-md) + 0.75rem);
 }
 
 .dark .flows-canvas,
