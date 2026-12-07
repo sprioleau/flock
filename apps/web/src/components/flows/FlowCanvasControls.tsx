@@ -9,7 +9,7 @@ import {
   MaximizeIcon,
   MinusIcon,
   PlusIcon,
-  WandSparklesIcon,
+  BrushCleaningIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -103,7 +103,7 @@ export function FlowCanvasControls({
           </IconButtonTooltip>
           <DropdownMenuContent side="top" align="end" className="w-52">
             <DropdownMenuItem onClick={layout.onCleanUp}>
-              <WandSparklesIcon />
+              <BrushCleaningIcon />
               Clean up layout
             </DropdownMenuItem>
             <DropdownMenuSeparator />
