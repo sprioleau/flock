@@ -172,13 +172,18 @@ export function PropertyPanelSlot() {
   );
 }
 
-function RightRailTabButton({
+export function RightRailTabButton({
   label,
   isActive,
   isReachable,
   onSelect,
+  testId,
 }: {
   label: string;
+  /*
+    Defaults to right-rail-tab-<label>.
+  */
+  testId?: string;
   isActive: boolean;
   /*
     False while the rail is collapsed — hidden tabs leave the tab order.
@@ -199,7 +204,7 @@ function RightRailTabButton({
           ? "border-primary text-foreground"
           : "border-transparent text-muted-foreground hover:text-foreground",
       )}
-      data-testid={`right-rail-tab-${label.toLowerCase()}`}
+      data-testid={testId ?? `right-rail-tab-${label.toLowerCase()}`}
     >
       {label}
     </button>

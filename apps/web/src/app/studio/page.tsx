@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { api } from "@convex/_generated/api";
+import { AppShell } from "@/components/app-shell/AppShell";
 import { StudioShell } from "@/components/studio/StudioShell";
 
 export const metadata: Metadata = {
@@ -33,9 +34,11 @@ export default async function StudioPage({ searchParams }: PageProps<"/studio">)
     Suspense boundary: StudioShell reads useSearchParams (?doc=<id>).
   */
   return (
-    <Suspense>
-      <StudioShell />
-    </Suspense>
+    <AppShell>
+      <Suspense>
+        <StudioShell />
+      </Suspense>
+    </AppShell>
   );
 }
 

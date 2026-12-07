@@ -96,9 +96,20 @@ function SidebarProvider({
   // Adds a keyboard shortcut to toggle the sidebar.
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      /*
+        Cmd/Ctrl+B is also Bold while typing, so text fields and the
+        email's rich text keep it.
+      */
+      const target = event.target as HTMLElement | null
+      const isTyping =
+        target !== null &&
+        (target.isContentEditable ||
+          target.closest("input, textarea, select, [contenteditable]") !== null)
       if (
         event.key === SIDEBAR_KEYBOARD_SHORTCUT &&
-        (event.metaKey || event.ctrlKey)
+        (event.metaKey || event.ctrlKey) &&
+        !event.defaultPrevented &&
+        !isTyping
       ) {
         event.preventDefault()
         toggleSidebar()

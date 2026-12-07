@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AppShell } from "@/components/app-shell/AppShell";
 import { FlowEditor } from "@/components/flows/FlowEditor";
 
 export const metadata: Metadata = {
@@ -8,5 +9,9 @@ export const metadata: Metadata = {
 
 export default async function FlowPage({ params }: PageProps<"/flows/[flowId]">) {
   const { flowId } = await params;
-  return <FlowEditor flowKey={flowId} />;
+  return (
+    <AppShell>
+      <FlowEditor flowKey={flowId} />
+    </AppShell>
+  );
 }

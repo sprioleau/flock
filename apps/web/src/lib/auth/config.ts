@@ -50,17 +50,18 @@ export const START_PATH = "/start";
 export const STUDIO_PATH = "/studio";
 
 /*
-  Home base: the start page with recent emails, flows and the brand. This is
-  where an existing user belongs after signing in. Dropping them straight
-  into a NEW blank draft (which is what /studio does) hides the work they
-  came back for. The old /dashboard address forwards here.
-*/
-export const DASHBOARD_PATH = "/home";
-
-/*
   Every email this identity owns, as a grid.
 */
 export const EMAILS_PATH = "/emails";
+
+/*
+  Where an existing user lands after signing in: their emails. Dropping them
+  straight into a NEW blank draft (which is what /studio does) hides the
+  work they came back for. The sidebar reaches every other page, so there
+  is no separate home page; the old /home and /dashboard addresses forward
+  here.
+*/
+export const DASHBOARD_PATH = EMAILS_PATH;
 
 /*
   The Flows index; a flow itself opens at /flows/<id>.

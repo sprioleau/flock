@@ -38,7 +38,6 @@ import {
   type FlowNodeKind,
   type RunCostEstimate,
 } from "@flock/flows";
-import { AppMenu } from "@/components/app-shell/AppMenu";
 import { Button } from "@/components/ui/button";
 import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
@@ -100,11 +99,11 @@ function rectContains(
 export function FlowEditor({ flowKey }: { flowKey: string }) {
   const flow = useQuery(api.flows.getFlow, { flowKey });
   if (flow === undefined) {
-    return <div className="flex h-dvh items-center justify-center text-sm text-muted-foreground">Loading flow…</div>;
+    return <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Loading flow…</div>;
   }
   if (flow === null) {
     return (
-      <div className="flex h-dvh flex-col items-center justify-center gap-3 text-sm">
+      <div className="flex h-full flex-col items-center justify-center gap-3 text-sm">
         <p>This flow was deleted or never existed.</p>
         <Link href="/flows" className="text-primary underline-offset-4 hover:underline">
           Back to your flows
@@ -583,7 +582,7 @@ function FlowCanvas({
 
   return (
     <FlowEditorContext.Provider value={contextValue}>
-      <div className={`flows-canvas flex h-dvh w-full overflow-hidden bg-background${isArranging ? " is-arranging" : ""}`}>
+      <div className={`flows-canvas flex h-full w-full overflow-hidden bg-background${isArranging ? " is-arranging" : ""}`}>
         <div className="relative min-w-0 flex-1">
         <ReactFlow<FlowCanvasNode, FlowCanvasEdge>
           nodes={nodes}
@@ -681,7 +680,6 @@ function FlowCanvas({
         </ReactFlow>
 
         <header className="pointer-events-none absolute top-3 right-3 left-3 flex items-center gap-2">
-          <AppMenu className="pointer-events-auto" />
           <IconButtonTooltip label="Back to all flows" side="bottom">
             <Button
               variant="outline"

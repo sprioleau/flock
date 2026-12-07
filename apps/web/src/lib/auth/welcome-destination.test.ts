@@ -13,7 +13,7 @@ describe("resolveWelcomeDestination", () => {
   });
 
   it("falls back to the dashboard when no draft was named", () => {
-    expect(resolveWelcomeDestination({ isVerified: true, next: null })).toBe("/home");
+    expect(resolveWelcomeDestination({ isVerified: true, next: null })).toBe("/emails");
   });
 
   it("sends a failed link to the sign-in page, ignoring any draft", () => {
@@ -30,6 +30,6 @@ describe("resolveWelcomeDestination", () => {
     "/dashboard?x=1",
     "/studiox",
   ])("refuses %s as a destination", (next) => {
-    expect(resolveWelcomeDestination({ isVerified: true, next })).toBe("/home");
+    expect(resolveWelcomeDestination({ isVerified: true, next })).toBe("/emails");
   });
 });

@@ -255,7 +255,7 @@ export function StudioShell() {
   */
   const studioLayout = (
     <CanvasDndContext>
-      <div className="flex h-dvh w-full overflow-hidden">
+      <div className="flex h-full w-full overflow-hidden">
         <ChatPanel />
         <main className="relative flex min-w-0 flex-1 flex-col">
           <StudioToolbar leading={<DraftSelector onActivateDraft={switchToDraft} />}>
@@ -325,7 +325,7 @@ export function StudioShell() {
 */
 function StudioGateScreen({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex h-dvh w-full flex-col items-center justify-center gap-3 text-center">
+    <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-center">
       {children}
     </div>
   );

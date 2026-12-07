@@ -4,7 +4,6 @@ import {
   ChevronRightIcon,
   FileTextIcon,
   FolderOpenIcon,
-  HouseIcon,
   IdCardIcon,
   ImageIcon,
   LinkIcon,
@@ -21,7 +20,6 @@ import { usePathname } from "next/navigation";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { activeBrandSectionSlug, BRAND_SECTIONS, type BrandSectionId } from "@/components/brand/brand-sections";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Logo } from "@/components/ui/logo";
 import {
   Sidebar,
   SidebarContent,
@@ -40,21 +38,22 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { BRAND_PATH, DASHBOARD_PATH, EMAILS_PATH, FLOWS_PATH } from "@/lib/auth/config";
+import { BRAND_PATH, EMAILS_PATH, FLOWS_PATH } from "@/lib/auth/config";
 import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
 import { cn } from "@/lib/utils";
 import { AccountArea } from "./AccountArea";
+import { AppLogoMenu } from "./AppLogoMenu";
 import { rowStateClassName } from "./nav-styles";
 
 /*
-  The app's one left sidebar: Home, Emails, Flows and Brand, with Brand's
+  The app's one left sidebar: Emails, Flows and Brand, with Brand's
   sections nested under it, and the account at the bottom. Built on the
   shadcn Sidebar: it collapses to its icons (the toggle at the top, the
   rail on its edge or Cmd/Ctrl+B) and animates between the two widths.
   Collapsed, each icon shows its name in a tooltip.
 
-  The editor and a single flow stay full screen and do not mount this; they
-  carry a Flock logo menu (AppMenu) that leads back here instead.
+  Every screen mounts it, the email editor and a single flow included, so
+  the way to any page is always one click.
 */
 
 type NavItem = {
@@ -65,12 +64,6 @@ type NavItem = {
 };
 
 const NAV_ITEMS: readonly NavItem[] = [
-  {
-    label: "Home",
-    href: DASHBOARD_PATH,
-    icon: HouseIcon,
-    isActive: (pathname) => pathname === DASHBOARD_PATH,
-  },
   {
     label: "Emails",
     href: EMAILS_PATH,
@@ -119,15 +112,12 @@ export function AppSidebar({ children, isDefaultOpen }: { children: ReactNode; i
   return (
     <SidebarProvider defaultOpen={isDefaultOpen} style={SIDEBAR_STYLE} className="h-dvh min-h-0 overflow-hidden">
       <Sidebar collapsible="icon" aria-label="Primary">
-        <SidebarHeader className="flex-row items-center justify-between gap-2 group-data-[collapsible=icon]:flex-col">
-          <Link
-            href={DASHBOARD_PATH}
-            className="flex h-8 min-w-0 items-center gap-2 rounded-md px-1 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring/50 group-data-[collapsible=icon]:px-1"
-            aria-label="Flock home"
-          >
-            <Logo variant="logomark" className="size-6 shrink-0" />
-            <span className="truncate transition-opacity duration-200 group-data-[collapsible=icon]:hidden">Flock</span>
-          </Link>
+        {/*
+          The Flock logo and its menu sit above a divider, apart from the
+          pages, the way a design tool keeps its app menu.
+        */}
+        <SidebarHeader className="flex-row items-center justify-between gap-2 border-b group-data-[collapsible=icon]:flex-col">
+          <AppLogoMenu />
           <SidebarToggle />
         </SidebarHeader>
         <SidebarContent>
