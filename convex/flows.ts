@@ -4,6 +4,7 @@ import {
   dispatchFlowAction,
   FLOW_ACTIONS,
   isFlowActionName,
+  normalizeLegacyFlowGraph,
   type FlowEdge,
   type FlowGraph,
   type FlowNode,
@@ -27,13 +28,24 @@ const MAX_NODES_PER_FLOW = 200;
 const MAX_EDGES_PER_FLOW = 400;
 const MAX_FLOWS_LISTED = 100;
 
+const flowItemValidator = v.object({ value: v.string(), label: v.optional(v.string()) });
+
 const flowNodeValidator = v.object({
   id: v.string(),
-  kind: v.union(v.literal("text"), v.literal("image"), v.literal("brand")),
+  kind: v.union(
+    v.literal("text"),
+    v.literal("prompt"),
+    v.literal("image"),
+    v.literal("generate"),
+    v.literal("brand"),
+    v.literal("router"),
+  ),
   position: v.object({ x: v.number(), y: v.number() }),
   size: v.optional(v.object({ width: v.number(), height: v.number() })),
   data: v.any(),
-  output: v.optional(v.object({ text: v.optional(v.string()), imageUrl: v.optional(v.string()) })),
+  output: v.optional(
+    v.object({ text: v.optional(v.string()), imageUrl: v.optional(v.string()), items: v.optional(v.array(flowItemValidator)) }),
+  ),
 });
 
 const flowEdgeValidator = v.object({
@@ -84,7 +96,11 @@ async function loadGraph({ ctx, flowId }: { ctx: QueryCtx; flowId: Id<"flows"> }
     .take(MAX_EDGES_PER_FLOW + 1);
   const nodes = [...nodeRows].sort((left, right) => left._creationTime - right._creationTime).map(toFlowNode);
   const edges = [...edgeRows].sort((left, right) => left._creationTime - right._creationTime).map(toFlowEdge);
-  return { nodes, edges };
+  /*
+    Flows saved before the Text and Prompt split open as the nodes they
+    behaved like; see normalizeLegacyFlowGraph.
+  */
+  return normalizeLegacyFlowGraph({ nodes, edges });
 }
 
 async function findNodeRow({
@@ -269,6 +285,7 @@ export const recordRun = mutation({
     resolvedPrompt: v.string(),
     outputText: v.optional(v.string()),
     outputImageUrl: v.optional(v.string()),
+    outputItems: v.optional(v.array(flowItemValidator)),
     errorMessage: v.optional(v.string()),
     modelId: v.string(),
     isMockRun: v.boolean(),
@@ -282,11 +299,16 @@ export const recordRun = mutation({
     }
     const nowMs = Date.now();
     await ctx.db.insert("flowRuns", { ...args, createdAtMs: nowMs });
-    if (args.status === "succeeded" && args.outputText !== undefined) {
-      await ctx.db.patch(nodeRow._id, { output: { ...nodeRow.output, text: args.outputText } });
-    }
-    if (args.status === "succeeded" && args.outputImageUrl !== undefined) {
-      await ctx.db.patch(nodeRow._id, { output: { ...nodeRow.output, imageUrl: args.outputImageUrl } });
+    /*
+      A new result replaces the whole output, so a shorter list never keeps
+      stale items from a longer one.
+    */
+    if (args.status === "succeeded" && args.outputItems !== undefined && args.outputItems.length > 0) {
+      await ctx.db.patch(nodeRow._id, { output: { items: args.outputItems } });
+    } else if (args.status === "succeeded" && args.outputText !== undefined) {
+      await ctx.db.patch(nodeRow._id, { output: { items: [{ value: args.outputText }] } });
+    } else if (args.status === "succeeded" && args.outputImageUrl !== undefined) {
+      await ctx.db.patch(nodeRow._id, { output: { items: [{ value: args.outputImageUrl }] } });
     }
     await ctx.db.patch(args.flowId, { updatedAtMs: nowMs });
     return null;

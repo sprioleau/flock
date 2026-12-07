@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTextRunPrompt } from "./text-run-prompt";
+import { buildTextRunPrompt, parseListOutput } from "./text-run-prompt";
 
 describe("buildTextRunPrompt", () => {
   it("fences each upstream text as data in wiring order", () => {
@@ -30,5 +30,26 @@ describe("buildTextRunPrompt", () => {
     expect(buildTextRunPrompt({ instruction: "  ", inputTexts: ["y"], brandVoiceLine: null }).prompt).toContain(
       "Rewrite the inputs as polished email copy.",
     );
+  });
+});
+
+describe("lists", () => {
+  it("asks for an exact count of numbered items only when a list is wanted", () => {
+    expect(buildTextRunPrompt({ instruction: "Scene ideas", inputTexts: [], brandVoiceLine: null, listCount: 5 }).prompt).toContain(
+      "Write exactly 5 different items.",
+    );
+    expect(buildTextRunPrompt({ instruction: "Scene ideas", inputTexts: [], brandVoiceLine: null }).prompt).not.toContain("exactly");
+  });
+
+  it("reads numbered and bulleted replies and ignores chatter around them", () => {
+    expect(parseListOutput({ text: "Here you go:\n1. Rooftop\n2) Library\n- Market\n\nEnjoy!", listCount: 5 })).toEqual([
+      "Rooftop",
+      "Library",
+      "Market",
+    ]);
+  });
+
+  it("falls back to one item per line and never returns more than asked", () => {
+    expect(parseListOutput({ text: "Rooftop\nLibrary\nMarket", listCount: 2 })).toEqual(["Rooftop", "Library"]);
   });
 });

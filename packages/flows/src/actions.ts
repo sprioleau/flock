@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { findNode, isRunnableNode, resolveNodeInputs, validateConnection } from "./graph";
+import { findNode, isRunnableNode, validateConnection } from "./graph";
+import { resolveNodeRuns } from "./runs";
 import {
   FLOW_NODE_DATA_SCHEMAS,
   createDefaultNodeData,
@@ -87,7 +88,8 @@ const nodeIdSchema = z.string().min(1).max(100);
 
 const addNodeAction = defineFlowAction({
   name: "addNode",
-  description: "Add a Text, Image or Brand node at a canvas position.",
+  description:
+    "Add a node at a canvas position: text (typed copy), prompt (writes copy with a model), image (a picture from a link or library), generate (makes an image), brand or router (gathers wires into one list).",
   inputSchema: z.object({
     id: nodeIdSchema.optional(),
     kind: flowNodeKindSchema,
@@ -143,7 +145,8 @@ const resizeNodeAction = defineFlowAction({
 
 const updateNodeDataAction = defineFlowAction({
   name: "updateNodeData",
-  description: "Replace a node's editable fields (a Text node's text or an Image node's source).",
+  description:
+    "Replace a node's editable fields: a Text node's text and variables, a Prompt's instruction, variables, list count and wire switches, an Image node's source, Generate image's variations and wire switches or a Router's wire order.",
   inputSchema: z.object({ id: nodeIdSchema, data: z.unknown() }),
   apply: ({ graph, input }) => {
     const node = findNode({ graph, nodeId: input.id });
@@ -226,9 +229,9 @@ const runNodeAction = defineFlowAction({
     if (!isRunnableNode({ graph, nodeId: input.nodeId })) {
       return { refusal: "That node has nothing to run. Wire an input into it first." };
     }
-    const inputs = resolveNodeInputs({ graph, nodeId: input.nodeId });
-    if (inputs.missingNodeIds.length > 0) {
-      return { refusal: "An upstream node has no output yet. Run it first." };
+    const runs = resolveNodeRuns({ graph, nodeId: input.nodeId });
+    if (!runs.isReady) {
+      return { refusal: runs.message };
     }
     return emptyPatch();
   },

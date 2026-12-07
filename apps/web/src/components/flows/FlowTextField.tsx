@@ -1,24 +1,23 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { isSourceNode, type FlowNode } from "@flock/flows";
+import type { FlowNode } from "@flock/flows";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { useFlowEditor } from "./flow-editor-context";
 
 /*
-  A Text node's editable text: the copy itself on a source node, or the
-  instruction on a node that generates. Used on the canvas card and in the
-  properties panel; both save through the same action, so typing in one
-  shows up in the other.
+  A Text node's copy or a Prompt node's instruction. Used on the canvas card
+  and in the properties panel; both save through the same action, so typing
+  in one shows up in the other.
 */
 
 const TEXT_SAVE_DELAY_MS = 500;
 
 export function FlowTextField({ node, className }: { node: FlowNode; className?: string }) {
-  const { graph, dispatch } = useFlowEditor();
-  const isSource = isSourceNode({ graph, nodeId: node.id });
-  const serverText = node.kind === "text" ? node.data.text : "";
+  const { updateNodeData } = useFlowEditor();
+  const isPrompt = node.kind === "prompt";
+  const serverText = node.kind === "text" ? node.data.text : node.kind === "prompt" ? node.data.instruction : "";
   const [draftText, setDraftText] = useState(serverText);
   const [isEditing, setIsEditing] = useState(false);
   const [lastServerText, setLastServerText] = useState(serverText);
@@ -40,17 +39,21 @@ export function FlowTextField({ node, className }: { node: FlowNode; className?:
       saveTimer.current = null;
     }
     if (text !== serverText) {
-      void dispatch({ name: "updateNodeData", input: { id: node.id, data: { text } } });
+      void updateNodeData({ nodeId: node.id, patch: isPrompt ? { instruction: text } : { text } });
     }
   }
 
   return (
     <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-      {isSource ? "Text" : "Instruction"}
+      {isPrompt ? "Instruction" : "Text"}
       <Textarea
         className={cn("nodrag nowheel text-sm text-foreground", className)}
         value={draftText}
-        placeholder={isSource ? "Paste a brief or write copy" : "Write a subject line from the inputs"}
+        placeholder={
+          isPrompt
+            ? "Write a subject line from the inputs. Use {name} for a variable."
+            : "Paste a brief or write copy. Use {name} for a variable."
+        }
         onFocus={() => setIsEditing(true)}
         onChange={(event) => {
           const text = event.target.value;

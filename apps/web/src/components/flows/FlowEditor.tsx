@@ -12,24 +12,21 @@ import {
   ReactFlowProvider,
   useReactFlow,
   type Connection,
-  type Edge,
   type NodeChange,
   type OnNodeDrag,
 } from "@xyflow/react";
 import { useMutation, useQuery } from "convex/react";
-import {
-  ArrowLeftIcon,
-  ImageIcon,
-  LoaderCircleIcon,
-  PaletteIcon,
-  PlayIcon,
-  TypeIcon,
-} from "lucide-react";
+import { ArrowLeftIcon, LoaderCircleIcon, PlayIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   dispatchFlowAction,
+  estimateItemCount,
+  estimatePlanCost,
+  estimateWireCount,
+  findNode,
   FLOW_GRID_SIZE,
+  FLOW_NODE_SPECS,
   layoutFlowGraph,
   placeNewNode,
   planRun,
@@ -37,7 +34,9 @@ import {
   validateConnection,
   type FlowActionName,
   type FlowGraph,
+  type FlowNodeGroup,
   type FlowNodeKind,
+  type RunCostEstimate,
 } from "@flock/flows";
 import { AppMenu } from "@/components/app-shell/AppMenu";
 import { Button } from "@/components/ui/button";
@@ -46,7 +45,9 @@ import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { toast } from "@/components/ui/toast";
 import { FlowCanvasControls, FLOW_FIT_VIEW_OPTIONS } from "./FlowCanvasControls";
 import { FlowEditorContext, type FlowEditorContextValue } from "./flow-editor-context";
-import { FLOW_NODE_DEFAULT_WIDTH, PORT_COLOR_VARIABLE } from "./FlowNodeCard";
+import { FLOW_EDGE_TYPES, type FlowCanvasEdge } from "./FlowEdge";
+import { FLOW_NODE_DEFAULT_WIDTH, NODE_ICONS, PORT_COLOR_VARIABLE } from "./FlowNodeCard";
+import { RunConfirmDialog } from "./RunConfirmDialog";
 import { FLOW_NODE_TYPES, type FlowCanvasNode } from "./FlowNodes";
 import { FlowPropertiesPanel } from "./FlowPropertiesPanel";
 import { useFlowsDebugMode } from "./use-flows-debug-mode";
@@ -62,10 +63,14 @@ import { useSnapToGrid } from "./use-snap-to-grid";
   the shared @flock/flows actions. Runs go through /api/flows/run.
 */
 
-const RAIL_ITEMS: { kind: FlowNodeKind; label: string; Icon: typeof TypeIcon }[] = [
-  { kind: "text", label: "Add Text node", Icon: TypeIcon },
-  { kind: "image", label: "Add Image node", Icon: ImageIcon },
-  { kind: "brand", label: "Add Brand node", Icon: PaletteIcon },
+/*
+  The add rail in three groups: things you bring in (free), steps that
+  call a model and ways to arrange what flows between them.
+*/
+const RAIL_GROUPS: { group: FlowNodeGroup; kinds: FlowNodeKind[] }[] = [
+  { group: "inputs", kinds: ["text", "image", "brand"] },
+  { group: "generate", kinds: ["prompt", "generate"] },
+  { group: "arrange", kinds: ["router"] },
 ];
 
 export function FlowEditor({ flowKey }: { flowKey: string }) {
@@ -209,7 +214,19 @@ function FlowCanvas({
     [dispatchMutation, flowId],
   );
 
+  const updateNodeData = useCallback(
+    async ({ nodeId, patch }: { nodeId: string; patch: Record<string, unknown> }) => {
+      const node = findNode({ graph: graphRef.current, nodeId });
+      if (node === undefined) {
+        return false;
+      }
+      return dispatch({ name: "updateNodeData", input: { id: nodeId, data: { ...node.data, ...patch } } });
+    },
+    [dispatch],
+  );
+
   const [queuedNodeIds, setQueuedNodeIds] = useState<ReadonlySet<string>>(new Set());
+  const [pendingRun, setPendingRun] = useState<{ plan: string[]; estimate: RunCostEstimate } | null>(null);
 
   /*
     Run steps one at a time, upstream first. Steps still waiting show as
@@ -256,15 +273,45 @@ function FlowCanvas({
     [flowId],
   );
 
+  /*
+    Before anything spends credits: a step over the 16-run limit stops the
+    plan, and a plan where any step runs more than once asks first, showing
+    the multiplication. A plain one-run-per-step plan just runs.
+  */
+  const requestRun = useCallback(
+    async (plan: string[]) => {
+      if (plan.length === 0) {
+        toast.info("Nothing to run yet. Write a Prompt or wire one into Generate image first.");
+        return;
+      }
+      const estimate = estimatePlanCost({ graph: graphRef.current, plan });
+      const overLimitId = estimate.overLimitNodeIds[0];
+      if (overLimitId !== undefined) {
+        const line = estimate.lines.find((candidate) => candidate.nodeId === overLimitId);
+        const node = findNode({ graph: graphRef.current, nodeId: overLimitId });
+        toast.error(
+          `${node === undefined ? "A step" : FLOW_NODE_SPECS[node.kind].label} would run ${line?.runs ?? "too many"} times, over the limit of 16. Switch some items off.`,
+        );
+        return;
+      }
+      if (estimate.lines.some((line) => line.runs > 1)) {
+        setPendingRun({ plan, estimate });
+        return;
+      }
+      await runPlan(plan);
+    },
+    [runPlan],
+  );
+
   const runNode = useCallback(
     async (nodeId: string) => {
       try {
-        await runPlan(planRun({ graph: graphRef.current, nodeId }));
+        await requestRun(planRun({ graph: graphRef.current, nodeId }));
       } catch {
         toast.error("This flow has a loop, so it can't run.");
       }
     },
-    [runPlan],
+    [requestRun],
   );
 
   const runFlow = useCallback(async () => {
@@ -275,12 +322,8 @@ function FlowCanvas({
       toast.error("This flow has a loop, so it can't run.");
       return;
     }
-    if (plan.length === 0) {
-      toast.info("Nothing to run yet. Wire an input into a Text node first.");
-      return;
-    }
-    await runPlan(plan);
-  }, [runPlan]);
+    await requestRun(plan);
+  }, [requestRun]);
 
   /*
     Clean up: arrange the flow into columns (see layoutFlowGraph), using
@@ -369,10 +412,11 @@ function FlowCanvas({
     [dispatch, reactFlow],
   );
 
-  const edges: Edge[] = useMemo(
+  const edges: FlowCanvasEdge[] = useMemo(
     () =>
       graph.edges.map((edge) => ({
         id: edge.id,
+        type: "flow" as const,
         source: edge.source,
         sourceHandle: edge.sourceHandle,
         target: edge.target,
@@ -383,9 +427,13 @@ function FlowCanvas({
           : queuedNodeIds.has(edge.target)
             ? "flow-edge-queued"
             : undefined,
-        style: { stroke: PORT_COLOR_VARIABLE[edge.portType], strokeWidth: selectedEdgeIds.has(edge.id) ? 3 : 2 },
+        data: {
+          portType: edge.portType,
+          sourceCount: estimateItemCount({ graph, nodeId: edge.source }),
+          targetCount: estimateWireCount({ graph, edge }),
+        },
       })),
-    [graph.edges, selectedEdgeIds, runningNodeIds, queuedNodeIds],
+    [graph, selectedEdgeIds, runningNodeIds, queuedNodeIds],
   );
 
   const contextValue: FlowEditorContextValue = useMemo(
@@ -394,6 +442,7 @@ function FlowCanvas({
       sessionId,
       graph,
       dispatch,
+      updateNodeData,
       runNode,
       runningNodeIds,
       queuedNodeIds,
@@ -401,17 +450,18 @@ function FlowCanvas({
       openLightbox: setLightbox,
       isDebugEnabled,
     }),
-    [flowId, sessionId, graph, dispatch, runNode, runningNodeIds, queuedNodeIds, isRunInProgress, isDebugEnabled],
+    [flowId, sessionId, graph, dispatch, updateNodeData, runNode, runningNodeIds, queuedNodeIds, isRunInProgress, isDebugEnabled],
   );
 
   return (
     <FlowEditorContext.Provider value={contextValue}>
       <div className={`flows-canvas flex h-dvh w-full overflow-hidden bg-background${isArranging ? " is-arranging" : ""}`}>
         <div className="relative min-w-0 flex-1">
-        <ReactFlow<FlowCanvasNode, Edge>
+        <ReactFlow<FlowCanvasNode, FlowCanvasEdge>
           nodes={nodes}
           edges={edges}
           nodeTypes={FLOW_NODE_TYPES}
+          edgeTypes={FLOW_EDGE_TYPES}
           onNodesChange={(changes: NodeChange<FlowCanvasNode>[]) => {
             setLocalNodes(applyNodeChanges(changes.filter((change) => change.type !== "remove"), nodes));
           }}
@@ -528,12 +578,24 @@ function FlowCanvas({
           aria-label="Add nodes"
           className="absolute top-1/2 left-3 flex -translate-y-1/2 flex-col gap-1 rounded-xl border bg-card p-1.5 shadow-sm"
         >
-          {RAIL_ITEMS.map(({ kind, label, Icon }) => (
-            <IconButtonTooltip key={kind} label={label} side="right">
-              <Button variant="ghost" size="icon-lg" aria-label={label} onClick={() => addNode(kind)}>
-                <Icon style={{ color: PORT_COLOR_VARIABLE[kind] }} />
-              </Button>
-            </IconButtonTooltip>
+          {RAIL_GROUPS.map(({ group, kinds }, groupIndex) => (
+            <div key={group} className="flex flex-col gap-1">
+              {groupIndex > 0 && <div className="mx-1.5 my-0.5 border-t" role="separator" />}
+              {kinds.map((kind) => {
+                const Icon = NODE_ICONS[kind];
+                const label = `Add ${FLOW_NODE_SPECS[kind].label}`;
+                return (
+                  <IconButtonTooltip key={kind} label={label} side="right">
+                    <Button variant="ghost" size="icon-lg" aria-label={label} onClick={() => addNode(kind)}>
+                      <Icon
+                        className={kind === "router" ? "-rotate-90" : undefined}
+                        style={{ color: PORT_COLOR_VARIABLE[FLOW_NODE_SPECS[kind].outputs[0]?.type ?? "text"] }}
+                      />
+                    </Button>
+                  </IconButtonTooltip>
+                );
+              })}
+            </div>
           ))}
         </nav>
 
@@ -551,6 +613,17 @@ function FlowCanvas({
             onClose={() => setLocalNodes(nodes.map((node) => ({ ...node, selected: false })))}
           />
         )}
+
+        <RunConfirmDialog
+          pending={pendingRun}
+          graph={graph}
+          onCancel={() => setPendingRun(null)}
+          onConfirm={() => {
+            const plan = pendingRun?.plan ?? [];
+            setPendingRun(null);
+            void runPlan(plan);
+          }}
+        />
 
         <ImageLightbox
           isOpen={lightbox !== null}

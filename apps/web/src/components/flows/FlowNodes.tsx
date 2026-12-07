@@ -3,19 +3,32 @@
 import { api } from "@convex/_generated/api";
 import type { Node, NodeProps } from "@xyflow/react";
 import { useQuery } from "convex/react";
-import { ArrowUpRightIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, ArrowUpRightIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { isRunnableNode, isSourceNode, type FlowNode, type ImageSource } from "@flock/flows";
+import {
+  estimateItemCount,
+  findNode,
+  FLOW_NODE_SPECS,
+  getNodeOutputItems,
+  getRouterInputEdges,
+  isRunnableNode,
+  MAX_LIST_COUNT,
+  MAX_VARIATIONS,
+  type FlowNode,
+  type ImageSource,
+} from "@flock/flows";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { fileNameFromUrl } from "@/lib/flows/image-library";
 import { useFlowEditor } from "./flow-editor-context";
 import { ImageLibraryPicker } from "./ImageLibraryPicker";
+import { ImageItems, TextItems, VariableEditor, WireListControls } from "./FlowListParts";
 import { FlowNodeCard } from "./FlowNodeCard";
 import { FlowTextField } from "./FlowTextField";
 
@@ -27,32 +40,109 @@ import { FlowTextField } from "./FlowTextField";
 export type FlowCanvasNode = Node<{ flowNode: FlowNode }, FlowNode["kind"]>;
 
 function TextFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
+  const node = data.flowNode;
+  return (
+    <FlowNodeCard node={node} isSelected={selected} isRunnable={false}>
+      <FlowTextField node={node} className="max-h-48 min-h-20 resize-none" />
+      <VariableEditor node={node} />
+    </FlowNodeCard>
+  );
+}
+
+function PromptFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
   const { graph, isDebugEnabled, flowId } = useFlowEditor();
   const node = data.flowNode;
-  const isSource = isSourceNode({ graph, nodeId: node.id });
-
-  const outputText = node.output?.text;
+  const items = getNodeOutputItems({ graph, node });
   return (
     <FlowNodeCard node={node} isSelected={selected} isRunnable={isRunnableNode({ graph, nodeId: node.id })}>
       <FlowTextField node={node} className="max-h-48 min-h-20 resize-none" />
-      {!isSource && (
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Output</span>
-            {outputText === undefined && <span>None yet</span>}
-          </div>
-          {outputText !== undefined && (
-            <div
-              className="nowheel max-h-56 overflow-y-auto rounded-md border px-2.5 py-2 text-sm whitespace-pre-wrap select-text"
-              data-testid={`flow-output-${node.id}`}
-            >
-              {outputText}
-            </div>
-          )}
+      <VariableEditor node={node} />
+      <ListCountField node={node} />
+      <WireListControls node={node} isCompact />
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between text-xs text-muted-foreground">
+          <span>Output</span>
+          {items === undefined && <span>None yet</span>}
+          {items !== undefined && items.length > 1 && <span>{items.length} items</span>}
         </div>
-      )}
-      {isDebugEnabled && !isSource && <RunDebugPanel flowId={flowId} nodeId={node.id} />}
+        {items !== undefined && <TextItems items={items} testId={`flow-output-${node.id}`} />}
+      </div>
+      {isDebugEnabled && <RunDebugPanel flowId={flowId} nodeId={node.id} />}
     </FlowNodeCard>
+  );
+}
+
+/*
+  How many pieces of copy one run writes: one, or a list.
+*/
+export function ListCountField({ node }: { node: FlowNode }) {
+  const { updateNodeData } = useFlowEditor();
+  if (node.kind !== "prompt") {
+    return null;
+  }
+  const listCount = node.data.listCount ?? 1;
+  const options = Array.from({ length: MAX_LIST_COUNT }, (_unused, index) => index + 1);
+  return (
+    <label className="nodrag flex items-center justify-between gap-2 text-xs text-muted-foreground">
+      Writes
+      <Select
+        items={options.map((count) => ({ value: count, label: count === 1 ? "One piece" : `A list of ${count}` }))}
+        value={listCount}
+        onValueChange={(value) => {
+          if (typeof value === "number") {
+            void updateNodeData({ nodeId: node.id, patch: { listCount: value } });
+          }
+        }}
+      >
+        <SelectTrigger size="sm" className="w-36" aria-label="How many pieces of copy each run writes">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((count) => (
+            <SelectItem key={count} value={count}>
+              {count === 1 ? "One piece" : `A list of ${count}`}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </label>
+  );
+}
+
+/*
+  Images made per prompt.
+*/
+export function VariationsField({ node }: { node: FlowNode }) {
+  const { updateNodeData } = useFlowEditor();
+  if (node.kind !== "generate") {
+    return null;
+  }
+  const variations = node.data.variations ?? 1;
+  const options = Array.from({ length: MAX_VARIATIONS }, (_unused, index) => index + 1);
+  return (
+    <label className="nodrag flex items-center justify-between gap-2 text-xs text-muted-foreground">
+      Variations
+      <Select
+        items={options.map((count) => ({ value: count, label: count === 1 ? "1 image" : `${count} images` }))}
+        value={variations}
+        onValueChange={(value) => {
+          if (typeof value === "number") {
+            void updateNodeData({ nodeId: node.id, patch: { variations: value } });
+          }
+        }}
+      >
+        <SelectTrigger size="sm" className="w-36" aria-label="Images made per prompt">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((count) => (
+            <SelectItem key={count} value={count}>
+              {count === 1 ? "1 image" : `${count} images`}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </label>
   );
 }
 
@@ -104,27 +194,36 @@ export function RunDebugPanel({ flowId, nodeId }: { flowId: ReturnType<typeof us
 
 function ImageFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
   const node = data.flowNode;
+  return (
+    <FlowNodeCard node={node} isSelected={selected} isRunnable={false}>
+      <ImageSourceEditor node={node} />
+    </FlowNodeCard>
+  );
+}
+
+function GenerateFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
+  const node = data.flowNode;
   const { graph, isDebugEnabled, flowId } = useFlowEditor();
-  const isSource = isSourceNode({ graph, nodeId: node.id });
   return (
     <FlowNodeCard node={node} isSelected={selected} isRunnable={isRunnableNode({ graph, nodeId: node.id })}>
-      {isSource ? <ImageSourceEditor node={node} /> : <GeneratedImage node={node} />}
-      {isDebugEnabled && !isSource && <RunDebugPanel flowId={flowId} nodeId={node.id} />}
+      <WireListControls node={node} isCompact />
+      <GeneratedImage node={node} />
+      {isDebugEnabled && <RunDebugPanel flowId={flowId} nodeId={node.id} />}
     </FlowNodeCard>
   );
 }
 
 /*
-  An image node with inputs wired in shows what its last run made, or says
-  what it needs before it can make anything.
+  What a Generate image node made, or what it needs before it can make
+  anything.
 */
-export function GeneratedImage({ node }: { node: FlowNode }) {
-  const { graph, openLightbox } = useFlowEditor();
-  const imageUrl = node.output?.imageUrl;
-  if (imageUrl === undefined) {
+export function GeneratedImage({ node, isLarge = false }: { node: FlowNode; isLarge?: boolean }) {
+  const { graph } = useFlowEditor();
+  const items = getNodeOutputItems({ graph, node });
+  if (items === undefined) {
     const hint = isRunnableNode({ graph, nodeId: node.id })
       ? "Run this node to make the image."
-      : "Wire a prompt into this image to generate it. Wired images become references.";
+      : "Wire a prompt into this node to generate an image. Wired images become references.";
     return (
       <div
         className="flex min-h-28 items-center justify-center rounded-md border border-dashed px-3 py-4 text-center text-xs text-muted-foreground"
@@ -136,19 +235,105 @@ export function GeneratedImage({ node }: { node: FlowNode }) {
   }
   return (
     <div className="flex flex-col gap-1">
-      <button
-        type="button"
-        className="nodrag block w-full cursor-zoom-in overflow-hidden rounded-md border bg-muted"
-        onClick={() => openLightbox({ imageUrl, title: "Generated image" })}
-        aria-label="Open generated image full size"
-        data-testid={`flow-image-output-${node.id}`}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={imageUrl} alt="Generated image" className="max-h-60 w-full object-contain" draggable={false} />
-      </button>
+      <ImageItems items={items} isLarge={isLarge} testId={`flow-image-output-${node.id}`} />
       <ModelCredit nodeId={node.id} />
     </div>
   );
+}
+
+/*
+  A Router lists its wires in the order it joins them, with how many items
+  each brings.
+*/
+function RouterFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
+  const node = data.flowNode;
+  return (
+    <FlowNodeCard node={node} isSelected={selected} isRunnable={false}>
+      <RouterWires node={node} />
+    </FlowNodeCard>
+  );
+}
+
+export function RouterWires({ node, isEditable = false }: { node: FlowNode; isEditable?: boolean }) {
+  const { graph, updateNodeData } = useFlowEditor();
+  const edges = getRouterInputEdges({ graph, nodeId: node.id });
+  if (edges.length === 0) {
+    return (
+      <p className="rounded-md border border-dashed px-3 py-3 text-center text-xs text-muted-foreground">
+        Wire text or images in. The first wire sets the type.
+      </p>
+    );
+  }
+  const total = estimateItemCount({ graph, nodeId: node.id });
+
+  function move(index: number, offset: number) {
+    const order = edges.map((edge) => edge.id);
+    const [moved] = order.splice(index, 1);
+    order.splice(index + offset, 0, moved as string);
+    void updateNodeData({ nodeId: node.id, patch: { order } });
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <ol className="flex flex-col divide-y rounded-md border text-xs">
+        {edges.map((edge, index) => {
+          const source = findNode({ graph, nodeId: edge.source });
+          const count = estimateItemCount({ graph, nodeId: edge.source });
+          return (
+            <li key={edge.id} className="flex items-center gap-2 px-2.5 py-1.5">
+              <span className="w-4 shrink-0 font-mono text-muted-foreground">{index + 1}</span>
+              <span className="min-w-0 flex-1 truncate">{source === undefined ? "Input" : describeSource(source)}</span>
+              <span className="shrink-0 text-muted-foreground tabular-nums">
+                {count} item{count === 1 ? "" : "s"}
+              </span>
+              {isEditable && (
+                <span className="flex shrink-0 gap-0.5">
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label="Move up"
+                    disabled={index === 0}
+                    onClick={() => move(index, -1)}
+                  >
+                    <ArrowUpIcon />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label="Move down"
+                    disabled={index === edges.length - 1}
+                    onClick={() => move(index, 1)}
+                  >
+                    <ArrowDownIcon />
+                  </Button>
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <p className="text-xs text-muted-foreground">
+        Sends one list of {total} item{total === 1 ? "" : "s"}, top to bottom. No model, no credits.
+      </p>
+    </div>
+  );
+}
+
+/*
+  A short name for a node, such as "Text: Winter sale".
+*/
+export function describeSource(node: FlowNode): string {
+  const label = FLOW_NODE_SPECS[node.kind].label;
+  const preview =
+    node.kind === "text"
+      ? node.data.text
+      : node.kind === "prompt"
+        ? node.data.instruction
+        : node.kind === "image" && node.data.source.kind === "asset"
+          ? (node.data.source.name ?? "")
+          : "";
+  const trimmed = preview.trim();
+  return trimmed.length === 0 ? label : `${label}: ${trimmed.slice(0, 40)}${trimmed.length > 40 ? "…" : ""}`;
 }
 
 const MODEL_LABELS: Record<string, string> = {
@@ -336,6 +521,9 @@ export function BrandSummary() {
 
 export const FLOW_NODE_TYPES = {
   text: TextFlowNode,
+  prompt: PromptFlowNode,
   image: ImageFlowNode,
+  generate: GenerateFlowNode,
   brand: BrandFlowNode,
+  router: RouterFlowNode,
 };

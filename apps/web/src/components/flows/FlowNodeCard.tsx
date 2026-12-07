@@ -1,9 +1,20 @@
 "use client";
 
 import { Handle, NodeResizeControl, Position } from "@xyflow/react";
-import { ImageIcon, LoaderCircleIcon, PaletteIcon, PlayIcon, Trash2Icon, TypeIcon } from "lucide-react";
+import {
+  ImageIcon,
+  ImagePlusIcon,
+  LoaderCircleIcon,
+  MessageSquareTextIcon,
+  PaletteIcon,
+  PlayIcon,
+  SplitIcon,
+  Trash2Icon,
+  TypeIcon,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { FLOW_NODE_SPECS, type FlowNode, type FlowPortType } from "@flock/flows";
+import { FLOW_NODE_SPECS, getNodePorts, type FlowNode, type FlowNodeKind, type FlowPortType } from "@flock/flows";
 import { Button } from "@/components/ui/button";
 import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
 import { cn } from "@/lib/utils";
@@ -25,11 +36,17 @@ export const PORT_COLOR_VARIABLE: Record<FlowPortType, string> = {
   brand: "var(--flow-brand)",
 };
 
-const NODE_ICONS = {
+export const NODE_ICONS: Record<FlowNodeKind, LucideIcon> = {
   text: TypeIcon,
+  prompt: MessageSquareTextIcon,
   image: ImageIcon,
+  generate: ImagePlusIcon,
   brand: PaletteIcon,
-} as const;
+  /*
+    Turned so its branches point left: many wires in, one out.
+  */
+  router: SplitIcon,
+};
 
 export function FlowNodeCard({
   node,
@@ -42,13 +59,15 @@ export function FlowNodeCard({
   isRunnable: boolean;
   children: ReactNode;
 }) {
-  const { dispatch, runNode, runningNodeIds, queuedNodeIds, isRunInProgress } = useFlowEditor();
+  const { graph, dispatch, runNode, runningNodeIds, queuedNodeIds, isRunInProgress } = useFlowEditor();
   const spec = FLOW_NODE_SPECS[node.kind];
+  const inputs = getNodePorts({ graph, node, direction: "input" });
+  const outputs = getNodePorts({ graph, node, direction: "output" });
   const Icon = NODE_ICONS[node.kind];
   const isRunning = runningNodeIds.has(node.id);
   const isQueued = queuedNodeIds.has(node.id);
-  const accent = PORT_COLOR_VARIABLE[spec.outputs[0]?.type ?? "text"];
-  const portRowCount = Math.max(spec.inputs.length, spec.outputs.length);
+  const accent = PORT_COLOR_VARIABLE[outputs[0]?.type ?? "text"];
+  const portRowCount = Math.max(inputs.length, outputs.length);
   const portsHeight = portRowCount * PORT_ROW_HEIGHT + 8;
   const [contentRef, contentHeight] = useContentHeight();
   /*
@@ -122,7 +141,11 @@ export function FlowNodeCard({
           background: `color-mix(in oklch, ${accent} 12%, var(--card))`,
         }}
       >
-        <Icon className="size-4 shrink-0" style={{ color: accent }} aria-hidden="true" />
+        <Icon
+          className={cn("size-4 shrink-0", node.kind === "router" && "-rotate-90")}
+          style={{ color: accent }}
+          aria-hidden="true"
+        />
         <span className="flex-1 truncate text-sm font-medium">{spec.label}</span>
         {isQueued && (
           <span className="rounded-full border px-2 py-0.5 font-mono text-[10px] text-muted-foreground">queued</span>
@@ -155,14 +178,14 @@ export function FlowNodeCard({
         </IconButtonTooltip>
       </header>
       <div className="relative" style={{ height: portsHeight }}>
-        {spec.inputs.map((port, index) => (
+        {inputs.map((port, index) => (
           <PortLabel key={`in-${port.id}`} label={port.label} type={port.type} index={index} side="left" />
         ))}
-        {spec.outputs.map((port, index) => (
+        {outputs.map((port, index) => (
           <PortLabel key={`out-${port.id}`} label={port.label} type={port.type} index={index} side="right" />
         ))}
       </div>
-      {spec.inputs.map((port, index) => (
+      {inputs.map((port, index) => (
         <Handle
           key={`handle-in-${port.id}`}
           id={port.id}
@@ -172,7 +195,7 @@ export function FlowNodeCard({
           aria-label={`${port.label} input`}
         />
       ))}
-      {spec.outputs.map((port, index) => (
+      {outputs.map((port, index) => (
         <Handle
           key={`handle-out-${port.id}`}
           id={port.id}

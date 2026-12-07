@@ -1301,14 +1301,31 @@ export default defineSchema({
       canvas and agent tools refer to. Unique within a flow.
     */
     nodeId: v.string(),
-    kind: v.union(v.literal("text"), v.literal("image"), v.literal("brand")),
+    kind: v.union(
+      v.literal("text"),
+      v.literal("prompt"),
+      v.literal("image"),
+      v.literal("generate"),
+      v.literal("brand"),
+      v.literal("router"),
+    ),
     position: v.object({ x: v.number(), y: v.number() }),
     size: v.optional(v.object({ width: v.number(), height: v.number() })),
     data: v.any(),
     /*
       The last successful run's result. Never base64: images are asset URLs.
     */
-    output: v.optional(v.object({ text: v.optional(v.string()), imageUrl: v.optional(v.string()) })),
+    output: v.optional(
+      v.object({
+        text: v.optional(v.string()),
+        imageUrl: v.optional(v.string()),
+        /*
+          A run's results as a list (several prompts, a list of ideas,
+          variations), each labelled with what made it.
+        */
+        items: v.optional(v.array(v.object({ value: v.string(), label: v.optional(v.string()) }))),
+      }),
+    ),
   }).index("by_flowId_nodeId", ["flowId", "nodeId"]),
 
   flowEdges: defineTable({
@@ -1335,6 +1352,7 @@ export default defineSchema({
       A generated image's stored asset URL. Never base64.
     */
     outputImageUrl: v.optional(v.string()),
+    outputItems: v.optional(v.array(v.object({ value: v.string(), label: v.optional(v.string()) }))),
     errorMessage: v.optional(v.string()),
     modelId: v.string(),
     isMockRun: v.boolean(),

@@ -351,3 +351,25 @@
     transform: translateX(0);
   }
 }
+
+/*
+  Lists: a wire carrying several items is a double line (a thick stroke
+  with a background-colored gap down its middle) with a count on each end.
+*/
+.flows-canvas {
+  --flow-count: oklch(0.6 0.19 10);
+}
+
+.dark .flows-canvas {
+  --flow-count: #ff8fa3;
+}
+
+.flows-canvas .flow-edge-gap {
+  stroke: var(--background);
+}
+
+.flows-canvas .flow-count-badge {
+  background: var(--flow-count);
+  color: var(--background);
+  box-shadow: 0 0 0 2px var(--background);
+}

@@ -3,33 +3,50 @@
 import { CheckIcon, CopyIcon, LoaderCircleIcon, PlayIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useState } from "react";
 import {
-  FLOW_NODE_SPECS,
-  FLOW_RUN_CREDIT_COST,
+  estimatePlanCost,
+  estimateRunCount,
   findNode,
+  FLOW_NODE_SPECS,
   getIncomingEdges,
+  getNodeOutputItems,
+  getNodePorts,
   isRunnableNode,
-  isSourceNode,
+  MAX_RUNS_PER_NODE,
+  planRun,
   type FlowNode,
 } from "@flock/flows";
 import { Button } from "@/components/ui/button";
 import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
 import { useFlowEditor } from "./flow-editor-context";
+import { TextItems, VariableEditor, WireListControls } from "./FlowListParts";
 import { PORT_COLOR_VARIABLE } from "./FlowNodeCard";
-import { BrandSummary, GeneratedImage, ImageSourceEditor, RunDebugPanel } from "./FlowNodes";
+import {
+  BrandSummary,
+  describeSource,
+  GeneratedImage,
+  ImageSourceEditor,
+  ListCountField,
+  RouterWires,
+  RunDebugPanel,
+  VariationsField,
+} from "./FlowNodes";
 import { FlowTextField } from "./FlowTextField";
 
 /*
   The right-hand properties panel for the selected node. Room to read and
-  write long copy in context, the full output with a copy button, what is
-  wired in and what a run will cost. Every field writes through the same
-  actions as the card on the canvas.
+  write long copy in context, every result with a copy button, the switches
+  for lists arriving on each wire and what a run will cost before it runs.
+  Every field writes through the same actions as the card on the canvas.
 */
 export function FlowPropertiesPanel({ node, onClose }: { node: FlowNode; onClose: () => void }) {
   const { graph, dispatch, runNode, runningNodeIds, isRunInProgress, isDebugEnabled, flowId } = useFlowEditor();
   const spec = FLOW_NODE_SPECS[node.kind];
   const isRunnable = isRunnableNode({ graph, nodeId: node.id });
   const isRunning = runningNodeIds.has(node.id);
-  const accent = PORT_COLOR_VARIABLE[spec.outputs[0]?.type ?? "text"];
+  const outputType = getNodePorts({ graph, node, direction: "output" })[0]?.type ?? "text";
+  const accent = PORT_COLOR_VARIABLE[outputType];
+  const runs = estimateRunCount({ graph, nodeId: node.id });
+  const isOverLimit = runs > MAX_RUNS_PER_NODE;
 
   return (
     <aside
@@ -41,7 +58,7 @@ export function FlowPropertiesPanel({ node, onClose }: { node: FlowNode; onClose
         <span className="size-2.5 rounded-full" style={{ background: accent }} aria-hidden="true" />
         <h2 className="flex-1 text-sm font-medium">{spec.label}</h2>
         {isRunnable && (
-          <Button size="sm" onClick={() => void runNode(node.id)} disabled={isRunInProgress}>
+          <Button size="sm" onClick={() => void runNode(node.id)} disabled={isRunInProgress || isOverLimit}>
             {isRunning ? <LoaderCircleIcon className="animate-spin" /> : <PlayIcon />}
             Run to here
           </Button>
@@ -69,18 +86,20 @@ export function FlowPropertiesPanel({ node, onClose }: { node: FlowNode; onClose
       <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-4">
         <p className="text-xs text-muted-foreground">{spec.description}</p>
         {node.kind === "text" && <TextProperties node={node} />}
-        {node.kind === "image" &&
-          (isSourceNode({ graph, nodeId: node.id }) ? <ImageSourceEditor node={node} /> : <GeneratedImage node={node} />)}
-        {node.kind === "brand" && <BrandSummary />}
-        <WiredInputs node={node} />
-        {isRunnable && (
-          <p className="text-xs text-muted-foreground">
-            Run to here runs every step from the start of the flow down to this node. This step costs{" "}
-            {FLOW_RUN_CREDIT_COST[node.kind]} credit{FLOW_RUN_CREDIT_COST[node.kind] === 1 ? "" : "s"}; text steps cost{" "}
-            {FLOW_RUN_CREDIT_COST.text}.
-          </p>
+        {node.kind === "prompt" && <PromptProperties node={node} />}
+        {node.kind === "image" && <ImageSourceEditor node={node} />}
+        {node.kind === "generate" && (
+          <>
+            <VariationsField node={node} />
+            <WireListControls node={node} />
+            <GeneratedImage node={node} isLarge />
+          </>
         )}
-        {isDebugEnabled && node.kind !== "brand" && !isSourceNode({ graph, nodeId: node.id }) && (
+        {node.kind === "brand" && <BrandSummary />}
+        {node.kind === "router" && <RouterWires node={node} isEditable />}
+        <WiredInputs node={node} />
+        {isRunnable && <RunCost node={node} />}
+        {isDebugEnabled && (node.kind === "prompt" || node.kind === "generate") && (
           <RunDebugPanel flowId={flowId} nodeId={node.id} />
         )}
       </div>
@@ -90,32 +109,94 @@ export function FlowPropertiesPanel({ node, onClose }: { node: FlowNode; onClose
 
 function TextProperties({ node }: { node: FlowNode }) {
   const { graph } = useFlowEditor();
-  const isSource = isSourceNode({ graph, nodeId: node.id });
-  const outputText = node.output?.text;
+  const items = getNodeOutputItems({ graph, node });
   return (
     <>
       <FlowTextField node={node} className="min-h-48 resize-y" />
-      {!isSource && (
-        <section className="flex flex-col gap-1.5" aria-label="Output">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Output</span>
-            {outputText === undefined ? <span>None yet</span> : <CopyButton text={outputText} />}
-          </div>
-          {outputText !== undefined && (
-            <div className="rounded-md border px-3 py-2.5 text-sm whitespace-pre-wrap select-text" data-testid="flow-panel-output">
-              {outputText}
-            </div>
-          )}
+      <VariableEditor node={node} />
+      {items !== undefined && items.length > 1 && (
+        <section className="flex flex-col gap-1.5" aria-label="Versions">
+          <span className="text-xs text-muted-foreground">{items.length} versions go out on this wire</span>
+          <TextItems items={items} />
         </section>
       )}
     </>
   );
 }
 
+function PromptProperties({ node }: { node: FlowNode }) {
+  const { graph } = useFlowEditor();
+  const items = getNodeOutputItems({ graph, node });
+  return (
+    <>
+      <FlowTextField node={node} className="min-h-48 resize-y" />
+      <VariableEditor node={node} />
+      <ListCountField node={node} />
+      <WireListControls node={node} />
+      <section className="flex flex-col gap-1.5" aria-label="Output">
+        <div className="flex items-center justify-between text-xs text-muted-foreground">
+          <span>{items === undefined || items.length === 1 ? "Output" : `Output · ${items.length} items`}</span>
+          {items === undefined ? (
+            <span>None yet</span>
+          ) : (
+            <CopyButton text={items.map((item) => item.value).join("\n\n")} label={items.length > 1 ? "Copy all" : "Copy"} />
+          )}
+        </div>
+        {items !== undefined && <TextItems items={items} testId="flow-panel-output" />}
+      </section>
+    </>
+  );
+}
+
+/*
+  What pressing Run to here will do and cost, with the multiplication when
+  this step runs more than once.
+*/
+function RunCost({ node }: { node: FlowNode }) {
+  const { graph } = useFlowEditor();
+  let plan: string[];
+  try {
+    plan = planRun({ graph, nodeId: node.id });
+  } catch {
+    return null;
+  }
+  const estimate = estimatePlanCost({ graph, plan });
+  const line = estimate.lines.find((candidate) => candidate.nodeId === node.id);
+  if (line === undefined) {
+    return null;
+  }
+  const math = line.factors.length > 1 ? `${line.factors.join(" × ")} = ` : "";
+  const isOverLimit = line.runs > MAX_RUNS_PER_NODE;
+  return (
+    <section className="flex flex-col gap-1 rounded-lg border p-3 text-xs" aria-label="Cost" data-testid="flow-panel-cost">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-muted-foreground">This step</span>
+        <span className={isOverLimit ? "font-medium text-destructive" : "font-medium tabular-nums"}>
+          {math}
+          {line.runs} run{line.runs === 1 ? "" : "s"} · {line.credits} credit{line.credits === 1 ? "" : "s"}
+        </span>
+      </div>
+      {plan.length > 1 && (
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-muted-foreground">With the steps before it</span>
+          <span className="tabular-nums">
+            {estimate.totalRuns} runs · {estimate.totalCredits} credits
+          </span>
+        </div>
+      )}
+      {isOverLimit && (
+        <p className="text-destructive">
+          {line.runs} runs is over the limit of {MAX_RUNS_PER_NODE}. Switch items off or remove a value.
+        </p>
+      )}
+    </section>
+  );
+}
+
 function WiredInputs({ node }: { node: FlowNode }) {
   const { graph } = useFlowEditor();
-  const spec = FLOW_NODE_SPECS[node.kind];
-  if (spec.inputs.length === 0) {
+  const ports = getNodePorts({ graph, node, direction: "input" });
+  if (ports.length === 0 || node.kind === "router") {
     return null;
   }
   const incoming = getIncomingEdges({ graph, nodeId: node.id });
@@ -123,7 +204,7 @@ function WiredInputs({ node }: { node: FlowNode }) {
     <section className="flex flex-col gap-1.5" aria-label="Inputs">
       <span className="text-xs text-muted-foreground">Inputs</span>
       <ul className="divide-y rounded-md border text-sm">
-        {spec.inputs.map((port) => {
+        {ports.map((port) => {
           const sources = incoming
             .filter((edge) => edge.targetHandle === port.id)
             .map((edge) => findNode({ graph, nodeId: edge.source }))
@@ -135,7 +216,10 @@ function WiredInputs({ node }: { node: FlowNode }) {
                 style={{ borderColor: PORT_COLOR_VARIABLE[port.type] }}
                 aria-hidden="true"
               />
-              <span className="w-16 shrink-0 font-mono text-[11px] tracking-wide uppercase" style={{ color: PORT_COLOR_VARIABLE[port.type] }}>
+              <span
+                className="w-20 shrink-0 font-mono text-[11px] tracking-wide uppercase"
+                style={{ color: PORT_COLOR_VARIABLE[port.type] }}
+              >
                 {port.label}
               </span>
               <span className="min-w-0 flex-1 text-xs text-muted-foreground">
@@ -143,7 +227,7 @@ function WiredInputs({ node }: { node: FlowNode }) {
                   ? port.isMulti
                     ? "Nothing yet. You can connect several."
                     : "Nothing yet"
-                  : sources.map((source) => describeNode(source)).join(" · ")}
+                  : sources.map((source) => describeSource(source)).join(" · ")}
               </span>
             </li>
           );
@@ -153,19 +237,7 @@ function WiredInputs({ node }: { node: FlowNode }) {
   );
 }
 
-function describeNode(node: FlowNode): string {
-  const label = FLOW_NODE_SPECS[node.kind].label;
-  if (node.kind === "text") {
-    const preview = (node.output?.text ?? node.data.text).trim();
-    return preview.length === 0 ? label : `${label}: ${preview.slice(0, 40)}${preview.length > 40 ? "…" : ""}`;
-  }
-  if (node.kind === "image" && node.data.source.kind === "asset") {
-    return `${label}: ${node.data.source.name ?? "library image"}`;
-  }
-  return label;
-}
-
-function CopyButton({ text }: { text: string }) {
+function CopyButton({ text, label }: { text: string; label: string }) {
   const [isCopied, setIsCopied] = useState(false);
   return (
     <Button
@@ -179,7 +251,7 @@ function CopyButton({ text }: { text: string }) {
       }}
     >
       {isCopied ? <CheckIcon /> : <CopyIcon />}
-      {isCopied ? "Copied" : "Copy"}
+      {isCopied ? "Copied" : label}
     </Button>
   );
 }
