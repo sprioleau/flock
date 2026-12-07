@@ -17,7 +17,7 @@ import {
   prepareReferenceImage,
   readCloudflareImageConfig,
 } from "@/lib/flows/cloudflare-image";
-import { withoutBrandName } from "@/lib/flows/image-prompt";
+import { withNoTextInImage, withoutBrandName } from "@/lib/flows/image-prompt";
 import { getSessionIdFromCookieHeader } from "@/lib/session-cookie";
 
 /*
@@ -51,10 +51,12 @@ export async function runImageNode({ request, context }: { request: Request; con
 
   const sessionId = getSessionIdFromCookieHeader(request.headers.get("cookie"));
   const brandContext = inputs.hasBrand ? await resolveBrandContext({ sessionId }) : null;
-  const prompt = withoutBrandName({
-    prompt: buildBrandedImagePrompt({ prompt: basePrompt, context: brandContext?.generation ?? null }),
-    brandName: brandContext?.generation.brandName ?? null,
-  });
+  const prompt = withNoTextInImage(
+    withoutBrandName({
+      prompt: buildBrandedImagePrompt({ prompt: basePrompt, context: brandContext?.generation ?? null }),
+      brandName: brandContext?.generation.brandName ?? null,
+    }),
+  );
 
   const config = readCloudflareImageConfig(process.env);
   const isMockRun = request.headers.get(MOCK_MODEL_HEADER) === "1" || config === null;

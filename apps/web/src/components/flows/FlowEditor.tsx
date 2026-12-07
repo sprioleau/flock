@@ -31,6 +31,7 @@ import {
   dispatchFlowAction,
   FLOW_GRID_SIZE,
   layoutFlowGraph,
+  placeNewNode,
   planRun,
   planRunAll,
   validateConnection,
@@ -44,7 +45,7 @@ import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { toast } from "@/components/ui/toast";
 import { FlowCanvasControls, FLOW_FIT_VIEW_OPTIONS } from "./FlowCanvasControls";
 import { FlowEditorContext, type FlowEditorContextValue } from "./flow-editor-context";
-import { PORT_COLOR_VARIABLE } from "./FlowNodeCard";
+import { FLOW_NODE_DEFAULT_WIDTH, PORT_COLOR_VARIABLE } from "./FlowNodeCard";
 import { FLOW_NODE_TYPES, type FlowCanvasNode } from "./FlowNodes";
 import { FlowPropertiesPanel } from "./FlowPropertiesPanel";
 import { useFlowsDebugMode } from "./use-flows-debug-mode";
@@ -91,9 +92,15 @@ export function FlowEditor({ flowKey }: { flowKey: string }) {
 function toCanvasNodes({
   graph,
   previousNodes,
+  addedNodeId,
 }: {
   graph: FlowGraph;
   previousNodes: FlowCanvasNode[];
+  /*
+    A node just added from the toolbar starts selected, like a duplicate in
+    a design tool, so the next one lands beside it.
+  */
+  addedNodeId?: string | null;
 }): FlowCanvasNode[] {
   const previousById = new Map(previousNodes.map((node) => [node.id, node]));
   return graph.nodes.map((flowNode) => {
@@ -104,7 +111,7 @@ function toCanvasNodes({
       type: flowNode.kind,
       position: isDragging ? previous.position : flowNode.position,
       data: { flowNode },
-      selected: previous?.selected ?? false,
+      selected: previous?.selected ?? flowNode.id === addedNodeId,
       dragging: isDragging,
       /*
         React Flow keeps a node hidden until it has measured it; dropping
@@ -155,7 +162,11 @@ function FlowCanvas({
     server graph wins for everything else, so nodes are derived each render.
   */
   const [localNodes, setLocalNodes] = useState<FlowCanvasNode[]>([]);
-  const nodes = useMemo(() => toCanvasNodes({ graph, previousNodes: localNodes }), [graph, localNodes]);
+  const [addedNodeId, setAddedNodeId] = useState<string | null>(null);
+  const nodes = useMemo(
+    () => toCanvasNodes({ graph, previousNodes: localNodes, addedNodeId }),
+    [graph, localNodes, addedNodeId],
+  );
   const [selectedEdgeIds, setSelectedEdgeIds] = useState<ReadonlySet<string>>(new Set());
   const [runningNodeIds, setRunningNodeIds] = useState<ReadonlySet<string>>(new Set());
   const [isLocked, setIsLocked] = useState(false);
@@ -295,44 +306,57 @@ function FlowCanvas({
   const selectedNode = nodes.filter((node) => node.selected);
   const selectedFlowNode = selectedNode.length === 1 ? selectedNode[0].data.flowNode : null;
 
+  const lastAddedNodeIdRef = useRef<string | null>(null);
   const addNode = useCallback(
     (kind: FlowNodeKind) => {
-      const center = reactFlow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
       /*
-        Start at the middle of the view and step down and right until the
-        new node's box clears every node already on the canvas.
+        Like duplicating a frame: the new node goes a gap to the right of
+        the node you were on (selected, else the last one added), or below
+        it when the right side is out of view. See placeNewNode.
       */
-      const occupied = reactFlow.getNodes().map((node) => ({
+      const canvasNodes = reactFlow.getNodes();
+      const boxes = canvasNodes.map((node) => ({
         x: node.position.x,
         y: node.position.y,
-        width: node.measured?.width ?? 280,
+        width: node.measured?.width ?? FLOW_NODE_DEFAULT_WIDTH,
         height: node.measured?.height ?? 240,
       }));
-      let position = { x: Math.round(center.x - 140), y: Math.round(center.y - 120) };
-      for (let attempt = 0; attempt < 30; attempt += 1) {
-        const candidate = position;
-        const isOverlapping = occupied.some(
-          (box) =>
-            candidate.x < box.x + box.width + 24 &&
-            candidate.x + 280 + 24 > box.x &&
-            candidate.y < box.y + box.height + 24 &&
-            candidate.y + 240 + 24 > box.y,
-        );
-        if (!isOverlapping) {
-          break;
-        }
-        position = { x: candidate.x + 48, y: candidate.y + 64 };
-      }
-      if (isSnapEnabled) {
-        position = {
-          x: Math.round(position.x / FLOW_GRID_SIZE) * FLOW_GRID_SIZE,
-          y: Math.round(position.y / FLOW_GRID_SIZE) * FLOW_GRID_SIZE,
-        };
-      }
-      void dispatch({ name: "addNode", input: { kind, position } });
-      void reactFlow.setCenter(position.x + 140, position.y + 120, { duration: 250, zoom: reactFlow.getZoom() });
+      const selectedIds = canvasNodes.filter((node) => node.selected).map((node) => node.id);
+      const anchorId =
+        selectedIds.length === 1
+          ? selectedIds[0]
+          : canvasNodes.some((node) => node.id === lastAddedNodeIdRef.current)
+            ? lastAddedNodeIdRef.current
+            : null;
+      const anchorIndex = canvasNodes.findIndex((node) => node.id === anchorId);
+      const canvasBounds = document.querySelector(".react-flow")?.getBoundingClientRect();
+      const viewTopLeft = reactFlow.screenToFlowPosition({ x: canvasBounds?.left ?? 0, y: canvasBounds?.top ?? 0 });
+      const viewBottomRight = reactFlow.screenToFlowPosition({
+        x: canvasBounds?.right ?? window.innerWidth,
+        y: canvasBounds?.bottom ?? window.innerHeight,
+      });
+      const position = placeNewNode({
+        boxes,
+        size: { width: FLOW_NODE_DEFAULT_WIDTH, height: 240 },
+        ...(anchorIndex === -1 ? {} : { anchor: boxes[anchorIndex] }),
+        view: {
+          x: viewTopLeft.x,
+          y: viewTopLeft.y,
+          width: viewBottomRight.x - viewTopLeft.x,
+          height: viewBottomRight.y - viewTopLeft.y,
+        },
+      });
+      const id = crypto.randomUUID();
+      lastAddedNodeIdRef.current = id;
+      setAddedNodeId(id);
+      setLocalNodes((current) => current.map((node) => ({ ...node, selected: false })));
+      void dispatch({ name: "addNode", input: { id, kind, position } });
+      void reactFlow.setCenter(position.x + FLOW_NODE_DEFAULT_WIDTH / 2, position.y + 120, {
+        duration: 250,
+        zoom: reactFlow.getZoom(),
+      });
     },
-    [dispatch, reactFlow, isSnapEnabled],
+    [dispatch, reactFlow],
   );
 
   const edges: Edge[] = useMemo(

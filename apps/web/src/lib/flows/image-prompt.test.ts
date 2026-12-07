@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { withoutBrandName } from "./image-prompt";
+import { NO_TEXT_IN_IMAGE_LINE, withNoTextInImage, withoutBrandName } from "./image-prompt";
 
 describe("withoutBrandName", () => {
   it("swaps every mention of the brand name, in any case, for a neutral phrase", () => {
@@ -14,5 +14,11 @@ describe("withoutBrandName", () => {
 
   it("leaves the prompt alone when there is no brand", () => {
     expect(withoutBrandName({ prompt: "A red jacket", brandName: null })).toBe("A red jacket");
+  });
+});
+
+describe("withNoTextInImage", () => {
+  it("ends every image prompt with the no-text rule", () => {
+    expect(withNoTextInImage("A hiker on a ridge ").endsWith(`A hiker on a ridge\n\n${NO_TEXT_IN_IMAGE_LINE}`)).toBe(true);
   });
 });
