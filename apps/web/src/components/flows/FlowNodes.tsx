@@ -299,18 +299,16 @@ export function BrandSummary() {
               </span>
             )}
             <span className="min-w-0 flex-1 truncate text-sm font-medium">{brandKit.name}</span>
-            <IconButtonTooltip label="Open brand kit: email design, colors, voice">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="nodrag"
-                aria-label="Open brand kit"
-                render={<Link href="/brand" target="_blank" rel="noopener" />}
-                nativeButton={false}
-              >
-                <ArrowUpRightIcon />
-              </Button>
-            </IconButtonTooltip>
+            <Button
+              variant="outline"
+              size="sm"
+              className="nodrag shrink-0"
+              render={<Link href="/brand" target="_blank" rel="noopener" />}
+              nativeButton={false}
+            >
+              Open brand
+              <ArrowUpRightIcon />
+            </Button>
           </div>
           {(brandKit.colors?.length ?? 0) > 0 && (
             <div className="flex flex-wrap gap-1" aria-label="Brand colors">
