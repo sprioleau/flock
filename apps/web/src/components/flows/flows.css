@@ -81,3 +81,28 @@
 .flow-node-queued {
   opacity: 0.75;
 }
+
+/*
+  Clean up glides nodes into place instead of jumping.
+*/
+.flows-canvas.is-arranging .react-flow__node {
+  transition: transform 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/*
+  A checkerboard behind logos, so a transparent logo reads as transparent
+  instead of melting into the card. The same light checks in both themes,
+  as in image editors, so dark and light logos both stay legible.
+*/
+.flow-checkerboard {
+  --flow-check-a: oklch(0.96 0 0);
+  --flow-check-b: oklch(0.86 0 0);
+  background-color: var(--flow-check-a);
+  background-image: conic-gradient(
+    var(--flow-check-b) 25%,
+    transparent 0 50%,
+    var(--flow-check-b) 0 75%,
+    transparent 0
+  );
+  background-size: 10px 10px;
+}

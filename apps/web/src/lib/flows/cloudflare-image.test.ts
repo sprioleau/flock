@@ -55,6 +55,19 @@ describe("generateCloudflareImage", () => {
     expect(outcome).toEqual({ isGenerated: true, base64: "iVBORw0KGgo=", mimeType: "image/png" });
   });
 
+  it("tries once more when the safety check flags an ordinary result", async () => {
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls += 1;
+      return calls === 1
+        ? Response.json({ success: false, errors: [{ code: 3030, message: "flagged" }] }, { status: 400 })
+        : Response.json({ result: { image: "iVBORw0KGgo=" }, success: true });
+    }) as unknown as typeof fetch;
+    const outcome = await generateCloudflareImage({ config, form: new FormData(), fetchImpl });
+    expect(calls).toBe(2);
+    expect(outcome).toMatchObject({ isGenerated: true });
+  });
+
   it("explains a refused token in plain words", async () => {
     const outcome = await generateCloudflareImage({
       config,

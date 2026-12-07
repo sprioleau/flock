@@ -21,19 +21,16 @@ import {
   ArrowLeftIcon,
   ImageIcon,
   LoaderCircleIcon,
-  LockIcon,
-  LockOpenIcon,
-  MaximizeIcon,
-  MinusIcon,
   PaletteIcon,
   PlayIcon,
-  PlusIcon,
   TypeIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   dispatchFlowAction,
+  FLOW_GRID_SIZE,
+  layoutFlowGraph,
   planRun,
   planRunAll,
   validateConnection,
@@ -45,12 +42,14 @@ import { Button } from "@/components/ui/button";
 import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { toast } from "@/components/ui/toast";
+import { FlowCanvasControls, FLOW_FIT_VIEW_OPTIONS } from "./FlowCanvasControls";
 import { FlowEditorContext, type FlowEditorContextValue } from "./flow-editor-context";
 import { PORT_COLOR_VARIABLE } from "./FlowNodeCard";
 import { FLOW_NODE_TYPES, type FlowCanvasNode } from "./FlowNodes";
 import { FlowPropertiesPanel } from "./FlowPropertiesPanel";
 import { useFlowsDebugMode } from "./use-flows-debug-mode";
 import { useSessionId } from "./use-session-id";
+import { useSnapToGrid } from "./use-snap-to-grid";
 
 /*
   The Flows editor: a full-bleed React Flow canvas over one persisted flow.
@@ -160,6 +159,8 @@ function FlowCanvas({
   const [selectedEdgeIds, setSelectedEdgeIds] = useState<ReadonlySet<string>>(new Set());
   const [runningNodeIds, setRunningNodeIds] = useState<ReadonlySet<string>>(new Set());
   const [isLocked, setIsLocked] = useState(false);
+  const { isSnapEnabled, setIsSnapEnabled } = useSnapToGrid();
+  const [isArranging, setIsArranging] = useState(false);
   const [lightbox, setLightbox] = useState<{ imageUrl: string; title: string } | null>(null);
   const graphRef = useRef(graph);
   useEffect(() => {
@@ -260,6 +261,36 @@ function FlowCanvas({
     await runPlan(plan);
   }, [runPlan]);
 
+  /*
+    Clean up: arrange the flow into columns (see layoutFlowGraph), using
+    each node's measured size, and glide the nodes into place.
+  */
+  const cleanUp = useCallback(() => {
+    const sizes = Object.fromEntries(
+      reactFlow.getNodes().map((node) => [
+        node.id,
+        { width: node.measured?.width ?? 320, height: node.measured?.height ?? 200 },
+      ]),
+    );
+    const positions = layoutFlowGraph({ graph: graphRef.current, sizes });
+    const moves = graphRef.current.nodes
+      .filter((node) => {
+        const next = positions[node.id];
+        return next !== undefined && (next.x !== node.position.x || next.y !== node.position.y);
+      })
+      .map((node) => ({ id: node.id, position: positions[node.id] }));
+    if (moves.length === 0) {
+      void reactFlow.fitView(FLOW_FIT_VIEW_OPTIONS);
+      return;
+    }
+    setIsArranging(true);
+    void dispatch({ name: "moveNodes", input: { moves } });
+    window.setTimeout(() => {
+      setIsArranging(false);
+      void reactFlow.fitView(FLOW_FIT_VIEW_OPTIONS);
+    }, 450);
+  }, [dispatch, reactFlow]);
+
   const isRunInProgress = runningNodeIds.size > 0 || queuedNodeIds.size > 0;
   const selectedNode = nodes.filter((node) => node.selected);
   const selectedFlowNode = selectedNode.length === 1 ? selectedNode[0].data.flowNode : null;
@@ -292,10 +323,16 @@ function FlowCanvas({
         }
         position = { x: candidate.x + 48, y: candidate.y + 64 };
       }
+      if (isSnapEnabled) {
+        position = {
+          x: Math.round(position.x / FLOW_GRID_SIZE) * FLOW_GRID_SIZE,
+          y: Math.round(position.y / FLOW_GRID_SIZE) * FLOW_GRID_SIZE,
+        };
+      }
       void dispatch({ name: "addNode", input: { kind, position } });
       void reactFlow.setCenter(position.x + 140, position.y + 120, { duration: 250, zoom: reactFlow.getZoom() });
     },
-    [dispatch, reactFlow],
+    [dispatch, reactFlow, isSnapEnabled],
   );
 
   const edges: Edge[] = useMemo(
@@ -335,7 +372,7 @@ function FlowCanvas({
 
   return (
     <FlowEditorContext.Provider value={contextValue}>
-      <div className="flows-canvas flex h-dvh w-full overflow-hidden bg-background">
+      <div className={`flows-canvas flex h-dvh w-full overflow-hidden bg-background${isArranging ? " is-arranging" : ""}`}>
         <div className="relative min-w-0 flex-1">
         <ReactFlow<FlowCanvasNode, Edge>
           nodes={nodes}
@@ -399,6 +436,8 @@ function FlowCanvas({
               },
             }).isValid
           }
+          snapToGrid={isSnapEnabled}
+          snapGrid={[FLOW_GRID_SIZE, FLOW_GRID_SIZE]}
           nodesDraggable={!isLocked}
           nodesConnectable={!isLocked}
           elementsSelectable={!isLocked}
@@ -409,7 +448,7 @@ function FlowCanvas({
           maxZoom={2}
           proOptions={{ hideAttribution: true }}
         >
-          <Background variant={BackgroundVariant.Dots} gap={18} size={1.4} color="var(--flow-dot)" />
+          <Background variant={BackgroundVariant.Dots} gap={FLOW_GRID_SIZE} size={1.4} color="var(--flow-dot)" />
         </ReactFlow>
 
         <header className="pointer-events-none absolute top-3 right-3 left-3 flex items-center gap-2">
@@ -459,43 +498,10 @@ function FlowCanvas({
           ))}
         </nav>
 
-        <div
-          role="toolbar"
-          aria-label="Canvas controls"
-          className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full border bg-card p-1 shadow-sm"
-        >
-          <IconButtonTooltip label="Zoom in">
-            <Button variant="ghost" size="icon-sm" aria-label="Zoom in" onClick={() => void reactFlow.zoomIn()}>
-              <PlusIcon />
-            </Button>
-          </IconButtonTooltip>
-          <IconButtonTooltip label="Zoom out">
-            <Button variant="ghost" size="icon-sm" aria-label="Zoom out" onClick={() => void reactFlow.zoomOut()}>
-              <MinusIcon />
-            </Button>
-          </IconButtonTooltip>
-          <IconButtonTooltip label="Fit to screen">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Fit to screen"
-              onClick={() => void reactFlow.fitView({ padding: 0.25, maxZoom: 1, duration: 200 })}
-            >
-              <MaximizeIcon />
-            </Button>
-          </IconButtonTooltip>
-          <IconButtonTooltip label={isLocked ? "Unlock canvas" : "Lock canvas"}>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={isLocked ? "Unlock canvas" : "Lock canvas"}
-              aria-pressed={isLocked}
-              onClick={() => setIsLocked((current) => !current)}
-            >
-              {isLocked ? <LockIcon /> : <LockOpenIcon />}
-            </Button>
-          </IconButtonTooltip>
-        </div>
+        <FlowCanvasControls
+          layout={{ isSnapEnabled, setIsSnapEnabled, onCleanUp: cleanUp }}
+          lock={{ isLocked, setIsLocked }}
+        />
 
         </div>
 

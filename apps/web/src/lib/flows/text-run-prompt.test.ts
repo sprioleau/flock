@@ -21,6 +21,11 @@ describe("buildTextRunPrompt", () => {
     expect(withoutVoice.prompt).not.toContain("Brand voice");
   });
 
+  it("ends with the instruction so the step does only what it asks", () => {
+    const { prompt } = buildTextRunPrompt({ instruction: "Write one sentence", inputTexts: ["A long brief"], brandVoiceLine: "Brand voice: warm" });
+    expect(prompt.trimEnd().endsWith("Instruction:\nWrite one sentence")).toBe(true);
+  });
+
   it("falls back to a rewrite instruction when the node's instruction is blank", () => {
     expect(buildTextRunPrompt({ instruction: "  ", inputTexts: ["y"], brandVoiceLine: null }).prompt).toContain(
       "Rewrite the inputs as polished email copy.",

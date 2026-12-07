@@ -14,6 +14,7 @@ export type TextRunPrompt = {
 const SYSTEM_PROMPT = [
   "You write marketing copy for email campaigns.",
   "Follow the instruction using the inputs provided.",
+  "Write only what the instruction asks for: the inputs are material to draw on, so never repeat them or add copy the instruction did not ask for.",
   "Reply with the copy only: no preamble, no quotes around it and no notes about what you did.",
 ].join(" ");
 
@@ -26,17 +27,22 @@ export function buildTextRunPrompt({
   inputTexts: string[];
   brandVoiceLine: string | null;
 }): TextRunPrompt {
+  /*
+    Inputs and brand voice first, the instruction last: models follow the
+    last thing they read most closely, which keeps a long brief from
+    leaking into a step that should write one sentence.
+  */
   const sections: string[] = [];
-  const trimmedInstruction = instruction.trim();
-  sections.push(
-    `Instruction:\n${trimmedInstruction.length > 0 ? trimmedInstruction : "Rewrite the inputs as polished email copy."}`,
-  );
   inputTexts.forEach((text, index) => {
     sections.push(`Input ${index + 1}:\n<input>\n${text.trim()}\n</input>`);
   });
   if (brandVoiceLine !== null) {
     sections.push(brandVoiceLine);
   }
+  const trimmedInstruction = instruction.trim();
+  sections.push(
+    `Instruction:\n${trimmedInstruction.length > 0 ? trimmedInstruction : "Rewrite the inputs as polished email copy."}`,
+  );
   return { system: SYSTEM_PROMPT, prompt: sections.join("\n\n") };
 }
 

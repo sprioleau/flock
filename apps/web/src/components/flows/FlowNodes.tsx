@@ -256,8 +256,10 @@ export function BrandSummary() {
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
             {brandKit.logoUrl !== undefined && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={brandKit.logoUrl} alt="" className="h-7 max-w-20 rounded object-contain" />
+              <span className="flow-checkerboard inline-flex shrink-0 rounded-md border p-1" title="Checks show where the logo is transparent">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={brandKit.logoUrl} alt={`${brandKit.name} logo`} className="h-7 max-w-24 object-contain" />
+              </span>
             )}
             <span className="truncate text-sm font-medium">{brandKit.name}</span>
           </div>

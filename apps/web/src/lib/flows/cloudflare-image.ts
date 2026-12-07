@@ -35,6 +35,11 @@ export function readCloudflareImageConfig(env: Record<string, string | undefined
   return { accountId, apiToken };
 }
 
+type CloudflarePayload = { result?: { image?: unknown }; errors?: { code?: number }[] };
+
+const FLAGGED_OUTPUT_CODE = 3030;
+const FLAGGED_OUTPUT_ATTEMPTS = 3;
+
 export type CloudflareImageOutcome =
   | { isGenerated: true; base64: string; mimeType: string }
   | { isGenerated: false; message: string };
@@ -108,15 +113,34 @@ export async function generateCloudflareImage({
   fetchImpl?: typeof fetch;
 }): Promise<CloudflareImageOutcome> {
   const url = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(config.accountId)}/ai/run/${CLOUDFLARE_IMAGE_MODEL_ID}`;
-  const response = await fetchImpl(url, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${config.apiToken}` },
-    body: form,
-  });
-  if (!response.ok) {
-    return { isGenerated: false, message: toFriendlyMessage(response.status) };
+  let response: Response | null = null;
+  let payload: CloudflarePayload | null = null;
+  /*
+    The model's safety check sometimes flags an ordinary result (error
+    3030). Each attempt draws a new random seed, so a retry or two
+    usually clears it.
+  */
+  for (let attempt = 0; attempt < FLAGGED_OUTPUT_ATTEMPTS; attempt += 1) {
+    response = await fetchImpl(url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${config.apiToken}` },
+      body: form,
+    });
+    payload = (await response.json().catch(() => null)) as CloudflarePayload | null;
+    const isFlagged = payload?.errors?.some((error) => error.code === FLAGGED_OUTPUT_CODE) === true;
+    if (response.ok || !isFlagged) {
+      break;
+    }
   }
-  const payload = (await response.json().catch(() => null)) as { result?: { image?: unknown } } | null;
+  if (response === null || !response.ok) {
+    const isFlagged = payload?.errors?.some((error) => error.code === FLAGGED_OUTPUT_CODE) === true;
+    return {
+      isGenerated: false,
+      message: isFlagged
+        ? "The image service flagged its result. Run it again or reword the prompt."
+        : toFriendlyMessage(response?.status ?? 500),
+    };
+  }
   const image = payload?.result?.image;
   if (typeof image !== "string" || image.length === 0) {
     return { isGenerated: false, message: "The image service sent back no image." };
