@@ -58,11 +58,11 @@ export function AccountArea() {
   return (
     <div className="flex flex-col gap-2">
       {isGuest && (
-        <div className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3">
+        <div className="flex flex-col gap-3 rounded-[1.25rem] border bg-muted/40 p-3">
           <p className="text-xs text-muted-foreground">
             Your work lives in this browser only. Add an email to keep it on every device.
           </p>
-          <Button size="sm" onClick={() => setSettingsSection("account")}>
+          <Button size="lg" onClick={() => setSettingsSection("account")}>
             Save your work
           </Button>
         </div>

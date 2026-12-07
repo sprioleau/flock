@@ -1,5 +1,6 @@
 "use client";
 
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { BrandKitFonts } from "@/lib/brand-kit";
 import { isEmailSafeFontStack } from "@/lib/brand-kit-fonts";
 import { EMAIL_SAFE_FONT_OPTIONS } from "../text-editor/email-safe-fonts";
@@ -43,7 +44,7 @@ export function BrandFontsEditor({
   ];
 
   return (
-    <div className="flex flex-col gap-2" data-testid="brand-kit-fonts-editor">
+    <div className="flex flex-col gap-3" data-testid="brand-kit-fonts-editor">
       {roles.map((role) => (
         <div key={role.key} className="flex items-center gap-3">
           <label
@@ -52,25 +53,39 @@ export function BrandFontsEditor({
           >
             {role.label}
           </label>
-          <select
-            id={`brand-font-${role.key}`}
+          <Select
             value={role.stack}
-            className="h-8 min-w-0 flex-1 cursor-pointer rounded-lg border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring"
-            style={{ fontFamily: role.stack }}
-            onChange={(event) => role.commit(event.target.value)}
-            data-testid={`brand-kit-font-${role.key}`}
+            onValueChange={(value) => {
+              if (typeof value === "string") {
+                role.commit(value);
+              }
+            }}
           >
-            {!isEmailSafeFontStack(role.stack) && (
-              <option value={role.stack} disabled>
-                Custom
-              </option>
-            )}
-            {EMAIL_SAFE_FONT_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value} style={{ fontFamily: option.value }}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              id={`brand-font-${role.key}`}
+              className="min-w-0 flex-1"
+              style={{ fontFamily: role.stack }}
+              data-testid={`brand-kit-font-${role.key}`}
+            >
+              <SelectValue>
+                {(value: string) =>
+                  EMAIL_SAFE_FONT_OPTIONS.find((option) => option.value === value)?.label ?? "Custom"
+                }
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {!isEmailSafeFontStack(role.stack) && (
+                <SelectItem value={role.stack} disabled>
+                  Custom
+                </SelectItem>
+              )}
+              {EMAIL_SAFE_FONT_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value} style={{ fontFamily: option.value }}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       ))}
     </div>

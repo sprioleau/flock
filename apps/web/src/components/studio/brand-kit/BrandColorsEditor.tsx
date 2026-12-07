@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import {
   BRAND_COLOR_CATEGORIES,
@@ -103,24 +104,22 @@ export function BrandColorsEditor({
   const isAtCap = draftColors.length >= MAX_BRAND_COLORS;
 
   return (
-    <div className="flex flex-col gap-3" data-testid="brand-kit-colors-editor">
+    <div className="flex flex-col gap-6" data-testid="brand-kit-colors-editor">
       {BRAND_COLOR_CATEGORIES.map((category) => {
         const groupColors = draftColors.filter((color) => color.category === category);
         return (
-          <div key={category} className="flex flex-col gap-1.5">
+          <div key={category} className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium tracking-wide text-muted-foreground">
                 {BRAND_COLOR_CATEGORY_LABELS[category]}
               </span>
               <Button
-                variant="ghost"
-                size="sm"
-                className="h-6 gap-1 px-1.5 text-xs text-muted-foreground"
+                variant="outline"
                 onClick={() => addColor(category)}
                 disabled={isBusy || isAtCap}
                 data-testid={`brand-kit-color-add-${category}`}
               >
-                <PlusIcon className="size-3" />
+                <PlusIcon />
                 Add
               </Button>
             </div>
@@ -129,22 +128,28 @@ export function BrandColorsEditor({
                 No {BRAND_COLOR_CATEGORY_LABELS[category].toLowerCase()} colors yet.
               </p>
             ) : (
-              <ul className="flex flex-col gap-1.5">
+              /*
+                Rows sit further apart (12px) than the controls inside a row
+                (6px), so each color reads as one unit.
+              */
+              <ul className="flex flex-col gap-3">
                 {groupColors.map((color) => (
                   <li
                     key={color.id}
-                    className="flex items-center gap-2"
+                    className="flex items-center gap-1.5"
                     data-testid={`brand-kit-color-row-${color.id}`}
                   >
                     {/*
                       Native color well: the OS picker is the least friction
-                      possible, and it repaints the swatch as you drag.
+                      possible, and it repaints the swatch as you drag. The
+                      swatch fills the whole well, with the same corners and
+                      height as the fields beside it.
                     */}
                     <input
                       type="color"
                       value={color.hex}
                       aria-label={`${color.name} color value`}
-                      className="size-8 shrink-0 cursor-pointer rounded border border-input bg-transparent p-0.5"
+                      className="size-9 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-input bg-transparent p-0 [&::-moz-color-swatch]:rounded-[7px] [&::-moz-color-swatch]:border-0 [&::-webkit-color-swatch]:rounded-[7px] [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
                       onChange={(event) =>
                         setDraftColors(patchColor({ id: color.id, patch: { hex: event.target.value } }))
                       }
@@ -158,7 +163,7 @@ export function BrandColorsEditor({
                       maxLength={MAX_BRAND_COLOR_NAME_LENGTH}
                       aria-label={`Name for ${color.hex}`}
                       placeholder="Name this color"
-                      className="h-8 min-w-0 flex-1 text-sm"
+                      className="min-w-0 flex-1 text-sm"
                       onChange={(event) =>
                         setDraftColors(
                           patchColor({ id: color.id, patch: { name: event.target.value } }),
@@ -177,7 +182,7 @@ export function BrandColorsEditor({
                       type="text"
                       value={color.hex}
                       aria-label={`Hex value for ${color.name}`}
-                      className="h-8 w-24 shrink-0 font-mono text-xs"
+                      className="w-28 shrink-0 font-mono text-sm"
                       onChange={(event) =>
                         setDraftColors(patchColor({ id: color.id, patch: { hex: event.target.value } }))
                       }
@@ -190,35 +195,39 @@ export function BrandColorsEditor({
                       disabled={isBusy}
                       data-testid={`brand-kit-color-hex-${color.id}`}
                     />
-                    {/*
-                      Native select: a category change is a one-tap action and
-                      deserves no popover ceremony.
-                    */}
-                    <select
+                    <Select
                       value={color.category}
-                      aria-label={`Category for ${color.name}`}
-                      className="h-8 shrink-0 rounded-lg border border-input bg-transparent px-1.5 text-xs outline-none focus-visible:border-ring"
-                      onChange={(event) =>
+                      onValueChange={(value) =>
                         commit(
                           patchColor({
                             id: color.id,
-                            patch: { category: event.target.value as BrandColorCategory },
+                            patch: { category: value as BrandColorCategory },
                           }),
                         )
                       }
                       disabled={isBusy}
-                      data-testid={`brand-kit-color-category-${color.id}`}
                     >
-                      {BRAND_COLOR_CATEGORIES.map((option) => (
-                        <option key={option} value={option}>
-                          {BRAND_COLOR_CATEGORY_LABELS[option]}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger
+                        className="w-32 shrink-0"
+                        aria-label={`Category for ${color.name}`}
+                        data-testid={`brand-kit-color-category-${color.id}`}
+                      >
+                        <SelectValue>
+                          {(value: BrandColorCategory) => BRAND_COLOR_CATEGORY_LABELS[value]}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {BRAND_COLOR_CATEGORIES.map((option) => (
+                          <SelectItem key={option} value={option}>
+                            {BRAND_COLOR_CATEGORY_LABELS[option]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                     <Button
                       variant="ghost"
-                      size="sm"
-                      className="size-8 shrink-0 p-0 text-muted-foreground"
+                      size="icon"
+                      className="shrink-0 text-muted-foreground"
                       aria-label={`Remove ${color.name}`}
                       onClick={() =>
                         commit(draftColors.filter((candidate) => candidate.id !== color.id))

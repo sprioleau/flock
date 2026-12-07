@@ -1,5 +1,6 @@
 "use client";
 
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { BrandColor } from "@/lib/brand-kit";
 import {
   findPaletteColorName,
@@ -150,24 +151,31 @@ function ColorRoleSelect({
       </label>
       <div className="flex min-w-0 items-center gap-1.5">
         <span
-          className="size-6 shrink-0 rounded border border-input"
+          className="size-9 shrink-0 rounded-lg border border-input"
           style={{ backgroundColor: value }}
           aria-hidden
         />
-        <select
-          id={testId}
+        <Select
           value={value}
-          className="h-8 min-w-0 flex-1 cursor-pointer rounded-lg border border-input bg-transparent px-1.5 text-xs outline-none focus-visible:border-ring"
-          onChange={(event) => onChange(event.target.value)}
+          onValueChange={(next) => {
+            if (typeof next === "string") {
+              onChange(next);
+            }
+          }}
           disabled={isBusy || options.length === 0}
-          data-testid={testId}
         >
-          {options.map((hex) => (
-            <option key={hex} value={hex}>
-              {findPaletteColorName({ hex, colors }) ?? hex}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger id={testId} className="min-w-0 flex-1" data-testid={testId}>
+            <SelectValue>{(hex: string) => findPaletteColorName({ hex, colors }) ?? hex}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {options.map((hex) => (
+              <SelectItem key={hex} value={hex}>
+                <span className="size-3.5 rounded-sm border border-input" style={{ backgroundColor: hex }} aria-hidden />
+                {findPaletteColorName({ hex, colors }) ?? hex}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
     </div>
   );
