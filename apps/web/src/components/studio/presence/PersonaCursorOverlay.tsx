@@ -27,6 +27,8 @@ import {
   type FindingPresentationPhase,
 } from "./persona-cursor-helpers";
 import { AgentCursorGlyph } from "./AgentCursorGlyph";
+import { AgentPresencePill, useIsPillPresenceStyle } from "./AgentPresencePill";
+import { usePersonaAvatars, type AgentAvatarValue } from "@/components/studio/personas/AgentAvatar";
 import { resolvePointerPosition } from "./PointerPresenceOverlay";
 import "./pointer-presence.css";
 
@@ -241,6 +243,9 @@ function PersonaCursorLayer({
     ];
   });
 
+  const avatarsBySlug = usePersonaAvatars(personaCursors.map((cursor) => cursor.slug));
+  const isPillStyle = useIsPillPresenceStyle();
+
   return (
     <div
       ref={attachOverlayElement}
@@ -260,6 +265,8 @@ function PersonaCursorLayer({
           findingAnchorX={cursor.findingAnchorX}
           findingAnchorY={cursor.findingAnchorY}
           layoutVersion={layoutVersion}
+          avatar={avatarsBySlug.get(cursor.slug)}
+          isPillStyle={isPillStyle}
         />
       ))}
     </div>
@@ -419,7 +426,11 @@ function PersonaCursor({
   findingAnchorX,
   findingAnchorY,
   layoutVersion,
+  avatar,
+  isPillStyle,
 }: {
+  avatar: AgentAvatarValue | undefined;
+  isPillStyle: boolean;
   slug: string;
   name: string;
   color: string;
@@ -629,9 +640,19 @@ function PersonaCursor({
           not the humans' .flock-pointer-cursor__label, whose name tag stays
           always-on.
         */}
-        <span className="flock-persona-cursor__label" style={{ backgroundColor: color }}>
-          {name}
-        </span>
+        {isPillStyle ? (
+          /*
+            Audit proposal: an always-on pill just below-right of the tip,
+            carrying the agent's thumbnail and name.
+          */
+          <span className="flock-persona-cursor__pill">
+            <AgentPresencePill name={name} color={color} avatar={avatar} />
+          </span>
+        ) : (
+          <span className="flock-persona-cursor__label" style={{ backgroundColor: color }}>
+            {name}
+          </span>
+        )}
         {activity !== "hidden" && (
           /*
             Status badge at the cursor — the facepile PersonaStatusDot's

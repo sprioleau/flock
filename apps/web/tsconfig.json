@@ -43,7 +43,9 @@
     ".next-audit/types/**/*.ts",
     ".next-audit/dev/types/**/*.ts",
     ".next-audit-capture/types/**/*.ts",
-    ".next-audit-capture/dev/types/**/*.ts"
+    ".next-audit-capture/dev/types/**/*.ts",
+    ".next-audit-authoff/types/**/*.ts",
+    ".next-audit-authoff/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"
