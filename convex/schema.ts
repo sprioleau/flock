@@ -1277,4 +1277,64 @@ export default defineSchema({
     sentCount: v.number(),
     updatedAtMs: v.number(),
   }).index("by_bucketKey", ["bucketKey"]),
+  /*
+    Flows: node-graph pipelines that produce email assets (packages/flows).
+
+    Same split as documents: one row per flow, one row per node and per edge,
+    so dragging one node rewrites one small row. Node `data` is unvalidated
+    JSON ON PURPOSE, as with `blocks.properties`: every write goes through
+    `dispatchFlowAction` in @flock/flows, whose zod schemas are the single
+    source of shape truth. The flow id is a capability, like a canvas id;
+    `sessionId` is for listing only.
+  */
+  flows: defineTable({
+    sessionId: v.string(),
+    title: v.string(),
+    createdAtMs: v.number(),
+    updatedAtMs: v.number(),
+  }).index("by_sessionId", ["sessionId"]),
+
+  flowNodes: defineTable({
+    flowId: v.id("flows"),
+    /*
+      The graph-level id (packages/flows `FlowNode.id`): what edges, the
+      canvas and agent tools refer to. Unique within a flow.
+    */
+    nodeId: v.string(),
+    kind: v.union(v.literal("text"), v.literal("image"), v.literal("brand")),
+    position: v.object({ x: v.number(), y: v.number() }),
+    size: v.optional(v.object({ width: v.number(), height: v.number() })),
+    data: v.any(),
+    /*
+      The last successful run's result. Never base64: images are asset URLs.
+    */
+    output: v.optional(v.object({ text: v.optional(v.string()), imageUrl: v.optional(v.string()) })),
+  }).index("by_flowId_nodeId", ["flowId", "nodeId"]),
+
+  flowEdges: defineTable({
+    flowId: v.id("flows"),
+    edgeId: v.string(),
+    source: v.string(),
+    sourceHandle: v.string(),
+    target: v.string(),
+    targetHandle: v.string(),
+    portType: v.union(v.literal("text"), v.literal("image"), v.literal("brand")),
+  }).index("by_flowId_edgeId", ["flowId", "edgeId"]),
+
+  /*
+    One row per ▶. The resolved prompt is kept for debug mode and for the
+    staleness check milestone 2 adds.
+  */
+  flowRuns: defineTable({
+    flowId: v.id("flows"),
+    nodeId: v.string(),
+    status: v.union(v.literal("succeeded"), v.literal("failed")),
+    resolvedPrompt: v.string(),
+    outputText: v.optional(v.string()),
+    errorMessage: v.optional(v.string()),
+    modelId: v.string(),
+    isMockRun: v.boolean(),
+    creditCost: v.number(),
+    createdAtMs: v.number(),
+  }).index("by_flowId_nodeId", ["flowId", "nodeId"]),
 });

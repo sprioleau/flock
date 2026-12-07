@@ -1,0 +1,475 @@
+"use client";
+
+import "@xyflow/react/dist/style.css";
+import "./flows.css";
+import { api } from "@convex/_generated/api";
+import type { Id } from "@convex/_generated/dataModel";
+import {
+  applyNodeChanges,
+  Background,
+  BackgroundVariant,
+  ReactFlow,
+  ReactFlowProvider,
+  useReactFlow,
+  type Connection,
+  type Edge,
+  type NodeChange,
+  type OnNodeDrag,
+} from "@xyflow/react";
+import { useMutation, useQuery } from "convex/react";
+import {
+  ArrowLeftIcon,
+  ImageIcon,
+  LockIcon,
+  LockOpenIcon,
+  MaximizeIcon,
+  MinusIcon,
+  PaletteIcon,
+  PlusIcon,
+  TypeIcon,
+} from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  dispatchFlowAction,
+  planRun,
+  validateConnection,
+  type FlowActionName,
+  type FlowGraph,
+  type FlowNodeKind,
+} from "@flock/flows";
+import { Button } from "@/components/ui/button";
+import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
+import { ImageLightbox } from "@/components/ui/image-lightbox";
+import { toast } from "@/components/ui/toast";
+import { FlowEditorContext, type FlowEditorContextValue } from "./flow-editor-context";
+import { PORT_COLOR_VARIABLE } from "./FlowNodeCard";
+import { FLOW_NODE_TYPES, type FlowCanvasNode } from "./FlowNodes";
+import { useFlowsDebugMode } from "./use-flows-debug-mode";
+import { useSessionId } from "./use-session-id";
+
+/*
+  The Flows editor: a full-bleed React Flow canvas over one persisted flow.
+
+  Convex is the source of truth. The canvas keeps a local copy of node
+  positions only so dragging stays smooth; everything else (adding,
+  connecting, editing, deleting) goes through `flows.dispatch`, which runs
+  the shared @flock/flows actions. Runs go through /api/flows/run.
+*/
+
+const RAIL_ITEMS: { kind: FlowNodeKind; label: string; Icon: typeof TypeIcon }[] = [
+  { kind: "text", label: "Add Text node", Icon: TypeIcon },
+  { kind: "image", label: "Add Image node", Icon: ImageIcon },
+  { kind: "brand", label: "Add Brand node", Icon: PaletteIcon },
+];
+
+export function FlowEditor({ flowKey }: { flowKey: string }) {
+  const flow = useQuery(api.flows.getFlow, { flowKey });
+  if (flow === undefined) {
+    return <div className="flex h-dvh items-center justify-center text-sm text-muted-foreground">Loading flow…</div>;
+  }
+  if (flow === null) {
+    return (
+      <div className="flex h-dvh flex-col items-center justify-center gap-3 text-sm">
+        <p>This flow was deleted or never existed.</p>
+        <Link href="/flows" className="text-primary underline-offset-4 hover:underline">
+          Back to your flows
+        </Link>
+      </div>
+    );
+  }
+  return (
+    <ReactFlowProvider>
+      <FlowCanvas flowKey={flowKey} flowId={flow.flowId} title={flow.title} graph={flow.graph as FlowGraph} />
+    </ReactFlowProvider>
+  );
+}
+
+function toCanvasNodes({
+  graph,
+  previousNodes,
+}: {
+  graph: FlowGraph;
+  previousNodes: FlowCanvasNode[];
+}): FlowCanvasNode[] {
+  const previousById = new Map(previousNodes.map((node) => [node.id, node]));
+  return graph.nodes.map((flowNode) => {
+    const previous = previousById.get(flowNode.id);
+    const isDragging = previous?.dragging === true;
+    return {
+      id: flowNode.id,
+      type: flowNode.kind,
+      position: isDragging ? previous.position : flowNode.position,
+      data: { flowNode },
+      selected: previous?.selected ?? false,
+      dragging: isDragging,
+      /*
+        React Flow keeps a node hidden until it has measured it; dropping
+        `measured` on every rebuild would hide the whole canvas.
+      */
+      ...(previous?.measured === undefined ? {} : { measured: previous.measured }),
+      ...(flowNode.size === undefined ? {} : { width: flowNode.size.width, height: flowNode.size.height }),
+    };
+  });
+}
+
+function FlowCanvas({
+  flowKey,
+  flowId,
+  title,
+  graph,
+}: {
+  flowKey: string;
+  flowId: Id<"flows">;
+  title: string;
+  graph: FlowGraph;
+}) {
+  const reactFlow = useReactFlow();
+  /*
+    Optimistic updates run the SAME @flock/flows action locally, so the
+    canvas moves instantly and the server confirms with an identical patch.
+  */
+  const dispatchMutation = useMutation(api.flows.dispatch).withOptimisticUpdate((localStore, args) => {
+    const current = localStore.getQuery(api.flows.getFlow, { flowKey });
+    if (current === undefined || current === null) {
+      return;
+    }
+    const result = dispatchFlowAction({
+      graph: current.graph as FlowGraph,
+      name: args.name,
+      input: args.input,
+      caller: { kind: "human" },
+    });
+    if (result.isOk) {
+      localStore.setQuery(api.flows.getFlow, { flowKey }, { ...current, graph: result.graph });
+    }
+  });
+  const renameFlow = useMutation(api.flows.renameFlow);
+  const isDebugEnabled = useFlowsDebugMode();
+  const sessionId = useSessionId();
+  /*
+    Local node state only matters while dragging and for selection; the
+    server graph wins for everything else, so nodes are derived each render.
+  */
+  const [localNodes, setLocalNodes] = useState<FlowCanvasNode[]>([]);
+  const nodes = useMemo(() => toCanvasNodes({ graph, previousNodes: localNodes }), [graph, localNodes]);
+  const [selectedEdgeIds, setSelectedEdgeIds] = useState<ReadonlySet<string>>(new Set());
+  const [runningNodeIds, setRunningNodeIds] = useState<ReadonlySet<string>>(new Set());
+  const [isLocked, setIsLocked] = useState(false);
+  const [lightbox, setLightbox] = useState<{ imageUrl: string; title: string } | null>(null);
+  const graphRef = useRef(graph);
+  useEffect(() => {
+    graphRef.current = graph;
+  }, [graph]);
+
+  const dispatch = useCallback(
+    async ({ name, input }: { name: FlowActionName; input: unknown }) => {
+      /*
+        Mint ids here so the optimistic copy and the server agree on them.
+      */
+      const needsId = (name === "addNode" || name === "connect") && typeof input === "object" && input !== null;
+      const inputWithId = needsId ? { id: crypto.randomUUID(), ...(input as object) } : input;
+      try {
+        const result = await dispatchMutation({ flowId, name, input: inputWithId });
+        if (!result.isOk) {
+          toast.error(result.message);
+        }
+        return result.isOk;
+      } catch {
+        toast.error("That change didn't save. Try again.");
+        return false;
+      }
+    },
+    [dispatchMutation, flowId],
+  );
+
+  const runNode = useCallback(
+    async (nodeId: string) => {
+      let plan: string[];
+      try {
+        plan = planRun({ graph: graphRef.current, nodeId });
+      } catch {
+        toast.error("This flow has a loop, so it can't run.");
+        return;
+      }
+      for (const stepNodeId of plan) {
+        setRunningNodeIds((current) => new Set(current).add(stepNodeId));
+        try {
+          const response = await fetch("/api/flows/run", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ flowId, nodeId: stepNodeId }),
+          });
+          if (!response.ok) {
+            const body = (await response.json().catch(() => null)) as { message?: string } | null;
+            toast.error(body?.message ?? "The run didn't finish. Try again.");
+            return;
+          }
+        } catch {
+          toast.error("The run didn't finish. Check your connection and try again.");
+          return;
+        } finally {
+          setRunningNodeIds((current) => {
+            const next = new Set(current);
+            next.delete(stepNodeId);
+            return next;
+          });
+        }
+      }
+    },
+    [flowId],
+  );
+
+  const addNode = useCallback(
+    (kind: FlowNodeKind) => {
+      const center = reactFlow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+      /*
+        Start at the middle of the view and step down and right until the
+        new node's box clears every node already on the canvas.
+      */
+      const occupied = reactFlow.getNodes().map((node) => ({
+        x: node.position.x,
+        y: node.position.y,
+        width: node.measured?.width ?? 280,
+        height: node.measured?.height ?? 240,
+      }));
+      let position = { x: Math.round(center.x - 140), y: Math.round(center.y - 120) };
+      for (let attempt = 0; attempt < 30; attempt += 1) {
+        const candidate = position;
+        const isOverlapping = occupied.some(
+          (box) =>
+            candidate.x < box.x + box.width + 24 &&
+            candidate.x + 280 + 24 > box.x &&
+            candidate.y < box.y + box.height + 24 &&
+            candidate.y + 240 + 24 > box.y,
+        );
+        if (!isOverlapping) {
+          break;
+        }
+        position = { x: candidate.x + 48, y: candidate.y + 64 };
+      }
+      void dispatch({ name: "addNode", input: { kind, position } });
+      void reactFlow.setCenter(position.x + 140, position.y + 120, { duration: 250, zoom: reactFlow.getZoom() });
+    },
+    [dispatch, reactFlow],
+  );
+
+  const edges: Edge[] = useMemo(
+    () =>
+      graph.edges.map((edge) => ({
+        id: edge.id,
+        source: edge.source,
+        sourceHandle: edge.sourceHandle,
+        target: edge.target,
+        targetHandle: edge.targetHandle,
+        selected: selectedEdgeIds.has(edge.id),
+        className: runningNodeIds.has(edge.target) ? "flow-edge-live" : undefined,
+        style: { stroke: PORT_COLOR_VARIABLE[edge.portType], strokeWidth: selectedEdgeIds.has(edge.id) ? 3 : 2 },
+      })),
+    [graph.edges, selectedEdgeIds, runningNodeIds],
+  );
+
+  const contextValue: FlowEditorContextValue = useMemo(
+    () => ({
+      flowId,
+      sessionId,
+      graph,
+      dispatch,
+      runNode,
+      runningNodeIds,
+      openLightbox: setLightbox,
+      isDebugEnabled,
+    }),
+    [flowId, sessionId, graph, dispatch, runNode, runningNodeIds, isDebugEnabled],
+  );
+
+  return (
+    <FlowEditorContext.Provider value={contextValue}>
+      <div className="flows-canvas relative h-dvh w-full overflow-hidden bg-background">
+        <ReactFlow<FlowCanvasNode, Edge>
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={FLOW_NODE_TYPES}
+          onNodesChange={(changes: NodeChange<FlowCanvasNode>[]) => {
+            setLocalNodes(applyNodeChanges(changes.filter((change) => change.type !== "remove"), nodes));
+          }}
+          onEdgesChange={(changes) => {
+            setSelectedEdgeIds((current) => {
+              const next = new Set(current);
+              for (const change of changes) {
+                if (change.type === "select") {
+                  if (change.selected) {
+                    next.add(change.id);
+                  } else {
+                    next.delete(change.id);
+                  }
+                }
+              }
+              return next;
+            });
+          }}
+          onNodeDragStop={(...dragArgs: Parameters<OnNodeDrag<FlowCanvasNode>>) => {
+            const draggedNodes = dragArgs[2];
+            void dispatch({
+              name: "moveNodes",
+              input: {
+                moves: draggedNodes.map((node) => ({
+                  id: node.id,
+                  position: { x: Math.round(node.position.x), y: Math.round(node.position.y) },
+                })),
+              },
+            });
+          }}
+          onNodesDelete={(deletedNodes) => {
+            void dispatch({ name: "removeNodes", input: { ids: deletedNodes.map((node) => node.id) } });
+          }}
+          onEdgesDelete={(deletedEdges) => {
+            void dispatch({ name: "disconnect", input: { ids: deletedEdges.map((edge) => edge.id) } });
+          }}
+          onConnect={(connection: Connection) => {
+            void dispatch({
+              name: "connect",
+              input: {
+                source: connection.source,
+                sourceHandle: connection.sourceHandle ?? "",
+                target: connection.target,
+                targetHandle: connection.targetHandle ?? "",
+              },
+            });
+          }}
+          isValidConnection={(connection) =>
+            validateConnection({
+              graph: graphRef.current,
+              connection: {
+                source: connection.source,
+                sourceHandle: connection.sourceHandle ?? "",
+                target: connection.target,
+                targetHandle: connection.targetHandle ?? "",
+              },
+            }).isValid
+          }
+          nodesDraggable={!isLocked}
+          nodesConnectable={!isLocked}
+          elementsSelectable={!isLocked}
+          deleteKeyCode={["Backspace", "Delete"]}
+          fitView
+          fitViewOptions={{ padding: 0.25, maxZoom: 1 }}
+          minZoom={0.2}
+          maxZoom={2}
+          proOptions={{ hideAttribution: true }}
+        >
+          <Background variant={BackgroundVariant.Dots} gap={18} size={1.4} color="var(--flow-dot)" />
+        </ReactFlow>
+
+        <header className="pointer-events-none absolute top-3 right-3 left-3 flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="pointer-events-auto"
+            render={<Link href="/flows" />}
+            nativeButton={false}
+          >
+            <ArrowLeftIcon />
+            Flows
+          </Button>
+          <FlowTitle
+            key={title}
+            title={title}
+            onRename={(nextTitle) => void renameFlow({ flowId, title: nextTitle })}
+          />
+          {isDebugEnabled && (
+            <span className="pointer-events-auto ml-auto rounded-full border bg-card px-2.5 py-1 font-mono text-[11px] text-muted-foreground">
+              debug mode
+            </span>
+          )}
+        </header>
+
+        <nav
+          aria-label="Add nodes"
+          className="absolute top-1/2 left-3 flex -translate-y-1/2 flex-col gap-1 rounded-xl border bg-card p-1.5 shadow-sm"
+        >
+          {RAIL_ITEMS.map(({ kind, label, Icon }) => (
+            <IconButtonTooltip key={kind} label={label} side="right">
+              <Button variant="ghost" size="icon-lg" aria-label={label} onClick={() => addNode(kind)}>
+                <Icon style={{ color: PORT_COLOR_VARIABLE[kind] }} />
+              </Button>
+            </IconButtonTooltip>
+          ))}
+        </nav>
+
+        <div
+          role="toolbar"
+          aria-label="Canvas controls"
+          className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full border bg-card p-1 shadow-sm"
+        >
+          <IconButtonTooltip label="Zoom in">
+            <Button variant="ghost" size="icon-sm" aria-label="Zoom in" onClick={() => void reactFlow.zoomIn()}>
+              <PlusIcon />
+            </Button>
+          </IconButtonTooltip>
+          <IconButtonTooltip label="Zoom out">
+            <Button variant="ghost" size="icon-sm" aria-label="Zoom out" onClick={() => void reactFlow.zoomOut()}>
+              <MinusIcon />
+            </Button>
+          </IconButtonTooltip>
+          <IconButtonTooltip label="Fit to screen">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Fit to screen"
+              onClick={() => void reactFlow.fitView({ padding: 0.25, maxZoom: 1, duration: 200 })}
+            >
+              <MaximizeIcon />
+            </Button>
+          </IconButtonTooltip>
+          <IconButtonTooltip label={isLocked ? "Unlock canvas" : "Lock canvas"}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={isLocked ? "Unlock canvas" : "Lock canvas"}
+              aria-pressed={isLocked}
+              onClick={() => setIsLocked((current) => !current)}
+            >
+              {isLocked ? <LockIcon /> : <LockOpenIcon />}
+            </Button>
+          </IconButtonTooltip>
+        </div>
+
+        <ImageLightbox
+          isOpen={lightbox !== null}
+          onOpenChange={(isOpen) => {
+            if (!isOpen) {
+              setLightbox(null);
+            }
+          }}
+          imageUrl={lightbox?.imageUrl ?? null}
+          title={lightbox?.title ?? ""}
+        />
+      </div>
+    </FlowEditorContext.Provider>
+  );
+}
+
+function FlowTitle({ title, onRename }: { title: string; onRename: (title: string) => void }) {
+  const [draft, setDraft] = useState(title);
+  return (
+    <input
+      aria-label="Flow name"
+      className="pointer-events-auto h-8 max-w-72 rounded-lg border border-transparent bg-card/80 px-2.5 text-sm font-medium outline-none hover:border-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={() => {
+        if (draft.trim().length > 0 && draft !== title) {
+          onRename(draft);
+        } else {
+          setDraft(title);
+        }
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}

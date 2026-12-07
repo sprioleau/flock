@@ -28,6 +28,7 @@ import type * as demoBrands from "../demoBrands.js";
 import type * as documents from "../documents.js";
 import type * as draftGroups from "../draftGroups.js";
 import type * as files from "../files.js";
+import type * as flows from "../flows.js";
 import type * as healthcheck from "../healthcheck.js";
 import type * as history from "../history.js";
 import type * as http from "../http.js";
@@ -70,6 +71,7 @@ declare const fullApi: ApiFromModules<{
   documents: typeof documents;
   draftGroups: typeof draftGroups;
   files: typeof files;
+  flows: typeof flows;
   healthcheck: typeof healthcheck;
   history: typeof history;
   http: typeof http;

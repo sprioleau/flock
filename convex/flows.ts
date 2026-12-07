@@ -1,0 +1,325 @@
+import { ConvexError, v } from "convex/values";
+import {
+  createStarterFlowGraph,
+  dispatchFlowAction,
+  FLOW_ACTIONS,
+  isFlowActionName,
+  type FlowEdge,
+  type FlowGraph,
+  type FlowNode,
+  type FlowPatch,
+} from "@flock/flows";
+import type { Doc, Id } from "./_generated/dataModel";
+import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { resolveOwnerId, resolveOwnerIdOrNull } from "./authIdentity";
+
+/*
+  Flows persistence. This file stores graphs; it does not decide anything
+  about them. Every change goes through `dispatchFlowAction` from
+  @flock/flows, so the canvas, the agent's MCP tools and any CLI share one
+  set of rules (port types, loops, approval for agent runs).
+
+  Access follows the canvas model (convex/canvases.ts): the flow id is the
+  capability and ownership is only for listing.
+*/
+
+const MAX_NODES_PER_FLOW = 200;
+const MAX_EDGES_PER_FLOW = 400;
+const MAX_FLOWS_LISTED = 100;
+
+const flowNodeValidator = v.object({
+  id: v.string(),
+  kind: v.union(v.literal("text"), v.literal("image"), v.literal("brand")),
+  position: v.object({ x: v.number(), y: v.number() }),
+  size: v.optional(v.object({ width: v.number(), height: v.number() })),
+  data: v.any(),
+  output: v.optional(v.object({ text: v.optional(v.string()), imageUrl: v.optional(v.string()) })),
+});
+
+const flowEdgeValidator = v.object({
+  id: v.string(),
+  source: v.string(),
+  sourceHandle: v.string(),
+  target: v.string(),
+  targetHandle: v.string(),
+  portType: v.union(v.literal("text"), v.literal("image"), v.literal("brand")),
+});
+
+const flowSummaryValidator = v.object({
+  flowId: v.id("flows"),
+  title: v.string(),
+  updatedAtMs: v.number(),
+});
+
+function toFlowNode(row: Doc<"flowNodes">): FlowNode {
+  return {
+    id: row.nodeId,
+    kind: row.kind,
+    position: row.position,
+    data: row.data,
+    ...(row.size === undefined ? {} : { size: row.size }),
+    ...(row.output === undefined ? {} : { output: row.output }),
+  } as FlowNode;
+}
+
+function toFlowEdge(row: Doc<"flowEdges">): FlowEdge {
+  return {
+    id: row.edgeId,
+    source: row.source,
+    sourceHandle: row.sourceHandle,
+    target: row.target,
+    targetHandle: row.targetHandle,
+    portType: row.portType,
+  };
+}
+
+async function loadGraph({ ctx, flowId }: { ctx: QueryCtx; flowId: Id<"flows"> }): Promise<FlowGraph> {
+  const nodeRows = await ctx.db
+    .query("flowNodes")
+    .withIndex("by_flowId_nodeId", (q) => q.eq("flowId", flowId))
+    .take(MAX_NODES_PER_FLOW + 1);
+  const edgeRows = await ctx.db
+    .query("flowEdges")
+    .withIndex("by_flowId_edgeId", (q) => q.eq("flowId", flowId))
+    .take(MAX_EDGES_PER_FLOW + 1);
+  const nodes = [...nodeRows].sort((left, right) => left._creationTime - right._creationTime).map(toFlowNode);
+  const edges = [...edgeRows].sort((left, right) => left._creationTime - right._creationTime).map(toFlowEdge);
+  return { nodes, edges };
+}
+
+async function findNodeRow({
+  ctx,
+  flowId,
+  nodeId,
+}: {
+  ctx: QueryCtx;
+  flowId: Id<"flows">;
+  nodeId: string;
+}): Promise<Doc<"flowNodes"> | null> {
+  return await ctx.db
+    .query("flowNodes")
+    .withIndex("by_flowId_nodeId", (q) => q.eq("flowId", flowId).eq("nodeId", nodeId))
+    .unique();
+}
+
+async function writePatch({ ctx, flowId, patch }: { ctx: MutationCtx; flowId: Id<"flows">; patch: FlowPatch }) {
+  for (const node of patch.upsertNodes) {
+    const fields = {
+      kind: node.kind,
+      position: node.position,
+      data: node.data,
+      size: node.size,
+      output: node.output,
+    };
+    const existing = await findNodeRow({ ctx, flowId, nodeId: node.id });
+    if (existing === null) {
+      await ctx.db.insert("flowNodes", { flowId, nodeId: node.id, ...fields });
+    } else {
+      await ctx.db.patch(existing._id, fields);
+    }
+  }
+  for (const nodeId of patch.removeNodeIds) {
+    const existing = await findNodeRow({ ctx, flowId, nodeId });
+    if (existing !== null) {
+      await ctx.db.delete(existing._id);
+    }
+  }
+  for (const edge of patch.upsertEdges) {
+    const existing = await ctx.db
+      .query("flowEdges")
+      .withIndex("by_flowId_edgeId", (q) => q.eq("flowId", flowId).eq("edgeId", edge.id))
+      .unique();
+    const { id: edgeId, ...fields } = edge;
+    if (existing === null) {
+      await ctx.db.insert("flowEdges", { flowId, edgeId, ...fields });
+    } else {
+      await ctx.db.patch(existing._id, fields);
+    }
+  }
+  for (const edgeId of patch.removeEdgeIds) {
+    const existing = await ctx.db
+      .query("flowEdges")
+      .withIndex("by_flowId_edgeId", (q) => q.eq("flowId", flowId).eq("edgeId", edgeId))
+      .unique();
+    if (existing !== null) {
+      await ctx.db.delete(existing._id);
+    }
+  }
+}
+
+export const createFlow = mutation({
+  args: { sessionId: v.string(), title: v.optional(v.string()) },
+  returns: v.id("flows"),
+  handler: async (ctx, args) => {
+    const ownerId = await resolveOwnerId(ctx, { claimedSessionId: args.sessionId });
+    const nowMs = Date.now();
+    const flowId = await ctx.db.insert("flows", {
+      sessionId: ownerId,
+      title: args.title?.trim().slice(0, 120) || "Untitled flow",
+      createdAtMs: nowMs,
+      updatedAtMs: nowMs,
+    });
+    const starter = createStarterFlowGraph();
+    await writePatch({
+      ctx,
+      flowId,
+      patch: { upsertNodes: starter.nodes, upsertEdges: starter.edges, removeNodeIds: [], removeEdgeIds: [] },
+    });
+    return flowId;
+  },
+});
+
+export const listMyFlows = query({
+  args: { sessionId: v.string() },
+  returns: v.array(flowSummaryValidator),
+  handler: async (ctx, args) => {
+    const ownerId = await resolveOwnerIdOrNull(ctx, { claimedSessionId: args.sessionId });
+    if (ownerId === null) {
+      return [];
+    }
+    const rows = await ctx.db
+      .query("flows")
+      .withIndex("by_sessionId", (q) => q.eq("sessionId", ownerId))
+      .order("desc")
+      .take(MAX_FLOWS_LISTED);
+    return rows
+      .map((row) => ({ flowId: row._id, title: row.title, updatedAtMs: row.updatedAtMs }))
+      .sort((left, right) => right.updatedAtMs - left.updatedAtMs);
+  },
+});
+
+export const getFlow = query({
+  args: { flowKey: v.string() },
+  returns: v.union(
+    v.null(),
+    v.object({
+      flowId: v.id("flows"),
+      title: v.string(),
+      graph: v.object({ nodes: v.array(flowNodeValidator), edges: v.array(flowEdgeValidator) }),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const flowId = ctx.db.normalizeId("flows", args.flowKey);
+    if (flowId === null) {
+      return null;
+    }
+    const flow = await ctx.db.get(flowId);
+    if (flow === null) {
+      return null;
+    }
+    return { flowId, title: flow.title, graph: await loadGraph({ ctx, flowId }) };
+  },
+});
+
+/*
+  Apply one flow action for a person at the canvas. Runs are excluded: they
+  spend credits and call a model, so they go through /api/flows/run, which
+  dispatches `runNode` itself before doing any work.
+*/
+export const dispatch = mutation({
+  args: { flowId: v.id("flows"), name: v.string(), input: v.any() },
+  returns: v.union(
+    v.object({ isOk: v.literal(true) }),
+    v.object({ isOk: v.literal(false), code: v.string(), message: v.string() }),
+  ),
+  handler: async (ctx, args) => {
+    const flow = await ctx.db.get(args.flowId);
+    if (flow === null) {
+      throw new ConvexError("This flow no longer exists.");
+    }
+    if (isFlowActionName(args.name) && FLOW_ACTIONS[args.name].isRun === true) {
+      return { isOk: false as const, code: "refused", message: "Runs go through the run endpoint." };
+    }
+    const graph = await loadGraph({ ctx, flowId: args.flowId });
+    const result = dispatchFlowAction({ graph, name: args.name, input: args.input, caller: { kind: "human" } });
+    if (!result.isOk) {
+      return { isOk: false as const, code: result.code, message: result.message };
+    }
+    if (result.graph.nodes.length > MAX_NODES_PER_FLOW || result.graph.edges.length > MAX_EDGES_PER_FLOW) {
+      return { isOk: false as const, code: "refused", message: "This flow has reached its size limit." };
+    }
+    await writePatch({ ctx, flowId: args.flowId, patch: result.patch });
+    await ctx.db.patch(args.flowId, { updatedAtMs: Date.now() });
+    return { isOk: true as const };
+  },
+});
+
+export const renameFlow = mutation({
+  args: { flowId: v.id("flows"), title: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const title = args.title.trim().slice(0, 120);
+    if (title.length === 0) {
+      return null;
+    }
+    await ctx.db.patch(args.flowId, { title, updatedAtMs: Date.now() });
+    return null;
+  },
+});
+
+/*
+  Written by /api/flows/run after the model answers. A failed run keeps the
+  node's previous output so one bad call never erases good work.
+*/
+export const recordRun = mutation({
+  args: {
+    flowId: v.id("flows"),
+    nodeId: v.string(),
+    status: v.union(v.literal("succeeded"), v.literal("failed")),
+    resolvedPrompt: v.string(),
+    outputText: v.optional(v.string()),
+    errorMessage: v.optional(v.string()),
+    modelId: v.string(),
+    isMockRun: v.boolean(),
+    creditCost: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const nodeRow = await findNodeRow({ ctx, flowId: args.flowId, nodeId: args.nodeId });
+    if (nodeRow === null) {
+      return null;
+    }
+    const nowMs = Date.now();
+    await ctx.db.insert("flowRuns", { ...args, createdAtMs: nowMs });
+    if (args.status === "succeeded" && args.outputText !== undefined) {
+      await ctx.db.patch(nodeRow._id, { output: { ...nodeRow.output, text: args.outputText } });
+    }
+    await ctx.db.patch(args.flowId, { updatedAtMs: nowMs });
+    return null;
+  },
+});
+
+export const getLatestRun = query({
+  args: { flowId: v.id("flows"), nodeId: v.string() },
+  returns: v.union(
+    v.null(),
+    v.object({
+      status: v.union(v.literal("succeeded"), v.literal("failed")),
+      resolvedPrompt: v.string(),
+      modelId: v.string(),
+      isMockRun: v.boolean(),
+      creditCost: v.number(),
+      createdAtMs: v.number(),
+      errorMessage: v.optional(v.string()),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const row = await ctx.db
+      .query("flowRuns")
+      .withIndex("by_flowId_nodeId", (q) => q.eq("flowId", args.flowId).eq("nodeId", args.nodeId))
+      .order("desc")
+      .first();
+    if (row === null) {
+      return null;
+    }
+    return {
+      status: row.status,
+      resolvedPrompt: row.resolvedPrompt,
+      modelId: row.modelId,
+      isMockRun: row.isMockRun,
+      creditCost: row.creditCost,
+      createdAtMs: row.createdAtMs,
+      ...(row.errorMessage === undefined ? {} : { errorMessage: row.errorMessage }),
+    };
+  },
+});

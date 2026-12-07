@@ -20,6 +20,7 @@
     "@convex-dev/presence": "0.4.0",
     "@convex-dev/prosemirror-sync": "^0.2.5",
     "@flock/email-sdk": "workspace:*",
+    "@flock/flows": "workspace:*",
     "better-auth": "~1.6.25"
   }
 }

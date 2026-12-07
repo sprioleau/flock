@@ -71,6 +71,13 @@ export function FlockAuthProvider({
 const EDITOR_ENTRY_PATHS: ReadonlySet<string> = new Set([STUDIO_PATH, "/demo"]);
 
 /*
+  Flows (/flows and every /flows/<id>) is a working editor too: the flow id
+  is a capability link like `?canvas=`, and its brand and library nodes need
+  an identity to read the visitor's own kit and assets.
+*/
+const FLOWS_PATH = "/flows";
+
+/*
   The one place anonymous sign-in happens without anybody being asked: a
   stranger who has landed somewhere that is already a working editor.
 
@@ -124,7 +131,8 @@ function EditorEntrySignIn() {
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
     const hasCapabilityLink = searchParams.has("doc") || searchParams.has("canvas");
-    if (!EDITOR_ENTRY_PATHS.has(pathname) && !hasCapabilityLink) {
+    const isFlowsEditor = pathname === FLOWS_PATH || pathname.startsWith(`${FLOWS_PATH}/`);
+    if (!EDITOR_ENTRY_PATHS.has(pathname) && !isFlowsEditor && !hasCapabilityLink) {
       return;
     }
     /*

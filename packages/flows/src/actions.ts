@@ -1,0 +1,327 @@
+import { z } from "zod";
+import { findNode, isRunnableNode, resolveNodeInputs, validateConnection } from "./graph";
+import {
+  FLOW_NODE_DATA_SCHEMAS,
+  createDefaultNodeData,
+  flowNodeKindSchema,
+  flowPositionSchema,
+  flowSizeSchema,
+  type FlowEdge,
+  type FlowGraph,
+  type FlowNode,
+} from "./model";
+
+/*
+  Flow actions: the ONE way a graph changes, whoever is asking.
+
+  The canvas, the Convex `flows.dispatch` mutation, the agent's MCP tools
+  and a future CLI all call `dispatchFlowAction` with an action name and a
+  JSON input. Each action validates its input, checks the graph rules and
+  returns a patch; the surface only persists the patch. That keeps every
+  rule in one place: a connection the canvas refuses is one an agent cannot
+  make either.
+
+  Shaped after the email SDK's action envelope
+  (packages/email-sdk/src/actions/define.ts): a zod input schema, a model
+  facing description and a provenance-aware approval gate.
+*/
+
+export type FlowCaller = {
+  kind: "human" | "agent";
+  /*
+    Set when a person approved this specific agent call (an MCP approval
+    prompt, a confirm card). A human caller never needs it.
+  */
+  isApprovedByHuman?: boolean;
+};
+
+export type FlowPatch = {
+  upsertNodes: FlowNode[];
+  removeNodeIds: string[];
+  upsertEdges: FlowEdge[];
+  removeEdgeIds: string[];
+};
+
+export type FlowActionRefusal = {
+  isOk: false;
+  code: "unknown_action" | "invalid_input" | "approval_required" | "refused";
+  message: string;
+};
+
+export type FlowActionSuccess = {
+  isOk: true;
+  patch: FlowPatch;
+  graph: FlowGraph;
+};
+
+export type FlowActionResult = FlowActionSuccess | FlowActionRefusal;
+
+type ApplyResult = FlowPatch | { refusal: string };
+
+type FlowActionDefinition<Input> = {
+  name: string;
+  description: string;
+  inputSchema: z.ZodType<Input>;
+  /*
+    True for actions that only spend inference or read; they return an empty
+    patch and the surface performs the work (see `runNode`).
+  */
+  isRun?: boolean;
+  needsApproval?: (args: { input: Input; caller: FlowCaller }) => boolean;
+  apply: (args: { graph: FlowGraph; input: Input }) => ApplyResult;
+};
+
+function defineFlowAction<Input>(definition: FlowActionDefinition<Input>): FlowActionDefinition<Input> {
+  return definition;
+}
+
+function emptyPatch(): FlowPatch {
+  return { upsertNodes: [], removeNodeIds: [], upsertEdges: [], removeEdgeIds: [] };
+}
+
+function createId(): string {
+  return globalThis.crypto.randomUUID();
+}
+
+const nodeIdSchema = z.string().min(1).max(100);
+
+const addNodeAction = defineFlowAction({
+  name: "addNode",
+  description: "Add a Text, Image or Brand node at a canvas position.",
+  inputSchema: z.object({
+    id: nodeIdSchema.optional(),
+    kind: flowNodeKindSchema,
+    position: flowPositionSchema,
+    data: z.unknown().optional(),
+  }),
+  apply: ({ graph, input }) => {
+    const id = input.id ?? createId();
+    if (findNode({ graph, nodeId: id }) !== undefined) {
+      return { refusal: `A node with id ${id} already exists.` };
+    }
+    const parsedData = FLOW_NODE_DATA_SCHEMAS[input.kind].safeParse(
+      input.data ?? createDefaultNodeData(input.kind),
+    );
+    if (!parsedData.success) {
+      return { refusal: `That ${input.kind} node data isn't valid.` };
+    }
+    const node = { id, kind: input.kind, position: input.position, data: parsedData.data } as FlowNode;
+    return { ...emptyPatch(), upsertNodes: [node] };
+  },
+});
+
+const moveNodesAction = defineFlowAction({
+  name: "moveNodes",
+  description: "Move one or more nodes to new canvas positions.",
+  inputSchema: z.object({
+    moves: z.array(z.object({ id: nodeIdSchema, position: flowPositionSchema })).min(1).max(200),
+  }),
+  apply: ({ graph, input }) => {
+    const upsertNodes: FlowNode[] = [];
+    for (const move of input.moves) {
+      const node = findNode({ graph, nodeId: move.id });
+      if (node !== undefined) {
+        upsertNodes.push({ ...node, position: move.position });
+      }
+    }
+    return { ...emptyPatch(), upsertNodes };
+  },
+});
+
+const resizeNodeAction = defineFlowAction({
+  name: "resizeNode",
+  description: "Resize a node.",
+  inputSchema: z.object({ id: nodeIdSchema, size: flowSizeSchema }),
+  apply: ({ graph, input }) => {
+    const node = findNode({ graph, nodeId: input.id });
+    if (node === undefined) {
+      return { refusal: "That node isn't on the canvas." };
+    }
+    return { ...emptyPatch(), upsertNodes: [{ ...node, size: input.size }] };
+  },
+});
+
+const updateNodeDataAction = defineFlowAction({
+  name: "updateNodeData",
+  description: "Replace a node's editable fields (a Text node's text or an Image node's source).",
+  inputSchema: z.object({ id: nodeIdSchema, data: z.unknown() }),
+  apply: ({ graph, input }) => {
+    const node = findNode({ graph, nodeId: input.id });
+    if (node === undefined) {
+      return { refusal: "That node isn't on the canvas." };
+    }
+    const parsedData = FLOW_NODE_DATA_SCHEMAS[node.kind].safeParse(input.data);
+    if (!parsedData.success) {
+      return { refusal: `That ${node.kind} node data isn't valid.` };
+    }
+    return { ...emptyPatch(), upsertNodes: [{ ...node, data: parsedData.data } as FlowNode] };
+  },
+});
+
+const removeNodesAction = defineFlowAction({
+  name: "removeNodes",
+  description: "Delete nodes and every connection touching them.",
+  inputSchema: z.object({ ids: z.array(nodeIdSchema).min(1).max(200) }),
+  apply: ({ graph, input }) => {
+    const removedIds = new Set(input.ids.filter((id) => findNode({ graph, nodeId: id }) !== undefined));
+    return {
+      ...emptyPatch(),
+      removeNodeIds: [...removedIds],
+      removeEdgeIds: graph.edges
+        .filter((edge) => removedIds.has(edge.source) || removedIds.has(edge.target))
+        .map((edge) => edge.id),
+    };
+  },
+});
+
+const connectAction = defineFlowAction({
+  name: "connect",
+  description:
+    "Connect an output port to an input port. Port types must match (text, image or brand) and loops are refused.",
+  inputSchema: z.object({
+    id: z.string().min(1).max(100).optional(),
+    source: nodeIdSchema,
+    sourceHandle: z.string().min(1).max(40),
+    target: nodeIdSchema,
+    targetHandle: z.string().min(1).max(40),
+  }),
+  apply: ({ graph, input }) => {
+    const verdict = validateConnection({ graph, connection: input });
+    if (!verdict.isValid) {
+      return { refusal: verdict.message };
+    }
+    const edge: FlowEdge = {
+      id: input.id ?? createId(),
+      source: input.source,
+      sourceHandle: input.sourceHandle,
+      target: input.target,
+      targetHandle: input.targetHandle,
+      portType: verdict.portType,
+    };
+    return { ...emptyPatch(), upsertEdges: [edge] };
+  },
+});
+
+const disconnectAction = defineFlowAction({
+  name: "disconnect",
+  description: "Remove connections by id.",
+  inputSchema: z.object({ ids: z.array(z.string().min(1)).min(1).max(200) }),
+  apply: ({ graph, input }) => {
+    const existingIds = new Set(graph.edges.map((edge) => edge.id));
+    return { ...emptyPatch(), removeEdgeIds: input.ids.filter((id) => existingIds.has(id)) };
+  },
+});
+
+/*
+  Running spends credits and calls a model, so an agent needs a person's
+  explicit yes for every run. People run from the canvas freely.
+*/
+const runNodeAction = defineFlowAction({
+  name: "runNode",
+  description: "Run a node's generation with its current inputs. Agents need human approval for every run.",
+  inputSchema: z.object({ nodeId: nodeIdSchema }),
+  isRun: true,
+  needsApproval: ({ caller }) => caller.kind === "agent" && caller.isApprovedByHuman !== true,
+  apply: ({ graph, input }) => {
+    if (!isRunnableNode({ graph, nodeId: input.nodeId })) {
+      return { refusal: "That node has nothing to run. Wire an input into it first." };
+    }
+    const inputs = resolveNodeInputs({ graph, nodeId: input.nodeId });
+    if (inputs.missingNodeIds.length > 0) {
+      return { refusal: "An upstream node has no output yet. Run it first." };
+    }
+    return emptyPatch();
+  },
+});
+
+export const FLOW_ACTIONS = {
+  addNode: addNodeAction,
+  moveNodes: moveNodesAction,
+  resizeNode: resizeNodeAction,
+  updateNodeData: updateNodeDataAction,
+  removeNodes: removeNodesAction,
+  connect: connectAction,
+  disconnect: disconnectAction,
+  runNode: runNodeAction,
+} as const;
+
+export type FlowActionName = keyof typeof FLOW_ACTIONS;
+
+export const FLOW_ACTION_NAMES = Object.keys(FLOW_ACTIONS) as FlowActionName[];
+
+export type FlowActionInput<Name extends FlowActionName> = z.input<(typeof FLOW_ACTIONS)[Name]["inputSchema"]>;
+
+export function isFlowActionName(name: string): name is FlowActionName {
+  return Object.hasOwn(FLOW_ACTIONS, name);
+}
+
+/*
+  Apply a patch to an in-memory graph. Surfaces that keep a local copy (the
+  canvas's optimistic state, tests) use this; Convex writes rows instead.
+*/
+export function applyFlowPatch({ graph, patch }: { graph: FlowGraph; patch: FlowPatch }): FlowGraph {
+  const removedNodeIds = new Set(patch.removeNodeIds);
+  const removedEdgeIds = new Set(patch.removeEdgeIds);
+  const nodes = new Map(graph.nodes.filter((node) => !removedNodeIds.has(node.id)).map((node) => [node.id, node]));
+  for (const node of patch.upsertNodes) {
+    nodes.set(node.id, node);
+  }
+  const edges = new Map(graph.edges.filter((edge) => !removedEdgeIds.has(edge.id)).map((edge) => [edge.id, edge]));
+  for (const edge of patch.upsertEdges) {
+    edges.set(edge.id, edge);
+  }
+  return { nodes: [...nodes.values()], edges: [...edges.values()] };
+}
+
+export function dispatchFlowAction({
+  graph,
+  name,
+  input,
+  caller,
+}: {
+  graph: FlowGraph;
+  name: string;
+  input: unknown;
+  caller: FlowCaller;
+}): FlowActionResult {
+  if (!isFlowActionName(name)) {
+    return { isOk: false, code: "unknown_action", message: `There's no flow action named ${name}.` };
+  }
+  /*
+    Each action is typed by its own schema; the registry erases that to
+    run them uniformly.
+  */
+  const action = FLOW_ACTIONS[name] as unknown as FlowActionDefinition<unknown>;
+  const parsedInput = action.inputSchema.safeParse(input);
+  if (!parsedInput.success) {
+    return {
+      isOk: false,
+      code: "invalid_input",
+      message: parsedInput.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; "),
+    };
+  }
+  if (action.needsApproval?.({ input: parsedInput.data, caller }) === true) {
+    return {
+      isOk: false,
+      code: "approval_required",
+      message: "A person needs to approve this before it runs.",
+    };
+  }
+  const applied = action.apply({ graph, input: parsedInput.data });
+  if ("refusal" in applied) {
+    return { isOk: false, code: "refused", message: applied.refusal };
+  }
+  return { isOk: true, patch: applied, graph: applyFlowPatch({ graph, patch: applied }) };
+}
+
+/*
+  Model-facing catalogue: names, descriptions and JSON schemas, for MCP tool
+  listings and the chat agent.
+*/
+export function describeFlowActions(): { name: FlowActionName; description: string; inputJsonSchema: unknown }[] {
+  return FLOW_ACTION_NAMES.map((name) => ({
+    name,
+    description: FLOW_ACTIONS[name].description,
+    inputJsonSchema: z.toJSONSchema(FLOW_ACTIONS[name].inputSchema),
+  }));
+}
