@@ -2,7 +2,7 @@
 
 import { Handle, NodeResizeControl, Position } from "@xyflow/react";
 import { ImageIcon, LoaderCircleIcon, PaletteIcon, PlayIcon, Trash2Icon, TypeIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { FLOW_NODE_SPECS, type FlowNode, type FlowPortType } from "@flock/flows";
 import { Button } from "@/components/ui/button";
 import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
@@ -49,11 +49,22 @@ export function FlowNodeCard({
   const isQueued = queuedNodeIds.has(node.id);
   const accent = PORT_COLOR_VARIABLE[spec.outputs[0]?.type ?? "text"];
   const portRowCount = Math.max(spec.inputs.length, spec.outputs.length);
+  const portsHeight = portRowCount * PORT_ROW_HEIGHT + 8;
+  const [contentRef, contentHeight] = useContentHeight();
+  /*
+    The node can never be dragged shorter than what it shows. Otherwise the
+    card overflows the node box and the corner you are dragging no longer
+    sits on the card's corner.
+  */
+  const minHeight = Math.max(
+    120,
+    contentHeight === null ? 0 : HEADER_HEIGHT + portsHeight + contentHeight + BODY_BOTTOM_PADDING + 2,
+  );
 
   return (
     <div
       className={cn(
-        "flex min-h-full flex-col rounded-[var(--flow-node-radius)] border bg-card text-card-foreground shadow-sm transition-shadow",
+        "relative flex min-h-full flex-col rounded-[var(--flow-node-radius)] border bg-card text-card-foreground shadow-sm transition-shadow",
         isRunning && "flow-node-running",
         isQueued && "flow-node-queued",
         isSelected && !isRunning && "flow-node-selected",
@@ -72,12 +83,15 @@ export function FlowNodeCard({
     >
       <NodeResizeControl
         minWidth={220}
-        minHeight={120}
+        minHeight={minHeight}
         position="bottom-right"
         /*
-          The grip is one arc that follows the card's rounded corner just
-          outside it, so it reads as "this corner moves" and never covers
-          content. Only the arc takes the pointer; see ResizeArc.
+          The grip is one arc inside the card's corner, halfway between the
+          card's edge and the corner of the content panel, so it reads as
+          "this corner moves" and never covers content. The card is the
+          positioning parent, so the arc rides the card's real corner even
+          while content changes its height. Only the arc takes the pointer;
+          see ResizeArc.
         */
         className="group/resize pointer-events-none !border-0 !bg-transparent"
         style={{
@@ -140,7 +154,7 @@ export function FlowNodeCard({
           </Button>
         </IconButtonTooltip>
       </header>
-      <div className="relative" style={{ height: portRowCount * PORT_ROW_HEIGHT + 8 }}>
+      <div className="relative" style={{ height: portsHeight }}>
         {spec.inputs.map((port, index) => (
           <PortLabel key={`in-${port.id}`} label={port.label} type={port.type} index={index} side="left" />
         ))}
@@ -168,7 +182,11 @@ export function FlowNodeCard({
           aria-label={`${port.label} output`}
         />
       ))}
-      <div className="flex flex-1 flex-col gap-2 px-3 pb-3">{children}</div>
+      <div className="flex flex-1 flex-col px-3 pb-3">
+        <div ref={contentRef} className="flex flex-col gap-2">
+          {children}
+        </div>
+      </div>
     </div>
   );
 }
@@ -198,20 +216,40 @@ function PortLabel({
 }
 
 /*
-  The card corner is a circle of radius --flow-node-radius (20px). The arc
-  shares its center (the box's top-left) and sits RESIZE_ARC_GAP outside the border, drawn over
-  the middle of the quarter turn. The box overhangs the card's corner by
-  RESIZE_ARC_OVERHANG so the arc lands in the margin.
+  The card's corner is a circle of radius 20 (--flow-node-radius) and the
+  content panel inside it a circle of radius 8, inset by the 12px padding,
+  so both share one center 20px in from the corner. The arc shares that
+  center too, with a radius halfway between the two: it sits in the
+  padding, split evenly between the panel's corner and the card's edge.
+  The box's top-left is that shared center.
 */
 const CARD_CORNER_RADIUS = 20;
-const RESIZE_ARC_GAP = 5;
-const RESIZE_ARC_OVERHANG = 10;
-const RESIZE_ARC_BOX = CARD_CORNER_RADIUS + RESIZE_ARC_OVERHANG;
+const PANEL_CORNER_RADIUS = 8;
+const BODY_BOTTOM_PADDING = 12;
+const RESIZE_ARC_RADIUS = (CARD_CORNER_RADIUS + PANEL_CORNER_RADIUS) / 2;
+const RESIZE_ARC_BOX = CARD_CORNER_RADIUS;
+
+/*
+  The natural height of the node's content, so a resize can't go below it.
+*/
+function useContentHeight(): [(element: HTMLDivElement | null) => void, number | null] {
+  const [element, setElement] = useState<HTMLDivElement | null>(null);
+  const [height, setHeight] = useState<number | null>(null);
+  useEffect(() => {
+    if (element === null) {
+      return;
+    }
+    const observer = new ResizeObserver(() => setHeight(element.offsetHeight));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return [setElement, height];
+}
 
 function ResizeArc() {
-  const radius = CARD_CORNER_RADIUS + RESIZE_ARC_GAP;
-  const startAngle = (12 * Math.PI) / 180;
-  const endAngle = (78 * Math.PI) / 180;
+  const radius = RESIZE_ARC_RADIUS;
+  const startAngle = (8 * Math.PI) / 180;
+  const endAngle = (82 * Math.PI) / 180;
   const start = { x: radius * Math.cos(startAngle), y: radius * Math.sin(startAngle) };
   const end = { x: radius * Math.cos(endAngle), y: radius * Math.sin(endAngle) };
   const arc = `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${radius} ${radius} 0 0 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
@@ -224,7 +262,7 @@ function ResizeArc() {
       className="overflow-visible"
     >
       {/* A wide invisible stroke makes the arc easy to grab. */}
-      <path d={arc} fill="none" stroke="transparent" strokeWidth={12} className="pointer-events-auto cursor-nwse-resize" />
+      <path d={arc} fill="none" stroke="transparent" strokeWidth={10} className="pointer-events-auto cursor-nwse-resize" />
       <path
         d={arc}
         fill="none"
