@@ -1,5 +1,6 @@
 "use client";
 
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useId } from "react";
 import { AlignCenter, AlignLeft, AlignRight, X } from "lucide-react";
 import type { TextAlign } from "@flock/email-sdk";
@@ -8,7 +9,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { cn } from "@/lib/utils";
 import { ColorPickerPopover } from "./ColorPickerPopover";
 import { useEndCoalescing } from "./usePanelDispatch";
 import { useLiveDraft } from "./useLiveDraft";
@@ -483,7 +483,7 @@ export interface DropdownFieldProps {
 }
 
 /*
-  A native single-select dropdown styled like the Input control — for option
+  A themed single-select dropdown the height of the Input control — for option
   sets too large for SelectField's segmented toggle (e.g. email-safe font
   stacks). A current value that matches no option renders as a disabled
   "Custom" entry so the control always reflects the underlying doc.
@@ -494,27 +494,32 @@ export function DropdownField({ label, value, options, helpText, onCommit }: Dro
 
   return (
     <FieldShell inputId={inputId} label={label} helpText={helpText}>
-      <select
-        id={inputId}
+      <Select
         value={value ?? ""}
-        onChange={(event) => onCommit(event.target.value)}
-        className={cn(
-          "h-8 w-full min-w-0 cursor-pointer rounded-lg border border-input bg-transparent px-2 text-base",
-          "transition-colors outline-none focus-visible:border-ring focus-visible:ring-3",
-          "focus-visible:ring-ring/50 md:text-sm dark:bg-input/30",
-        )}
+        onValueChange={(next) => {
+          if (typeof next === "string") {
+            onCommit(next);
+          }
+        }}
       >
-        {!isKnownValue && (
-          <option value={value} disabled>
-            Custom
-          </option>
-        )}
-        {options.map((option) => (
-          <option key={option.value} value={option.value} style={{ fontFamily: option.value }}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+        <SelectTrigger id={inputId} className="w-full min-w-0">
+          <SelectValue>
+            {(current: string) => options.find((option) => option.value === current)?.label ?? "Custom"}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {!isKnownValue && (
+            <SelectItem value={value ?? ""} disabled>
+              Custom
+            </SelectItem>
+          )}
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value} style={{ fontFamily: option.value }}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </FieldShell>
   );
 }

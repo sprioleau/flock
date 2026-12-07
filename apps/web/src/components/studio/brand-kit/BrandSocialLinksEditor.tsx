@@ -3,13 +3,15 @@
 import { useState } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import {
   getAvailableSocialPlatforms,
   isKnownSocialPlatform,
   type SocialLinkDraft,
 } from "@/lib/brand-social-links";
-import { SOCIAL_PLATFORM_LABELS, SOCIAL_PLATFORM_ORDER } from "@/lib/social-links";
+import { SOCIAL_PLATFORM_LABELS, SOCIAL_PLATFORM_ORDER, type SocialPlatform } from "@/lib/social-links";
+import { SocialPlatformIcon } from "./SocialPlatformIcon";
 
 /*
   The kit's social links, editable (brand-kit-user-control §7.2).
@@ -81,41 +83,62 @@ export function BrandSocialLinksEditor({
   };
 
   return (
-    <div className="flex flex-col gap-2" data-testid="brand-kit-social-links-editor">
+    <div className="flex flex-col gap-3" data-testid="brand-kit-social-links-editor">
       {draftRows.length === 0 && (
         <p className="text-xs text-muted-foreground">
           No social links yet. Add the profiles you want in your footers.
         </p>
       )}
-      <ul className="flex flex-col gap-1.5">
+      {/*
+        Rows sit further apart (12px) than the controls inside a row (6px),
+        so each row reads as one unit.
+      */}
+      <ul className="flex flex-col gap-3">
         {draftRows.map((row, rowIndex) => (
-          <li key={row.platform} className="flex items-center gap-2">
-            <select
+          <li key={row.platform} className="flex items-center gap-1.5">
+            <Select
               value={row.platform}
-              aria-label={`Platform for link ${rowIndex + 1}`}
-              className="h-8 shrink-0 rounded-lg border border-input bg-transparent px-1.5 text-xs outline-none focus-visible:border-ring"
-              onChange={(event) => {
-                const platform = event.target.value;
-                if (!isKnownSocialPlatform(platform)) {
+              onValueChange={(value) => {
+                if (typeof value !== "string" || !isKnownSocialPlatform(value)) {
                   return;
                 }
                 commit(
                   draftRows.map((candidate, index) =>
-                    index === rowIndex ? { ...candidate, platform } : candidate,
+                    index === rowIndex ? { ...candidate, platform: value } : candidate,
                   ),
                 );
               }}
               disabled={isBusy}
-              data-testid={`brand-kit-social-platform-${row.platform}`}
             >
-              {SOCIAL_PLATFORM_ORDER.filter(
-                (platform) => platform === row.platform || availablePlatforms.includes(platform),
-              ).map((platform) => (
-                <option key={platform} value={platform}>
-                  {SOCIAL_PLATFORM_LABELS[platform]}
-                </option>
-              ))}
-            </select>
+              {/*
+                One fixed width for every row so the platforms read as a
+                column, wide enough for the longest name.
+              */}
+              <SelectTrigger
+                className="w-36 shrink-0"
+                aria-label={`Platform for link ${rowIndex + 1}`}
+                data-testid={`brand-kit-social-platform-${row.platform}`}
+              >
+                <SelectValue>
+                  {(value: SocialPlatform) => (
+                    <>
+                      <SocialPlatformIcon platform={value} />
+                      {SOCIAL_PLATFORM_LABELS[value]}
+                    </>
+                  )}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {SOCIAL_PLATFORM_ORDER.filter(
+                  (platform) => platform === row.platform || availablePlatforms.includes(platform),
+                ).map((platform) => (
+                  <SelectItem key={platform} value={platform}>
+                    <SocialPlatformIcon platform={platform} />
+                    {SOCIAL_PLATFORM_LABELS[platform]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Input
               type="text"
               inputMode="url"
@@ -124,7 +147,7 @@ export function BrandSocialLinksEditor({
               value={row.url}
               aria-label={`${SOCIAL_PLATFORM_LABELS[row.platform]} profile address`}
               placeholder={`https://${row.platform === "x" ? "x.com" : `${row.platform}.com`}/yourbrand`}
-              className="h-8 min-w-0 flex-1 text-sm"
+              className="min-w-0 flex-1 text-sm"
               onChange={(event) =>
                 setDraftRows(
                   draftRows.map((candidate, index) =>
@@ -143,8 +166,8 @@ export function BrandSocialLinksEditor({
             />
             <Button
               variant="ghost"
-              size="sm"
-              className="size-8 shrink-0 p-0 text-muted-foreground"
+              size="icon"
+              className="shrink-0 text-muted-foreground"
               aria-label={`Remove ${SOCIAL_PLATFORM_LABELS[row.platform]} link`}
               onClick={() => commit(draftRows.filter((_, index) => index !== rowIndex))}
               disabled={isBusy}
@@ -156,14 +179,13 @@ export function BrandSocialLinksEditor({
         ))}
       </ul>
       <Button
-        variant="ghost"
-        size="sm"
-        className="h-7 gap-1 self-start px-1.5 text-xs text-muted-foreground"
+        variant="outline"
+        className="self-start"
         onClick={addRow}
         disabled={isBusy || availablePlatforms.length === 0}
         data-testid="brand-kit-social-add"
       >
-        <PlusIcon className="size-3" />
+        <PlusIcon />
         Add a link
       </Button>
     </div>
