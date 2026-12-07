@@ -4,7 +4,8 @@
   meaning: cyan is text, violet is image, orange is brand. Light mode uses
   deeper versions of the same hues so they keep their contrast on white.
 */
-.flows-canvas {
+.flows-canvas,
+.flows-intro {
   --flow-text: oklch(0.58 0.12 215);
   --flow-image: oklch(0.55 0.2 295);
   --flow-brand: oklch(0.62 0.17 50);
@@ -12,7 +13,8 @@
   --flow-dot: color-mix(in oklch, var(--foreground) 14%, transparent);
 }
 
-.dark .flows-canvas {
+.dark .flows-canvas,
+.dark .flows-intro {
   --flow-text: #2cc4d9;
   --flow-image: #a678f0;
   --flow-brand: #f08a3c;
@@ -105,4 +107,227 @@
     transparent 0
   );
   background-size: 10px 10px;
+}
+
+/*
+  The empty state's intro loop (FlowsIntroAnimation), 6 seconds:
+  0 to 20%   the prompt runs (bold outline) and its wires light up
+  20 to 45%  both image nodes run, then their pictures fade in
+  50 to 70%  the pictures land in the email
+  92 to 100% everything resets for the next loop
+  With reduced motion the finished state shows, still.
+*/
+.flows-intro {
+  --intro-duration: 6s;
+}
+
+.flows-intro-node {
+  fill: var(--card);
+  stroke: color-mix(in oklch, var(--accent) 55%, var(--border));
+  stroke-width: 1.5;
+}
+
+.flows-intro-email {
+  fill: var(--card);
+  stroke: var(--border);
+  stroke-width: 1.5;
+}
+
+.flows-intro-line {
+  fill: var(--muted-foreground);
+  opacity: 0.25;
+}
+
+.flows-intro-slot {
+  fill: none;
+  stroke: var(--border);
+  stroke-dasharray: 4 4;
+}
+
+.flows-intro-port {
+  fill: var(--card);
+  stroke-width: 2;
+}
+
+.flows-intro-label {
+  fill: var(--foreground);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.flows-intro-wire {
+  fill: none;
+  stroke: var(--flow-text);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+}
+
+.flows-intro-wire-late {
+  stroke: var(--flow-image);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .flows-intro-wire {
+    animation:
+      flow-dash 1.2s linear infinite,
+      flows-intro-wire-early var(--intro-duration) ease-in-out infinite;
+  }
+
+  .flows-intro-wire-late {
+    animation:
+      flow-dash 1.2s linear infinite,
+      flows-intro-wire-late var(--intro-duration) ease-in-out infinite;
+  }
+
+  .flows-intro-run-prompt {
+    animation: flows-intro-run-prompt var(--intro-duration) ease-in-out infinite;
+  }
+
+  .flows-intro-run-image-a,
+  .flows-intro-run-image-b {
+    animation: flows-intro-run-image var(--intro-duration) ease-in-out infinite;
+  }
+
+  .flows-intro-run-image-b {
+    animation-delay: 0.25s;
+  }
+
+  .flows-intro-picture {
+    animation: flows-intro-picture var(--intro-duration) ease-in-out infinite;
+  }
+
+  .flows-intro-picture-b {
+    animation-delay: 0.25s;
+  }
+
+  .flows-intro-landed-a {
+    animation: flows-intro-landed-a var(--intro-duration) ease-out infinite;
+  }
+
+  .flows-intro-landed-b {
+    animation: flows-intro-landed-b var(--intro-duration) ease-out infinite;
+  }
+}
+
+@keyframes flows-intro-wire-early {
+  0%,
+  4% {
+    opacity: 0.3;
+    stroke-width: 2;
+  }
+  10%,
+  40% {
+    opacity: 1;
+    stroke-width: 3;
+  }
+  48%,
+  100% {
+    opacity: 0.3;
+    stroke-width: 2;
+  }
+}
+
+@keyframes flows-intro-wire-late {
+  0%,
+  48% {
+    opacity: 0.3;
+    stroke-width: 2;
+  }
+  54%,
+  72% {
+    opacity: 1;
+    stroke-width: 3;
+  }
+  80%,
+  100% {
+    opacity: 0.3;
+    stroke-width: 2;
+  }
+}
+
+@keyframes flows-intro-run-prompt {
+  0%,
+  2% {
+    stroke: color-mix(in oklch, var(--accent) 55%, var(--border));
+    stroke-width: 1.5;
+  }
+  5%,
+  18% {
+    stroke: var(--flow-run);
+    stroke-width: 3;
+  }
+  22%,
+  100% {
+    stroke: color-mix(in oklch, var(--accent) 55%, var(--border));
+    stroke-width: 1.5;
+  }
+}
+
+@keyframes flows-intro-run-image {
+  0%,
+  18% {
+    stroke: color-mix(in oklch, var(--accent) 55%, var(--border));
+    stroke-width: 1.5;
+  }
+  22%,
+  42% {
+    stroke: var(--flow-run);
+    stroke-width: 3;
+  }
+  46%,
+  100% {
+    stroke: color-mix(in oklch, var(--accent) 55%, var(--border));
+    stroke-width: 1.5;
+  }
+}
+
+@keyframes flows-intro-picture {
+  0%,
+  36% {
+    opacity: 0;
+  }
+  44%,
+  92% {
+    opacity: 1;
+  }
+  98%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes flows-intro-landed-a {
+  0%,
+  54% {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+  62%,
+  92% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  98%,
+  100% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+}
+
+@keyframes flows-intro-landed-b {
+  0%,
+  60% {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+  68%,
+  92% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  98%,
+  100% {
+    opacity: 0;
+    transform: translateX(0);
+  }
 }
