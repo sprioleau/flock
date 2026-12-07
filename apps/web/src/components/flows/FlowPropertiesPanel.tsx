@@ -12,6 +12,7 @@ import {
   type FlowNode,
 } from "@flock/flows";
 import { Button } from "@/components/ui/button";
+import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
 import { useFlowEditor } from "./flow-editor-context";
 import { PORT_COLOR_VARIABLE } from "./FlowNodeCard";
 import { BrandSummary, GeneratedImage, ImageSourceEditor, RunDebugPanel } from "./FlowNodes";
@@ -45,21 +46,25 @@ export function FlowPropertiesPanel({ node, onClose }: { node: FlowNode; onClose
             Run to here
           </Button>
         )}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Delete node"
-          disabled={isRunning}
-          onClick={() => {
-            void dispatch({ name: "removeNodes", input: { ids: [node.id] } });
-            onClose();
-          }}
-        >
-          <Trash2Icon />
-        </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="Close properties" onClick={onClose}>
-          <XIcon />
-        </Button>
+        <IconButtonTooltip label="Delete node" side="bottom">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Delete node"
+            disabled={isRunning}
+            onClick={() => {
+              void dispatch({ name: "removeNodes", input: { ids: [node.id] } });
+              onClose();
+            }}
+          >
+            <Trash2Icon />
+          </Button>
+        </IconButtonTooltip>
+        <IconButtonTooltip label="Close panel" side="bottom">
+          <Button variant="ghost" size="icon-sm" aria-label="Close properties" onClick={onClose}>
+            <XIcon />
+          </Button>
+        </IconButtonTooltip>
       </header>
       <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-4">
         <p className="text-xs text-muted-foreground">{spec.description}</p>

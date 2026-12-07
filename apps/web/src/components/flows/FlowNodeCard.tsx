@@ -1,7 +1,7 @@
 "use client";
 
 import { Handle, NodeResizeControl, Position } from "@xyflow/react";
-import { ImageIcon, LoaderCircleIcon, MoveDiagonal2Icon, PaletteIcon, PlayIcon, Trash2Icon, TypeIcon } from "lucide-react";
+import { ImageIcon, LoaderCircleIcon, PaletteIcon, PlayIcon, Trash2Icon, TypeIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { FLOW_NODE_SPECS, type FlowNode, type FlowPortType } from "@flock/flows";
 import { Button } from "@/components/ui/button";
@@ -71,11 +71,21 @@ export function FlowNodeCard({
         minHeight={120}
         position="bottom-right"
         /*
-          The grip sits centered on the card's corner point, in the empty
-          space the rounded corner leaves, so it never covers content.
+          The grip is one arc that follows the card's rounded corner just
+          outside it, so it reads as "this corner moves" and never covers
+          content. Only the arc takes the pointer; see ResizeArc.
         */
-        className="group/resize flex items-center justify-center !border-0 !bg-transparent"
-        style={{ width: 20, height: 20, transform: "translate(-50%, -50%)", cursor: "nwse-resize" }}
+        className="group/resize pointer-events-none !border-0 !bg-transparent"
+        style={{
+          width: RESIZE_ARC_BOX,
+          height: RESIZE_ARC_BOX,
+          /*
+            React Flow centers the control on the corner with the translate
+            property; replace that so the box's top-left is the corner's center.
+          */
+          translate: `-${CARD_CORNER_RADIUS}px -${CARD_CORNER_RADIUS}px`,
+          transform: "none",
+        }}
         onResizeEnd={(_event, params) => {
           void dispatch({
             name: "resizeNode",
@@ -83,10 +93,9 @@ export function FlowNodeCard({
           });
         }}
       >
-        <MoveDiagonal2Icon
-          aria-hidden="true"
-          className="size-3 text-muted-foreground/60 transition-colors group-hover/resize:text-foreground"
-        />
+        <IconButtonTooltip label="Drag to resize" side="right">
+          <ResizeArc />
+        </IconButtonTooltip>
       </NodeResizeControl>
       <header
         className="flex items-center gap-2 rounded-t-[var(--flow-node-radius)] border-b px-3"
@@ -181,5 +190,44 @@ function PortLabel({
     >
       {label}
     </span>
+  );
+}
+
+/*
+  The card corner is a circle of radius --flow-node-radius (20px). The arc
+  shares its center (the box's top-left) and sits RESIZE_ARC_GAP outside the border, drawn over
+  the middle of the quarter turn. The box overhangs the card's corner by
+  RESIZE_ARC_OVERHANG so the arc lands in the margin.
+*/
+const CARD_CORNER_RADIUS = 20;
+const RESIZE_ARC_GAP = 5;
+const RESIZE_ARC_OVERHANG = 10;
+const RESIZE_ARC_BOX = CARD_CORNER_RADIUS + RESIZE_ARC_OVERHANG;
+
+function ResizeArc() {
+  const radius = CARD_CORNER_RADIUS + RESIZE_ARC_GAP;
+  const startAngle = (12 * Math.PI) / 180;
+  const endAngle = (78 * Math.PI) / 180;
+  const start = { x: radius * Math.cos(startAngle), y: radius * Math.sin(startAngle) };
+  const end = { x: radius * Math.cos(endAngle), y: radius * Math.sin(endAngle) };
+  const arc = `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${radius} ${radius} 0 0 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
+  return (
+    <svg
+      width={RESIZE_ARC_BOX}
+      height={RESIZE_ARC_BOX}
+      viewBox={`0 0 ${RESIZE_ARC_BOX} ${RESIZE_ARC_BOX}`}
+      aria-hidden="true"
+      className="overflow-visible"
+    >
+      {/* A wide invisible stroke makes the arc easy to grab. */}
+      <path d={arc} fill="none" stroke="transparent" strokeWidth={12} className="pointer-events-auto cursor-nwse-resize" />
+      <path
+        d={arc}
+        fill="none"
+        strokeWidth={2.5}
+        strokeLinecap="round"
+        className="pointer-events-none stroke-muted-foreground/50 transition-colors group-hover/resize:stroke-foreground"
+      />
+    </svg>
   );
 }

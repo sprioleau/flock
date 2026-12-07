@@ -92,6 +92,7 @@ export function FlowCanvasControls({
           </Button>
         </IconButtonTooltip>
         <DropdownMenu>
+          <IconButtonTooltip label="Layout options">
           <DropdownMenuTrigger
             render={
               <Button variant="ghost" size="icon-sm" className="w-5 rounded-l-none" aria-label="Layout options">
@@ -99,6 +100,7 @@ export function FlowCanvasControls({
               </Button>
             }
           />
+          </IconButtonTooltip>
           <DropdownMenuContent side="top" align="end" className="w-52">
             <DropdownMenuItem onClick={layout.onCleanUp}>
               <WandSparklesIcon />

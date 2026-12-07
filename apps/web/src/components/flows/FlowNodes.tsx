@@ -10,6 +10,7 @@ import { isRunnableNode, isSourceNode, type FlowNode, type ImageSource } from "@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useFlowEditor } from "./flow-editor-context";
@@ -204,15 +205,17 @@ export function ImageSourceEditor({ node }: { node: FlowNode }) {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={imageUrl} alt={title} className="max-h-60 w-full object-contain" draggable={false} />
           </button>
-          <Button
-            variant="secondary"
-            size="icon-xs"
-            className="nodrag absolute top-1.5 right-1.5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-            aria-label="Remove image"
-            onClick={() => setSource({ kind: "none" })}
-          >
-            <XIcon />
-          </Button>
+          <IconButtonTooltip label="Remove image" className="absolute top-1.5 right-1.5">
+            <Button
+              variant="secondary"
+              size="icon-xs"
+              className="nodrag opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              aria-label="Remove image"
+              onClick={() => setSource({ kind: "none" })}
+            >
+              <XIcon />
+            </Button>
+          </IconButtonTooltip>
           <p className="mt-1 truncate text-xs text-muted-foreground">{title}</p>
         </div>
       ) : (
@@ -225,9 +228,11 @@ export function ImageSourceEditor({ node }: { node: FlowNode }) {
               onChange={(event) => setLinkDraft(event.target.value)}
               aria-label="Image link"
             />
-            <Button type="submit" variant="outline" size="icon" className="nodrag" aria-label="Use link">
-              <LinkIcon />
-            </Button>
+            <IconButtonTooltip label="Use this link">
+              <Button type="submit" variant="outline" size="icon" className="nodrag" aria-label="Use link">
+                <LinkIcon />
+              </Button>
+            </IconButtonTooltip>
           </form>
           <span className="text-xs text-muted-foreground">Or pick from your library</span>
           {libraryImages.length === 0 ? (

@@ -476,16 +476,18 @@ function FlowCanvas({
         </ReactFlow>
 
         <header className="pointer-events-none absolute top-3 right-3 left-3 flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="pointer-events-auto"
-            render={<Link href="/flows" />}
-            nativeButton={false}
-          >
-            <ArrowLeftIcon />
-            Flows
-          </Button>
+          <IconButtonTooltip label="Back to all flows" side="bottom">
+            <Button
+              variant="outline"
+              size="sm"
+              className="pointer-events-auto"
+              render={<Link href="/flows" />}
+              nativeButton={false}
+            >
+              <ArrowLeftIcon />
+              Flows
+            </Button>
+          </IconButtonTooltip>
           <FlowTitle
             key={title}
             title={title}
@@ -497,15 +499,17 @@ function FlowCanvas({
                 debug mode
               </span>
             )}
-            <Button
-              size="sm"
-              className="pointer-events-auto"
-              onClick={() => void runFlow()}
-              disabled={isRunInProgress}
-            >
-              {isRunInProgress ? <LoaderCircleIcon className="animate-spin" /> : <PlayIcon />}
-              {isRunInProgress ? "Running" : "Run flow"}
-            </Button>
+            <IconButtonTooltip label="Run every step, in order" side="bottom">
+              <Button
+                size="sm"
+                className="pointer-events-auto"
+                onClick={() => void runFlow()}
+                disabled={isRunInProgress}
+              >
+                {isRunInProgress ? <LoaderCircleIcon className="animate-spin" /> : <PlayIcon />}
+                {isRunInProgress ? "Running" : "Run flow"}
+              </Button>
+            </IconButtonTooltip>
           </div>
         </header>
 
