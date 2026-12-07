@@ -5,13 +5,13 @@ import type { Node, NodeProps } from "@xyflow/react";
 import { useQuery } from "convex/react";
 import { LinkIcon, XIcon } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { isRunnableNode, isSourceNode, type FlowNode, type ImageSource } from "@flock/flows";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { useFlowEditor } from "./flow-editor-context";
 import { FlowNodeCard } from "./FlowNodeCard";
+import { FlowTextField } from "./FlowTextField";
 
 /*
   React Flow node types for Flows. Each one reads its FlowNode from `data`
@@ -20,62 +20,15 @@ import { FlowNodeCard } from "./FlowNodeCard";
 
 export type FlowCanvasNode = Node<{ flowNode: FlowNode }, FlowNode["kind"]>;
 
-const TEXT_SAVE_DELAY_MS = 500;
-
 function TextFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
-  const { graph, dispatch, isDebugEnabled, flowId } = useFlowEditor();
+  const { graph, isDebugEnabled, flowId } = useFlowEditor();
   const node = data.flowNode;
   const isSource = isSourceNode({ graph, nodeId: node.id });
-  const serverText = node.kind === "text" ? node.data.text : "";
-  const [draftText, setDraftText] = useState(serverText);
-  const [isEditing, setIsEditing] = useState(false);
-  const [lastServerText, setLastServerText] = useState(serverText);
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /*
-    Adopt text that changed on the server (an agent edit, another tab)
-    unless the person is typing in this box right now.
-  */
-  if (serverText !== lastServerText) {
-    setLastServerText(serverText);
-    if (!isEditing) {
-      setDraftText(serverText);
-    }
-  }
-
-  function save(text: string) {
-    if (saveTimer.current !== null) {
-      clearTimeout(saveTimer.current);
-      saveTimer.current = null;
-    }
-    if (text !== serverText) {
-      void dispatch({ name: "updateNodeData", input: { id: node.id, data: { text } } });
-    }
-  }
 
   const outputText = node.output?.text;
   return (
     <FlowNodeCard node={node} isSelected={selected} isRunnable={isRunnableNode({ graph, nodeId: node.id })}>
-      <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-        {isSource ? "Text" : "Instruction"}
-        <Textarea
-          className="nodrag nowheel max-h-48 min-h-20 resize-none text-sm text-foreground"
-          value={draftText}
-          placeholder={isSource ? "Paste a brief or write copy" : "Write a subject line from the inputs"}
-          onFocus={() => setIsEditing(true)}
-          onChange={(event) => {
-            const text = event.target.value;
-            setDraftText(text);
-            if (saveTimer.current !== null) {
-              clearTimeout(saveTimer.current);
-            }
-            saveTimer.current = setTimeout(() => save(text), TEXT_SAVE_DELAY_MS);
-          }}
-          onBlur={() => {
-            setIsEditing(false);
-            save(draftText);
-          }}
-        />
-      </label>
+      <FlowTextField node={node} className="max-h-48 min-h-20 resize-none" />
       {!isSource && (
         <div className="flex flex-col gap-1">
           <span className="text-xs text-muted-foreground">Output</span>
@@ -92,7 +45,7 @@ function TextFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
   );
 }
 
-function RunDebugPanel({ flowId, nodeId }: { flowId: ReturnType<typeof useFlowEditor>["flowId"]; nodeId: string }) {
+export function RunDebugPanel({ flowId, nodeId }: { flowId: ReturnType<typeof useFlowEditor>["flowId"]; nodeId: string }) {
   const latestRun = useQuery(api.flows.getLatestRun, { flowId, nodeId });
   if (latestRun === undefined) {
     return null;
@@ -114,8 +67,20 @@ function RunDebugPanel({ flowId, nodeId }: { flowId: ReturnType<typeof useFlowEd
 }
 
 function ImageFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
-  const { dispatch, openLightbox, sessionId } = useFlowEditor();
   const node = data.flowNode;
+  return (
+    <FlowNodeCard node={node} isSelected={selected} isRunnable={false}>
+      <ImageSourceEditor node={node} />
+    </FlowNodeCard>
+  );
+}
+
+/*
+  Shows an Image node's picture, or lets the person choose one from a link
+  or their library. Shared by the canvas card and the properties panel.
+*/
+export function ImageSourceEditor({ node }: { node: FlowNode }) {
+  const { dispatch, openLightbox, sessionId } = useFlowEditor();
   const source: ImageSource = node.kind === "image" ? node.data.source : { kind: "none" };
   const assets = useQuery(api.assets.listForSession, sessionId === null ? "skip" : { sessionId });
   const libraryImages = (assets ?? []).filter((asset) => asset.mimeType?.startsWith("image/") ?? true);
@@ -138,7 +103,7 @@ function ImageFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
   const imageUrl = source.kind === "none" ? null : source.url;
   const title = source.kind === "asset" ? (source.name ?? "Library image") : "Linked image";
   return (
-    <FlowNodeCard node={node} isSelected={selected} isRunnable={false}>
+    <>
       {imageUrl !== null ? (
         <div className="group relative">
           <button
@@ -199,16 +164,24 @@ function ImageFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
           )}
         </div>
       )}
-    </FlowNodeCard>
+    </>
   );
 }
 
 function BrandFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
-  const { sessionId } = useFlowEditor();
-  const brandKit = useQuery(api.brandKits.getActiveBrandKit, sessionId === null ? "skip" : { sessionId });
   const node = data.flowNode;
   return (
     <FlowNodeCard node={node} isSelected={selected} isRunnable={false}>
+      <BrandSummary />
+    </FlowNodeCard>
+  );
+}
+
+export function BrandSummary() {
+  const { sessionId } = useFlowEditor();
+  const brandKit = useQuery(api.brandKits.getActiveBrandKit, sessionId === null ? "skip" : { sessionId });
+  return (
+    <>
       {brandKit === undefined ? (
         <p className="text-xs text-muted-foreground">Loading your brand…</p>
       ) : brandKit === null ? (
@@ -244,7 +217,7 @@ function BrandFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
           )}
         </div>
       )}
-    </FlowNodeCard>
+    </>
   );
 }
 

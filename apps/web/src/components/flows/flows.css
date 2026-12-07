@@ -63,3 +63,21 @@
     0 0 0 3px var(--flow-run),
     0 0 24px color-mix(in oklch, var(--flow-run) 45%, transparent);
 }
+
+/*
+  Run states on edges. The edge feeding the node that is running now moves
+  its dashes toward that node, in the direction the flow executes. Edges
+  into nodes still waiting their turn dim until their step starts.
+*/
+.flows-canvas .flow-edge-live .react-flow__edge-path {
+  stroke-width: 3;
+  filter: drop-shadow(0 0 4px color-mix(in oklch, var(--flow-run) 60%, transparent));
+}
+
+.flows-canvas .flow-edge-queued .react-flow__edge-path {
+  opacity: 0.45;
+}
+
+.flow-node-queued {
+  opacity: 0.75;
+}

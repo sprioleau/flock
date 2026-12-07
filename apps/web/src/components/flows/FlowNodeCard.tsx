@@ -42,10 +42,11 @@ export function FlowNodeCard({
   isRunnable: boolean;
   children: ReactNode;
 }) {
-  const { dispatch, runNode, runningNodeIds } = useFlowEditor();
+  const { dispatch, runNode, runningNodeIds, queuedNodeIds, isRunInProgress } = useFlowEditor();
   const spec = FLOW_NODE_SPECS[node.kind];
   const Icon = NODE_ICONS[node.kind];
   const isRunning = runningNodeIds.has(node.id);
+  const isQueued = queuedNodeIds.has(node.id);
   const accent = PORT_COLOR_VARIABLE[spec.outputs[0]?.type ?? "text"];
   const portRowCount = Math.max(spec.inputs.length, spec.outputs.length);
 
@@ -54,6 +55,7 @@ export function FlowNodeCard({
       className={cn(
         "flex h-full flex-col rounded-lg border bg-card text-card-foreground shadow-sm transition-shadow",
         isRunning && "flow-node-running",
+        isQueued && "flow-node-queued",
         isSelected && !isRunning && "ring-2 ring-primary/40",
       )}
       style={{
@@ -90,15 +92,18 @@ export function FlowNodeCard({
       >
         <Icon className="size-4 shrink-0" style={{ color: accent }} aria-hidden="true" />
         <span className="flex-1 truncate text-sm font-medium">{spec.label}</span>
+        {isQueued && (
+          <span className="rounded-full border px-2 py-0.5 font-mono text-[10px] text-muted-foreground">queued</span>
+        )}
         {isRunnable && (
-          <IconButtonTooltip label={isRunning ? "Running" : "Run"}>
+          <IconButtonTooltip label={isRunning ? "Running" : "Run to here"}>
             <Button
               variant="ghost"
               size="icon-sm"
               className="nodrag"
-              aria-label={isRunning ? "Running" : "Run"}
+              aria-label={isRunning ? "Running" : "Run to here"}
               onClick={() => void runNode(node.id)}
-              disabled={isRunning}
+              disabled={isRunInProgress}
             >
               {isRunning ? <LoaderCircleIcon className="animate-spin" /> : <PlayIcon />}
             </Button>

@@ -267,11 +267,23 @@ function collectAncestorIds({ graph, nodeId }: { graph: FlowGraph; nodeId: strin
 }
 
 /*
-  The runs ▶ on `nodeId` needs, upstream first: every runnable ancestor that
-  has no output yet, then the node itself. Ancestors that already have a
-  result are reused rather than spent again.
+  The runs ▶ on `nodeId` performs, upstream first: every runnable ancestor
+  and then the node itself, so pressing ▶ on any output runs the chain from
+  its starting nodes down to that output and nothing else. Branches that do
+  not feed the chosen node are left alone.
+
+  With `shouldReuseOutputs`, ancestors that already have a result are kept
+  instead of run again (cheaper when only the last step changed).
 */
-export function planRun({ graph, nodeId }: { graph: FlowGraph; nodeId: string }): string[] {
+export function planRun({
+  graph,
+  nodeId,
+  shouldReuseOutputs = false,
+}: {
+  graph: FlowGraph;
+  nodeId: string;
+  shouldReuseOutputs?: boolean;
+}): string[] {
   const ancestors = collectAncestorIds({ graph, nodeId });
   return topologicalOrder(graph).filter((candidateId) => {
     if (candidateId === nodeId) {
@@ -280,7 +292,35 @@ export function planRun({ graph, nodeId }: { graph: FlowGraph; nodeId: string })
     if (!ancestors.has(candidateId) || !isRunnableNode({ graph, nodeId: candidateId })) {
       return false;
     }
+    if (!shouldReuseOutputs) {
+      return true;
+    }
     const candidate = findNode({ graph, nodeId: candidateId }) as FlowNode;
     return getNodeOutputValue({ graph, node: candidate }) === undefined;
   });
+}
+
+/*
+  Nodes nothing reads from: the ends of the flow. Running the whole flow
+  runs each of these.
+*/
+export function getOutputNodeIds(graph: FlowGraph): string[] {
+  const feedingIds = new Set(graph.edges.map((edge) => edge.source));
+  return graph.nodes.filter((node) => !feedingIds.has(node.id)).map((node) => node.id);
+}
+
+/*
+  Every runnable node that leads to an output, upstream first, each once.
+*/
+export function planRunAll(graph: FlowGraph): string[] {
+  const planned = new Set<string>();
+  for (const outputId of getOutputNodeIds(graph)) {
+    if (!isRunnableNode({ graph, nodeId: outputId })) {
+      continue;
+    }
+    for (const stepId of planRun({ graph, nodeId: outputId })) {
+      planned.add(stepId);
+    }
+  }
+  return topologicalOrder(graph).filter((nodeId) => planned.has(nodeId));
 }

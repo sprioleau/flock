@@ -15,6 +15,8 @@ export type FlowEditorContextValue = {
   dispatch: (args: { name: FlowActionName; input: unknown }) => Promise<boolean>;
   runNode: (nodeId: string) => Promise<void>;
   runningNodeIds: ReadonlySet<string>;
+  queuedNodeIds: ReadonlySet<string>;
+  isRunInProgress: boolean;
   openLightbox: (args: { imageUrl: string; title: string }) => void;
   isDebugEnabled: boolean;
 };

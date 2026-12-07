@@ -20,11 +20,13 @@ import { useMutation, useQuery } from "convex/react";
 import {
   ArrowLeftIcon,
   ImageIcon,
+  LoaderCircleIcon,
   LockIcon,
   LockOpenIcon,
   MaximizeIcon,
   MinusIcon,
   PaletteIcon,
+  PlayIcon,
   PlusIcon,
   TypeIcon,
 } from "lucide-react";
@@ -33,6 +35,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   dispatchFlowAction,
   planRun,
+  planRunAll,
   validateConnection,
   type FlowActionName,
   type FlowGraph,
@@ -45,6 +48,7 @@ import { toast } from "@/components/ui/toast";
 import { FlowEditorContext, type FlowEditorContextValue } from "./flow-editor-context";
 import { PORT_COLOR_VARIABLE } from "./FlowNodeCard";
 import { FLOW_NODE_TYPES, type FlowCanvasNode } from "./FlowNodes";
+import { FlowPropertiesPanel } from "./FlowPropertiesPanel";
 import { useFlowsDebugMode } from "./use-flows-debug-mode";
 import { useSessionId } from "./use-session-id";
 
@@ -183,42 +187,82 @@ function FlowCanvas({
     [dispatchMutation, flowId],
   );
 
-  const runNode = useCallback(
-    async (nodeId: string) => {
-      let plan: string[];
+  const [queuedNodeIds, setQueuedNodeIds] = useState<ReadonlySet<string>>(new Set());
+
+  /*
+    Run steps one at a time, upstream first. Steps still waiting show as
+    queued; the one in flight glows and the edges feeding it animate toward
+    it. The first failure stops the rest, since later steps depend on it.
+  */
+  const runPlan = useCallback(
+    async (plan: string[]) => {
+      setQueuedNodeIds(new Set(plan));
       try {
-        plan = planRun({ graph: graphRef.current, nodeId });
-      } catch {
-        toast.error("This flow has a loop, so it can't run.");
-        return;
-      }
-      for (const stepNodeId of plan) {
-        setRunningNodeIds((current) => new Set(current).add(stepNodeId));
-        try {
-          const response = await fetch("/api/flows/run", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ flowId, nodeId: stepNodeId }),
-          });
-          if (!response.ok) {
-            const body = (await response.json().catch(() => null)) as { message?: string } | null;
-            toast.error(body?.message ?? "The run didn't finish. Try again.");
-            return;
-          }
-        } catch {
-          toast.error("The run didn't finish. Check your connection and try again.");
-          return;
-        } finally {
-          setRunningNodeIds((current) => {
+        for (const stepNodeId of plan) {
+          setQueuedNodeIds((current) => {
             const next = new Set(current);
             next.delete(stepNodeId);
             return next;
           });
+          setRunningNodeIds((current) => new Set(current).add(stepNodeId));
+          try {
+            const response = await fetch("/api/flows/run", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ flowId, nodeId: stepNodeId }),
+            });
+            if (!response.ok) {
+              const body = (await response.json().catch(() => null)) as { message?: string } | null;
+              toast.error(body?.message ?? "The run didn't finish. Try again.");
+              return;
+            }
+          } catch {
+            toast.error("The run didn't finish. Check your connection and try again.");
+            return;
+          } finally {
+            setRunningNodeIds((current) => {
+              const next = new Set(current);
+              next.delete(stepNodeId);
+              return next;
+            });
+          }
         }
+      } finally {
+        setQueuedNodeIds(new Set());
       }
     },
     [flowId],
   );
+
+  const runNode = useCallback(
+    async (nodeId: string) => {
+      try {
+        await runPlan(planRun({ graph: graphRef.current, nodeId }));
+      } catch {
+        toast.error("This flow has a loop, so it can't run.");
+      }
+    },
+    [runPlan],
+  );
+
+  const runFlow = useCallback(async () => {
+    let plan: string[];
+    try {
+      plan = planRunAll(graphRef.current);
+    } catch {
+      toast.error("This flow has a loop, so it can't run.");
+      return;
+    }
+    if (plan.length === 0) {
+      toast.info("Nothing to run yet. Wire an input into a Text node first.");
+      return;
+    }
+    await runPlan(plan);
+  }, [runPlan]);
+
+  const isRunInProgress = runningNodeIds.size > 0 || queuedNodeIds.size > 0;
+  const selectedNode = nodes.filter((node) => node.selected);
+  const selectedFlowNode = selectedNode.length === 1 ? selectedNode[0].data.flowNode : null;
 
   const addNode = useCallback(
     (kind: FlowNodeKind) => {
@@ -263,10 +307,14 @@ function FlowCanvas({
         target: edge.target,
         targetHandle: edge.targetHandle,
         selected: selectedEdgeIds.has(edge.id),
-        className: runningNodeIds.has(edge.target) ? "flow-edge-live" : undefined,
+        className: runningNodeIds.has(edge.target)
+          ? "flow-edge-live"
+          : queuedNodeIds.has(edge.target)
+            ? "flow-edge-queued"
+            : undefined,
         style: { stroke: PORT_COLOR_VARIABLE[edge.portType], strokeWidth: selectedEdgeIds.has(edge.id) ? 3 : 2 },
       })),
-    [graph.edges, selectedEdgeIds, runningNodeIds],
+    [graph.edges, selectedEdgeIds, runningNodeIds, queuedNodeIds],
   );
 
   const contextValue: FlowEditorContextValue = useMemo(
@@ -277,15 +325,18 @@ function FlowCanvas({
       dispatch,
       runNode,
       runningNodeIds,
+      queuedNodeIds,
+      isRunInProgress,
       openLightbox: setLightbox,
       isDebugEnabled,
     }),
-    [flowId, sessionId, graph, dispatch, runNode, runningNodeIds, isDebugEnabled],
+    [flowId, sessionId, graph, dispatch, runNode, runningNodeIds, queuedNodeIds, isRunInProgress, isDebugEnabled],
   );
 
   return (
     <FlowEditorContext.Provider value={contextValue}>
-      <div className="flows-canvas relative h-dvh w-full overflow-hidden bg-background">
+      <div className="flows-canvas flex h-dvh w-full overflow-hidden bg-background">
+        <div className="relative min-w-0 flex-1">
         <ReactFlow<FlowCanvasNode, Edge>
           nodes={nodes}
           edges={edges}
@@ -377,11 +428,22 @@ function FlowCanvas({
             title={title}
             onRename={(nextTitle) => void renameFlow({ flowId, title: nextTitle })}
           />
-          {isDebugEnabled && (
-            <span className="pointer-events-auto ml-auto rounded-full border bg-card px-2.5 py-1 font-mono text-[11px] text-muted-foreground">
-              debug mode
-            </span>
-          )}
+          <div className="ml-auto flex items-center gap-2">
+            {isDebugEnabled && (
+              <span className="pointer-events-auto rounded-full border bg-card px-2.5 py-1 font-mono text-[11px] text-muted-foreground">
+                debug mode
+              </span>
+            )}
+            <Button
+              size="sm"
+              className="pointer-events-auto"
+              onClick={() => void runFlow()}
+              disabled={isRunInProgress}
+            >
+              {isRunInProgress ? <LoaderCircleIcon className="animate-spin" /> : <PlayIcon />}
+              {isRunInProgress ? "Running" : "Run flow"}
+            </Button>
+          </div>
         </header>
 
         <nav
@@ -434,6 +496,16 @@ function FlowCanvas({
             </Button>
           </IconButtonTooltip>
         </div>
+
+        </div>
+
+        {selectedFlowNode !== null && (
+          <FlowPropertiesPanel
+            key={selectedFlowNode.id}
+            node={selectedFlowNode}
+            onClose={() => setLocalNodes(nodes.map((node) => ({ ...node, selected: false })))}
+          />
+        )}
 
         <ImageLightbox
           isOpen={lightbox !== null}

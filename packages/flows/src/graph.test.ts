@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planRun, resolveNodeInputs, topologicalOrder, validateConnection } from "./graph";
+import { planRun, planRunAll, resolveNodeInputs, topologicalOrder, validateConnection } from "./graph";
 import type { FlowGraph, FlowNode } from "./model";
 
 function textNode({ id, text = "", output }: { id: string; text?: string; output?: string }): FlowNode {
@@ -144,21 +144,47 @@ describe("resolveNodeInputs", () => {
 });
 
 describe("planRun", () => {
-  it("runs upstream nodes without output first and reuses ones that already ran", () => {
+  const graph: FlowGraph = {
+    nodes: [
+      textNode({ id: "brief", text: "Sale" }),
+      textNode({ id: "stale", text: "Headline" }),
+      textNode({ id: "done", text: "Subject", output: "Big savings" }),
+      textNode({ id: "final", text: "Combine" }),
+      textNode({ id: "sideBranch", text: "Unrelated" }),
+    ],
+    edges: [
+      textEdge({ source: "brief", target: "stale" }),
+      textEdge({ source: "brief", target: "done" }),
+      textEdge({ source: "stale", target: "final" }),
+      textEdge({ source: "done", target: "final" }),
+      textEdge({ source: "brief", target: "sideBranch" }),
+    ],
+  };
+
+  it("runs the whole chain up to the chosen node and skips branches that don't feed it", () => {
+    expect(planRun({ graph, nodeId: "final" })).toEqual(["stale", "done", "final"]);
+  });
+
+  it("can reuse upstream results that already exist", () => {
+    expect(planRun({ graph, nodeId: "final", shouldReuseOutputs: true })).toEqual(["stale", "final"]);
+  });
+});
+
+describe("planRunAll", () => {
+  it("runs every runnable step that leads to an output, each once and upstream first", () => {
     const graph: FlowGraph = {
       nodes: [
         textNode({ id: "brief", text: "Sale" }),
-        textNode({ id: "stale", text: "Headline" }),
-        textNode({ id: "done", text: "Subject", output: "Big savings" }),
-        textNode({ id: "final", text: "Combine" }),
+        textNode({ id: "headline", text: "Headline" }),
+        textNode({ id: "subject", text: "Subject" }),
+        textNode({ id: "body", text: "Body" }),
       ],
       edges: [
-        textEdge({ source: "brief", target: "stale" }),
-        textEdge({ source: "brief", target: "done" }),
-        textEdge({ source: "stale", target: "final" }),
-        textEdge({ source: "done", target: "final" }),
+        textEdge({ source: "brief", target: "headline" }),
+        textEdge({ source: "headline", target: "subject" }),
+        textEdge({ source: "headline", target: "body" }),
       ],
     };
-    expect(planRun({ graph, nodeId: "final" })).toEqual(["stale", "final"]);
+    expect(planRunAll(graph)).toEqual(["headline", "subject", "body"]);
   });
 });
