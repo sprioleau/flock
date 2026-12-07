@@ -1,5 +1,7 @@
 import {
+  ADAPTIVE_PORT_KINDS,
   FLOW_NODE_SPECS,
+  isRunnableKind,
   type FlowEdge,
   type FlowGraph,
   type FlowItem,
@@ -49,8 +51,9 @@ export function getOutgoingEdges({ graph, nodeId }: { graph: FlowGraph; nodeId: 
 }
 
 /*
-  A Router has no type of its own: it takes the type of the first wire in,
-  or failing that the first wire out. Null until something is wired.
+  A Router or Output has no type of its own: it takes the type of the first
+  wire in, or failing that the first wire out. Null until something is
+  wired.
 */
 export function getRouterPortType({ graph, nodeId }: { graph: FlowGraph; nodeId: string }): FlowPortType | null {
   return (
@@ -72,7 +75,7 @@ export function getNodePorts({
 }): FlowPortSpec[] {
   const spec = FLOW_NODE_SPECS[node.kind];
   const ports = direction === "input" ? spec.inputs : spec.outputs;
-  if (node.kind !== "router") {
+  if (!ADAPTIVE_PORT_KINDS.includes(node.kind)) {
     return ports;
   }
   const routerType = getRouterPortType({ graph, nodeId: node.id }) ?? "text";
@@ -151,23 +154,24 @@ export function validateConnection({
     return refuse("unknown_port", "That port doesn't exist on this node.");
   }
   /*
-    An unwired Router adopts the other end's type.
+    An unwired Router or Output adopts the other end's type.
   */
-  const routerSourceType =
-    sourceNode.kind === "router" ? getRouterPortType({ graph, nodeId: sourceNode.id }) : sourcePort.type;
-  const routerTargetType =
-    targetNode.kind === "router" ? getRouterPortType({ graph, nodeId: targetNode.id }) : targetPort.type;
-  const sourceType = routerSourceType ?? routerTargetType;
-  const targetType = routerTargetType ?? routerSourceType;
+  const isAdaptiveSource = ADAPTIVE_PORT_KINDS.includes(sourceNode.kind);
+  const isAdaptiveTarget = ADAPTIVE_PORT_KINDS.includes(targetNode.kind);
+  const adaptiveSourceType = isAdaptiveSource ? getRouterPortType({ graph, nodeId: sourceNode.id }) : sourcePort.type;
+  const adaptiveTargetType = isAdaptiveTarget ? getRouterPortType({ graph, nodeId: targetNode.id }) : targetPort.type;
+  const sourceType = adaptiveSourceType ?? adaptiveTargetType;
+  const targetType = adaptiveTargetType ?? adaptiveSourceType;
   if (sourceType === null || targetType === null) {
-    return refuse("type_mismatch", "Wire something into one of these Routers first so it knows its type.");
+    return refuse("type_mismatch", "Wire something into this Router first so it knows its type.");
   }
-  if ((sourceNode.kind === "router" || targetNode.kind === "router") && sourceType === "brand") {
-    return refuse("type_mismatch", "A Router gathers text or images, not a brand.");
+  if ((isAdaptiveSource || isAdaptiveTarget) && sourceType === "brand") {
+    const adaptiveLabel = FLOW_NODE_SPECS[isAdaptiveTarget ? targetNode.kind : sourceNode.kind].label;
+    return refuse("type_mismatch", `A ${adaptiveLabel} takes text or images, not a brand.`);
   }
   if (sourceType !== targetType) {
-    const sourceLabel = sourceNode.kind === "router" ? "This Router's" : sourcePort.label;
-    const targetLabel = targetNode.kind === "router" ? "this Router's" : `a ${targetPort.label}`;
+    const sourceLabel = isAdaptiveSource ? `This ${FLOW_NODE_SPECS[sourceNode.kind].label}'s` : sourcePort.label;
+    const targetLabel = isAdaptiveTarget ? `this ${FLOW_NODE_SPECS[targetNode.kind].label}'s` : `a ${targetPort.label}`;
     return refuse("type_mismatch", `${sourceLabel} output can't plug into ${targetLabel} input.`);
   }
   const edgesIntoPort = graph.edges.filter(
@@ -229,13 +233,16 @@ export function isSourceNode({ graph, nodeId }: { graph: FlowGraph; nodeId: stri
 /*
   Can Run make this node? Prompt writes from its instruction alone or from
   wired text. Generate image needs a prompt wired into its Prompt input;
-  wired images then act as references. Text, Image, Brand and Router never
-  call a model.
+  wired images then act as references. Resize and crop and Compose need an
+  image. A bypassed node never runs; the rest only pass things along.
 */
 export function isRunnableNode({ graph, nodeId }: { graph: FlowGraph; nodeId: string }): boolean {
   const node = findNode({ graph, nodeId });
-  if (node === undefined) {
+  if (node === undefined || node.isBypassed === true) {
     return false;
+  }
+  if (node.kind === "resize" || node.kind === "compose") {
+    return getIncomingEdges({ graph, nodeId }).some((edge) => edge.targetHandle === "image");
   }
   if (node.kind === "prompt") {
     return (
@@ -271,6 +278,9 @@ export function getRouterInputEdges({ graph, nodeId }: { graph: FlowGraph; nodeI
   first.
 */
 export function getNodeOutputItems({ graph, node }: { graph: FlowGraph; node: FlowNode }): FlowItem[] | undefined {
+  if (node.isBypassed === true && isRunnableKind(node.kind)) {
+    return getBypassItems({ graph, node });
+  }
   switch (node.kind) {
     case "brand":
       return [{ value: "brand" }];
@@ -286,14 +296,20 @@ export function getNodeOutputItems({ graph, node }: { graph: FlowGraph; node: Fl
     case "image":
       return node.data.source.kind === "none" ? undefined : [{ value: node.data.source.url }];
     case "prompt":
-    case "generate": {
+    case "generate":
+    case "resize":
+    case "compose": {
       const items = node.output?.items;
       if (items !== undefined && items.length > 0) {
         return items;
       }
-      const legacy = node.kind === "prompt" ? node.output?.text : node.output?.imageUrl;
+      const legacy = node.kind === "prompt" ? node.output?.text : node.kind === "generate" ? node.output?.imageUrl : undefined;
       return legacy !== undefined && legacy.trim().length > 0 ? [{ value: legacy }] : undefined;
     }
+    case "note":
+    case "group":
+      return undefined;
+    case "output":
     case "router": {
       const items: FlowItem[] = [];
       for (const edge of getRouterInputEdges({ graph, nodeId: node.id })) {
@@ -307,6 +323,29 @@ export function getNodeOutputItems({ graph, node }: { graph: FlowGraph; node: Fl
       return items.length === 0 ? undefined : items;
     }
   }
+}
+
+/*
+  The wires a bypassed node passes straight through: those that carry the
+  same type as its output, such as Generate image's references or Resize
+  and crop's image.
+*/
+export function getBypassEdges({ graph, node }: { graph: FlowGraph; node: FlowNode }): FlowEdge[] {
+  const outputType = FLOW_NODE_SPECS[node.kind].outputs[0]?.type;
+  return getIncomingEdges({ graph, nodeId: node.id }).filter((edge) => edge.portType === outputType);
+}
+
+function getBypassItems({ graph, node }: { graph: FlowGraph; node: FlowNode }): FlowItem[] | undefined {
+  const items: FlowItem[] = [];
+  for (const edge of getBypassEdges({ graph, node })) {
+    const source = findNode({ graph, nodeId: edge.source });
+    const sourceItems = source === undefined ? undefined : getNodeOutputItems({ graph, node: source });
+    if (sourceItems === undefined) {
+      return undefined;
+    }
+    items.push(...sourceItems);
+  }
+  return items.length === 0 ? undefined : items;
 }
 
 /*

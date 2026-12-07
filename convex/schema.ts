@@ -1308,9 +1308,22 @@ export default defineSchema({
       v.literal("generate"),
       v.literal("brand"),
       v.literal("router"),
+      v.literal("resize"),
+      v.literal("compose"),
+      v.literal("output"),
+      v.literal("note"),
+      v.literal("group"),
     ),
     position: v.object({ x: v.number(), y: v.number() }),
     size: v.optional(v.object({ width: v.number(), height: v.number() })),
+    /*
+      A name the person gave the node, shown in place of its kind's label.
+    */
+    title: v.optional(v.string()),
+    /*
+      A bypassed node is skipped: its input passes straight through.
+    */
+    isBypassed: v.optional(v.boolean()),
     data: v.any(),
     /*
       The last successful run's result. Never base64: images are asset URLs.

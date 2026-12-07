@@ -93,3 +93,22 @@ export function edge({
     portType: type,
   };
 }
+
+export function resizeNode({ id, output, isBypassed }: { id: string; output?: string[]; isBypassed?: boolean }): FlowNode {
+  return {
+    id,
+    kind: "resize",
+    position: origin,
+    data: { preset: "hero", focus: "center" },
+    ...(isBypassed === undefined ? {} : { isBypassed }),
+    ...(output === undefined ? {} : { output: { items: output.map((value) => ({ value })) } }),
+  };
+}
+
+export function composeNode({ id }: { id: string }): FlowNode {
+  return { id, kind: "compose", position: origin, data: {} };
+}
+
+export function outputNode({ id, name }: { id: string; name?: string }): FlowNode {
+  return { id, kind: "output", position: origin, data: name === undefined ? {} : { name } };
+}

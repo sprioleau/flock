@@ -1,6 +1,7 @@
-import { findNode, findPort, getIncomingEdges, getNodeOutputItems, getRouterInputEdges } from "./graph";
+import { findNode, findPort, getBypassEdges, getIncomingEdges, getNodeOutputItems, getRouterInputEdges } from "./graph";
 import {
   FLOW_RUN_CREDIT_COST,
+  isRunnableKind,
   MAX_RUNS_PER_NODE,
   type FlowEdge,
   type FlowGraph,
@@ -23,7 +24,7 @@ import { countVariableCombinations, expandVariables } from "./variables";
 */
 
 function getWireSettings(node: FlowNode): FlowWireSettings {
-  if (node.kind === "prompt" || node.kind === "generate") {
+  if (node.kind === "prompt" || node.kind === "generate" || node.kind === "resize" || node.kind === "compose") {
     return node.data.wires ?? {};
   }
   return {};
@@ -71,7 +72,16 @@ export function estimateItemCount({ graph, nodeId }: { graph: FlowGraph; nodeId:
   if (node === undefined) {
     return 0;
   }
+  if (node.isBypassed === true && isRunnableKind(node.kind)) {
+    return getBypassEdges({ graph, node }).reduce((total, edge) => total + estimateItemCount({ graph, nodeId: edge.source }), 0);
+  }
   switch (node.kind) {
+    case "note":
+    case "group":
+      return 0;
+    case "resize":
+    case "compose":
+      return estimateRunCount({ graph, nodeId });
     case "text":
       return countVariableCombinations({ text: node.data.text, variables: node.data.variables });
     case "image":
@@ -82,6 +92,7 @@ export function estimateItemCount({ graph, nodeId }: { graph: FlowGraph; nodeId:
     case "generate":
       return estimateRunCount({ graph, nodeId });
     case "router":
+    case "output":
       return getRouterInputEdges({ graph, nodeId }).reduce(
         (total, edge) => total + estimateItemCount({ graph, nodeId: edge.source }),
         0,
@@ -108,7 +119,7 @@ export function estimateWireCount({ graph, edge }: { graph: FlowGraph; edge: Flo
 */
 export function estimateRunCount({ graph, nodeId }: { graph: FlowGraph; nodeId: string }): number {
   const node = findNode({ graph, nodeId });
-  if (node === undefined || (node.kind !== "prompt" && node.kind !== "generate")) {
+  if (node === undefined || !isRunnableKind(node.kind) || node.isBypassed === true) {
     return 0;
   }
   let count = 1;
@@ -119,7 +130,7 @@ export function estimateRunCount({ graph, nodeId }: { graph: FlowGraph; nodeId: 
   }
   if (node.kind === "prompt") {
     count *= countVariableCombinations({ text: node.data.instruction, variables: node.data.variables });
-  } else {
+  } else if (node.kind === "generate") {
     count *= node.data.variations ?? 1;
   }
   return count;
@@ -267,7 +278,7 @@ export function describeItem({
 */
 export function resolveNodeRuns({ graph, nodeId }: { graph: FlowGraph; nodeId: string }): FlowNodeRuns {
   const node = findNode({ graph, nodeId });
-  if (node === undefined || (node.kind !== "prompt" && node.kind !== "generate")) {
+  if (node === undefined || !isRunnableKind(node.kind)) {
     return { isReady: false, reason: "missing_input", message: "This node doesn't run.", missingNodeIds: [] };
   }
   let base = emptyContribution();

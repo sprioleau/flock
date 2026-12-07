@@ -39,9 +39,16 @@ const flowNodeValidator = v.object({
     v.literal("generate"),
     v.literal("brand"),
     v.literal("router"),
+    v.literal("resize"),
+    v.literal("compose"),
+    v.literal("output"),
+    v.literal("note"),
+    v.literal("group"),
   ),
   position: v.object({ x: v.number(), y: v.number() }),
   size: v.optional(v.object({ width: v.number(), height: v.number() })),
+  title: v.optional(v.string()),
+  isBypassed: v.optional(v.boolean()),
   data: v.any(),
   output: v.optional(
     v.object({ text: v.optional(v.string()), imageUrl: v.optional(v.string()), items: v.optional(v.array(flowItemValidator)) }),
@@ -70,6 +77,8 @@ function toFlowNode(row: Doc<"flowNodes">): FlowNode {
     position: row.position,
     data: row.data,
     ...(row.size === undefined ? {} : { size: row.size }),
+    ...(row.title === undefined ? {} : { title: row.title }),
+    ...(row.isBypassed === undefined ? {} : { isBypassed: row.isBypassed }),
     ...(row.output === undefined ? {} : { output: row.output }),
   } as FlowNode;
 }
@@ -125,6 +134,8 @@ async function writePatch({ ctx, flowId, patch }: { ctx: MutationCtx; flowId: Id
       position: node.position,
       data: node.data,
       size: node.size,
+      title: node.title,
+      isBypassed: node.isBypassed,
       output: node.output,
     };
     const existing = await findNodeRow({ ctx, flowId, nodeId: node.id });

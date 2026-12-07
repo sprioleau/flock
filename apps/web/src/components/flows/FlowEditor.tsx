@@ -48,7 +48,9 @@ import { FlowEditorContext, type FlowEditorContextValue } from "./flow-editor-co
 import { FLOW_EDGE_TYPES, type FlowCanvasEdge } from "./FlowEdge";
 import { FLOW_NODE_DEFAULT_WIDTH, NODE_ICONS, PORT_COLOR_VARIABLE } from "./FlowNodeCard";
 import { RunConfirmDialog } from "./RunConfirmDialog";
-import { FLOW_NODE_TYPES, type FlowCanvasNode } from "./FlowNodes";
+import { FLOW_NODE_TYPES } from "./flow-node-types";
+import { isBypassableNode } from "./FlowNodeCard";
+import type { FlowCanvasNode } from "./FlowNodes";
 import { FlowPropertiesPanel } from "./FlowPropertiesPanel";
 import { useFlowsDebugMode } from "./use-flows-debug-mode";
 import { useSessionId } from "./use-session-id";
@@ -64,14 +66,36 @@ import { useSnapToGrid } from "./use-snap-to-grid";
 */
 
 /*
-  The add rail in three groups: things you bring in (free), steps that
-  call a model and ways to arrange what flows between them.
+  The add rail, in the order a flow reads: things you bring in (free),
+  steps that call a model, free image edits, named results and helpers.
 */
 const RAIL_GROUPS: { group: FlowNodeGroup; kinds: FlowNodeKind[] }[] = [
   { group: "inputs", kinds: ["text", "image", "brand"] },
   { group: "generate", kinds: ["prompt", "generate"] },
-  { group: "arrange", kinds: ["router"] },
+  { group: "edit", kinds: ["resize", "compose"] },
+  { group: "finish", kinds: ["output"] },
+  { group: "helpers", kinds: ["router", "note", "group"] },
 ];
+
+/*
+  Starting sizes for nodes that aren't the usual card.
+*/
+const DEFAULT_NODE_SIZES: Partial<Record<FlowNodeKind, { width: number; height?: number }>> = {
+  note: { width: 240 },
+  group: { width: 640, height: 400 },
+};
+
+function rectContains(
+  outer: { x: number; y: number; width: number; height: number },
+  inner: { x: number; y: number; width: number; height: number },
+): boolean {
+  return (
+    inner.x >= outer.x &&
+    inner.y >= outer.y &&
+    inner.x + inner.width <= outer.x + outer.width &&
+    inner.y + inner.height <= outer.y + outer.height
+  );
+}
 
 export function FlowEditor({ flowKey }: { flowKey: string }) {
   const flow = useQuery(api.flows.getFlow, { flowKey });
@@ -117,8 +141,9 @@ function toCanvasNodes({
       every frame; the saved size only takes over again once it is stored.
     */
     const isResizing = previous?.resizing === true;
-    const width = isResizing ? previous.width : (flowNode.size?.width ?? FLOW_NODE_DEFAULT_WIDTH);
-    const height = isResizing ? previous.height : flowNode.size?.height;
+    const defaults = DEFAULT_NODE_SIZES[flowNode.kind];
+    const width = isResizing ? previous.width : (flowNode.size?.width ?? defaults?.width ?? FLOW_NODE_DEFAULT_WIDTH);
+    const height = isResizing ? previous.height : (flowNode.size?.height ?? defaults?.height);
     return {
       id: flowNode.id,
       type: flowNode.kind,
@@ -127,6 +152,10 @@ function toCanvasNodes({
       selected: previous?.selected ?? flowNode.id === addedNodeId,
       dragging: isDragging,
       resizing: isResizing,
+      /*
+        A group sits behind everything so the nodes inside stay clickable.
+      */
+      ...(flowNode.kind === "group" ? { zIndex: -1 } : {}),
       /*
         React Flow keeps a node hidden until it has measured it; dropping
         `measured` on every rebuild would hide the whole canvas.
@@ -355,9 +384,104 @@ function FlowCanvas({
     }, 450);
   }, [dispatch, reactFlow]);
 
+  /*
+    Dragging a Group brings along every node that sits wholly inside it
+    when the drag starts.
+  */
+  const groupDragRef = useRef<{
+    start: Map<string, { x: number; y: number }>;
+    followers: Map<string, { x: number; y: number }>;
+  } | null>(null);
+
+  const startGroupDrag = useCallback(
+    (draggedNodes: FlowCanvasNode[]) => {
+      const canvasNodes = reactFlow.getNodes();
+      const draggedIds = new Set(draggedNodes.map((node) => node.id));
+      const followers = new Map<string, { x: number; y: number }>();
+      for (const group of draggedNodes.filter((node) => node.type === "group")) {
+        const groupBox = {
+          ...group.position,
+          width: group.measured?.width ?? group.width ?? 0,
+          height: group.measured?.height ?? group.height ?? 0,
+        };
+        for (const candidate of canvasNodes) {
+          if (draggedIds.has(candidate.id) || candidate.type === "group") {
+            continue;
+          }
+          const box = {
+            ...candidate.position,
+            width: candidate.measured?.width ?? 0,
+            height: candidate.measured?.height ?? 0,
+          };
+          if (rectContains(groupBox, box)) {
+            followers.set(candidate.id, candidate.position);
+          }
+        }
+      }
+      if (followers.size === 0) {
+        return null;
+      }
+      return { start: new Map(draggedNodes.map((node) => [node.id, node.position])), followers };
+    },
+    [reactFlow],
+  );
+
+  function followGroupDrag(draggedNodes: FlowCanvasNode[]): Map<string, { x: number; y: number }> {
+    const drag = groupDragRef.current;
+    const moved = new Map<string, { x: number; y: number }>();
+    const lead = draggedNodes.find((node) => drag?.start.has(node.id));
+    const leadStart = lead === undefined ? undefined : drag?.start.get(lead.id);
+    if (drag === null || lead === undefined || leadStart === undefined) {
+      return moved;
+    }
+    const deltaX = lead.position.x - leadStart.x;
+    const deltaY = lead.position.y - leadStart.y;
+    for (const [id, position] of drag.followers) {
+      moved.set(id, { x: position.x + deltaX, y: position.y + deltaY });
+    }
+    return moved;
+  }
+
+  /*
+    B bypasses the selected steps, or turns them back on.
+  */
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      const isTyping =
+        target !== null && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+      if (isTyping || event.metaKey || event.ctrlKey || event.altKey || event.key.toLowerCase() !== "b") {
+        return;
+      }
+      const selected = reactFlow
+        .getNodes()
+        .filter((node) => node.selected)
+        .map((node) => findNode({ graph: graphRef.current, nodeId: node.id }))
+        .filter((node) => node !== undefined && isBypassableNode(node));
+      if (selected.length === 0) {
+        return;
+      }
+      event.preventDefault();
+      const shouldBypass = selected.some((node) => node?.isBypassed !== true);
+      for (const node of selected) {
+        if (node !== undefined) {
+          void dispatch({ name: "setBypass", input: { id: node.id, isBypassed: shouldBypass } });
+        }
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [dispatch, reactFlow]);
+
   const isRunInProgress = runningNodeIds.size > 0 || queuedNodeIds.size > 0;
   const selectedNode = nodes.filter((node) => node.selected);
-  const selectedFlowNode = selectedNode.length === 1 ? selectedNode[0].data.flowNode : null;
+  /*
+    Notes and Groups edit in place, so selecting one leaves the panel shut.
+  */
+  const selectedFlowNode =
+    selectedNode.length === 1 && selectedNode[0].type !== "note" && selectedNode[0].type !== "group"
+      ? selectedNode[0].data.flowNode
+      : null;
 
   const lastAddedNodeIdRef = useRef<string | null>(null);
   const addNode = useCallback(
@@ -388,9 +512,13 @@ function FlowCanvas({
         x: canvasBounds?.right ?? window.innerWidth,
         y: canvasBounds?.bottom ?? window.innerHeight,
       });
+      const newSize = {
+        width: DEFAULT_NODE_SIZES[kind]?.width ?? FLOW_NODE_DEFAULT_WIDTH,
+        height: DEFAULT_NODE_SIZES[kind]?.height ?? 240,
+      };
       const position = placeNewNode({
         boxes,
-        size: { width: FLOW_NODE_DEFAULT_WIDTH, height: 240 },
+        size: newSize,
         ...(anchorIndex === -1 ? {} : { anchor: boxes[anchorIndex] }),
         view: {
           x: viewTopLeft.x,
@@ -404,7 +532,7 @@ function FlowCanvas({
       setAddedNodeId(id);
       setLocalNodes((current) => current.map((node) => ({ ...node, selected: false })));
       void dispatch({ name: "addNode", input: { id, kind, position } });
-      void reactFlow.setCenter(position.x + FLOW_NODE_DEFAULT_WIDTH / 2, position.y + 120, {
+      void reactFlow.setCenter(position.x + newSize.width / 2, position.y + newSize.height / 2, {
         duration: 250,
         zoom: reactFlow.getZoom(),
       });
@@ -480,17 +608,34 @@ function FlowCanvas({
               return next;
             });
           }}
+          onNodeDragStart={(...dragArgs: Parameters<OnNodeDrag<FlowCanvasNode>>) => {
+            groupDragRef.current = startGroupDrag(dragArgs[2]);
+          }}
+          onNodeDrag={(...dragArgs: Parameters<OnNodeDrag<FlowCanvasNode>>) => {
+            const followers = followGroupDrag(dragArgs[2]);
+            if (followers.size > 0) {
+              setLocalNodes((current) =>
+                current.map((node) => {
+                  const position = followers.get(node.id);
+                  return position === undefined ? node : { ...node, position, dragging: true };
+                }),
+              );
+            }
+          }}
           onNodeDragStop={(...dragArgs: Parameters<OnNodeDrag<FlowCanvasNode>>) => {
             const draggedNodes = dragArgs[2];
-            void dispatch({
-              name: "moveNodes",
-              input: {
-                moves: draggedNodes.map((node) => ({
-                  id: node.id,
-                  position: { x: Math.round(node.position.x), y: Math.round(node.position.y) },
-                })),
-              },
-            });
+            const followers = followGroupDrag(draggedNodes);
+            groupDragRef.current = null;
+            const moves = [
+              ...draggedNodes.map((node) => ({ id: node.id, position: node.position })),
+              ...[...followers].map(([id, position]) => ({ id, position })),
+            ].map((move) => ({ id: move.id, position: { x: Math.round(move.position.x), y: Math.round(move.position.y) } }));
+            void dispatch({ name: "moveNodes", input: { moves } });
+            if (followers.size > 0) {
+              setLocalNodes((current) =>
+                current.map((node) => (followers.has(node.id) ? { ...node, dragging: false } : node)),
+              );
+            }
           }}
           onNodesDelete={(deletedNodes) => {
             void dispatch({ name: "removeNodes", input: { ids: deletedNodes.map((node) => node.id) } });
@@ -589,7 +734,12 @@ function FlowCanvas({
                     <Button variant="ghost" size="icon-lg" aria-label={label} onClick={() => addNode(kind)}>
                       <Icon
                         className={kind === "router" ? "-rotate-90" : undefined}
-                        style={{ color: PORT_COLOR_VARIABLE[FLOW_NODE_SPECS[kind].outputs[0]?.type ?? "text"] }}
+                        style={{
+                          color:
+                            kind === "note" || kind === "group" || kind === "output"
+                              ? "var(--muted-foreground)"
+                              : PORT_COLOR_VARIABLE[FLOW_NODE_SPECS[kind].outputs[0]?.type ?? "text"],
+                        }}
                       />
                     </Button>
                   </IconButtonTooltip>

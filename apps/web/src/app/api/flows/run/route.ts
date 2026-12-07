@@ -20,6 +20,7 @@ import { MOCK_MODEL_HEADER } from "@/lib/chat-contract";
 import { joinRunLabels, mapSettledWithLimit } from "@/lib/flows/run-batch";
 import { buildMockTextOutput, buildTextRunPrompt, parseListOutput } from "@/lib/flows/text-run-prompt";
 import { getSessionIdFromCookieHeader } from "@/lib/session-cookie";
+import { runEditNode } from "./run-edit-node";
 import { runImageNode } from "./run-image-node";
 
 /*
@@ -37,7 +38,8 @@ import { runImageNode } from "./run-image-node";
     3. The results are written back through `flows.recordRun`, which keeps
        the previous output when every run fails.
 
-  Prompt nodes are handled here; Generate image goes to run-image-node.ts.
+  Prompt nodes are handled here; Generate image goes to run-image-node.ts
+  and the free image steps (Resize and crop, Compose) to run-edit-node.ts.
 */
 
 const requestBodySchema = z.object({
@@ -81,6 +83,13 @@ export async function POST(request: Request) {
     return runImageNode({
       request,
       context: { convex, flowId: flow.flowId as Id<"flows">, nodeId, runs: plan.runs, variations: node.data.variations ?? 1 },
+    });
+  }
+  if (node.kind === "resize" || node.kind === "compose") {
+    const base = { convex, flowId: flow.flowId as Id<"flows">, nodeId, runs: plan.runs };
+    return runEditNode({
+      request,
+      context: node.kind === "resize" ? { ...base, kind: "resize", data: node.data } : { ...base, kind: "compose", data: node.data },
     });
   }
   if (node.kind !== "prompt") {

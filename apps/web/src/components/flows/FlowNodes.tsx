@@ -217,13 +217,19 @@ function GenerateFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
   What a Generate image node made, or what it needs before it can make
   anything.
 */
-export function GeneratedImage({ node, isLarge = false }: { node: FlowNode; isLarge?: boolean }) {
+export function GeneratedImage({
+  node,
+  isLarge = false,
+  emptyHint = "Wire a prompt into this node to generate an image. Wired images become references.",
+}: {
+  node: FlowNode;
+  isLarge?: boolean;
+  emptyHint?: string;
+}) {
   const { graph } = useFlowEditor();
   const items = getNodeOutputItems({ graph, node });
   if (items === undefined) {
-    const hint = isRunnableNode({ graph, nodeId: node.id })
-      ? "Run this node to make the image."
-      : "Wire a prompt into this node to generate an image. Wired images become references.";
+    const hint = isRunnableNode({ graph, nodeId: node.id }) ? "Run this node to make the image." : emptyHint;
     return (
       <div
         className="flex min-h-28 items-center justify-center rounded-md border border-dashed px-3 py-4 text-center text-xs text-muted-foreground"
@@ -338,6 +344,8 @@ export function describeSource(node: FlowNode): string {
 
 const MODEL_LABELS: Record<string, string> = {
   "@cf/black-forest-labs/flux-2-klein-4b": "FLUX.2 klein on Cloudflare",
+  resize: "Flock's image tools (no model, free)",
+  compose: "Flock's image tools (no model, free)",
   "flock-mock-image-model": "Placeholder image (no image model set up)",
 };
 
@@ -519,7 +527,7 @@ export function BrandSummary() {
   );
 }
 
-export const FLOW_NODE_TYPES = {
+export const FLOW_SOURCE_NODE_TYPES = {
   text: TextFlowNode,
   prompt: PromptFlowNode,
   image: ImageFlowNode,

@@ -17,9 +17,12 @@ import {
 } from "@flock/flows";
 import { Button } from "@/components/ui/button";
 import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { ComposeSettings, OutputNameField, OutputResult, ResizeSettings } from "./FlowEditNodes";
 import { useFlowEditor } from "./flow-editor-context";
 import { TextItems, VariableEditor, WireListControls } from "./FlowListParts";
-import { PORT_COLOR_VARIABLE } from "./FlowNodeCard";
+import { isBypassableNode, PORT_COLOR_VARIABLE } from "./FlowNodeCard";
 import {
   BrandSummary,
   describeSource,
@@ -43,7 +46,10 @@ export function FlowPropertiesPanel({ node, onClose }: { node: FlowNode; onClose
   const spec = FLOW_NODE_SPECS[node.kind];
   const isRunnable = isRunnableNode({ graph, nodeId: node.id });
   const isRunning = runningNodeIds.has(node.id);
-  const outputType = getNodePorts({ graph, node, direction: "output" })[0]?.type ?? "text";
+  const outputType =
+    getNodePorts({ graph, node, direction: "output" })[0]?.type ??
+    getNodePorts({ graph, node, direction: "input" })[0]?.type ??
+    "text";
   const accent = PORT_COLOR_VARIABLE[outputType];
   const runs = estimateRunCount({ graph, nodeId: node.id });
   const isOverLimit = runs > MAX_RUNS_PER_NODE;
@@ -56,7 +62,7 @@ export function FlowPropertiesPanel({ node, onClose }: { node: FlowNode; onClose
     >
       <header className="flex h-14 items-center gap-2 border-b px-4">
         <span className="size-2.5 rounded-full" style={{ background: accent }} aria-hidden="true" />
-        <h2 className="flex-1 text-sm font-medium">{spec.label}</h2>
+        <h2 className="flex-1 truncate text-sm font-medium">{node.title ?? spec.label}</h2>
         {isRunnable && (
           <Button size="sm" onClick={() => void runNode(node.id)} disabled={isRunInProgress || isOverLimit}>
             {isRunning ? <LoaderCircleIcon className="animate-spin" /> : <PlayIcon />}
@@ -85,6 +91,8 @@ export function FlowPropertiesPanel({ node, onClose }: { node: FlowNode; onClose
       </header>
       <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-4">
         <p className="text-xs text-muted-foreground">{spec.description}</p>
+        <NodeNameField key={node.title ?? ""} node={node} />
+        {isBypassableNode(node) && <BypassField node={node} />}
         {node.kind === "text" && <TextProperties node={node} />}
         {node.kind === "prompt" && <PromptProperties node={node} />}
         {node.kind === "image" && <ImageSourceEditor node={node} />}
@@ -97,13 +105,86 @@ export function FlowPropertiesPanel({ node, onClose }: { node: FlowNode; onClose
         )}
         {node.kind === "brand" && <BrandSummary />}
         {node.kind === "router" && <RouterWires node={node} isEditable />}
+        {node.kind === "resize" && (
+          <>
+            <ResizeSettings node={node} />
+            <GeneratedImage node={node} isLarge emptyHint="Wire an image in to crop it to an email size." />
+          </>
+        )}
+        {node.kind === "compose" && (
+          <>
+            <ComposeSettings node={node} />
+            <WireListControls node={node} />
+            <GeneratedImage
+              node={node}
+              isLarge
+              emptyHint="Wire an image in. Add Brand for the logo and Text for a line of copy."
+            />
+          </>
+        )}
+        {node.kind === "output" && (
+          <>
+            <OutputNameField key={node.data.name ?? ""} node={node} />
+            <OutputResult node={node} />
+          </>
+        )}
         <WiredInputs node={node} />
         {isRunnable && <RunCost node={node} />}
-        {isDebugEnabled && (node.kind === "prompt" || node.kind === "generate") && (
+        {isDebugEnabled && isBypassableNode(node) && (
           <RunDebugPanel flowId={flowId} nodeId={node.id} />
         )}
       </div>
     </aside>
+  );
+}
+
+/*
+  The name shown on the card in place of the kind. Empty goes back to the
+  kind's name.
+*/
+function NodeNameField({ node }: { node: FlowNode }) {
+  const { dispatch } = useFlowEditor();
+  const [draft, setDraft] = useState(node.title ?? "");
+  return (
+    <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
+      Name
+      <Input
+        className="h-8 text-sm text-foreground"
+        placeholder={FLOW_NODE_SPECS[node.kind].label}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => {
+          if (draft.trim() !== (node.title ?? "")) {
+            void dispatch({ name: "renameNode", input: { id: node.id, title: draft } });
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.currentTarget.blur();
+          }
+        }}
+      />
+    </label>
+  );
+}
+
+function BypassField({ node }: { node: FlowNode }) {
+  const { dispatch } = useFlowEditor();
+  const isBypassed = node.isBypassed === true;
+  return (
+    <label className="flex items-start justify-between gap-3 rounded-md border px-3 py-2.5">
+      <span className="flex flex-col gap-0.5">
+        <span className="text-sm">Bypass</span>
+        <span className="text-xs text-muted-foreground">
+          Skip this step and pass its input straight through. Press B on the canvas.
+        </span>
+      </span>
+      <Switch
+        checked={isBypassed}
+        onCheckedChange={(checked) => void dispatch({ name: "setBypass", input: { id: node.id, isBypassed: checked } })}
+        aria-label="Bypass this step"
+      />
+    </label>
   );
 }
 

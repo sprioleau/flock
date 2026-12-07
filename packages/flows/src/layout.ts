@@ -18,6 +18,9 @@ import type { FlowGraph, FlowPosition, FlowSize } from "./model";
 
   Pure and deterministic: the same graph and sizes give the same layout,
   whether a person presses Clean up or an agent asks for it.
+
+  Notes and Groups are left where the person put them: they annotate the
+  flow rather than take part in it.
 */
 
 export const FLOW_GRID_SIZE = 20;
@@ -81,12 +84,14 @@ function assignColumns(graph: FlowGraph): Map<string, number> {
 }
 
 export function layoutFlowGraph({
-  graph,
+  graph: fullGraph,
   sizes = {},
 }: {
   graph: FlowGraph;
   sizes?: Record<string, FlowSize>;
 }): Record<string, FlowPosition> {
+  const wiredNodes = fullGraph.nodes.filter((node) => node.kind !== "note" && node.kind !== "group");
+  const graph: FlowGraph = { nodes: wiredNodes, edges: fullGraph.edges };
   if (graph.nodes.length === 0) {
     return {};
   }
