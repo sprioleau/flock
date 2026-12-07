@@ -11,6 +11,7 @@ import { toast } from "@/components/ui/toast";
 import { authClient } from "@/lib/auth/auth-client";
 import { isAuthEnabled } from "@/lib/auth/config";
 import { ensureAnonymousIdentity } from "@/lib/auth/ensure-anonymous-identity";
+import { FlowRecipeGallery } from "./FlowRecipeGallery";
 import { FlowsIntroAnimation } from "./FlowsIntroAnimation";
 import { useSessionId } from "./use-session-id";
 import "./flows.css";
@@ -23,14 +24,16 @@ export function FlowsIndex() {
   const router = useRouter();
   const sessionId = useSessionId();
   const [isCreating, setIsCreating] = useState(false);
+  const [pendingRecipeId, setPendingRecipeId] = useState<string | null>(null);
   const createFlow = useMutation(api.flows.createFlow);
   const flows = useQuery(api.flows.listMyFlows, sessionId === null ? "skip" : { sessionId });
 
-  async function startFlow() {
+  async function startFlow(recipeId?: string) {
     if (sessionId === null) {
       return;
     }
     setIsCreating(true);
+    setPendingRecipeId(recipeId ?? null);
     try {
       /*
         Same sequencing as DemoBootstrap: the identity must exist before the
@@ -43,11 +46,12 @@ export function FlowsIndex() {
           await authClient.signIn.anonymous();
         },
       });
-      const flowId = await createFlow({ sessionId });
+      const flowId = await createFlow(recipeId === undefined ? { sessionId } : { sessionId, recipeId });
       router.push(`/flows/${flowId}`);
     } catch {
       toast.error("Couldn't create a flow. Try again.");
       setIsCreating(false);
+      setPendingRecipeId(null);
     }
   }
 
@@ -83,6 +87,8 @@ export function FlowsIndex() {
           </Button>
         </section>
       ) : (
+        <section className="flex flex-col gap-3" aria-labelledby="your-flows-heading">
+        <h2 id="your-flows-heading" className="text-base font-semibold tracking-tight">Your flows</h2>
         <ul className="divide-y rounded-xl border">
           {flows.map((flow) => (
             <li key={flow.flowId}>
@@ -96,7 +102,13 @@ export function FlowsIndex() {
             </li>
           ))}
         </ul>
+        </section>
       )}
+      <FlowRecipeGallery
+        onTry={(recipeId) => void startFlow(recipeId)}
+        pendingRecipeId={pendingRecipeId}
+        isDisabled={sessionId === null || isCreating}
+      />
     </div>
   );
 }

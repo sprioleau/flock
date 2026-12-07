@@ -2,6 +2,7 @@ import { ConvexError, v } from "convex/values";
 import {
   createStarterFlowGraph,
   dispatchFlowAction,
+  findFlowRecipe,
   FLOW_ACTIONS,
   isFlowActionName,
   normalizeLegacyFlowGraph,
@@ -175,18 +176,26 @@ async function writePatch({ ctx, flowId, patch }: { ctx: MutationCtx; flowId: Id
 }
 
 export const createFlow = mutation({
-  args: { sessionId: v.string(), title: v.optional(v.string()) },
+  /*
+    With a recipeId the flow opens as that gallery recipe (see
+    packages/flows/src/recipes.ts), named after it.
+  */
+  args: { sessionId: v.string(), title: v.optional(v.string()), recipeId: v.optional(v.string()) },
   returns: v.id("flows"),
   handler: async (ctx, args) => {
     const ownerId = await resolveOwnerId(ctx, { claimedSessionId: args.sessionId });
+    const recipe = args.recipeId === undefined ? undefined : findFlowRecipe(args.recipeId);
+    if (args.recipeId !== undefined && recipe === undefined) {
+      throw new ConvexError("That recipe doesn't exist.");
+    }
     const nowMs = Date.now();
     const flowId = await ctx.db.insert("flows", {
       sessionId: ownerId,
-      title: args.title?.trim().slice(0, 120) || "Untitled flow",
+      title: args.title?.trim().slice(0, 120) || recipe?.title || "Untitled flow",
       createdAtMs: nowMs,
       updatedAtMs: nowMs,
     });
-    const starter = createStarterFlowGraph();
+    const starter = recipe === undefined ? createStarterFlowGraph() : recipe.createGraph();
     await writePatch({
       ctx,
       flowId,
