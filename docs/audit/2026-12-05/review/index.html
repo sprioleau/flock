@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flock audit review</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/*
+  VOICE: a design review in Flock's own studio voice, calm and exact.
+  IDEA: a proof sheet. Each item is a before print beside the proposed print, signed off at the bottom.
+  PICTURE: real captures on the left, live HTML mocks of the fix on the right.
+  COLOUR and TYPE: Flock tokens. White ground, near-black ink, Flock indigo as the one accent. Geist throughout.
+  LAYOUT: sticky decision bar, then one card per decision in a single column at 1120px.
+*/
+:root{color-scheme:light dark;
+--bg:light-dark(#fafafa,#121212);--card:light-dark(#fff,#1c1c1c);--ink:light-dark(#171717,#f5f5f5);--muted:light-dark(#5c5c5c,#a3a3a3);
+--line:light-dark(#e5e5e5,#2e2e2e);--soft:light-dark(#f4f4f5,#242424);--primary:#4f39f6;--primary-soft:light-dark(#eef0ff,#25214a);
+--blocks:#dc2626;--blocks-soft:light-dark(#fef2f2,#3a1717);--broken:#c2410c;--broken-soft:light-dark(#fff4ec,#3a2215);--inc:#57534e;--inc-soft:light-dark(#f5f5f4,#292524);
+--ok:#15803d;--ok-soft:light-dark(#f0fdf4,#14301e);--r:10px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Geist,ui-sans-serif,system-ui,sans-serif;overflow-x:clip}
+img{display:block;max-width:100%}
+.wrap{max-width:1120px;margin:0 auto;padding:0 max(4vw,16px)}
+header.top{padding:40px 0 20px}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.08;margin:0 0 10px;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:24px;line-height:1.15;margin:48px 0 6px;letter-spacing:-.01em}
+h3{font-size:18px;line-height:1.25;margin:0}
+.lede{color:var(--muted);max-width:64ch;margin:0}
+.stats{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px 14px}
+.stat b{display:block;font-size:22px;line-height:1.1}.stat span{color:var(--muted);font-size:13px}
+.bar{position:sticky;top:0;z-index:5;background:color-mix(in oklab,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.bar .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding-block:10px}
+.tally{display:flex;gap:6px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);font:500 13px Geist,sans-serif;color:var(--ink);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.chip i{font-style:normal;color:var(--muted)}.chip[aria-pressed=true] i{color:inherit;opacity:.7}
+.meter{flex:1 1 160px;height:8px;border-radius:99px;background:var(--soft);overflow:hidden;display:flex}
+.meter span{display:block;height:100%}
+.btn{height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:500 14px Geist,sans-serif;cursor:pointer}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn:focus-visible,.chip:focus-visible,.seg button:focus-visible,textarea:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+nav.sections{display:flex;gap:16px;overflow-x:auto;padding:4px 0 0;font-size:14px}
+nav.sections a{color:var(--muted);text-decoration:none;white-space:nowrap}nav.sections a:hover{color:var(--ink)}
+.save-note{color:var(--muted);font-size:13px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:14px;margin:16px 0;overflow:hidden}
+.item.done{border-color:color-mix(in oklab,var(--primary) 30%,var(--line))}
+.head{padding:18px 20px 12px;display:grid;gap:8px}
+.meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;color:var(--muted)}
+.sev{font:600 12px Geist,sans-serif;padding:2px 8px;border-radius:6px}
+.sev.blocks{background:var(--blocks-soft);color:var(--blocks)}.sev.broken{background:var(--broken-soft);color:var(--broken)}.sev.inconsistent{background:var(--inc-soft);color:var(--inc)}
+.tag{padding:2px 8px;border-radius:6px;background:var(--soft);color:var(--ink);font-size:12px}
+.pf{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:14px;margin:4px 0 0}
+.pf dt{color:var(--muted)}.pf dd{margin:0}
+.compare{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-top:1px solid var(--line)}
+.pane{padding:14px 20px 18px;display:grid;gap:10px;align-content:start}
+.pane+.pane{border-left:1px solid var(--line);background:var(--soft)}
+.pane h4{margin:0;font:600 12px Geist,sans-serif;color:var(--muted)}
+.shot{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+.foot{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;padding:14px 20px;border-top:1px solid var(--line)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px;background:var(--soft);flex-wrap:wrap}
+.seg button{height:34px;padding:0 12px;border:0;border-radius:7px;background:transparent;color:var(--ink);font:500 14px Geist,sans-serif;cursor:pointer}
+.seg button[aria-pressed=true][data-v=yes]{background:var(--ok);color:#fff}
+.seg button[aria-pressed=true][data-v=no]{background:var(--ink);color:var(--card)}
+.seg button[aria-pressed=true][data-v=comment]{background:var(--primary);color:#fff}
+textarea{width:100%;min-height:84px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:16px/1.45 Geist,sans-serif;resize:vertical}
+.cbox{flex:1 1 100%;display:none}.cbox.on{display:block}
+details.more{padding:0 20px 14px}details.more summary{cursor:pointer;color:var(--muted);font-size:13px}
+details.more ul{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--muted)}details.more li{margin:3px 0}
+.profiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;margin-top:14px}
+.prof{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:grid}
+.prof .body{padding:14px 16px;display:grid;gap:8px}
+.steps{display:flex;gap:3px;flex-wrap:wrap}.steps span{width:18px;height:8px;border-radius:3px;background:var(--ok)}.steps span.x{background:var(--blocks)}
+.prof p{margin:0;font-size:14px}
+.small{font-size:13px;color:var(--muted)}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:8px 14px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+/* Mock UI kit: Flock tokens at product scale */
+.m{font:13px/1.4 Geist,sans-serif;color:#171717;background:#fff;border:1px solid #e5e5e5;border-radius:10px;padding:14px;display:grid;gap:10px;position:relative}
+.m .t{font-weight:600;font-size:15px}.m .d{color:#5c5c5c;font-size:13px}.m .cap{color:#5c5c5c;font-size:12px}.m .ov{color:#5c5c5c;font-size:11px;font-weight:600;letter-spacing:.02em}
+.m .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.m .sp{flex:1}
+.m .b{height:32px;padding:0 12px;border-radius:8px;border:1px solid #e5e5e5;background:#fff;font:500 13px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px;color:#171717}
+.m .b.p{background:#4f39f6;border-color:#4f39f6;color:#fff}.m .b.g{border-color:transparent;background:transparent}.m .b.danger{background:#dc2626;border-color:#dc2626;color:#fff}
+.m .in{height:34px;border:1px solid #e5e5e5;border-radius:8px;padding:0 10px;display:flex;align-items:center;color:#8a8a8a;flex:1}
+.m .x{position:absolute;top:10px;right:10px;width:28px;height:28px;border-radius:7px;display:grid;place-items:center;color:#5c5c5c}
+.m .foot{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid #e5e5e5;margin:0 -14px -14px;padding:10px 14px;background:#fafafa;border-radius:0 0 10px 10px}
+.m .pill{height:36px;border:1px solid #e5e5e5;border-radius:12px;background:#fff;box-shadow:0 4px 14px rgb(0 0 0/.08);display:inline-flex;align-items:center;gap:8px;padding:0 10px;font-weight:500}
+.m .step{display:flex;gap:8px;align-items:center}.m .dot{width:14px;height:14px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:9px;color:#fff}
+.m .alert{border:1px solid #fecaca;background:#fef2f2;border-radius:8px;padding:10px;display:grid;gap:6px}
+.m .menu{border:1px solid #e5e5e5;border-radius:10px;box-shadow:0 8px 24px rgb(0 0 0/.08);padding:4px;display:grid}
+.m .mr{height:32px;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:6px}.m .mr.on{background:#f4f4f5}.m .mr .ck{margin-left:auto;color:#4f39f6}
+.m .ml{font-size:11px;font-weight:600;color:#5c5c5c;padding:8px 8px 4px}
+.m .canvas{background:#f1f1f1 radial-gradient(#d4d4d4 1px,transparent 1px) 0 0/14px 14px;border-radius:8px;padding:14px;position:relative;min-height:180px}
+.m .email{background:#fff;border-radius:4px;padding:16px;box-shadow:0 1px 3px rgb(0 0 0/.06)}
+.m .apill{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px 0 2px;border-radius:999px;color:#fff;font-weight:600;font-size:11px;box-shadow:0 1px 2px rgb(0 0 0/.18),0 2px 6px rgb(0 0 0/.12);border:2px solid #fff;white-space:nowrap}
+.m .av{width:14px;height:14px;border-radius:50%;background:#fff;display:grid;place-items:center}
+.m .sel{position:absolute;inset:0;border:2px solid;border-radius:3px;pointer-events:none}
+.m .cur{position:absolute;width:0;height:0}
+@media(max-width:760px){.compare{grid-template-columns:1fr}.pane+.pane{border-left:0;border-top:1px solid var(--line)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top wrap">
+  <h1>Flock visual audit: your call on each fix</h1>
+  <p class="lede">Each card shows a real capture beside a mock of the proposed fix. Pick one answer per card. Your choices save as you go.</p>
+  <div class="stats" id="stats"></div>
+</header>
+<div class="bar"><div class="wrap">
+  <div class="tally" id="filters"></div>
+  <div class="meter" id="meter" aria-hidden="true"></div>
+  <span class="save-note" id="saveNote">Connecting storage…</span>
+  <button class="btn primary" id="exportBtn" type="button">Copy decisions as JSON</button>
+  <nav class="sections"><a href="#findings">Findings</a><a href="#presence">Agent presence</a><a href="#agent-chat">Agent chat</a><a href="#profiles">Customer profiles</a></nav>
+</div></div>
+<main class="wrap">
+  <h2 id="findings">Grouped findings</h2>
+  <p class="lede">Sorted by severity. Each card merges the reviewer findings listed under it.</p>
+  <div id="groupList"></div>
+  <h2 id="presence">Agent presence restyle</h2>
+  <p class="lede">From the ThinkingAI launch video: solid cursors with a name pill in each person's color. Mapped onto Flock agents with their new thumbnails.</p>
+  <div id="presenceList"></div>
+  <h2 id="agent-chat">Agent chat</h2>
+  <p class="lede">4 real model prompts: 1 chat turn and 3 agent checks. All returned on the first try. Forced 429, 500 and network errors showed the gaps below.</p>
+  <div id="chatList"></div>
+  <h2 id="profiles">Customer profiles</h2>
+  <p class="lede">Scripted walkthroughs of five jobs. Red marks a step that failed.</p>
+  <div class="profiles" id="profileList"></div>
+  <p class="small" style="margin:40px 0">Audit branch audit/visual-quality-2026-12. Captures from a local Convex deployment on Dec 5 to 6, 2026. Nothing deployed.</p>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script src="data.js"></script>
+<script>
+{
+const A = window.AUDIT;
+const RANK = { blocks: 0, broken: 1, inconsistent: 2 };
+const SEV_LABEL = { blocks: "Blocks the job", broken: "Looks broken", inconsistent: "Inconsistent" };
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+/* Agent glyph: Flock's rounded pentagon with an initial. */
+const AG = {
+  tone: { name: "Tone Police", color: "#e11d48", i: "T" },
+  style: { name: "Styling Recommender", color: "#0d9488", i: "S" },
+  qa: { name: "QA Reviewer", color: "#d97706", i: "Q" },
+};
+const penta = (a, size = 14) => `<svg width="${size}" height="${size}" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.5 18.5 7.6 15.3 17.8H4.7L1.5 7.6Z" fill="${a.color}" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/><text x="10" y="13.6" text-anchor="middle" font-size="8.5" font-weight="700" fill="#fff" font-family="Geist,sans-serif">${a.i}</text></svg>`;
+const apill = (a, label) => `<span class="apill" style="background:${a.color}"><span class="av">${penta(a, 12)}</span>${esc(label ?? a.name)}</span>`;
+const cursor = (a) => `<svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M1 1 13 7 7.5 8.5 5 15Z" fill="${a.color}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+
+const MOCKS = {
+  gate: () => `<div class="m"><span class="x">✕</span><div class="t">Set up your brand</div><div class="d">Scan a website so every email starts in its colors and fonts.</div><div class="row"><div class="in">your-brand.com</div><span class="b p">Scan</span></div><div class="foot"><span class="b g">Pick a curated look</span><span class="b">Skip for now</span></div></div><div class="m"><div class="cap">Shared link or /demo</div><div class="row"><span class="b p">Comment</span><span class="d">Opens straight to the canvas. No gate.</span></div></div>`,
+  scan: () => `<div class="m"><div class="t">Add a brand kit from allbirds.com</div><div class="step"><span class="dot" style="background:#dc2626">!</span><span>Opening the website failed</span></div><div class="step" style="color:#a3a3a3"><span class="dot" style="background:#e5e5e5"></span>Find the visual identity</div><div class="step" style="color:#a3a3a3"><span class="dot" style="background:#e5e5e5"></span>Build colors, fonts and imagery</div><div class="alert"><b style="font-size:13px">We couldn't scan that site.</b><span class="d">Try again or start from a curated look.</span><div class="row"><span class="b p">Try again</span><span class="b">Use a curated look</span></div></div></div>`,
+  async: () => `<div class="m"><div class="row"><span>${penta(AG.tone, 18)}</span><b>Tone Police</b><span class="sp"></span><span class="cap" style="color:#dc2626">Check failed</span></div><div class="alert"><span class="d">The check didn't finish. Nothing was changed.</span><div class="row"><span class="b">Try again</span></div></div></div><div class="m"><div class="alert"><b style="font-size:13px">You're offline</b><span class="d">Your message is saved. We'll send it when you reconnect.</span><div class="row"><span class="b">Retry now</span></div></div><div class="cap">One AsyncState: loading, empty and error share layout and copy.</div></div>`,
+  pills: () => `<div class="m"><div class="canvas" style="min-height:150px"><div class="email" style="max-width:300px;margin:0 auto"><b>Three moves to make it yours</b><div class="cap">Set the theme. Drop in a section.</div></div><div class="row" style="position:absolute;left:12px;right:12px;bottom:12px"><span class="pill">${penta({color:"#171717",i:"P"},16)} Patagonia</span><span class="pill"><span style="width:8px;height:8px;border-radius:50%;background:#4f39f6"></span>Save your work</span><span class="sp"></span><span class="pill">− 70% +</span></div></div><div class="cap">One 36px pill shell. The dock reserves a 56px lane so pills never sit on the email. It slides left when a sheet opens.</div></div>`,
+  toolbar: () => `<div class="m"><div class="row" style="border:1px solid #e5e5e5;border-radius:10px;padding:6px 8px;flex-wrap:nowrap"><span class="b g">Hero launch ▾</span><span class="b">Aa Brand ▾</span><span class="sp"></span><span style="display:inline-flex">${penta(AG.tone,20)}${penta(AG.style,20)}</span><span class="cap">+2</span><span class="b g">↶</span><span class="b">History</span><span class="b g">⋯</span></div><div class="cap">At 1024 with chat open: undo, redo and comments fold into ⋯. Brand and History always stay.</div></div>`,
+  overlay: () => `<div class="m" style="padding:0;gap:0"><div class="row" style="padding:14px 16px;border-bottom:1px solid #e5e5e5"><div><div class="t">Asset library</div><div class="d">Every image you upload or generate.</div></div><span class="sp"></span><span class="b g">✕</span></div><div style="padding:16px;min-height:70px" class="d">Body uses 16px padding in every overlay.</div><div class="foot" style="margin:0"><span class="sp"></span><span class="b g">Cancel</span><span class="b p">Add to draft</span></div></div><div class="row"><span class="tag">Dialog sm 420</span><span class="tag">md 560</span><span class="tag">lg 880</span><span class="tag">Sheet side 400</span><span class="tag">Sheet workspace</span></div>`,
+  menu: () => `<div class="m" style="max-width:300px"><div class="menu"><div class="ml">Theme</div><div class="mr on">Aa Standard Light <span class="ck">✓</span></div><div class="mr">Aa Earthy Cream</div><div class="mr">Aa Dark Slate</div><div class="ml">Brand</div><div class="mr">◐ Brand kit</div><div class="mr">▣ Asset library</div><div class="mr">↑ Import HTML email</div></div><div class="cap">32px rows. One label style. Check always trailing.</div></div>`,
+  type: () => `<div class="m"><div class="row"><span class="ov">OVERLINE 11 / 600</span></div><div class="t">Title 15 / 600</div><div>Body 13 / 400</div><div class="cap">Caption 12 / 400 at 4.5:1</div><div class="row"><span class="tag" style="font-size:11px">Badge 11</span></div><div class="cap">Replaces 137 arbitrary 9 to 11px sizes.</div></div>`,
+  blocktag: () => `<div class="m"><div class="canvas"><div class="email" style="position:relative;max-width:320px;margin:16px auto 0"><div style="position:relative;padding:8px;border-radius:3px;outline:2px solid #2563eb;outline-offset:2px"><span style="position:absolute;top:-24px;left:-2px;font:600 11px Geist;background:#2563eb;color:#fff;border-radius:5px;padding:2px 6px">Button</span><span class="b" style="background:#111;color:#fff;border-color:#111">Get started</span></div></div></div><div class="cap">One BlockTag drawn at screen size. Selection blue, drop target green, comments amber, agents keep their own color.</div></div>`,
+  signin: () => `<div class="m" style="max-width:330px"><div class="t">Save your work</div><div class="d">We'll email you a sign-in link. No password.</div><div class="in">you@example.com</div><span class="b p" style="justify-content:center">Email me a link</span><div class="alert" style="border-color:#bbf7d0;background:#f0fdf4"><b style="font-size:13px">Check sam@studio.co</b><span class="d">The link works for 15 minutes.</span><div class="row"><span class="b">Resend</span><span class="b g">Use another email</span></div></div></div>`,
+  cards: () => `<div class="m"><div class="row" style="align-items:stretch"><div style="flex:1;border:1px solid #e5e5e5;border-radius:10px;overflow:hidden"><div style="height:110px;background:linear-gradient(#0e7490,#164e63);position:relative"><span class="tag" style="position:absolute;right:8px;bottom:8px;background:#fff">+2 drafts</span></div><div style="padding:10px"><b>Patagonia campaign</b><div class="cap">3 drafts · 4 minutes ago</div></div></div><div style="flex:1;border:1px solid #e5e5e5;border-radius:10px;overflow:hidden"><div style="height:110px;background:#f4f4f5"></div><div style="padding:10px"><b>Welcome to Flock</b><div class="cap">1 draft · just now</div></div></div></div><div class="cap">Delete reads: Delete "Welcome to Flock"? Its 1 draft goes with it.</div></div>`,
+  auth: () => `<div class="m" style="justify-items:center;text-align:center"><b style="font-size:20px">⌂ flock</b><div class="t" style="font-size:20px">Owner access</div><div class="d">Lift the daily AI limit in this browser.</div><div style="width:240px;display:grid;gap:8px;text-align:left"><div class="in">Password</div><span class="b p" style="justify-content:center">Unlock</span></div><div class="cap">Same layout as login: logo, 24px title, description, card.</div></div>`,
+  select: () => `<div class="m"><div class="row"><span class="cap" style="width:56px">Heading</span><span class="b" style="flex:0 1 220px;justify-content:space-between"><span style="font-family:Georgia,serif">Tiempos Headline</span>▾</span></div><div class="row"><span class="cap" style="width:56px">Voice</span><span class="tag" style="background:#eef0ff;color:#4f39f6">Warm ✓</span><span class="tag" style="background:#eef0ff;color:#4f39f6">Direct ✓</span><span class="tag" style="background:#eef0ff;color:#4f39f6">Playful ✓</span><span class="tag">Formal</span><span class="cap">3 of 3 picked</span></div><div class="row" style="border-top:1px solid #e5e5e5;padding-top:10px"><span class="cap">1,505 / 12,000</span><span class="sp"></span><span class="b p">Save</span></div></div>`,
+  copy: () => `<div class="m"><div class="cap">Comments dialog</div><div>Reply, resolve or dismiss feedback. Send any comment to the AI to fix.</div><div class="cap">Comment location</div><div>On the button "Get started"</div><div class="cap">Agents dialog</div><div>Choose an agent to see what it checks and turn it on or off.</div><div class="cap">Settings menu</div><div>Change log</div></div>`,
+  suggest: () => `<div class="m"><div class="row"><span class="ov">SUGGESTIONS · 2</span><span class="sp"></span><span class="b g">Dismiss all</span></div><div style="border:1px solid #e5e5e5;border-radius:8px;padding:10px;display:grid;gap:6px"><div class="row">${apill(AG.tone)}</div><b>Opening line sounds pushy</b><div class="d">Try a warmer invitation.</div><div class="row"><span class="b p">Apply</span><span class="b g">Ask in chat</span></div></div><div style="border:1px solid #e5e5e5;border-radius:8px;padding:10px;display:grid;gap:6px"><div class="row">${apill(AG.style)}</div><b>Button color drifts from the kit</b></div><div class="cap">Tray scrolls inside its own space. Same Apply button on canvas and in chat.</div></div>`,
+  a11y: () => `<div class="m"><div class="row"><span class="tag">inert</span><span class="d">Collapsed rail leaves the tab order.</span></div><div class="row"><span class="tag">aria-label="Eagerness"</span><span class="d">The slider gets a name.</span></div><div class="row"><span class="tag">AA</span><span class="d">Muted text moves to 4.5:1.</span></div></div>`,
+  kits: () => `<div class="m" style="max-width:320px"><div class="menu"><div class="ml">Brand kit</div><div class="mr on">${penta({color:"#0e7490",i:"P"},16)} Patagonia <span class="ck">✓</span></div><div class="mr">${penta({color:"#7c2d12",i:"A"},16)} Allbirds</div><div class="mr">+ New kit from a website</div><div class="ml">Theme</div><div class="mr">Aa Standard Light</div></div><div class="cap">Kits listed on the brand page too. Each canvas remembers its kit.</div></div>`,
+  presence: () => `<div class="m"><div class="canvas" style="min-height:250px"><div class="email" style="max-width:360px;margin:0 auto;position:relative;display:grid;gap:14px">
+    <div style="position:relative;padding:4px"><b style="font-size:18px">Gifts they'll actually wear.</b><span class="sel" style="border-color:${AG.tone.color}"></span><span style="position:absolute;right:-2px;top:100%;margin-top:4px">${apill(AG.tone, "Tone Police · editing")}</span></div>
+    <div style="position:relative;display:flex;justify-content:center;margin-top:18px"><span class="b" style="background:#111;color:#fff;border-color:#111;position:relative">Shop the drop<span class="sel" style="border-color:${AG.style.color};inset:-4px"></span></span>
+      <span style="position:absolute;left:58%;top:22px">${cursor(AG.style)}<span style="position:absolute;left:10px;top:12px">${apill(AG.style)}</span></span>
+      <span style="position:absolute;left:66%;top:34px">${cursor(AG.qa)}<span style="position:absolute;left:10px;top:12px">${apill(AG.qa)}</span></span></div>
+    <div style="height:30px"></div></div></div><div class="cap">Mock of three agents at once: arrow cursor in the agent color, 20px pill with the thumbnail and name, selection outline in the same color. Pills stack with an offset when agents cluster.</div></div>`,
+};
+
+/* Agent chat decisions: root causes from the probe and forced errors. */
+const CHAT = [
+  { id: "chat-r1", severity: "blocks", effort: "M", component: "convex/modelBudget.ts", title: "Agents can drain the free Gemini quota in 3 to 4 hours",
+    problem: "Chat, repair, agents and the classifier share 15 RPM and 500 a day. Agent calls retry 3x and 429 sits in the retry list.",
+    fix: "One Convex token bucket. Chat first. Agents skip when the budget is low and run at most once a minute per email. No retries on 429.", shots: ["rateLimit"] },
+  { id: "chat-r2", severity: "broken", effort: "L", component: "Chat tool surface", title: "31 loose chat tools cause repair passes",
+    problem: "addBlock alone is a 47k schema and properties are free records. Repair re-asks and auto-continuation exist to clean up after it.",
+    fix: "Fewer, flatter tools: scaffoldSection, enum property edits and a triage step.", shots: ["settled"] },
+  { id: "chat-r3", severity: "broken", effort: "S", component: "Persona schema", title: "Agent runs can fail whole and drop findings silently",
+    problem: "findings.max(4) conflicts with 2 per agent across 8 agents, so a run can 502. Free-text properties downgrade without a trace and lose their action.",
+    fix: "No array caps. A property enum. suggestedPrompt always set. Drop the editor instructions from the reviewer prompt. Log every drop.", shots: [] },
+  { id: "chat-r4", severity: "broken", effort: "S", component: "Persona runner", title: "A failed check waits for the next edit instead of retrying",
+    problem: "Cooldown and scope hash are stamped at the start and never undone on failure. The hover card then says Nothing suggested yet.",
+    fix: "Stamp on success only. Show the failure on the card with Try again.", shots: ["persona"] },
+  { id: "chat-errors", severity: "inconsistent", effort: "S", component: "InlineAlert", title: "Server errors and lost connections share one message",
+    problem: "429 gets curated copy with Retry. A 500 and a dropped network both say Something went wrong. Nothing hints at being offline.",
+    fix: "Three messages: busy, offline and failed. Keep the draft text and offer Retry in each.", shots: ["network"] },
+];
+
+const PROFILE_NOTES = {
+  "solo-founder": "Scanning their own site ends in a failure that reads as done. Headline edit worked once the draft was in view.",
+  "lifecycle-marketer": "Agent findings with no edit have no Apply. History stayed empty. The history sheet covers zoom.",
+  "agency-designer": "No second brand kit. Save as section isn't on the block toolbar.",
+  reviewer: "The brand gate blocks a shared link. Every comment step failed behind it.",
+  "developer-ops": "Import, preview, export and copy all worked. The cleanest job in the app.",
+};
+
+/* State: decisions by item id. */
+const decisions = {};
+let db = null;
+
+function allItems() {
+  return [...A.groups.map((g) => g.id), "presence-restyle", ...CHAT.map((c) => c.id)];
+}
+
+function decisionFoot(id) {
+  return `<div class="foot" data-id="${id}"><div class="seg" role="group" aria-label="Decision">
+    <button type="button" data-v="yes" aria-pressed="false">Yes, as recommended</button>
+    <button type="button" data-v="no" aria-pressed="false">No</button>
+    <button type="button" data-v="comment" aria-pressed="false">Implement with comments</button></div>
+    <div class="cbox"><textarea id="c-${id}" placeholder="What should change in the fix?" aria-label="Comments"></textarea></div></div>`;
+}
+
+function card({ id, title, severity, area, effort, component, surfaces, problem, fix, beforeHtml, afterHtml, findings }) {
+  const list = (findings ?? []).map((f) => `<li><b>${esc(f.id)}</b> ${esc(f.finding)}</li>`).join("");
+  return `<article class="item" id="item-${id}" data-sev="${severity}">
+    <div class="head"><div class="meta"><span class="sev ${severity}">${SEV_LABEL[severity]}</span><span class="tag">${esc(area)}</span><span class="tag">Effort ${esc(effort)}</span>${component ? `<span class="tag">${esc(component)}</span>` : ""}${surfaces ? `<span>${surfaces} surfaces</span>` : ""}</div>
+    <h3>${esc(title)}</h3><dl class="pf"><dt>Now</dt><dd>${esc(problem)}</dd><dt>Fix</dt><dd>${esc(fix)}</dd></dl></div>
+    <div class="compare"><div class="pane"><h4>Before</h4>${beforeHtml}</div><div class="pane"><h4>After (mock)</h4>${afterHtml}</div></div>
+    ${list ? `<details class="more"><summary>${findings.length} findings merged here</summary><ul>${list}</ul></details>` : ""}
+    ${decisionFoot(id)}</article>`;
+}
+
+const imgs = (paths) => paths.map((p) => `<div class="shot"><img src="${esc(p)}" alt="" loading="lazy"></div>`).join("") || `<p class="small">No visual change. Behavior and markup only.</p>`;
+
+function render() {
+  const s = A.stats;
+  document.getElementById("stats").innerHTML = [
+    [s.shots, "screenshots"], [s.findings, "reviewer findings"], [s.groups, "decisions here"],
+    [s.bySeverity.blocks, "block a job"], [s.bySeverity.broken, "look broken"], [s.bySeverity.inconsistent, "inconsistent"],
+  ].map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join("");
+
+  const groups = [...A.groups].sort((a, b) => RANK[a.severity] - RANK[b.severity] || b.findingCount - a.findingCount);
+  document.getElementById("groupList").innerHTML = groups.map((g) => card({
+    ...g, surfaces: g.surfaces.length, beforeHtml: imgs(g.before),
+    afterHtml: g.after && MOCKS[g.after] ? MOCKS[g.after]() : `<p class="small">Scroll and framing change only.</p>`,
+  })).join("");
+
+  const P = A.presence;
+  document.getElementById("presenceList").innerHTML = card({
+    id: "presence-restyle", title: "Agents show up like people on a shared canvas", severity: "inconsistent", area: "Canvas", effort: "S",
+    component: "AgentPresencePill", problem: "Agent names hide until hover. The block chip is 9px text. The bird cursor carries no thumbnail.",
+    fix: "Always-on pill with the AgentAvatar thumbnail and name below-right of the cursor. Solid selection in the agent color. Prototype is on the audit branch behind a local setting.",
+    beforeHtml: `<div class="shot"><img src="${esc(P.before)}" alt="Today: bird cursor with no name and a 9px chip"></div><p class="small">Reference from the video</p><div class="shot"><img src="${esc(P.reference)}" alt="Reference: colored cursors with name pills"></div>`,
+    afterHtml: `<div class="shot"><img src="${esc(P.after)}" alt="Prototype: Styling Recommender pill beside its cursor"></div><p class="small">Real prototype capture above. Three-agent mock below.</p>${MOCKS.presence()}`,
+  });
+
+  const C = A.chat;
+  document.getElementById("chatList").innerHTML = CHAT.map((c) => card({
+    ...c, area: "Agent chat", beforeHtml: imgs(c.shots.map((k) => C[k])),
+    afterHtml: c.id === "chat-errors" || c.id === "chat-r4" ? MOCKS.async() : `<div class="m"><div class="t">${esc(c.component)}</div><div class="d">${esc(c.fix)}</div></div>`,
+  })).join("");
+
+  document.getElementById("profileList").innerHTML = A.profiles.map((p) => {
+    const failed = p.steps.filter((x) => !x.isOk).length;
+    return `<div class="prof"><div class="shot" style="border:0;border-radius:0;border-bottom:1px solid var(--line)"><img src="${esc(p.shot)}" alt="" loading="lazy"></div>
+      <div class="body"><h3>${esc(p.profile.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()))}</h3>
+      <div class="steps" aria-label="${p.steps.length - failed} of ${p.steps.length} steps passed">${p.steps.map((x) => `<span class="${x.isOk ? "" : "x"}" title="${esc(x.step)}"></span>`).join("")}</div>
+      <div class="small">${p.steps.length - failed} of ${p.steps.length} steps passed</div><p>${esc(PROFILE_NOTES[p.profile] ?? "")}</p></div></div>`;
+  }).join("");
+}
+
+let filter = "all";
+function renderBar() {
+  const ids = allItems();
+  const count = (v) => ids.filter((id) => (decisions[id]?.choice ?? "open") === v).length;
+  const tallies = [["all", "All", ids.length], ["open", "Open", count("open")], ["yes", "Yes", count("yes")], ["no", "No", count("no")], ["comment", "With comments", count("comment")]];
+  document.getElementById("filters").innerHTML = tallies.map(([k, l, n]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${filter === k}">${l} <i>${n}</i></button>`).join("");
+  const pct = (n) => (100 * n) / ids.length;
+  document.getElementById("meter").innerHTML = `<span style="width:${pct(count("yes"))}%;background:var(--ok)"></span><span style="width:${pct(count("comment"))}%;background:var(--primary)"></span><span style="width:${pct(count("no"))}%;background:var(--ink)"></span>`;
+  for (const id of ids) {
+    const el = document.getElementById(`item-${id}`);
+    if (!el) continue;
+    const choice = decisions[id]?.choice ?? "open";
+    el.hidden = !(filter === "all" || filter === choice);
+    el.classList.toggle("done", choice !== "open");
+  }
+}
+
+function paint(id) {
+  const foot = document.querySelector(`.foot[data-id="${id}"]`);
+  if (!foot) return;
+  const d = decisions[id];
+  for (const b of foot.querySelectorAll(".seg button")) b.setAttribute("aria-pressed", String(d?.choice === b.dataset.v));
+  foot.querySelector(".cbox").classList.toggle("on", d?.choice === "comment");
+  const ta = foot.querySelector("textarea");
+  if (document.activeElement !== ta) ta.value = d?.comment ?? "";
+}
+
+function toast(text) {
+  const t = document.getElementById("toast");
+  t.textContent = text; t.classList.add("on");
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("on"), 1800);
+}
+
+function saveLocal() { try { localStorage.setItem("flock-audit-decisions", JSON.stringify(decisions)); } catch {} }
+
+const pending = {};
+async function persist(id) {
+  saveLocal();
+  if (!db) return;
+  clearTimeout(pending[id]);
+  pending[id] = setTimeout(async () => {
+    try {
+      const d = decisions[id];
+      if (!d || d.choice === "open") await db.doc(`decisions/${id}`).delete();
+      else await db.doc(`decisions/${id}`).set({ choice: d.choice, comment: d.comment ?? "", updatedAt: d.updatedAt });
+      document.getElementById("saveNote").textContent = "Saved";
+    } catch { document.getElementById("saveNote").textContent = "Couldn't save. Kept in this browser."; }
+  }, 400);
+}
+
+function setDecision(id, patch) {
+  const prev = decisions[id] ?? { choice: "open", comment: "" };
+  decisions[id] = { ...prev, ...patch, updatedAt: new Date().toISOString() };
+  paint(id); renderBar(); persist(id);
+}
+
+document.addEventListener("click", (e) => {
+  const seg = e.target.closest(".seg button");
+  if (seg) {
+    const id = seg.closest(".foot").dataset.id;
+    const v = seg.dataset.v;
+    setDecision(id, { choice: decisions[id]?.choice === v ? "open" : v });
+    if (v === "comment" && decisions[id].choice === "comment") document.getElementById(`c-${id}`).focus();
+    return;
+  }
+  const chip = e.target.closest(".chip[data-f]");
+  if (chip) { filter = chip.dataset.f; renderBar(); }
+});
+document.addEventListener("input", (e) => {
+  if (e.target.matches(".cbox textarea")) setDecision(e.target.closest(".foot").dataset.id, { comment: e.target.value });
+});
+
+document.getElementById("exportBtn").addEventListener("click", async () => {
+  const out = allItems().map((id) => {
+    const g = A.groups.find((x) => x.id === id) ?? CHAT.find((x) => x.id === id) ?? { title: "Agents show up like people on a shared canvas" };
+    const d = decisions[id] ?? { choice: "open", comment: "" };
+    return { id, title: g.title, choice: d.choice, comment: d.comment ?? "", updatedAt: d.updatedAt ?? null };
+  });
+  try { await navigator.clipboard.writeText(JSON.stringify(out, null, 2)); toast("Decisions copied"); }
+  catch { toast("Copy was blocked by the browser"); }
+});
+
+render();
+try { Object.assign(decisions, JSON.parse(localStorage.getItem("flock-audit-decisions") ?? "{}")); } catch {}
+for (const id of allItems()) paint(id);
+renderBar();
+
+const note = document.getElementById("saveNote");
+const giveUp = setTimeout(() => { if (!db) note.textContent = "Saving in this browser only"; }, 10000);
+if (window.claude?.use) {
+  window.claude.use("db").then((namespace) => {
+    if (!namespace) { clearTimeout(giveUp); note.textContent = "Saving in this browser only"; return; }
+    db = namespace;
+    db.collection("decisions").onSnapshot((snap) => {
+      clearTimeout(giveUp);
+      for (const doc of snap.docs ?? []) {
+        const data = typeof doc.data === "function" ? doc.data() : doc.data;
+        if (data && typeof data.choice === "string") decisions[doc.id] = { choice: String(data.choice), comment: String(data.comment ?? ""), updatedAt: String(data.updatedAt ?? "") };
+      }
+      for (const id of allItems()) paint(id);
+      renderBar(); saveLocal();
+      note.textContent = "Decisions sync to this page";
+    }, () => { note.textContent = "Saving in this browser only"; });
+  }).catch(() => { note.textContent = "Saving in this browser only"; });
+} else {
+  clearTimeout(giveUp); note.textContent = "Saving in this browser only";
+}
+}
+</script>
+</body>
+</html>

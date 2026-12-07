@@ -1,0 +1,442 @@
+[
+ {
+  "id": "canvas-content-01",
+  "shot": "studio/canvas-many-drafts-in-groups@1440x900.png",
+  "also": [
+   "studio/activity-review-prompt@1440x900.png",
+   "studio/activity-agents-working@1440x900.png",
+   "studio/canvas-single-draft-every-block@1440x900.png",
+   "agent-chat/03-chat-streaming.png"
+  ],
+  "element": "Floating canvas chrome: ClaimCanvasCta.tsx, drafts/canvas-zoom.tsx, demo-brands/DemoBrandSwitcher.tsx and demo-brands/AgentReviewPrompt.tsx all repeat 'rounded-xl border bg-background/95 shadow-lg backdrop-blur' by hand; DraftFrameToolbar (rounded-lg shadow-sm opaque), BlockActionRow (rounded-md shadow-md), BlockSuggestionPill (rounded-md shadow-md), FrameEdgeArrow (rounded-full bg-background/85 opacity-60) and the 'Add section' pill each use a different shell",
+  "rule": "4 Controls",
+  "severity": "inconsistent",
+  "finding": "CanvasPill confirmed from the canvas side: four floating pills copy the same class string while five other pieces of canvas chrome use four other radius, shadow and opacity mixes, so the canvas has no single look for things that float over it.",
+  "fix": "Extract a CanvasPill (shell: radius, border, translucent background, blur, shadow; sizes: dock 48px, toolbar 32px, chip 24px) and move the claim pill, zoom pill, demo brand switcher, review prompt, draft toolbar, block action row, suggestion pill, edge arrows and Add section onto it.",
+  "sharedComponent": "CanvasPill (confirmed)"
+ },
+ {
+  "id": "canvas-content-02",
+  "shot": "studio/canvas-many-drafts-in-groups@1280x720.png",
+  "also": [
+   "studio/canvas-many-drafts-in-groups@1024x768.png",
+   "studio/canvas-single-draft-every-block@1024x768.png",
+   "studio/panel-properties-text@1024x768.png",
+   "studio/activity-findings-waiting@1440x900.png"
+  ],
+  "element": "Bottom corner pills: ClaimCanvasCta inside CanvasCornerDock (bottom-4 left-4) and the zoom pill (canvas-zoom.tsx, absolute right-4 bottom-4)",
+  "rule": "8 Collisions",
+  "severity": "broken",
+  "finding": "At 1280 and 1024 the claim pill and zoom pill sit on top of the selected draft's copy (the 'Three moves to make it yours' heading and the code block are half covered) because the canvas scroll area does not reserve the strip the pills occupy.",
+  "fix": "Give the canvas scroll container a bottom safe inset equal to the dock height plus 16px so fit-to-view and scrolling never park content under the pills.",
+  "sharedComponent": "CanvasCornerDock (extend to own both bottom corners)"
+ },
+ {
+  "id": "canvas-content-03",
+  "shot": "studio/activity-review-prompt@1024x768.png",
+  "also": [
+   "studio/activity-review-prompt@1280x720.png",
+   "studio/activity-review-prompt@1440x900.png",
+   "jtbd/lifecycle-marketer/04-new-draft-1.png",
+   "jtbd/lifecycle-marketer/01-land-on-canvas.png"
+  ],
+  "element": "Agent review prompt card: demo-brands/AgentReviewPrompt.tsx (absolute right-4 bottom-[4.5rem] w-[22rem])",
+  "rule": "8 Collisions",
+  "severity": "broken",
+  "finding": "The 'Can we review this email?' card is pinned with a hard-coded bottom-[4.5rem] to clear the zoom pill, so at 1024 it covers the selected draft's headline and spans two drafts and at 1440 it hides the second draft's body copy.",
+  "fix": "Render the prompt inside a bottom-right stack in CanvasCornerDock that places it directly above the zoom pill and lets the canvas inset grow while it is open.",
+  "sharedComponent": "CanvasCornerDock"
+ },
+ {
+  "id": "canvas-content-04",
+  "shot": "jtbd/lifecycle-marketer/10-preview-older-version.png",
+  "also": [],
+  "element": "Zoom pill (drafts/canvas-zoom.tsx) under the Version history sheet",
+  "rule": "8 Collisions",
+  "severity": "broken",
+  "finding": "Opening History slides the sheet over the right side of the canvas and cuts the zoom pill down to its minus button, so zoom and reset are unreachable while comparing versions.",
+  "fix": "Anchor the zoom pill to the visible canvas rect (inset by any open sheet) rather than the canvas element edge.",
+  "sharedComponent": "CanvasCornerDock"
+ },
+ {
+  "id": "canvas-content-05",
+  "shot": "studio/canvas-many-drafts-in-groups@1440x900.png",
+  "also": [
+   "studio/canvas-many-drafts-zoomed-out@1440x900.png",
+   "studio/canvas-single-draft-every-block@1440x900.png",
+   "studio/activity-agents-working@1440x900.png"
+  ],
+  "element": "Draft frame label (drafts/draft-frame-chrome.tsx, text-xs) and group header count (drafts/DraftGroupHeader.tsx, data-draft-group-count text-xs) rendered inside the zoomed canvas",
+  "rule": "2 Type",
+  "severity": "broken",
+  "finding": "Frame and group chrome scales with canvas zoom, so 'Spring hero' and '2 drafts' render near 8px at 70% and become unreadable specks at 30% even though they are UI labels rather than email content.",
+  "fix": "Counter-scale frame labels, group headers and their action icons by 1/zoom (or render them in a screen-space overlay) so they stay at the 12px and 14px roles at every zoom.",
+  "sharedComponent": "CanvasLabel (screen-space label used by frame and group chrome)"
+ },
+ {
+  "id": "canvas-content-06",
+  "shot": "studio/panel-properties-button@1440x900.png",
+  "also": [
+   "studio/panel-properties-text@1440x900.png",
+   "studio/panel-properties-image@1440x900.png",
+   "studio/panel-properties-divider@1440x900.png",
+   "agent-chat/03-chat-streaming.png"
+  ],
+  "element": "Block breadcrumb chips (BlockBreadcrumb.tsx CHIP_CLASS_NAME font-mono text-[10px]) and presence label (presence/BlockPresenceIndicator.tsx text-[9px])",
+  "rule": "2 Type",
+  "severity": "broken",
+  "finding": "Selection chips (BUTTON, COLUMN, ROW, SECTION) and the 'Agent is editing…' presence tag are 9 to 10px before zoom and land near 6 to 7px on screen at 70%, below any role in the type scale.",
+  "fix": "Counter-scale both tags and set them to the 11px caption role with normal case so they read at every zoom level.",
+  "sharedComponent": "BlockTag"
+ },
+ {
+  "id": "canvas-content-07",
+  "shot": "agent-chat/03-chat-streaming.png",
+  "also": [
+   "studio/panel-properties-button@1440x900.png",
+   "jtbd/lifecycle-marketer/07-run-agents.png",
+   "jtbd/lifecycle-marketer/04-new-draft-1.png"
+  ],
+  "element": "Block-attached tags: BlockBreadcrumb chips (mono uppercase, bordered, rounded), BlockPresenceIndicator label (sans, filled, rounded-sm, -top-2 right-1), DraftBrandPill 'Updated brand available' on the frame label row",
+  "rule": "4 Controls",
+  "severity": "inconsistent",
+  "finding": "Three tag styles hang off blocks and frames: monospaced uppercase outlined chips on the left, filled sans tags on the top right and a grey rounded pill in the frame label, each with its own radius, case and anchor.",
+  "fix": "Build one BlockTag with tone variants (level, presence, status) and a shared anchor rule so selection, presence and status tags read as one family.",
+  "sharedComponent": "BlockTag"
+ },
+ {
+  "id": "canvas-content-08",
+  "shot": "studio/panel-properties-text@1024x768.png",
+  "also": [
+   "studio/panel-properties-text@1440x900.png",
+   "studio/panel-properties-image@1440x900.png",
+   "studio/panel-properties-divider@1440x900.png",
+   "studio/panel-properties-button@1440x900.png"
+  ],
+  "element": "BlockBreadcrumb stack (absolute right-full top-0 mr-1)",
+  "rule": "8 Collisions",
+  "severity": "broken",
+  "finding": "The chip stack hangs left of the block into the email gutter, so the SECTION chip crosses the active draft's purple ring and the BUTTON stack covers the 'Ready to ride?' column it sits beside.",
+  "fix": "Clamp the stack inside the draft frame and flip it above the block (left aligned) when the gutter is narrower than the widest chip.",
+  "sharedComponent": "BlockTag"
+ },
+ {
+  "id": "canvas-content-09",
+  "shot": "studio/panel-properties-image@1440x900.png",
+  "also": [
+   "studio/panel-properties-divider@1440x900.png",
+   "studio/panel-properties-section@1440x900.png",
+   "studio/panel-properties-text@1440x900.png"
+  ],
+  "element": "Block action row (BlockActionRow.tsx, absolute -top-9 right-0)",
+  "rule": "8 Collisions",
+  "severity": "inconsistent",
+  "finding": "The block toolbar always floats 36px above the block, so for the image it covers the end of the text line above, for the divider it sits on the image's bottom edge and for the section it rides over the frame label row next to the draft toolbar.",
+  "fix": "Keep the toolbar above the block but nudge it into the frame gutter or below the block when it would cover a sibling's content, and give it the CanvasPill toolbar size.",
+  "sharedComponent": "CanvasPill"
+ },
+ {
+  "id": "canvas-content-10",
+  "shot": "studio/panel-properties-button@1440x900.png",
+  "also": [
+   "studio/canvas-single-draft-every-block@1440x900.png",
+   "jtbd/lifecycle-marketer/06-new-draft-3.png",
+   "agent-chat/03-chat-streaming.png"
+  ],
+  "element": "Active draft ring (draft-frame-chrome.tsx getDraftFrameSelectionClassName, primary violet) vs column level accent (lib/block-level-accent.ts violet-500) vs custom agent presence (violet)",
+  "rule": "3 Color",
+  "severity": "inconsistent",
+  "finding": "The active draft ring, the column selection outline and violet agent presence borders are all near the same violet, so selecting a column inside the active draft shows two rings that read as one selection doubled.",
+  "fix": "Draw the active draft as a neutral foreground ring (or a thicker primary ring outside the frame) and reserve violet for the column level only.",
+  "sharedComponent": "block-level-accent tokens (lib/block-level-accent.ts)"
+ },
+ {
+  "id": "canvas-content-11",
+  "shot": "jtbd/lifecycle-marketer/07-run-agents.png",
+  "also": [
+   "studio/activity-agents-working@1440x900.png",
+   "agent-chat/03-chat-streaming.png"
+  ],
+  "element": "Agent presence border (presence/BlockPresenceIndicator.tsx, border-2 in persona colour) next to pointer guides (block-level-accent fuchsia and sky)",
+  "rule": "3 Color",
+  "severity": "inconsistent",
+  "finding": "Tone Police's red-pink presence box sits right above the fuchsia dashed section guide and the cyan link guide, so persona colours and nesting-level colours compete and it is unclear which outline means an agent.",
+  "fix": "Give presence its own treatment that no level uses (for example a double stroke or a tinted fill with the avatar tag) and keep persona palettes out of the four level hues.",
+  "sharedComponent": "BlockTag (presence tone) plus block-level-accent tokens"
+ },
+ {
+  "id": "canvas-content-12",
+  "shot": "jtbd/lifecycle-marketer/08-apply-a-fix.png",
+  "also": [
+   "jtbd/lifecycle-marketer/07-run-agents.png",
+   "jtbd/reviewer/01-owner-copies-canvas-link.png",
+   "studio/activity-agents-working@1440x900.png"
+  ],
+  "element": "Pointer hover guides (BlockShell.tsx pointerOutlineClassName with hover:after:border; section fuchsia-300 and content sky-300 dashed)",
+  "rule": "1 Alignment and spacing",
+  "severity": "inconsistent",
+  "finding": "Because :hover matches every ancestor, one pointer position draws a pink dashed section line that runs the full frame width out into the grey gutter plus a cyan dashed box on the leaf, leaving two stray guides on a canvas where nothing is selected.",
+  "fix": "Show the pointer guide only on the innermost hovered block and clip section guides to the email content width.",
+  "sharedComponent": null
+ },
+ {
+  "id": "canvas-content-13",
+  "shot": "studio/panel-properties-section@1440x900.png",
+  "also": [
+   "jtbd/lifecycle-marketer/07-run-agents.png"
+  ],
+  "element": "Drop container highlight (BlockShell.tsx isValidDropContainer: bg-sky-400/10 after:border-dashed after:border-sky-300)",
+  "rule": "3 Color",
+  "severity": "inconsistent",
+  "finding": "The drop-target outline is the same 'sky-300 dashed' stroke as hovering any text or image block, so during a drag the valid container looks like an ordinary hover rather than a landing zone.",
+  "fix": "Give drop targets their own token (primary insertion line plus tint) that no hover or selection state uses.",
+  "sharedComponent": "block-level-accent tokens (add a drop tone)"
+ },
+ {
+  "id": "canvas-content-14",
+  "shot": "studio/panel-properties-text@1440x900.png",
+  "also": [
+   "studio/panel-properties-image@1440x900.png",
+   "studio/panel-properties-divider@1440x900.png",
+   "studio/panel-properties-text@1280x720.png"
+  ],
+  "element": "Selection and hover strokes (lib/block-level-accent.ts: selected sky-500 2px, pointer sky-300 1px dashed)",
+  "rule": "3 Color",
+  "severity": "broken",
+  "finding": "The content selection stroke is sky-500 at 2.77:1 on white (the source comment says so) and the pointer guide is a 1px sky-300 dash near 1.6:1, both under the 3:1 non-text contrast floor, so the selected text block barely separates from the email.",
+  "fix": "Move content selection to sky-600 or darker and pointer guides to the -400 step so both clear 3:1 on white and on light email backgrounds.",
+  "sharedComponent": "block-level-accent tokens"
+ },
+ {
+  "id": "canvas-content-15",
+  "shot": "studio/panel-properties-text@1024x768.png",
+  "also": [
+   "studio/panel-properties-text@1440x900.png",
+   "studio/panel-properties-button@1440x900.png"
+  ],
+  "element": "Selected leaf outline (BlockShell.tsx ::after inset-0)",
+  "rule": "1 Alignment and spacing",
+  "severity": "inconsistent",
+  "finding": "The selection stroke is drawn inside the block bounds, so on a text block with zero side padding it sits right on the glyphs ('You describe' touches the left edge) while padded blocks get breathing room.",
+  "fix": "Offset leaf outlines 2px outward (keeping the inside overlay only for full-bleed sections) so every selected block gets the same gap.",
+  "sharedComponent": null
+ },
+ {
+  "id": "canvas-content-16",
+  "shot": "studio/canvas-many-drafts-in-groups@1440x900.png",
+  "also": [
+   "studio/activity-agents-working@1440x900.png",
+   "jtbd/lifecycle-marketer/06-new-draft-3.png"
+  ],
+  "element": "Draft frame label row (draft-frame-chrome.tsx, px-2 py-1 with no background)",
+  "rule": "1 Alignment and spacing",
+  "severity": "inconsistent",
+  "finding": "The label strip at the top of each draft frame is transparent, so the canvas dot grid runs between the draft name and its '…' menu and the header looks unfinished next to the solid group header card above it.",
+  "fix": "Give the label row the frame surface colour so the frame reads as one card with a header.",
+  "sharedComponent": null
+ },
+ {
+  "id": "canvas-content-17",
+  "shot": "studio/canvas-many-drafts-in-groups@1280x720.png",
+  "also": [
+   "studio/canvas-many-drafts-in-groups@1024x768.png",
+   "studio/activity-tour@1440x900.png",
+   "agent-chat/04-chat-settled.png",
+   "jtbd/lifecycle-marketer/04-new-draft-1.png"
+  ],
+  "element": "Previous and next draft arrows (DraftFramesCanvas.tsx FrameEdgeArrow, absolute top-1/2 right-3, opacity-60)",
+  "rule": "8 Collisions",
+  "severity": "inconsistent",
+  "finding": "The next-draft arrow floats at 60% opacity over whatever is behind it, landing on product photos and hero images once the chat panel or a narrower viewport pushes drafts under it.",
+  "fix": "Move the arrows into the bottom dock beside zoom (or pin them to a gutter that drafts never scroll under) and use the CanvasPill icon size at full opacity.",
+  "sharedComponent": "CanvasPill"
+ },
+ {
+  "id": "canvas-content-18",
+  "shot": "studio/canvas-many-drafts-in-groups@1024x768.png",
+  "also": [
+   "studio/canvas-many-drafts-in-groups@1280x720.png",
+   "studio/panel-section-gallery@1440x900.png",
+   "studio/activity-agents-working@1440x900.png"
+  ],
+  "element": "Initial canvas framing (DraftFramesCanvas.tsx fit and scroll)",
+  "rule": "8 Collisions",
+  "severity": "inconsistent",
+  "finding": "At 1280 and 1024 the canvas opens with the 'Spring launch' group header scrolled off the top and the third draft sliced by the right panel ('Seas…'), so the first view shows drafts without their group context.",
+  "fix": "Make fit-to-view include the group header with a top inset and avoid leaving a partly visible frame at the right edge.",
+  "sharedComponent": null
+ },
+ {
+  "id": "canvas-content-19",
+  "shot": "jtbd/lifecycle-marketer/06-new-draft-3.png",
+  "also": [
+   "jtbd/lifecycle-marketer/04-new-draft-1.png",
+   "jtbd/lifecycle-marketer/07-run-agents.png"
+  ],
+  "element": "New draft scroll target (DraftFramesCanvas.tsx) and DraftFrameToolbar",
+  "rule": "8 Collisions",
+  "severity": "broken",
+  "finding": "After 'New draft' the active frame scrolls flush against the right panel, its ring is clipped on the right, the vertical draft toolbar is hidden behind the panel and the previous draft keeps a lighter violet ring, so it is unclear which draft is active.",
+  "fix": "Centre the new draft with room for its toolbar and drop the leftover ring from the previous draft.",
+  "sharedComponent": null
+ },
+ {
+  "id": "canvas-content-20",
+  "shot": "jtbd/lifecycle-marketer/06-new-draft-3.png",
+  "also": [
+   "studio/activity-review-prompt@1024x768.png",
+   "jtbd/lifecycle-marketer/04-new-draft-1.png",
+   "agent-chat/12-suggestions-after-checks.png"
+  ],
+  "element": "Presence facepile (presence/PresenceFacepile.tsx) in StudioToolbar",
+  "rule": "8 Collisions",
+  "severity": "broken",
+  "finding": "The facepile has no overflow rule, so at 1024 the third agent avatar is cut off and with the chat panel open at 1440 the whole facepile shrinks to a teal sliver beside the truncated 'Updated brand' pill.",
+  "fix": "Cap visible avatars and collapse the rest into a +N avatar, and give the facepile a min width so the toolbar truncates other content first.",
+  "sharedComponent": "PresenceFacepile"
+ },
+ {
+  "id": "canvas-content-21",
+  "shot": "agent-chat/persona-error-server.png",
+  "also": [
+   "agent-chat/persona-error-hover-card.png",
+   "agent-chat/05-tone-police-running.png",
+   "agent-chat/06-tone-police-settled.png"
+  ],
+  "element": "Persona hover card (presence/PresenceFacepile.tsx popover)",
+  "rule": "6 Feedback",
+  "severity": "broken",
+  "finding": "The persona card looks identical while running, after settling and after a server error: it keeps saying 'Checks again in about 41 seconds' and 'Nothing suggested yet.' so a failed check is indistinguishable from a clean pass.",
+  "fix": "Add running and error rows to the card (spinner with 'Checking now', and an error line with Retry) and mirror the state with a badge on the facepile avatar.",
+  "sharedComponent": "PresenceFacepile"
+ },
+ {
+  "id": "canvas-content-22",
+  "shot": "agent-chat/chat-error-network.png",
+  "also": [
+   "agent-chat/chat-error-server.png",
+   "agent-chat/chat-error-rate-limit.png"
+  ],
+  "element": "Chat error card (chat/ChatMessageList.tsx getFriendlyErrorMessage)",
+  "rule": "7 Copy",
+  "severity": "inconsistent",
+  "finding": "A dropped connection and a server failure show the same 'Something went wrong while responding' copy, and the whole card body is set in destructive red rather than only the icon and title.",
+  "fix": "Detect network failures and say 'Can't reach Flock. Check your connection, then retry.', and keep body text in the foreground colour with red reserved for the icon and border.",
+  "sharedComponent": "InlineAlert"
+ },
+ {
+  "id": "canvas-content-23",
+  "shot": "jtbd/lifecycle-marketer/07-run-agents.png",
+  "also": [
+   "studio/activity-tour@1440x900.png",
+   "jtbd/lifecycle-marketer/08-apply-a-fix.png",
+   "jtbd/lifecycle-marketer/10-preview-older-version.png"
+  ],
+  "element": "Generic mock persona finding (app/api/personas/route.ts lines 314 to 316), forced for every demo document by lib/demo/mock-authority.ts",
+  "rule": "7 Copy",
+  "severity": "broken",
+  "finding": "Public /demo visitors whose edits miss the seeded patterns get a suggestion titled 'Mock note from Styling Recommender' that cites x-flock-mock, model keys and Gemini, which is developer copy shown to real users.",
+  "fix": "Return no finding when no seed matches (or a plain user-facing fallback) and keep the developer description in logs only.",
+  "sharedComponent": null
+ },
+ {
+  "id": "canvas-content-24",
+  "shot": "studio/activity-findings-waiting@1440x900.png",
+  "also": [
+   "agent-chat/08-styling-recommender-settled.png",
+   "agent-chat/12-suggestions-after-checks.png",
+   "jtbd/lifecycle-marketer/07-run-agents.png"
+  ],
+  "element": "Suggestions tray (chat/SuggestionCard.tsx list) and ActiveDraftIndicator (drafts/ActiveDraftIndicator.tsx text-[10px])",
+  "rule": "8 Collisions",
+  "severity": "inconsistent",
+  "finding": "The suggestions tray is cut off by the 'Editing: Review me' line so the second card shows only its chip; the single card's Apply button sits on the clip edge and the editing line is set at 10px.",
+  "fix": "Let the tray scroll inside its own region that ends above the editing line, and raise the editing line to the 12px caption role.",
+  "sharedComponent": null
+ },
+ {
+  "id": "canvas-content-25",
+  "shot": "agent-chat/12-suggestions-after-checks.png",
+  "also": [
+   "studio/activity-findings-waiting@1440x900.png",
+   "studio/activity-review-prompt@1440x900.png"
+  ],
+  "element": "Suggestion actions: SuggestionCard Apply (small outline with check), BlockSuggestionPill Apply (BlockSuggestionPill.tsx solid primary text-[11px]), 'Ask in chat' on cards without an edit",
+  "rule": "4 Controls",
+  "severity": "inconsistent",
+  "finding": "The same Apply action is a small outline button in the chat tray but a solid primary 11px button on the canvas pill, and some cards swap it for 'Ask in chat', so the primary action of a suggestion changes look by surface.",
+  "fix": "Use one SuggestionAction button (same variant and size on canvas and in chat) and show 'Ask in chat' as its secondary next to it.",
+  "sharedComponent": "SuggestionAction"
+ },
+ {
+  "id": "canvas-content-26",
+  "shot": "jtbd/reviewer/02-turn-on-comments.png",
+  "also": [
+   "jtbd/reviewer/01-open-shared-link.png",
+   "jtbd/reviewer/03-click-block-to-comment.png",
+   "jtbd/reviewer/04-write-comment.png",
+   "jtbd/reviewer/05-open-review.png",
+   "jtbd/reviewer/07-check-result.png"
+  ],
+  "element": "Brand onboarding gate (brand-kit/BrandOnboardingGate.tsx) on a shared canvas link",
+  "rule": "6 Feedback",
+  "severity": "blocks",
+  "finding": "A reviewer opening a shared canvas gets the 'Set up your brand' modal over someone else's email, and comments, pins and review stay unreachable behind it for the rest of the flow.",
+  "fix": "Skip the brand gate for visitors who arrive on a shared canvas they do not own and land them in comments mode.",
+  "sharedComponent": null
+ },
+ {
+  "id": "canvas-content-27",
+  "shot": "studio/activity-comments-mode@1440x900.png",
+  "also": [
+   "studio/activity-comment-composer@1440x900.png",
+   "studio/activity-findings-waiting@1440x900.png"
+  ],
+  "element": "Comment pins (comments/CommentPinsOverlay.tsx bg-sky-500, text-[10px])",
+  "rule": "3 Color",
+  "severity": "inconsistent",
+  "finding": "Comment pins use sky-500, the same blue as content selection and link guides, and they sit on top of the copy (one covers the '6' in the image label), so a pin reads as part of the selection chrome.",
+  "fix": "Give comments their own token (for example amber, matching the comments badge) and offset pins to the block's top-right corner outside the text.",
+  "sharedComponent": null
+ },
+ {
+  "id": "canvas-content-28",
+  "shot": "studio/panel-properties-image@1440x900.png",
+  "also": [
+   "studio/canvas-many-drafts-in-groups@1024x768.png",
+   "studio/panel-properties-button@1440x900.png",
+   "studio/panel-section-gallery@1440x900.png"
+  ],
+  "element": "Settings FAB (demo/SettingsFab.tsx fixed right-4 bottom-16 z-40)",
+  "rule": "8 Collisions",
+  "severity": "broken",
+  "finding": "The fixed settings button floats over the right panel's content, covering the Color hex field in Image properties and the corner of the Section gallery tile at 1024.",
+  "fix": "Move settings into the toolbar or the left rail, or reserve a footer strip in the panel for it.",
+  "sharedComponent": null
+ },
+ {
+  "id": "canvas-content-29",
+  "shot": "agent-chat/09-custom-agent-form.png",
+  "also": [],
+  "element": "Agents dialog copy (personas/PersonaPickerDialog.tsx line 277 and the eagerness hint)",
+  "rule": "7 Copy",
+  "severity": "inconsistent",
+  "finding": "The Agents dialog tells real users to 'Pause to conserve API credits' and shows 'checks every ~60s', which is developer phrasing next to otherwise plain copy.",
+  "fix": "Say 'Pause all agents. They stay on but stop checking until you resume.' and 'Checks about once a minute'.",
+  "sharedComponent": null
+ },
+ {
+  "id": "canvas-content-30",
+  "shot": "agent-chat/05-tone-police-running.png",
+  "also": [
+   "agent-chat/04-chat-settled.png",
+   "agent-chat/06-tone-police-settled.png"
+  ],
+  "element": "Chat turn history (chat/ChatMessageList.tsx tool chips and 'Revert these changes')",
+  "rule": "6 Feedback",
+  "severity": "inconsistent",
+  "finding": "After a persona check runs, the previous turn loses its 'Took a closer look' and 'Rewrote the wording' chips and its 'Revert these changes' button, so the undo path for the agent's edit disappears.",
+  "fix": "Keep tool chips and the revert action on settled turns regardless of later persona activity.",
+  "sharedComponent": null
+ }
+]
