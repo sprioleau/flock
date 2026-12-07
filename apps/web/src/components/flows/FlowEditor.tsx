@@ -105,9 +105,9 @@ export function FlowEditor({ flowKey }: { flowKey: string }) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 text-sm">
         <p>This flow was deleted or never existed.</p>
-        <Link href="/flows" className="text-primary underline-offset-4 hover:underline">
+        <Button variant="outline" size="sm" render={<Link href="/flows" />} nativeButton={false}>
           Back to your flows
-        </Link>
+        </Button>
       </div>
     );
   }

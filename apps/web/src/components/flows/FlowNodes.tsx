@@ -476,12 +476,18 @@ export function BrandSummary() {
       {brandKit === undefined ? (
         <p className="text-xs text-muted-foreground">Loading your brand…</p>
       ) : brandKit === null ? (
-        <p className="text-xs text-muted-foreground">
-          No brand kit yet.{" "}
-          <Link href="/brand" className="text-primary underline-offset-4 hover:underline">
-            Set one up
-          </Link>
-        </p>
+        <div className="flex flex-col items-start gap-2">
+          <p className="text-xs text-muted-foreground">No brand kit yet. Wired steps use plain styling until you add one.</p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="nodrag"
+            render={<Link href="/brand" />}
+            nativeButton={false}
+          >
+            Set up your brand
+          </Button>
+        </div>
       ) : (
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
