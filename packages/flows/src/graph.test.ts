@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { planRun, planRunAll, resolveNodeInputs, topologicalOrder, validateConnection } from "./graph";
+import {
+  isRunnableNode,
+  planRun,
+  planRunAll,
+  resolveNodeInputs,
+  topologicalOrder,
+  validateConnection,
+} from "./graph";
 import type { FlowGraph, FlowNode } from "./model";
 
 function textNode({ id, text = "", output }: { id: string; text?: string; output?: string }): FlowNode {
@@ -186,5 +193,52 @@ describe("planRunAll", () => {
       ],
     };
     expect(planRunAll(graph)).toEqual(["headline", "subject", "body"]);
+  });
+});
+
+describe("image generation", () => {
+  const graph: FlowGraph = {
+    nodes: [
+      textNode({ id: "brief", text: "A red jacket on a snowy street" }),
+      imageNode({ id: "product", url: "https://example.com/jacket.png" }),
+      imageNode({ id: "hero" }),
+      imageNode({ id: "referencesOnly" }),
+    ],
+    edges: [
+      { id: "e1", source: "brief", sourceHandle: "text", target: "hero", targetHandle: "text", portType: "text" },
+      { id: "e2", source: "product", sourceHandle: "image", target: "hero", targetHandle: "image", portType: "image" },
+      {
+        id: "e3",
+        source: "product",
+        sourceHandle: "image",
+        target: "referencesOnly",
+        targetHandle: "image",
+        portType: "image",
+      },
+    ],
+  };
+
+  it("runs an image node once a prompt is wired in, but not one with only reference images", () => {
+    expect(isRunnableNode({ graph, nodeId: "hero" })).toBe(true);
+    expect(isRunnableNode({ graph, nodeId: "referencesOnly" })).toBe(false);
+    expect(isRunnableNode({ graph, nodeId: "product" })).toBe(false);
+  });
+
+  it("hands the generator the prompt text and the reference image urls", () => {
+    expect(resolveNodeInputs({ graph, nodeId: "hero" })).toMatchObject({
+      texts: ["A red jacket on a snowy street"],
+      imageUrls: ["https://example.com/jacket.png"],
+    });
+  });
+
+  it("runs the copy step before the image that reads it", () => {
+    const chained: FlowGraph = {
+      nodes: [textNode({ id: "brief", text: "Sale" }), textNode({ id: "scene", text: "Describe a scene" }), imageNode({ id: "hero" })],
+      edges: [
+        textEdge({ source: "brief", target: "scene" }),
+        { id: "e", source: "scene", sourceHandle: "text", target: "hero", targetHandle: "text", portType: "text" },
+      ],
+    };
+    expect(planRun({ graph: chained, nodeId: "hero" })).toEqual(["scene", "hero"]);
   });
 });

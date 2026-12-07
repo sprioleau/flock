@@ -18,6 +18,7 @@ import { formatBrandVoiceContextLine } from "@/lib/brand-voice";
 import { MOCK_MODEL_HEADER } from "@/lib/chat-contract";
 import { buildMockTextOutput, buildTextRunPrompt } from "@/lib/flows/text-run-prompt";
 import { getSessionIdFromCookieHeader } from "@/lib/session-cookie";
+import { runImageNode } from "./run-image-node";
 
 /*
   POST /api/flows/run: one ▶ on one node, for a person at the canvas.
@@ -31,7 +32,7 @@ import { getSessionIdFromCookieHeader } from "@/lib/session-cookie";
     3. The result is written back through `flows.recordRun`, which keeps the
        previous output when a run fails.
 
-  Text nodes only in milestone 1; image generation arrives in milestone 2.
+  Text nodes are handled here; image nodes go to run-image-node.ts.
 */
 
 const requestBodySchema = z.object({
@@ -65,8 +66,11 @@ export async function POST(request: Request) {
     return errorResponse({ status: 409, error: gate.code, message: gate.message });
   }
   const node = findNode({ graph, nodeId });
+  if (node?.kind === "image") {
+    return runImageNode({ request, context: { convex, flowId: flow.flowId as Id<"flows">, graph, nodeId } });
+  }
   if (node === undefined || node.kind !== "text") {
-    return errorResponse({ status: 409, error: "refused", message: "Only Text nodes can run for now." });
+    return errorResponse({ status: 409, error: "refused", message: "This node has nothing to run." });
   }
 
   const cookieHeader = request.headers.get("cookie");

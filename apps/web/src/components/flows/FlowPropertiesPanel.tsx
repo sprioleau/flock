@@ -14,7 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useFlowEditor } from "./flow-editor-context";
 import { PORT_COLOR_VARIABLE } from "./FlowNodeCard";
-import { BrandSummary, ImageSourceEditor, RunDebugPanel } from "./FlowNodes";
+import { BrandSummary, GeneratedImage, ImageSourceEditor, RunDebugPanel } from "./FlowNodes";
 import { FlowTextField } from "./FlowTextField";
 
 /*
@@ -64,16 +64,18 @@ export function FlowPropertiesPanel({ node, onClose }: { node: FlowNode; onClose
       <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-4">
         <p className="text-xs text-muted-foreground">{spec.description}</p>
         {node.kind === "text" && <TextProperties node={node} />}
-        {node.kind === "image" && <ImageSourceEditor node={node} />}
+        {node.kind === "image" &&
+          (isSourceNode({ graph, nodeId: node.id }) ? <ImageSourceEditor node={node} /> : <GeneratedImage node={node} />)}
         {node.kind === "brand" && <BrandSummary />}
         <WiredInputs node={node} />
         {isRunnable && (
           <p className="text-xs text-muted-foreground">
-            Run to here runs every step from the start of the flow down to this node. Each step costs{" "}
-            {FLOW_RUN_CREDIT_COST[node.kind]} credit{FLOW_RUN_CREDIT_COST[node.kind] === 1 ? "" : "s"}.
+            Run to here runs every step from the start of the flow down to this node. This step costs{" "}
+            {FLOW_RUN_CREDIT_COST[node.kind]} credit{FLOW_RUN_CREDIT_COST[node.kind] === 1 ? "" : "s"}; text steps cost{" "}
+            {FLOW_RUN_CREDIT_COST.text}.
           </p>
         )}
-        {isDebugEnabled && node.kind === "text" && !isSourceNode({ graph, nodeId: node.id }) && (
+        {isDebugEnabled && node.kind !== "brand" && !isSourceNode({ graph, nodeId: node.id }) && (
           <RunDebugPanel flowId={flowId} nodeId={node.id} />
         )}
       </div>

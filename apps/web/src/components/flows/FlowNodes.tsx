@@ -68,10 +68,71 @@ export function RunDebugPanel({ flowId, nodeId }: { flowId: ReturnType<typeof us
 
 function ImageFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
   const node = data.flowNode;
+  const { graph, isDebugEnabled, flowId } = useFlowEditor();
+  const isSource = isSourceNode({ graph, nodeId: node.id });
   return (
-    <FlowNodeCard node={node} isSelected={selected} isRunnable={false}>
-      <ImageSourceEditor node={node} />
+    <FlowNodeCard node={node} isSelected={selected} isRunnable={isRunnableNode({ graph, nodeId: node.id })}>
+      {isSource ? <ImageSourceEditor node={node} /> : <GeneratedImage node={node} />}
+      {isDebugEnabled && !isSource && <RunDebugPanel flowId={flowId} nodeId={node.id} />}
     </FlowNodeCard>
+  );
+}
+
+/*
+  An image node with inputs wired in shows what its last run made, or says
+  what it needs before it can make anything.
+*/
+export function GeneratedImage({ node }: { node: FlowNode }) {
+  const { graph, openLightbox } = useFlowEditor();
+  const imageUrl = node.output?.imageUrl;
+  if (imageUrl === undefined) {
+    const hint = isRunnableNode({ graph, nodeId: node.id })
+      ? "Run this node to make the image."
+      : "Wire a prompt into this image to generate it. Wired images become references.";
+    return (
+      <div
+        className="flex min-h-28 items-center justify-center rounded-md border border-dashed px-3 py-4 text-center text-xs text-muted-foreground"
+        data-testid={`flow-image-output-${node.id}`}
+      >
+        {hint}
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <button
+        type="button"
+        className="nodrag block w-full cursor-zoom-in overflow-hidden rounded-md border bg-muted"
+        onClick={() => openLightbox({ imageUrl, title: "Generated image" })}
+        aria-label="Open generated image full size"
+        data-testid={`flow-image-output-${node.id}`}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={imageUrl} alt="Generated image" className="max-h-60 w-full object-contain" draggable={false} />
+      </button>
+      <ModelCredit nodeId={node.id} />
+    </div>
+  );
+}
+
+const MODEL_LABELS: Record<string, string> = {
+  "@cf/black-forest-labs/flux-2-klein-4b": "FLUX.2 klein on Cloudflare",
+  "flock-mock-image-model": "Placeholder image (no image model set up)",
+};
+
+/*
+  Which model made the current result, so a person always knows what ran.
+*/
+function ModelCredit({ nodeId }: { nodeId: string }) {
+  const { flowId } = useFlowEditor();
+  const latestRun = useQuery(api.flows.getLatestRun, { flowId, nodeId });
+  if (latestRun === undefined || latestRun === null || latestRun.status !== "succeeded") {
+    return null;
+  }
+  return (
+    <p className="truncate text-xs text-muted-foreground">
+      Made with {MODEL_LABELS[latestRun.modelId] ?? latestRun.modelId}
+    </p>
   );
 }
 

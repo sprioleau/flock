@@ -59,7 +59,7 @@ export const FLOW_NODE_SPECS: Record<FlowNodeKind, FlowNodeSpec> = {
   image: {
     kind: "image",
     label: "Image",
-    description: "Bring in an image from a link or your library.",
+    description: "Bring in an image from a link or your library, or wire a prompt in to generate one.",
     inputs: [
       { id: "image", type: "image", label: "Image", isMulti: true },
       { id: "text", type: "text", label: "Prompt", isMulti: false },

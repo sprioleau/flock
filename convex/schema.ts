@@ -1331,6 +1331,10 @@ export default defineSchema({
     status: v.union(v.literal("succeeded"), v.literal("failed")),
     resolvedPrompt: v.string(),
     outputText: v.optional(v.string()),
+    /*
+      A generated image's stored asset URL. Never base64.
+    */
+    outputImageUrl: v.optional(v.string()),
     errorMessage: v.optional(v.string()),
     modelId: v.string(),
     isMockRun: v.boolean(),

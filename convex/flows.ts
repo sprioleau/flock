@@ -268,6 +268,7 @@ export const recordRun = mutation({
     status: v.union(v.literal("succeeded"), v.literal("failed")),
     resolvedPrompt: v.string(),
     outputText: v.optional(v.string()),
+    outputImageUrl: v.optional(v.string()),
     errorMessage: v.optional(v.string()),
     modelId: v.string(),
     isMockRun: v.boolean(),
@@ -283,6 +284,9 @@ export const recordRun = mutation({
     await ctx.db.insert("flowRuns", { ...args, createdAtMs: nowMs });
     if (args.status === "succeeded" && args.outputText !== undefined) {
       await ctx.db.patch(nodeRow._id, { output: { ...nodeRow.output, text: args.outputText } });
+    }
+    if (args.status === "succeeded" && args.outputImageUrl !== undefined) {
+      await ctx.db.patch(nodeRow._id, { output: { ...nodeRow.output, imageUrl: args.outputImageUrl } });
     }
     await ctx.db.patch(args.flowId, { updatedAtMs: nowMs });
     return null;

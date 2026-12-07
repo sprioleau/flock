@@ -178,15 +178,23 @@ export function isSourceNode({ graph, nodeId }: { graph: FlowGraph; nodeId: stri
 }
 
 /*
-  Can ▶ run this node today? Text nodes generate once something is wired
-  in. Image generation arrives in milestone 2, so image nodes stay sources.
+  Can ▶ run this node? Text nodes generate copy once anything is wired in.
+  Image nodes generate a picture once a prompt is wired into their Prompt
+  input; wired images then act as references. An image node with only
+  references and no prompt has nothing to say, so it stays put.
 */
 export function isRunnableNode({ graph, nodeId }: { graph: FlowGraph; nodeId: string }): boolean {
   const node = findNode({ graph, nodeId });
-  if (node === undefined || node.kind !== "text") {
+  if (node === undefined) {
     return false;
   }
-  return !isSourceNode({ graph, nodeId });
+  if (node.kind === "text") {
+    return !isSourceNode({ graph, nodeId });
+  }
+  if (node.kind === "image") {
+    return getIncomingEdges({ graph, nodeId }).some((edge) => edge.targetHandle === "text");
+  }
+  return false;
 }
 
 /*
