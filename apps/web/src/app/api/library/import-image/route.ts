@@ -13,7 +13,7 @@ import { fetchAuthMutation, fetchAuthQuery } from "@/lib/auth/auth-server";
   upload-URL flow (files.generateUploadUrl → POST bytes → assets.register).
 
   Contract (LibraryPanel codes against exactly this):
-    request:  { sessionId: string, url: string }
+    request:  { sessionId: string, url: string, kind?: "uploaded" | "logo" }
     response: { isOk: true, url: string }        // the durable Convex URL
             | { isOk: false, message: string }   // friendly, user-facing
 
@@ -30,6 +30,11 @@ const FETCH_TIMEOUT_MS = 10_000;
 const requestBodySchema = z.object({
   sessionId: z.string().min(1),
   url: z.string().min(1),
+  /*
+    Which library shelf the copy lands on. Only these two: a logo block's
+    From URL files its image as a logo, everything else as an upload.
+  */
+  kind: z.enum(["uploaded", "logo"]).default("uploaded"),
 });
 
 function failureResponse({ message, status }: { message: string; status: number }): Response {
@@ -150,7 +155,7 @@ export async function POST(request: Request) {
   if (!parsedBody.success) {
     return failureResponse({ status: 400, message: "Please provide an image URL to import." });
   }
-  const { sessionId } = parsedBody.data;
+  const { sessionId, kind } = parsedBody.data;
 
   const importUrl = parseImportUrl(parsedBody.data.url.trim());
   if (importUrl === null) {
@@ -247,7 +252,7 @@ export async function POST(request: Request) {
     const { url } = await fetchAuthMutation(api.assets.register, {
       sessionId,
       storageId,
-      kind: "uploaded",
+      kind,
       ...(assetName === null ? {} : { name: assetName }),
       sourceUrl: importUrl.toString(),
     });

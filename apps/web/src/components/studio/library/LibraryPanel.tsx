@@ -1,5 +1,6 @@
 "use client";
 
+import { importImageFromUrl as importImageFromUrlRequest } from "@/lib/import-image-from-url";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { CheckIcon, ImagesIcon, LinkIcon, Loader2, PencilIcon, Trash2Icon, Upload } from "lucide-react";
@@ -297,35 +298,20 @@ export function LibraryPanel({
     Convex URL, never the external one. Reactivity lands it in the grid.
   */
   const importImageFromUrl = async (): Promise<void> => {
-    const trimmedUrl = importUrlDraft.trim();
-    if (trimmedUrl === "" || sessionId === null || isImporting) {
+    if (importUrlDraft.trim() === "" || sessionId === null || isImporting) {
       return;
     }
     setIsImporting(true);
     try {
-      const response = await fetch("/api/library/import-image", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId, url: trimmedUrl }),
-      });
-      const payload = (await response.json().catch(() => null)) as {
-        isOk: boolean;
-        message?: string;
-      } | null;
-      if (payload === null || !payload.isOk) {
-        toast.error("Couldn't import that image", {
-          description: payload?.message ?? "Something went wrong — please try again.",
-        });
+      const result = await importImageFromUrlRequest({ sessionId, url: importUrlDraft });
+      if (!result.isOk) {
+        toast.error("Couldn't import that image", { description: result.message });
         return;
       }
       setKindFilter((current) => (current === "all" || current === "uploaded" ? current : "all"));
       setImportUrlDraft("");
       setIsImportPopoverOpen(false);
       toast.success("Image imported to your library");
-    } catch {
-      toast.error("Couldn't import that image", {
-        description: "Something went wrong — please try again.",
-      });
     } finally {
       setIsImporting(false);
     }

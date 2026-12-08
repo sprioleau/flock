@@ -36,7 +36,14 @@ export function useUploadImageAsset() {
 
   const isUploading = pendingUploadCount > 0;
 
-  async function uploadImageAsset(file: File): Promise<{ url: string }> {
+  /*
+    `kind` files the upload on a library shelf: "logo" when the image is set
+    on a block marked as the logo, "uploaded" everywhere else.
+  */
+  async function uploadImageAsset(
+    file: File,
+    kind: "uploaded" | "logo" = "uploaded",
+  ): Promise<{ url: string }> {
     setPendingUploadCount((count) => count + 1);
     try {
       const postUrl = await generateUploadUrl();
@@ -63,7 +70,7 @@ export function useUploadImageAsset() {
       const { url } = await registerAsset({
         sessionId,
         storageId,
-        kind: "uploaded",
+        kind,
         name: file.name,
       });
       return { url };

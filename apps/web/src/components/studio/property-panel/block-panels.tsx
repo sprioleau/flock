@@ -193,7 +193,11 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
 
   return (
     <div className="space-y-4 p-4">
-      <ImageSourceField helpText={helpFor("src")} onCommitSrc={(src) => commit({ src })} />
+      <ImageSourceField
+        helpText={helpFor("src")}
+        isLogo={properties.role === "logo"}
+        onCommitSrc={(src) => commit({ src })}
+      />
       {/*
         brand-kit-v2 §5: a block MARKED as the logo says where its image is
         SUPPOSED to come from, directly under the source input the answer would
