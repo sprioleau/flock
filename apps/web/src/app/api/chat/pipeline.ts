@@ -36,6 +36,15 @@ import { buildSavedSectionsContext } from "./saved-sections-context";
 import { sanitizeModelToolCallInputs, sanitizeReplayedToolInputs } from "./replayed-tool-inputs";
 import { resolveVerifiedCaller } from "./verified-caller";
 import { buildSystemContext } from "./system-context";
+import {
+  buildLoadedSkillsContext,
+  buildSkillsStaticInstructions,
+  createLoadSkillTool,
+  getActiveToolNames,
+  getSkillsLoadedByToolCalls,
+  LOAD_SKILL_TOOL_NAME,
+  routeSkills,
+} from "./skills";
 import { buildChatTools } from "./tools";
 import { wrapModelWithTransientOverloadRetry } from "./transient-overload-retry";
 
@@ -295,11 +304,24 @@ export function createToolCallRepairer({
 
 /*
   ---------------------------------------------------------------------------
-  Variant: single-pass (implemented)
+  Variants: single-pass and skills (implemented)
   ---------------------------------------------------------------------------
 */
 
-async function runSinglePassPipeline(input: ChatPipelineInput): Promise<void> {
+/*
+  "skills" is single-pass with progressive disclosure layered on: the same
+  streamText call, but only the core tools plus loaded skills are active on
+  each step, and the prompt carries the core guidance plus a skill list
+  instead of every tool's guidance. Everything else (context, repair,
+  telemetry, streaming) is shared so the two stay comparable.
+*/
+type StreamingPipelineVariant = Extract<PipelineVariant, "single-pass" | "skills">;
+
+async function runStreamingPipeline(
+  input: ChatPipelineInput,
+  variant: StreamingPipelineVariant,
+): Promise<void> {
+  const isUsingSkills = variant === "skills";
   const {
     model,
     modelId,
@@ -386,7 +408,11 @@ async function runSinglePassPipeline(input: ChatPipelineInput): Promise<void> {
     verifiedCaller,
   };
 
-  const { tools, schemaOnlyTools, toolApproval } = buildChatTools({
+  const {
+    tools: registryTools,
+    schemaOnlyTools,
+    toolApproval,
+  } = buildChatTools({
     writer,
     actionContext,
     doc,
@@ -394,7 +420,16 @@ async function runSinglePassPipeline(input: ChatPipelineInput): Promise<void> {
     isUsingMockModel,
     brandGenerationContext: resolvedBrandContext?.generation ?? null,
   });
-  const { staticInstructions, documentContext } = buildSystemContext({
+  /*
+    Filled from the history and the pre-router below, then by loadSkill
+    calls during the turn; prepareStep reads it before every step.
+  */
+  const loadedSkillNames = new Set<string>();
+  const tools: ToolSet = isUsingSkills
+    ? { ...registryTools, [LOAD_SKILL_TOOL_NAME]: createLoadSkillTool(loadedSkillNames) }
+    : registryTools;
+  const { staticInstructions: singlePassStaticInstructions, documentContext: baseDocumentContext } =
+    buildSystemContext({
     doc,
     selectedBlockId,
     brandContextLine: resolvedBrandContext?.block ?? null,
@@ -451,6 +486,16 @@ async function runSinglePassPipeline(input: ChatPipelineInput): Promise<void> {
     resubmission round is just completing already-approved calls, so it
     doesn't need fresh document context — skip the append in that case.
   */
+  const toolLoadedSkillNames = isUsingSkills ? getSkillsLoadedByToolCalls(convertedMessages) : [];
+  const routedSkillNames = isUsingSkills ? routeSkills(convertedMessages) : [];
+  for (const name of [...toolLoadedSkillNames, ...routedSkillNames]) loadedSkillNames.add(name);
+  const staticInstructions = isUsingSkills
+    ? buildSkillsStaticInstructions(singlePassStaticInstructions)
+    : singlePassStaticInstructions;
+  const documentContext = isUsingSkills
+    ? `${baseDocumentContext}\n\n${buildLoadedSkillsContext({ routedSkillNames, toolLoadedSkillNames })}`
+    : baseDocumentContext;
+
   const hasTrailingToolMessage = convertedMessages.at(-1)?.role === "tool";
   const modelMessages: ModelMessage[] = hasTrailingToolMessage
     ? convertedMessages
@@ -467,7 +512,17 @@ async function runSinglePassPipeline(input: ChatPipelineInput): Promise<void> {
     tools,
     toolApproval,
     maxRetries: MAX_MODEL_CALL_RETRIES,
-    stopWhen: stepCountIs(MAX_STEP_COUNT),
+    /*
+      Skills get one extra step for the loadSkill call the router missed.
+    */
+    stopWhen: stepCountIs(isUsingSkills ? MAX_STEP_COUNT + 1 : MAX_STEP_COUNT),
+    ...(isUsingSkills
+      ? {
+          prepareStep: async () => ({
+            activeTools: getActiveToolNames(loadedSkillNames),
+          }),
+        }
+      : {}),
     /*
       Every provider round-trip inside this streamText — including the ones
       the tool loop makes on later steps — emits flock.model.call /
@@ -506,7 +561,8 @@ async function runSinglePassPipeline(input: ChatPipelineInput): Promise<void> {
     onEnd: ({ finishReason, usage, toolCalls }) => {
       logRecord({
         tag: "flock.chat.request",
-        variant: "single-pass" satisfies PipelineVariant,
+        variant,
+        ...(isUsingSkills ? { loadedSkills: [...loadedSkillNames] } : {}),
         traceId,
         sessionHash: telemetryContext.sessionHash,
         model: modelId,
@@ -562,7 +618,8 @@ async function runTriageExecutePipeline(): Promise<void> {
 
 const chatPipelinesByVariant: Record<PipelineVariant, (input: ChatPipelineInput) => Promise<void>> =
   {
-    "single-pass": runSinglePassPipeline,
+    "single-pass": (input) => runStreamingPipeline(input, "single-pass"),
+    skills: (input) => runStreamingPipeline(input, "skills"),
     "triage-execute": runTriageExecutePipeline,
   };
 
