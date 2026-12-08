@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -17,17 +18,26 @@ import {
   type PresenceData,
   type PresenceRosterEntry,
 } from "@/lib/presence";
-import { cn } from "@/lib/utils";
+import {
+  buildAgentPresenceStatus,
+  resolveAgentFocus,
+  summarizeDocument,
+  summarizeTargetBlock,
+  type AgentDocumentSummary,
+  type AgentPresencePhase,
+} from "@/lib/agent-presence-status";
 import {
   buildFindingHoverAnchor,
   buildReadingLaneX,
   extractPersonaSlugFromPresenceUserId,
   getMsUntilPresentationPhaseChange,
   getPresentationPhase,
+  stackPresencePills,
   type FindingPresentationPhase,
+  type PresencePillBox,
 } from "./persona-cursor-helpers";
-import { AgentCursorGlyph } from "./AgentCursorGlyph";
-import { AgentPresencePill, useIsPillPresenceStyle } from "./AgentPresencePill";
+import { AgentPointer } from "./AgentPointer";
+import { AgentPresencePill } from "./AgentPresencePill";
 import { usePersonaAvatars, type AgentAvatarValue } from "@/components/studio/personas/AgentAvatar";
 import { resolvePointerPosition } from "./PointerPresenceOverlay";
 import "./pointer-presence.css";
@@ -39,11 +49,14 @@ import "./pointer-presence.css";
   thinking/status badge at the cursor that rhymes with the facepile's
   PersonaStatusDot).
 
-  Owner revision 2026-08-25: agents diverge from the human arrow. They render
-  the larger bird glyph (AgentCursorGlyph, 24x30 vs the humans' 15x15) so it
-  is obvious at a glance that something is working, and their name tag is
-  hover-revealed rather than always-on. The human cursors keep the original
-  arrow and always-on tag — both live on their own components/classes now.
+  Approved presence direction (2026-12, replacing the 2026-08-25 bird glyph
+  and hover chip): a 56px pointer in the agent's color (AgentPointer), an
+  always-on borderless pill below-right of the tip with the agent's
+  thumbnail, name and a live status string (lib/agent-presence-status.ts)
+  and a 2px outline in the agent's color on the block it is working on.
+  When several agents cluster, pills stack instead of covering each other
+  (stackPresencePills) and pointers keep a stable z order (sorted by slug).
+  The human cursors keep their own arrow and tag (PointerPresenceOverlay).
 
   CHOREOGRAPHY IS 100% CLIENT-SIDE — zero new presence writes. The driver
   signals are shared reactive state on every collaborator's client:
@@ -87,7 +100,7 @@ import "./pointer-presence.css";
      reactively in all tabs.
 
   All motion is CSS interpolation between these sparse logical anchors
-  (~1.1s glide, slower than the humans' 180ms tracking so it reads as
+  (~1.2s glide, slower than the humans' 180ms tracking so it reads as
   attention, not telemetry). No LLM calls, no timers server-side, and the
   human PointerPresenceOverlay is untouched — personas never write the
   `pointer` presence field at all.
@@ -98,9 +111,43 @@ type FindingRow = FunctionReturnType<typeof api.personaFindings.listOpenFindings
 type PersonaStatus = NonNullable<PresenceData["status"]>;
 
 /*
-  What the cursor is doing right now (drives target, badge, and testids).
+  What the cursor is doing right now (drives target, status and testids).
 */
 type PersonaCursorActivity = "reading" | "thinking" | "dwelling" | "selecting" | "hidden";
+
+/*
+  The run phase the status string is built from. "queued" and "failed" are
+  not exposed by the backend yet (presence only carries idle, reading and
+  thinking), so they never come out of this mapping today.
+*/
+const PHASE_BY_ACTIVITY: Record<Exclude<PersonaCursorActivity, "hidden">, AgentPresencePhase> = {
+  reading: "reading",
+  thinking: "checking",
+  dwelling: "suggesting",
+  selecting: "done",
+};
+
+/*
+  Pill geometry in screen pixels (pointer-presence.css keeps the same
+  numbers): below-right of the tip, a gap between stacked pills and the
+  margin kept from the overlay's right edge before a pill flips left.
+*/
+const PILL_OFFSET_LEFT_PX = 29;
+const PILL_OFFSET_TOP_PX = 40;
+const PILL_STACK_GAP_PX = 6;
+const PILL_EDGE_MARGIN_PX = 8;
+const PILL_FLIPPED_GAP_PX = 10;
+
+/*
+  The solid part of a 56px pointer, measured from its tip: what another
+  agent's pill must not cover.
+*/
+const POINTER_HIT_SIZE_PX = 42;
+
+/*
+  How far the outline sits outside the block, in screen pixels.
+*/
+const OUTLINE_OUTSET_PX = 4;
 
 /*
   A logical cursor anchor — the same shape the human pointer payload uses.
@@ -181,6 +228,85 @@ export function PersonaCursorOverlay() {
   return <PersonaCursorLayer roster={roster} findingRows={findingRows ?? []} />;
 }
 
+/*
+  The overlay's CSS zoom (draft frames render at the canvas zoom level):
+  screen pixels per overlay pixel. 1 when the overlay is not zoomed.
+*/
+function readOverlayZoom(overlayElement: HTMLElement): number {
+  const layoutWidth = overlayElement.offsetWidth;
+  if (layoutWidth <= 0) {
+    return 1;
+  }
+  const zoom = overlayElement.getBoundingClientRect().width / layoutWidth;
+  return Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+}
+
+/*
+  Several agents at once: read every visible pill's resting box (from the
+  cursor's TARGET position, not its mid-glide one), keep each inside the
+  overlay (flip or slide it left near the right edge), then stack the ones
+  that would still cover each other.
+*/
+function restackPresencePills(overlayElement: HTMLElement): void {
+  const zoom = readOverlayZoom(overlayElement);
+  const overlayWidthPx = overlayElement.getBoundingClientRect().width;
+  const cursorElements = overlayElement.querySelectorAll<HTMLElement>(".flock-persona-cursor");
+  const pills: PresencePillBox[] = [];
+  const pointers: PresencePillBox[] = [];
+  const shiftsBySlug = new Map<string, number>();
+  for (const cursorElement of cursorElements) {
+    const pillElement = cursorElement.querySelector<HTMLElement>(".flock-persona-cursor__pill");
+    const tipLeft = Number(cursorElement.dataset.tipLeft);
+    const tipTop = Number(cursorElement.dataset.tipTop);
+    const slug = cursorElement.dataset.personaSlug;
+    if (
+      pillElement === null ||
+      slug === undefined ||
+      cursorElement.dataset.isVisible !== "true" ||
+      !Number.isFinite(tipLeft) ||
+      !Number.isFinite(tipTop)
+    ) {
+      continue;
+    }
+    const pillRect = pillElement.getBoundingClientRect();
+    const tipLeftPx = tipLeft * zoom;
+    const restingLeftPx = tipLeftPx + PILL_OFFSET_LEFT_PX;
+    const maxLeftPx = overlayWidthPx - PILL_EDGE_MARGIN_PX - pillRect.width;
+    const flippedLeftPx = tipLeftPx - PILL_FLIPPED_GAP_PX - pillRect.width;
+    /*
+      Below-right when it fits; else to the left of the tip when that fits;
+      else slid along to stay inside the overlay (narrow zoomed frames).
+    */
+    const leftPx =
+      restingLeftPx <= maxLeftPx
+        ? restingLeftPx
+        : flippedLeftPx >= PILL_EDGE_MARGIN_PX
+          ? flippedLeftPx
+          : Math.max(PILL_EDGE_MARGIN_PX, maxLeftPx);
+    shiftsBySlug.set(slug, leftPx - restingLeftPx);
+    pointers.push({
+      id: slug,
+      left: tipLeftPx,
+      top: tipTop * zoom,
+      width: POINTER_HIT_SIZE_PX,
+      height: POINTER_HIT_SIZE_PX,
+    });
+    pills.push({
+      id: slug,
+      left: leftPx,
+      top: tipTop * zoom + PILL_OFFSET_TOP_PX,
+      width: pillRect.width,
+      height: pillRect.height,
+    });
+  }
+  const offsets = stackPresencePills({ pills, pointers, gapPx: PILL_STACK_GAP_PX });
+  for (const cursorElement of cursorElements) {
+    const slug = cursorElement.dataset.personaSlug ?? "";
+    cursorElement.style.setProperty("--pill-offset-x", `${shiftsBySlug.get(slug) ?? 0}px`);
+    cursorElement.style.setProperty("--pill-offset-y", `${offsets.get(slug) ?? 0}px`);
+  }
+}
+
 function PersonaCursorLayer({
   roster,
   findingRows,
@@ -190,12 +316,15 @@ function PersonaCursorLayer({
 }) {
   const [layoutVersion, setLayoutVersion] = useState(0);
   const canvasRootRef = useRef<HTMLElement | null>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const restackFrameRef = useRef<number | null>(null);
 
   /*
     STABLE ref callback — same contract as PointerPresenceOverlay (an inline
     callback would detach during commits exactly when cursors position).
   */
   const attachOverlayElement = useCallback((element: HTMLDivElement | null): void => {
+    overlayRef.current = element;
     canvasRootRef.current = element?.parentElement ?? null;
   }, []);
 
@@ -212,39 +341,71 @@ function PersonaCursorLayer({
     return () => observer.disconnect();
   }, []);
 
-  const personaCursors = roster.flatMap((entry) => {
-    const slug = extractPersonaSlugFromPresenceUserId(entry.userId);
-    if (slug === null || !entry.isOnline) {
-      return [];
+  /*
+    Each cursor asks for a restack after it moves; one frame batches them
+    all, so the pills are laid out against every cursor's new target.
+  */
+  const requestRestack = useCallback((): void => {
+    if (restackFrameRef.current !== null) {
+      return;
     }
+    restackFrameRef.current = window.requestAnimationFrame(() => {
+      restackFrameRef.current = null;
+      if (overlayRef.current !== null) {
+        restackPresencePills(overlayRef.current);
+      }
+    });
+  }, []);
+  useEffect(() => {
+    return () => {
+      if (restackFrameRef.current !== null) {
+        window.cancelAnimationFrame(restackFrameRef.current);
+      }
+    };
+  }, []);
+
+  const doc = useEditorStore((state) => state.doc);
+  const documentSummary = useMemo(() => summarizeDocument(Object.values(doc)), [doc]);
+
+  const personaCursors = roster
+    .flatMap((entry) => {
+      const slug = extractPersonaSlugFromPresenceUserId(entry.userId);
+      if (slug === null || !entry.isOnline) {
+        return [];
+      }
+      /*
+        listOpenFindings is newest-first → `find` = the persona's most recent
+        open finding. Rows whose target list is empty can't anchor a hover.
+        (A re-affirming runner pass refreshes an open row's createdAtMs, which
+        re-opens its presentation window — the persona really did just look at
+        it again.)
+      */
+      const finding =
+        findingRows.find((row) => row.personaSlug === slug && row.targetBlockIds.length > 0) ??
+        null;
+      const anchor = finding !== null ? buildFindingHoverAnchor(finding.findingId) : null;
+      return [
+        {
+          userId: entry.userId,
+          slug,
+          name: entry.data.name,
+          color: entry.data.color,
+          status: (entry.data.status ?? "idle") as PersonaStatus,
+          findingBlockId: finding?.targetBlockIds[0] ?? null,
+          findingCreatedAtMs: finding?.createdAtMs ?? 0,
+          findingAnchorX: anchor?.x ?? 0,
+          findingAnchorY: anchor?.y ?? 0,
+          suggestionCount: findingRows.filter((row) => row.personaSlug === slug).length,
+        },
+      ];
+    })
     /*
-      listOpenFindings is newest-first → `find` = the persona's most recent
-      open finding. Rows whose target list is empty can't anchor a hover.
-      (A re-affirming runner pass refreshes an open row's createdAtMs, which
-      re-opens its presentation window — the persona really did just look at
-      it again.)
+      Stable z order: sorted by slug, so pointers never swap layers as the
+      roster reorders.
     */
-    const finding =
-      findingRows.find((row) => row.personaSlug === slug && row.targetBlockIds.length > 0) ??
-      null;
-    const anchor = finding !== null ? buildFindingHoverAnchor(finding.findingId) : null;
-    return [
-      {
-        userId: entry.userId,
-        slug,
-        name: entry.data.name,
-        color: entry.data.color,
-        status: (entry.data.status ?? "idle") as PersonaStatus,
-        findingBlockId: finding?.targetBlockIds[0] ?? null,
-        findingCreatedAtMs: finding?.createdAtMs ?? 0,
-        findingAnchorX: anchor?.x ?? 0,
-        findingAnchorY: anchor?.y ?? 0,
-      },
-    ];
-  });
+    .sort((first, second) => (first.slug < second.slug ? -1 : first.slug > second.slug ? 1 : 0));
 
   const avatarsBySlug = usePersonaAvatars(personaCursors.map((cursor) => cursor.slug));
-  const isPillStyle = useIsPillPresenceStyle();
 
   return (
     <div
@@ -253,7 +414,7 @@ function PersonaCursorLayer({
       aria-hidden
       data-testid="persona-cursor-overlay"
     >
-      {personaCursors.map((cursor) => (
+      {personaCursors.map((cursor, index) => (
         <PersonaCursor
           key={cursor.userId}
           slug={cursor.slug}
@@ -264,9 +425,12 @@ function PersonaCursorLayer({
           findingCreatedAtMs={cursor.findingCreatedAtMs}
           findingAnchorX={cursor.findingAnchorX}
           findingAnchorY={cursor.findingAnchorY}
+          suggestionCount={cursor.suggestionCount}
+          documentSummary={documentSummary}
           layoutVersion={layoutVersion}
           avatar={avatarsBySlug.get(cursor.slug)}
-          isPillStyle={isPillStyle}
+          zIndex={index + 1}
+          onPositioned={requestRestack}
         />
       ))}
     </div>
@@ -425,12 +589,21 @@ function PersonaCursor({
   findingCreatedAtMs,
   findingAnchorX,
   findingAnchorY,
+  suggestionCount,
+  documentSummary,
   layoutVersion,
   avatar,
-  isPillStyle,
+  zIndex,
+  onPositioned,
 }: {
   avatar: AgentAvatarValue | undefined;
-  isPillStyle: boolean;
+  suggestionCount: number;
+  documentSummary: AgentDocumentSummary;
+  zIndex: number;
+  /*
+    Asks the layer to restack every pill against the new targets.
+  */
+  onPositioned: () => void;
   slug: string;
   name: string;
   color: string;
@@ -445,7 +618,13 @@ function PersonaCursor({
   layoutVersion: number;
 }) {
   const cursorRef = useRef<HTMLDivElement | null>(null);
+  const outlineRef = useRef<HTMLDivElement | null>(null);
   const hasEverPositionedRef = useRef(false);
+  /*
+    The block the agent is on right now: it names the status string
+    ("Testing 2 links") and carries the outline.
+  */
+  const [targetBlockId, setTargetBlockId] = useState<string | null>(null);
   const lastTargetRef = useRef<PersonaCursorTarget | null>(null);
 
   /*
@@ -553,8 +732,9 @@ function PersonaCursor({
 
   useLayoutEffect(() => {
     const cursorElement = cursorRef.current;
+    const outlineElement = outlineRef.current;
     const overlayElement = cursorElement?.parentElement ?? null;
-    if (cursorElement === null || overlayElement === null) {
+    if (cursorElement === null || outlineElement === null || overlayElement === null) {
       return;
     }
     /*
@@ -579,14 +759,25 @@ function PersonaCursor({
       overlayElement,
       lastTarget: lastTargetRef.current,
     });
-    const position =
+    const screenPosition =
       target !== null ? resolvePointerPosition({ pointer: target, overlayElement }) : null;
+    /*
+      resolvePointerPosition measures in screen pixels; inside a zoomed
+      draft frame the overlay's own pixels are screen pixels / zoom.
+    */
+    const zoom = readOverlayZoom(overlayElement);
+    overlayElement.style.setProperty("--presence-unzoom", String(1 / zoom));
+    const position =
+      screenPosition !== null
+        ? { left: screenPosition.left / zoom, top: screenPosition.top / zoom }
+        : null;
+    const isFirstPosition = !hasEverPositionedRef.current;
     if (position !== null) {
       lastTargetRef.current = target;
+      cursorElement.dataset.tipLeft = String(position.left);
+      cursorElement.dataset.tipTop = String(position.top);
       const transform = `translate(${position.left}px, ${position.top}px)`;
-      if (hasEverPositionedRef.current) {
-        cursorElement.style.transform = transform;
-      } else {
+      if (isFirstPosition) {
         /*
           Materialize at the first known position instead of gliding in from
           the overlay origin (the human overlay's exact trick).
@@ -596,19 +787,53 @@ function PersonaCursor({
         cursorElement.style.transform = transform;
         void cursorElement.getBoundingClientRect();
         cursorElement.style.transition = "";
+      } else {
+        cursorElement.style.transform = transform;
       }
     }
+    /*
+      The outline hugs the target block, a few pixels outside it.
+    */
+    const blockElement =
+      target?.blockId !== null && target?.blockId !== undefined
+        ? overlayElement.parentElement?.querySelector<HTMLElement>(
+            `[data-block-id="${CSS.escape(target.blockId)}"]`,
+          ) ?? null
+        : null;
+    const isOutlined = position !== null && blockElement !== null;
+    if (blockElement !== null && position !== null) {
+      const overlayRect = overlayElement.getBoundingClientRect();
+      const blockRect = blockElement.getBoundingClientRect();
+      const outsetPx = OUTLINE_OUTSET_PX / zoom;
+      const outlineTransform = `translate(${(blockRect.left - overlayRect.left) / zoom - outsetPx}px, ${(blockRect.top - overlayRect.top) / zoom - outsetPx}px)`;
+      const width = `${blockRect.width / zoom + outsetPx * 2}px`;
+      const height = `${blockRect.height / zoom + outsetPx * 2}px`;
+      if (outlineElement.dataset.hasPosition !== "true") {
+        outlineElement.dataset.hasPosition = "true";
+        outlineElement.style.transition = "none";
+        outlineElement.style.transform = outlineTransform;
+        outlineElement.style.width = width;
+        outlineElement.style.height = height;
+        void outlineElement.getBoundingClientRect();
+        outlineElement.style.transition = "";
+      } else {
+        outlineElement.style.transform = outlineTransform;
+        outlineElement.style.width = width;
+        outlineElement.style.height = height;
+      }
+    }
+    outlineElement.style.opacity = isOutlined ? "1" : "0";
     const isVisible = position !== null;
     cursorElement.style.opacity = isVisible ? "1" : "0";
     /*
-      Gates the glyph's pointer-events in pointer-presence.css — set in the
-      same breath as opacity so the two can never disagree. A faded-out
-      cursor is still in the DOM and still hit-testable, so without this an
-      invisible glyph would sit on the canvas swallowing clicks. The
-      attribute is absent until the first positioning pass, which reads as
-      "not visible" — the safe default.
+      Read by the layer's pill restack: only visible pills take up room.
     */
     cursorElement.dataset.isVisible = String(isVisible);
+    const nextTargetBlockId = isVisible ? (target?.blockId ?? null) : null;
+    if (nextTargetBlockId !== targetBlockId) {
+      setTargetBlockId(nextTargetBlockId);
+    }
+    onPositioned();
   }, [
     activity,
     slug,
@@ -621,56 +846,65 @@ function PersonaCursor({
     findingAnchorX,
     findingAnchorY,
     layoutVersion,
+    targetBlockId,
+    onPositioned,
   ]);
 
+  const targetBlock = useEditorStore((state) =>
+    targetBlockId !== null ? state.doc[targetBlockId as keyof typeof state.doc] : undefined,
+  );
+  const presenceStatus =
+    activity !== "hidden"
+      ? buildAgentPresenceStatus({
+          phase: PHASE_BY_ACTIVITY[activity],
+          focus: resolveAgentFocus({ slug, name }),
+          target: summarizeTargetBlock(targetBlock),
+          document: documentSummary,
+          suggestionCount,
+        })
+      : null;
+
+  /*
+    A new status changes the pill's width: restack so it still fits and
+    clears its neighbours.
+  */
+  const statusLabel = presenceStatus?.label ?? null;
+  useEffect(() => {
+    onPositioned();
+  }, [statusLabel, onPositioned]);
+
   return (
-    <div
-      ref={cursorRef}
-      className="flock-persona-cursor"
-      data-testid="persona-cursor"
-      data-persona-slug={slug}
-      data-activity={activity}
-    >
-      <div className="flock-persona-cursor__bob">
-        <AgentCursorGlyph color={color} />
-        {/*
-          Hover-revealed name chip (owner 2026-08-25). MUST stay the glyph's
-          immediate next sibling — pointer-presence.css reveals it with an
-          adjacent-sibling selector off the glyph's :hover. Its own class,
-          not the humans' .flock-pointer-cursor__label, whose name tag stays
-          always-on.
-        */}
-        {isPillStyle ? (
-          /*
-            Audit proposal: an always-on pill just below-right of the tip,
-            carrying the agent's thumbnail and name.
-          */
-          <span className="flock-persona-cursor__pill">
-            <AgentPresencePill name={name} color={color} avatar={avatar} />
-          </span>
-        ) : (
-          <span className="flock-persona-cursor__label" style={{ backgroundColor: color }}>
-            {name}
-          </span>
-        )}
-        {activity !== "hidden" && (
-          /*
-            Status badge at the cursor — the facepile PersonaStatusDot's
-            exact color/pulse grammar: amber while reading, violet while
-            thinking (a pending call) AND through the dwell/select beats
-            (the bounded post-run presentation before the cursor fades).
-          */
-          <span
-            className={cn(
-              "flock-persona-cursor__badge animate-pulse",
-              activity === "reading" ? "bg-amber-500" : "bg-violet-500",
-            )}
-            data-testid="persona-cursor-badge"
-            data-status={activity}
-            aria-hidden
-          />
-        )}
+    <>
+      <div
+        ref={outlineRef}
+        className="flock-persona-outline"
+        style={{ borderColor: color }}
+        data-testid="persona-outline"
+        data-persona-slug={slug}
+      />
+      <div
+        ref={cursorRef}
+        className="flock-persona-cursor"
+        style={{ zIndex }}
+        data-testid="persona-cursor"
+        data-persona-slug={slug}
+        data-activity={activity}
+      >
+        <div className="flock-persona-cursor__body">
+          <AgentPointer color={color} />
+          {presenceStatus !== null && (
+            <span className="flock-persona-cursor__pill">
+              <AgentPresencePill
+                name={name}
+                color={color}
+                avatar={avatar}
+                status={presenceStatus.label}
+                isWorking={presenceStatus.isWorking}
+              />
+            </span>
+          )}
+        </div>
       </div>
-    </div>
+    </>
   );
 }

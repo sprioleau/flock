@@ -8,6 +8,7 @@ import {
   getPresentationPhase,
   getPresentationRemainingMs,
   PRESENTATION_WINDOW_MS,
+  stackPresencePills,
 } from "./persona-cursor-helpers";
 
 describe("extractPersonaSlugFromPresenceUserId", () => {
@@ -219,5 +220,50 @@ describe("getMsUntilPresentationPhaseChange", () => {
     expect(
       getMsUntilPresentationPhaseChange({ findingCreatedAtMs: 0, nowMs: CREATED_AT_MS }),
     ).toBeNull();
+  });
+});
+
+describe("stackPresencePills", () => {
+  it("drops a pill below another it would cover and leaves clear pills alone", () => {
+    const offsets = stackPresencePills({
+      pills: [
+        { id: "builtin/tone-police", left: 100, top: 100, width: 200, height: 40 },
+        { id: "builtin/qa-reviewer", left: 140, top: 110, width: 200, height: 40 },
+        { id: "builtin/date-checker", left: 700, top: 100, width: 200, height: 40 },
+      ],
+      gapPx: 6,
+    });
+    expect(offsets.get("builtin/date-checker")).toBe(0);
+    expect(offsets.get("builtin/qa-reviewer")).toBe(0);
+    /* tone-police sorts after qa-reviewer, so it is the one that moves */
+    expect(offsets.get("builtin/tone-police")).toBe(110 + 40 + 6 - 100);
+  });
+
+  it("keeps stacking when the first move lands on a third pill", () => {
+    const offsets = stackPresencePills({
+      pills: [
+        { id: "a", left: 0, top: 0, width: 100, height: 40 },
+        { id: "b", left: 0, top: 46, width: 100, height: 40 },
+        { id: "c", left: 10, top: 5, width: 100, height: 40 },
+      ],
+      gapPx: 6,
+    });
+    expect(offsets.get("c")).toBe(46 + 40 + 6 - 5);
+  });
+
+  it("moves a pill off another agent's pointer but not off its own", () => {
+    const offsets = stackPresencePills({
+      pills: [
+        { id: "a", left: 30, top: 40, width: 200, height: 40 },
+        { id: "b", left: 330, top: 40, width: 200, height: 40 },
+      ],
+      pointers: [
+        { id: "a", left: 0, top: 0, width: 40, height: 46 },
+        { id: "z", left: 340, top: 20, width: 40, height: 46 },
+      ],
+      gapPx: 6,
+    });
+    expect(offsets.get("a")).toBe(0);
+    expect(offsets.get("b")).toBe(20 + 46 + 6 - 40);
   });
 });

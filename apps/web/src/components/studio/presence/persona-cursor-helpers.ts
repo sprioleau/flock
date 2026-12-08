@@ -151,3 +151,68 @@ export function getMsUntilPresentationPhaseChange({
   const nextBoundaryAtMs = phase === "dwell" ? Math.min(dwellEndsAtMs, windowEndsAtMs) : windowEndsAtMs;
   return Math.max(1, nextBoundaryAtMs - nowMs);
 }
+
+/*
+  A label pill's resting box in overlay pixels, before any stacking offset.
+*/
+export interface PresencePillBox {
+  id: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/*
+  Several agents at once: pills must never sit on top of each other. Pills
+  are placed in a stable order (by id, so a pill never jumps over another as
+  they glide) and each one that would overlap an already placed pill drops
+  below it, with a small gap. Other agents' pointers are obstacles too (a
+  pill never hides under another agent's arrow); a pill ignores its own
+  pointer, which it tucks under by design. Returns the vertical offset per
+  pill id; 0 means it stays where its cursor put it.
+*/
+export function stackPresencePills({
+  pills,
+  pointers = [],
+  gapPx,
+}: {
+  pills: readonly PresencePillBox[];
+  pointers?: readonly PresencePillBox[];
+  gapPx: number;
+}): Map<string, number> {
+  const offsets = new Map<string, number>();
+  const placed: Array<{ id: string; left: number; top: number; right: number; bottom: number }> =
+    pointers.map((pointer) => ({
+      id: pointer.id,
+      left: pointer.left,
+      top: pointer.top,
+      right: pointer.left + pointer.width,
+      bottom: pointer.top + pointer.height,
+    }));
+  const ordered = [...pills].sort((first, second) => (first.id < second.id ? -1 : first.id > second.id ? 1 : 0));
+  for (const pill of ordered) {
+    let top = pill.top;
+    let hasMoved = true;
+    while (hasMoved) {
+      hasMoved = false;
+      for (const box of placed) {
+        if (box.id === pill.id) {
+          continue;
+        }
+        const isOverlapping =
+          pill.left < box.right + gapPx &&
+          pill.left + pill.width + gapPx > box.left &&
+          top < box.bottom + gapPx &&
+          top + pill.height + gapPx > box.top;
+        if (isOverlapping) {
+          top = box.bottom + gapPx;
+          hasMoved = true;
+        }
+      }
+    }
+    placed.push({ id: pill.id, left: pill.left, top, right: pill.left + pill.width, bottom: top + pill.height });
+    offsets.set(pill.id, top - pill.top);
+  }
+  return offsets;
+}

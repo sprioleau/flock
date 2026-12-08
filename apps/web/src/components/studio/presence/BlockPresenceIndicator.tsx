@@ -6,7 +6,6 @@ import { AgentAvatar, usePersonaAvatars } from "@/components/studio/personas/Age
 import { FINDING_DWELL_MS } from "@/lib/personas/finding-presentation";
 import { useOptionalPresenceRoster, type PresenceRosterEntry } from "@/lib/presence";
 import { cn } from "@/lib/utils";
-import { AgentPresencePill, useIsPillPresenceStyle } from "./AgentPresencePill";
 import { extractPersonaSlugFromPresenceUserId } from "./persona-cursor-helpers";
 
 /*
@@ -156,7 +155,6 @@ export function BlockPresenceIndicator({
     return slug !== null && entry.isOnline && isOnThisBlock ? [slug] : [];
   });
   const avatarsBySlug = usePersonaAvatars(personaSlugsHere);
-  const isPillStyle = useIsPillPresenceStyle();
 
   if (roster === null) {
     return null;
@@ -194,37 +192,12 @@ export function BlockPresenceIndicator({
           className={cn(
             "absolute inset-0 rounded-[3px] border-2",
             !primary.isEditingHere && "opacity-40",
-            primary.isEditingHere &&
-              primary.entry.data.isAgent === true &&
-              !isPillStyle &&
-              "animate-pulse",
+            primary.isEditingHere && primary.entry.data.isAgent === true && "animate-pulse",
           )}
           style={{ borderColor: primary.entry.data.color }}
           data-presence-strength={primary.isEditingHere ? "editing" : "selected"}
         />
       )}
-      {isPillStyle ? (
-        /*
-          Audit proposal: pills ride just below the block's bottom-right
-          corner, one per visitor, overlapping slightly when several cluster.
-        */
-        <div className="absolute top-full right-0 mt-1 flex max-w-full -space-x-1.5">
-          {visitors.map(({ entry, isEditingHere }) => {
-            const slug = extractPersonaSlugFromPresenceUserId(entry.userId);
-            return (
-              <AgentPresencePill
-                key={entry.userId}
-                name={entry.data.name}
-                color={entry.data.color}
-                avatar={slug !== null ? avatarsBySlug.get(slug) : undefined}
-                label={entry.data.isAgent === true && isEditingHere ? `${entry.data.name} · editing` : entry.data.name}
-                isMuted={!isEditingHere}
-                className="ring-2 ring-white"
-              />
-            );
-          })}
-        </div>
-      ) : (
       <div className="absolute -top-2 right-1 flex max-w-full gap-1">
         {visitors.map(({ entry, isEditingHere }) => (
           <span
@@ -253,7 +226,6 @@ export function BlockPresenceIndicator({
           </span>
         ))}
       </div>
-      )}
     </div>
   );
 }
