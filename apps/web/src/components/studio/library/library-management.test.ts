@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   buildAssetDeleteRefusalMessage,
+  findAssetIdByUrl,
   resolveAssetRenameCommit,
+  shouldOfferViewUploaded,
 } from "./library-management";
 
 /*
@@ -81,5 +83,24 @@ describe("buildAssetDeleteRefusalMessage", () => {
     expect(message).toBe(
       "We couldn’t check which drafts use “hero.png”, so it wasn’t deleted. Try again in a moment.",
     );
+  });
+});
+
+describe("after an upload lands", () => {
+  it("offers View in Uploaded only from a tab that cannot show the new image", () => {
+    expect(shouldOfferViewUploaded("all")).toBe(false);
+    expect(shouldOfferViewUploaded("uploaded")).toBe(false);
+    expect(shouldOfferViewUploaded("generated")).toBe(true);
+    expect(shouldOfferViewUploaded("logo")).toBe(true);
+  });
+
+  it("finds the new image by its address once the library row arrives", () => {
+    const assets = [
+      { _id: "a1", url: "https://storage.test/one" },
+      { _id: "a2", url: "https://storage.test/two" },
+    ];
+    expect(findAssetIdByUrl(assets, "https://storage.test/two")).toBe("a2");
+    expect(findAssetIdByUrl(assets, "https://storage.test/three")).toBeNull();
+    expect(findAssetIdByUrl(assets, null)).toBeNull();
   });
 });

@@ -4,6 +4,7 @@ import { Fragment, useState } from "react";
 import { PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { UnderlineTab } from "@/components/ui/underline-tab";
 import { getBlockDisplayLabel } from "@/lib/block-display-label";
 import { useEditorStore } from "@/lib/editor-store";
 import { getAncestorIds } from "@/lib/get-ancestor-ids";
@@ -193,22 +194,13 @@ function RightRailTabButton({
   onSelect: () => void;
 }) {
   return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={isActive}
-      tabIndex={isReachable ? 0 : -1}
-      onClick={onSelect}
-      className={cn(
-        "flex-1 cursor-pointer rounded-t-md border-b-2 px-3 text-sm font-medium transition-colors",
-        isActive
-          ? "border-primary text-foreground"
-          : "border-transparent text-muted-foreground hover:text-foreground",
-      )}
-      data-testid={`right-rail-tab-${label.toLowerCase()}`}
-    >
-      {label}
-    </button>
+    <UnderlineTab
+      label={label}
+      isActive={isActive}
+      isReachable={isReachable}
+      onSelect={onSelect}
+      testId={`right-rail-tab-${label.toLowerCase()}`}
+    />
   );
 }
 

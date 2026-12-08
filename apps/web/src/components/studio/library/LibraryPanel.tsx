@@ -1,7 +1,6 @@
 "use client";
 
-import { importImageFromUrl as importImageFromUrlRequest } from "@/lib/import-image-from-url";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { CheckIcon, ImagesIcon, LinkIcon, Loader2, PencilIcon, Trash2Icon, Upload } from "lucide-react";
 import { api } from "@convex/_generated/api";
@@ -27,6 +26,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { toast } from "@/components/ui/toast";
+import { UnderlineTab } from "@/components/ui/underline-tab";
+import { importImageFromUrl as importImageFromUrlRequest } from "@/lib/import-image-from-url";
 import { cn } from "@/lib/utils";
 import { useEditorStore } from "@/lib/editor-store";
 import { useUiSurfaceOpenRequest } from "@/lib/ui-surfaces";
@@ -35,7 +36,9 @@ import { formatRelativeTime } from "../history/history-grouping";
 import { buildLibraryInsertPlan } from "./library-insert";
 import {
   buildAssetDeleteRefusalMessage,
+  findAssetIdByUrl,
   resolveAssetRenameCommit,
+  shouldOfferViewUploaded,
   type AssetDeleteRefusal,
 } from "./library-management";
 import { useUploadImageAsset } from "./use-upload-image-asset";
@@ -115,6 +118,12 @@ export function LibraryPanel({
 
   const [isOpen, setIsOpen] = useState(false);
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
+  /*
+    The newest upload or URL import, for the "View in Uploaded" call to
+    action, and the one waiting to be highlighted once its row arrives.
+  */
+  const [lastUploadedUrl, setLastUploadedUrl] = useState<string | null>(null);
+  const [highlightUrl, setHighlightUrl] = useState<string | null>(null);
   const [selectedAssetId, setSelectedAssetId] = useState<Id<"assets"> | null>(null);
   const { isUploading, uploadImageAsset } = useUploadImageAsset();
   const uploadInputRef = useRef<HTMLInputElement>(null);
@@ -150,11 +159,47 @@ export function LibraryPanel({
   );
   const selectedAsset = visibleAssets.find((asset) => asset._id === selectedAssetId) ?? null;
 
+  /*
+    "View in Uploaded" switches tabs before Convex may have delivered the new
+    row, so the highlight waits for it, then selects and reveals the card.
+  */
+  const highlightAssetId = findAssetIdByUrl(assets ?? [], highlightUrl);
+  const [revealAssetId, setRevealAssetId] = useState<Id<"assets"> | null>(null);
+  if (highlightAssetId !== null) {
+    setRevealAssetId(highlightAssetId);
+    setSelectedAssetId(highlightAssetId);
+    setHighlightUrl(null);
+  }
+  useEffect(() => {
+    if (revealAssetId === null) {
+      return;
+    }
+    document
+      .querySelector(`[data-testid="library-asset-${revealAssetId}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [revealAssetId]);
+
+  /*
+    The library stays on the tab the person is on. When that tab cannot show
+    the new image, a call to action offers to go to it.
+  */
+  function noteUploaded(url: string): void {
+    setLastUploadedUrl(shouldOfferViewUploaded(kindFilter) ? url : null);
+  }
+
+  function viewLastUploaded(): void {
+    setKindFilter("uploaded");
+    setHighlightUrl(lastUploadedUrl);
+    setLastUploadedUrl(null);
+  }
+
   const handleOpenChange = (nextIsOpen: boolean): void => {
     setIsOpen(nextIsOpen);
     if (nextIsOpen) {
       setKindFilter("all");
       setSelectedAssetId(null);
+      setLastUploadedUrl(null);
+      setHighlightUrl(null);
       setIsImportPopoverOpen(false);
       setImportUrlDraft("");
       setRenamingAssetId(null);
@@ -266,9 +311,10 @@ export function LibraryPanel({
   */
   const uploadFilesToLibrary = async (files: readonly File[]): Promise<void> => {
     let uploadedCount = 0;
+    let lastUrl: string | null = null;
     for (const file of files) {
       try {
-        await uploadImageAsset(file);
+        lastUrl = (await uploadImageAsset(file)).url;
         uploadedCount += 1;
       } catch (error) {
         toast.error(`Couldn't upload ${file.name}`, {
@@ -276,14 +322,10 @@ export function LibraryPanel({
         });
       }
     }
-    if (uploadedCount === 0) {
+    if (uploadedCount === 0 || lastUrl === null) {
       return;
     }
-    /*
-      A filter that would hide the fresh upload defeats "it appears right
-      away" — widen to All so the new asset is visible immediately.
-    */
-    setKindFilter((current) => (current === "all" || current === "uploaded" ? current : "all"));
+    noteUploaded(lastUrl);
     toast.success(
       uploadedCount === 1
         ? "Image added to your library"
@@ -308,7 +350,7 @@ export function LibraryPanel({
         toast.error("Couldn't import that image", { description: result.message });
         return;
       }
-      setKindFilter((current) => (current === "all" || current === "uploaded" ? current : "all"));
+      noteUploaded(result.url);
       setImportUrlDraft("");
       setIsImportPopoverOpen(false);
       toast.success("Image imported to your library");
@@ -353,39 +395,18 @@ export function LibraryPanel({
           className="max-h-[min(88vh,48rem)] grid-rows-[auto_auto_minmax(0,1fr)_auto]"
           data-testid="library-panel"
         >
+          {/*
+            Header: the title, then one row with the description and the
+            upload actions, so Upload image and From URL are there from every
+            tab. The kind tabs below share one baseline, like the editor
+            rail's Blocks and Properties.
+          */}
           <DialogHeader>
             <DialogTitle>Asset Library</DialogTitle>
-            <DialogDescription>
-              Every image you upload or generate, in one place.
-            </DialogDescription>
-          </DialogHeader>
-
-          {/*
-            Toolbar over the grid: kind filters on the left, Upload and From
-            URL on the right. From URL opens an inline row under the toolbar
-            that pushes the grid down, so it never covers the grid or the
-            empty-state sentence.
-          */}
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-center gap-1">
-              <div
-                className="flex flex-wrap items-center gap-1"
-                role="group"
-                aria-label="Filter by kind"
-              >
-                {FILTER_CHIPS.map((chip) => (
-                  <Button
-                    key={chip.value}
-                    variant={kindFilter === chip.value ? "secondary" : "ghost"}
-                    size="sm"
-                    aria-pressed={kindFilter === chip.value}
-                    onClick={() => setKindFilter(chip.value)}
-                    data-testid={`library-filter-${chip.value}`}
-                  >
-                    {chip.label}
-                  </Button>
-                ))}
-              </div>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+              <DialogDescription>
+                Every image you upload or generate, in one place.
+              </DialogDescription>
               <input
                 ref={uploadInputRef}
                 type="file"
@@ -406,7 +427,7 @@ export function LibraryPanel({
                   }
                 }}
               />
-              <div className="ml-auto flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5">
                 <Button
                   variant="outline"
                   size="sm"
@@ -436,6 +457,48 @@ export function LibraryPanel({
                 </Button>
               </div>
             </div>
+          </DialogHeader>
+
+          <div className="flex flex-col gap-2">
+            <div
+              className="flex h-10 items-stretch overflow-x-auto border-b"
+              role="tablist"
+              aria-label="Image kinds"
+            >
+              {FILTER_CHIPS.map((chip) => (
+                <UnderlineTab
+                  key={chip.value}
+                  label={chip.label}
+                  isActive={kindFilter === chip.value}
+                  className="px-2"
+                  onSelect={() => {
+                    setKindFilter(chip.value);
+                    setLastUploadedUrl(null);
+                  }}
+                  testId={`library-filter-${chip.value}`}
+                />
+              ))}
+            </div>
+            {lastUploadedUrl !== null ? (
+              <div
+                className="flex items-center justify-between gap-2 rounded-lg border bg-muted/40 py-1.5 pr-1.5 pl-3 text-sm"
+                role="status"
+                data-testid="library-upload-cta-row"
+              >
+                <span className="flex items-center gap-1.5">
+                  <CheckIcon className="size-4 text-success" aria-hidden="true" />
+                  Image uploaded
+                </span>
+                <Button
+                  variant="soft"
+                  size="sm"
+                  onClick={viewLastUploaded}
+                  data-testid="library-upload-cta"
+                >
+                  View in Uploaded
+                </Button>
+              </div>
+            ) : null}
             {isImportPopoverOpen ? (
               <div
                 id="library-import-url-row"

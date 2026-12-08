@@ -76,3 +76,28 @@ function formatDraftUsage(refusal: AssetDeleteRefusal): string | null {
   const leadingParts = parts.slice(0, -1);
   return leadingParts.length === 0 ? lastPart : `${leadingParts.join(", ")} and ${lastPart}`;
 }
+
+/*
+  After an upload or URL import lands, the library stays on the tab the
+  person was on. If that tab cannot show the new image (it files as
+  "uploaded"), they get a small "View in Uploaded" call to action instead.
+  Returns whether that call to action should show.
+*/
+export function shouldOfferViewUploaded(kindFilter: string): boolean {
+  return kindFilter !== "all" && kindFilter !== "uploaded";
+}
+
+/*
+  The library row for a just-uploaded image, matched by its serving URL
+  (the upload paths return the URL, not the row id). Null until Convex
+  reactivity has delivered the row.
+*/
+export function findAssetIdByUrl<Id>(
+  assets: readonly { _id: Id; url: string }[],
+  url: string | null,
+): Id | null {
+  if (url === null) {
+    return null;
+  }
+  return assets.find((asset) => asset.url === url)?._id ?? null;
+}
