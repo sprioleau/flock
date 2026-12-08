@@ -79,6 +79,8 @@
 }
 
 [data-inline-text-editor] .flock-color-a {
+  padding-inline: 2px;
+  border-radius: 2px;
   display: inline-block;
   font-weight: 600;
   line-height: 1;
@@ -161,3 +163,96 @@
  * and an inline style outranks the congruence CSS's per-block default. The
  * `[textalign="…"]` attribute selectors this file used to carry were a
  * workaround for that node view spreading raw node attrs onto the <h1>. */
+
+/*
+ * Compact toolbar pieces (owner review, 8 Dec 2026): section labels and
+ * size chips in the merged font control, Text / Highlight tabs in the
+ * merged color control, and the alignment segmented control centred
+ * beneath its button.
+ */
+
+[data-inline-text-editor] .flock-span-section-label {
+  margin: 4px 8px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--re-text-muted);
+}
+
+[data-inline-text-editor] .flock-size-chips {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+  padding: 2px 4px 4px;
+}
+
+[data-inline-text-editor] .flock-size-chip,
+[data-inline-text-editor] .flock-color-tab {
+  padding: 4px 6px;
+  border: none;
+  border-radius: var(--re-radius-sm);
+  background: transparent;
+  color: var(--re-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+[data-inline-text-editor] .flock-size-chip:hover,
+[data-inline-text-editor] .flock-color-tab:hover,
+[data-inline-text-editor] .flock-size-chip[data-active],
+[data-inline-text-editor] .flock-color-tab[data-active] {
+  background: var(--re-hover);
+}
+
+[data-inline-text-editor] .flock-color-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 2px 4px;
+  border-bottom: 1px solid var(--re-separator);
+}
+
+[data-inline-text-editor] .flock-color-tab {
+  flex: 1;
+}
+
+[data-inline-text-editor] .flock-color-tab[data-active] {
+  font-weight: 600;
+}
+
+[data-inline-text-editor] .flock-span-popover.flock-align-popover {
+  left: 50%;
+  min-width: 0;
+  transform: translateX(-50%);
+}
+
+[data-inline-text-editor] .flock-align-segments {
+  display: flex;
+  gap: 2px;
+}
+
+[data-inline-text-editor] .flock-align-segment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: var(--re-radius-sm);
+  background: transparent;
+  color: var(--re-text);
+  cursor: pointer;
+}
+
+[data-inline-text-editor] .flock-align-segment:hover,
+[data-inline-text-editor] .flock-align-segment[data-active] {
+  background: var(--re-hover);
+}
+
+[data-inline-text-editor] .flock-align-segment:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+[data-inline-text-editor] .flock-align-segment svg {
+  width: 16px;
+  height: 16px;
+}

@@ -4,13 +4,13 @@ import {
   AlignCenterIcon,
   AlignLeftIcon,
   AlignRightIcon,
-  BubbleMenuItem,
   useBubbleMenuContext,
 } from "@react-email/editor/ui";
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
-import type { ReactNode } from "react";
+import { useCallback, useRef, type ReactNode } from "react";
 import type { TextAlign } from "@flock/email-sdk";
+import { SpanControlShell } from "./span-style-controls";
 
 /*
   Per-paragraph alignment controls for the inline-editor bubble menu.
@@ -24,7 +24,8 @@ import type { TextAlign } from "@flock/email-sdk";
 
   Resend's pre-wired BubbleMenu.Align* buttons are NOT used: they are bound
   to Resend's `alignment` attr (its AlignmentAttribute extension, disabled in
-  our schema). These compose the same BubbleMenuItem primitive, so the look
+  our schema). The control composes the same BubbleMenuItem primitive (via
+  SpanControlShell), so the look
   (and the --re-*→shadcn contrast remap in inline-text-editor.css) matches
   the B/I/U/S buttons for free.
 
@@ -61,14 +62,48 @@ function toggleNodeTextAlign(editor: Editor, align: TextAlign): void {
 
 const ALIGNMENT_OPTIONS: ReadonlyArray<{
   align: TextAlign;
-  name: string;
+  label: string;
   icon: ReactNode;
 }> = [
-  { align: "left", name: "align-left", icon: <AlignLeftIcon /> },
-  { align: "center", name: "align-center", icon: <AlignCenterIcon /> },
-  { align: "right", name: "align-right", icon: <AlignRightIcon /> },
+  { align: "left", label: "Left", icon: <AlignLeftIcon /> },
+  { align: "center", label: "Center", icon: <AlignCenterIcon /> },
+  { align: "right", label: "Right", icon: <AlignRightIcon /> },
 ];
 
+/*
+  The option the arrow keys land on from `index`, wrapping at the ends.
+*/
+export function getNextAlignmentIndex({
+  index,
+  key,
+  count,
+}: {
+  index: number;
+  key: string;
+  count: number;
+}): number | null {
+  if (key === "ArrowRight" || key === "ArrowDown") {
+    return (index + 1) % count;
+  }
+  if (key === "ArrowLeft" || key === "ArrowUp") {
+    return (index - 1 + count) % count;
+  }
+  if (key === "Home") {
+    return 0;
+  }
+  if (key === "End") {
+    return count - 1;
+  }
+  return null;
+}
+
+/*
+  ONE alignment button showing the current alignment's icon (owner review,
+  8 Dec 2026: three buttons made the toolbar too wide). It opens a small
+  segmented control centred beneath it. Arrow keys move within it, Enter or
+  Space picks, Escape returns to the button. Picking the active alignment
+  again clears it back to the block's own alignment.
+*/
 export function AlignmentControls() {
   const { editor } = useBubbleMenuContext();
   const activeAlign = useEditorState({
@@ -82,27 +117,80 @@ export function AlignmentControls() {
       return null;
     },
   });
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const shownOption =
+    ALIGNMENT_OPTIONS.find((option) => option.align === activeAlign) ?? ALIGNMENT_OPTIONS[0]!;
+  const activeIndex = Math.max(
+    0,
+    ALIGNMENT_OPTIONS.findIndex((option) => option.align === shownOption.align),
+  );
+
+  /*
+    Focus the current option when the control opens (a stable callback, so
+    it runs on mount only, not on every editor update).
+  */
+  const focusActiveOption = useCallback(
+    (element: HTMLDivElement | null) => {
+      if (element !== null) {
+        queueMicrotask(() => optionRefs.current[activeIndex]?.focus());
+      }
+    },
+    [activeIndex],
+  );
 
   return (
-    <>
-      {ALIGNMENT_OPTIONS.map(({ align, name, icon }) => (
-        <BubbleMenuItem
-          key={align}
-          name={name}
-          isActive={activeAlign === align}
-          onCommand={() => {
-            if (editor !== null) {
-              toggleNodeTextAlign(editor, align);
+    <SpanControlShell
+      name="Alignment"
+      label={`Alignment: ${activeAlign === null ? "Default" : shownOption.label}`}
+      isActive={activeAlign !== null}
+      trigger={shownOption.icon}
+      popoverClassName="flock-align-popover"
+    >
+      {(close) => (
+        <div
+          role="radiogroup"
+          aria-label="Alignment"
+          className="flock-align-segments"
+          ref={focusActiveOption}
+          onKeyDown={(event) => {
+            const index = optionRefs.current.findIndex((element) => element === document.activeElement);
+            const next = getNextAlignmentIndex({
+              index: index < 0 ? activeIndex : index,
+              key: event.key,
+              count: ALIGNMENT_OPTIONS.length,
+            });
+            if (next !== null) {
+              event.preventDefault();
+              optionRefs.current[next]?.focus();
             }
           }}
-          /*
-            Keep the editor's selection: never let the trigger steal focus.
-          */
-          onPointerDown={(event) => event.preventDefault()}
         >
-          {icon}
-        </BubbleMenuItem>
-      ))}
-    </>
+          {ALIGNMENT_OPTIONS.map(({ align, label, icon }, index) => (
+            <button
+              key={align}
+              ref={(element) => {
+                optionRefs.current[index] = element;
+              }}
+              type="button"
+              role="radio"
+              aria-checked={activeAlign === align}
+              aria-label={label}
+              tabIndex={index === activeIndex ? 0 : -1}
+              className="flock-align-segment"
+              data-active={activeAlign === align || undefined}
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => {
+                if (editor !== null) {
+                  toggleNodeTextAlign(editor, align);
+                }
+                close();
+              }}
+            >
+              {icon}
+            </button>
+          ))}
+        </div>
+      )}
+    </SpanControlShell>
   );
 }

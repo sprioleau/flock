@@ -387,7 +387,11 @@ function BlockSelectionHeader({ block, children }: { block: Block; children: Rea
     <span
       key="tag"
       ref={tagRef}
-      className="inline-flex h-[26px] shrink-0 select-none items-center self-start whitespace-nowrap rounded-[7px] bg-canvas-selection px-2 text-xs font-semibold text-canvas-selection-foreground shadow-sm"
+      /*
+        Hidden while the block's text is being edited, like the toolbar:
+        the formatting toolbar sits above the text and would cover it.
+      */
+      className="inline-flex h-[26px] shrink-0 select-none items-center self-start whitespace-nowrap rounded-[7px] bg-canvas-selection px-2 text-xs font-semibold text-canvas-selection-foreground shadow-sm in-data-editing:hidden"
       data-testid={`block-tag-${block.id}`}
       data-side={placement.tag}
     >

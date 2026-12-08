@@ -8,7 +8,7 @@ import {
 } from "@react-email/editor/ui";
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
-import { HighlighterIcon } from "lucide-react";
+import { EllipsisIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { EMAIL_SAFE_FONT_OPTIONS } from "./email-safe-fonts";
 
@@ -63,8 +63,17 @@ const HIGHLIGHT_COLOR_OPTIONS = [
 
 interface SpanControlShellProps {
   name: string;
+  /*
+    Accessible name when it should differ from `name` (which also keys
+    the item for the menu's styles).
+  */
+  label?: string;
   isActive: boolean;
   trigger: ReactNode;
+  /*
+    Extra class for the popover, e.g. to centre it under the trigger.
+  */
+  popoverClassName?: string;
   /*
     Popover content; call `close` after applying a selection.
   */
@@ -77,9 +86,17 @@ interface SpanControlShellProps {
   Escape (capture-phase, stopping propagation so an open popover swallows
   the Escape instead of the editor committing the session).
 */
-function SpanControlShell({ name, isActive, trigger, children }: SpanControlShellProps) {
+export function SpanControlShell({
+  name,
+  label,
+  isActive,
+  trigger,
+  popoverClassName,
+  children,
+}: SpanControlShellProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) {
@@ -95,6 +112,13 @@ function SpanControlShell({ name, isActive, trigger, children }: SpanControlShel
       if (event.key === "Escape") {
         event.stopPropagation();
         setIsOpen(false);
+        /*
+          Back to the button the popover came from, so the keyboard user
+          is never stranded.
+        */
+        if (containerRef.current?.contains(document.activeElement) === true) {
+          triggerRef.current?.focus();
+        }
       }
     };
     document.addEventListener("pointerdown", handlePointerDown, true);
@@ -108,7 +132,10 @@ function SpanControlShell({ name, isActive, trigger, children }: SpanControlShel
   return (
     <div ref={containerRef} className="flock-span-control">
       <BubbleMenuItem
+        ref={triggerRef}
         name={name}
+        aria-label={label ?? name}
+        aria-expanded={isOpen}
         isActive={isActive || isOpen}
         onCommand={() => setIsOpen((wasOpen) => !wasOpen)}
         /*
@@ -118,7 +145,11 @@ function SpanControlShell({ name, isActive, trigger, children }: SpanControlShel
       >
         {trigger}
       </BubbleMenuItem>
-      {isOpen && <div className="flock-span-popover">{children(() => setIsOpen(false))}</div>}
+      {isOpen && (
+        <div className={popoverClassName === undefined ? "flock-span-popover" : `flock-span-popover ${popoverClassName}`}>
+          {children(() => setIsOpen(false))}
+        </div>
+      )}
     </div>
   );
 }
@@ -130,7 +161,7 @@ interface OptionRowProps {
   children: ReactNode;
 }
 
-function OptionRow({ isActive, onSelect, style, children }: OptionRowProps) {
+export function OptionRow({ isActive, onSelect, style, children }: OptionRowProps) {
   return (
     <button
       type="button"
@@ -192,28 +223,48 @@ function useSpanStyleState(editor: Editor) {
   });
 }
 
-export function FontFamilySelector() {
+/*
+  Font family and size in ONE compact control ("Inter · 12"), to keep the
+  toolbar narrow. Its popover lists the fonts, then the sizes as chips.
+*/
+export function FontControl() {
   const { editor } = useBubbleMenuContext();
-  const { fontFamily } = useSpanStyleState(editor);
+  const { fontFamily, fontSize } = useSpanStyleState(editor);
   const activeOption = EMAIL_SAFE_FONT_OPTIONS.find((option) => option.value === fontFamily);
+  /*
+    "Aa" stands in for the block's own font, so an untouched selection
+    reads "Aa · 12" rather than spelling out a placeholder.
+  */
+  const familyLabel = activeOption?.label.split(",")[0]?.split(" ")[0] ?? "Aa";
+  const sizeLabel = fontSize?.replace("px", "");
+  const triggerText = sizeLabel === undefined ? familyLabel : `${familyLabel} · ${sizeLabel}`;
 
-  const selectFont = ({ value, close }: { value: string | undefined; close: () => void }) => {
+  const selectFont = (value: string | undefined) => {
     if (value === undefined) {
       editor.chain().focus().unsetFontFamily().run();
     } else {
       editor.chain().focus().setFontFamily(value).run();
     }
-    close();
+  };
+  const selectSize = (value: string | undefined) => {
+    if (value === undefined) {
+      editor.chain().focus().unsetFontSize().run();
+    } else {
+      editor.chain().focus().setFontSize(value).run();
+    }
   };
 
   return (
     <SpanControlShell
-      name="Font family"
-      isActive={fontFamily !== undefined}
+      name="Font"
+      label={`Font and size: ${activeOption?.label ?? "default font"}, ${
+        sizeLabel === undefined ? "default size" : `${sizeLabel} px`
+      }`}
+      isActive={fontFamily !== undefined || fontSize !== undefined}
       trigger={
         <span className="flock-span-trigger-label">
           <span style={activeOption !== undefined ? { fontFamily: activeOption.value } : undefined}>
-            {activeOption?.label ?? "Font"}
+            {triggerText}
           </span>
           <ChevronDownIcon width={12} height={12} />
         </span>
@@ -221,9 +272,13 @@ export function FontFamilySelector() {
     >
       {(close) => (
         <>
+          <p className="flock-span-section-label">Font</p>
           <OptionRow
             isActive={fontFamily === undefined}
-            onSelect={() => selectFont({ value: undefined, close })}
+            onSelect={() => {
+              selectFont(undefined);
+              close();
+            }}
           >
             Default
           </OptionRow>
@@ -231,150 +286,183 @@ export function FontFamilySelector() {
             <OptionRow
               key={option.value}
               isActive={option.value === fontFamily}
-              onSelect={() => selectFont({ value: option.value, close })}
+              onSelect={() => {
+                selectFont(option.value);
+                close();
+              }}
               style={{ fontFamily: option.value }}
             >
               {option.label}
             </OptionRow>
           ))}
-        </>
-      )}
-    </SpanControlShell>
-  );
-}
-
-export function FontSizeSelector() {
-  const { editor } = useBubbleMenuContext();
-  const { fontSize } = useSpanStyleState(editor);
-
-  const selectSize = ({ value, close }: { value: string | undefined; close: () => void }) => {
-    if (value === undefined) {
-      editor.chain().focus().unsetFontSize().run();
-    } else {
-      editor.chain().focus().setFontSize(value).run();
-    }
-    close();
-  };
-
-  return (
-    <SpanControlShell
-      name="Font size"
-      isActive={fontSize !== undefined}
-      trigger={
-        <span className="flock-span-trigger-label">
-          <span>{fontSize !== undefined ? fontSize.replace("px", "") : "Size"}</span>
-          <ChevronDownIcon width={12} height={12} />
-        </span>
-      }
-    >
-      {(close) => (
-        <>
-          <OptionRow
-            isActive={fontSize === undefined}
-            onSelect={() => selectSize({ value: undefined, close })}
-          >
-            Default
-          </OptionRow>
-          {FONT_SIZE_OPTIONS.map((option) => (
-            <OptionRow
-              key={option}
-              isActive={option === fontSize}
-              onSelect={() => selectSize({ value: option, close })}
+          <p className="flock-span-section-label">Size</p>
+          <div className="flock-size-chips">
+            <button
+              type="button"
+              className="flock-size-chip"
+              data-active={fontSize === undefined || undefined}
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => {
+                selectSize(undefined);
+                close();
+              }}
             >
-              {option.replace("px", "")} px
-            </OptionRow>
-          ))}
+              Auto
+            </button>
+            {FONT_SIZE_OPTIONS.map((option) => (
+              <button
+                key={option}
+                type="button"
+                className="flock-size-chip"
+                data-active={option === fontSize || undefined}
+                aria-label={`${option.replace("px", "")} px`}
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  selectSize(option);
+                  close();
+                }}
+              >
+                {option.replace("px", "")}
+              </button>
+            ))}
+          </div>
         </>
       )}
     </SpanControlShell>
   );
 }
 
-export function TextColorSelector() {
+type ColorTab = "text" | "highlight";
+
+/*
+  Text color and highlight in ONE button. The "A" carries the text color as
+  its underline and sits on the highlight color. Its popover has Text and
+  Highlight tabs over the same swatch grid.
+*/
+export function ColorControl() {
   const { editor } = useBubbleMenuContext();
-  const { color } = useSpanStyleState(editor);
+  const { color, highlightColor } = useSpanStyleState(editor);
+  const [tab, setTab] = useState<ColorTab>("text");
 
-  const selectColor = ({ value, close }: { value: string | undefined; close: () => void }) => {
-    if (value === undefined) {
-      editor.chain().focus().unsetColor().run();
-    } else {
-      editor.chain().focus().setColor(value).run();
-    }
-    close();
-  };
-
-  return (
-    <SpanControlShell
-      name="Text color"
-      isActive={color !== undefined}
-      trigger={
-        <span className="flock-span-trigger-label">
-          <span className="flock-color-a" style={{ borderBottomColor: color ?? "currentColor" }}>
-            A
-          </span>
-          <ChevronDownIcon width={12} height={12} />
-        </span>
+  const applyColor = (value: string | undefined) => {
+    if (tab === "text") {
+      if (value === undefined) {
+        editor.chain().focus().unsetColor().run();
+      } else {
+        editor.chain().focus().setColor(value).run();
       }
-    >
-      {(close) => (
-        <>
-          <SwatchGrid
-            colors={TEXT_COLOR_OPTIONS}
-            activeColor={color}
-            onSelect={(value) => selectColor({ value, close })}
-          />
-          <OptionRow
-            isActive={color === undefined}
-            onSelect={() => selectColor({ value: undefined, close })}
-          >
-            Default
-          </OptionRow>
-        </>
-      )}
-    </SpanControlShell>
-  );
-}
-
-export function HighlightSelector() {
-  const { editor } = useBubbleMenuContext();
-  const { highlightColor } = useSpanStyleState(editor);
-
-  const selectColor = ({ value, close }: { value: string | undefined; close: () => void }) => {
+      return;
+    }
     if (value === undefined) {
       editor.chain().focus().unsetHighlight().run();
     } else {
       editor.chain().focus().setHighlight({ color: value }).run();
     }
-    close();
   };
 
   return (
     <SpanControlShell
-      name="Highlight"
-      isActive={highlightColor !== undefined}
+      name="Color"
+      label="Color and highlight"
+      isActive={color !== undefined || highlightColor !== undefined}
       trigger={
         <span className="flock-span-trigger-label">
-          <HighlighterIcon
-            width={14}
-            height={14}
-            style={highlightColor !== undefined ? { color: highlightColor } : undefined}
-          />
-          <ChevronDownIcon width={12} height={12} />
+          <span
+            className="flock-color-a"
+            style={{
+              borderBottomColor: color ?? "currentColor",
+              backgroundColor: highlightColor,
+            }}
+          >
+            A
+          </span>
         </span>
       }
     >
       {(close) => (
         <>
-          <SwatchGrid
-            colors={HIGHLIGHT_COLOR_OPTIONS}
-            activeColor={highlightColor}
-            onSelect={(value) => selectColor({ value, close })}
-          />
+          <div role="tablist" aria-label="Color type" className="flock-color-tabs">
+            {(["text", "highlight"] as const).map((candidate) => (
+              <button
+                key={candidate}
+                type="button"
+                role="tab"
+                aria-selected={tab === candidate}
+                className="flock-color-tab"
+                data-active={tab === candidate || undefined}
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() => setTab(candidate)}
+              >
+                {candidate === "text" ? "Text" : "Highlight"}
+              </button>
+            ))}
+          </div>
+          <div role="tabpanel" aria-label={tab === "text" ? "Text color" : "Highlight color"}>
+            <SwatchGrid
+              colors={tab === "text" ? TEXT_COLOR_OPTIONS : HIGHLIGHT_COLOR_OPTIONS}
+              activeColor={tab === "text" ? color : highlightColor}
+              onSelect={(value) => {
+                applyColor(value);
+                close();
+              }}
+            />
+            <OptionRow
+              isActive={(tab === "text" ? color : highlightColor) === undefined}
+              onSelect={() => {
+                applyColor(undefined);
+                close();
+              }}
+            >
+              {tab === "text" ? "Default" : "None"}
+            </OptionRow>
+          </div>
+        </>
+      )}
+    </SpanControlShell>
+  );
+}
+
+/*
+  Underline and strikethrough, tucked behind one overflow button: Bold and
+  Italic stay on the toolbar, the rarer marks live here.
+*/
+export function MoreTextStylesControl() {
+  const { editor } = useBubbleMenuContext();
+  const marks = useEditorState({
+    editor,
+    selector: ({ editor: instance }) => ({
+      isUnderline: instance.isActive("underline"),
+      isStrike: instance.isActive("strike"),
+    }),
+  });
+
+  return (
+    <SpanControlShell
+      name="More text styles"
+      isActive={marks.isUnderline || marks.isStrike}
+      trigger={<EllipsisIcon width={14} height={14} />}
+    >
+      {(close) => (
+        <>
           <OptionRow
-            isActive={highlightColor === undefined}
-            onSelect={() => selectColor({ value: undefined, close })}
+            isActive={marks.isUnderline}
+            onSelect={() => {
+              editor.chain().focus().toggleUnderline().run();
+              close();
+            }}
+            style={{ textDecoration: "underline" }}
           >
-            None
+            Underline
+          </OptionRow>
+          <OptionRow
+            isActive={marks.isStrike}
+            onSelect={() => {
+              editor.chain().focus().toggleStrike().run();
+              close();
+            }}
+            style={{ textDecoration: "line-through" }}
+          >
+            Strikethrough
           </OptionRow>
         </>
       )}

@@ -35,11 +35,11 @@ import {
   type RemoteCursor,
 } from "./remote-cursors-extension";
 import {
-  FontFamilySelector,
-  FontSizeSelector,
-  HighlightSelector,
-  TextColorSelector,
-} from "./span-style-controls";
+  getInlineToolbarLayer,
+  getIsInInlineToolbarLayer,
+  useInlineToolbarFollowsScroll,
+} from "./inline-toolbar-layer";
+import { ColorControl, FontControl, MoreTextStylesControl } from "./span-style-controls";
 import { createTextBlockExtensions } from "./text-block-extensions";
 
 export interface InlineTextEditorProps {
@@ -306,11 +306,11 @@ function SyncedTextEditor({
   }, [blockId, dispatch, editorStoreApi]);
 
   /*
-    Commit-and-close on any pointerdown outside the block's wrapper. The
-    bubble menu, node selector, and link form all render INSIDE the wrapper
-    (the Tiptap bubble-menu plugin appends to the editor's parent element;
-    the Radix popovers are non-portaled), so interacting with them never
-    closes the session.
+    Commit-and-close on any pointerdown outside the block's wrapper and
+    outside the toolbar layer. The bubble menu lives in that layer (see
+    inline-toolbar-layer.ts) and its node selector, link form and span
+    popovers render inside the menu, so interacting with them never closes
+    the session.
   */
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
@@ -318,7 +318,7 @@ function SyncedTextEditor({
       if (wrapper === null || !(event.target instanceof Node)) {
         return;
       }
-      if (!wrapper.contains(event.target)) {
+      if (!wrapper.contains(event.target) && !getIsInInlineToolbarLayer(event.target)) {
         commitSession();
         stopTextEditing();
       }
@@ -326,6 +326,8 @@ function SyncedTextEditor({
     document.addEventListener("pointerdown", handlePointerDown, true);
     return () => document.removeEventListener("pointerdown", handlePointerDown, true);
   }, [commitSession, stopTextEditing]);
+
+  useInlineToolbarFollowsScroll();
 
   /*
     Safety net: whatever unmounts this editor (Escape, selection moving to
@@ -497,44 +499,39 @@ function SyncedTextEditor({
         }}
       >
         {/*
-          Screen size at any canvas zoom (owner review, 2026-12): the menu
-          lives inside the zoomed scene, so it is scaled back up by the
-          inverse zoom. Placed below the selection and grown from its top
-          centre, so the anchor point floating-ui computed stays put.
+          The toolbar lives in a top layer on <body> (owner review, 8 Dec
+          2026): outside the zoomed, clipped draft, so it renders at screen
+          size and may extend past the email and the draft card. It sits
+          above the selection and floating-ui flips it below only when there
+          is no room, so it never covers the text being edited.
+
+          Compact by design, about half its old width: Bold and Italic stay;
+          underline and strikethrough sit behind "More text styles"; font
+          and size share one control; text color and highlight share one
+          button; alignment is one button with a segmented popover.
         */}
-        <BubbleMenu.Root
-          placement="bottom"
-          className="origin-top scale-[calc(1/var(--canvas-zoom,1))]"
-        >
+        <BubbleMenu.Root placement="top" {...INLINE_TOOLBAR_LAYER_PROPS}>
           {/*
             Exactly the SDK's block vocabulary: P + H1-H3.
           */}
           <BubbleMenu.NodeSelector omit={["Bullet List", "Numbered List", "Quote", "Code"]} />
-          {/*
-            Exactly the SDK's mark set.
-          */}
           <BubbleMenu.ItemGroup>
             <BubbleMenu.Bold />
             <BubbleMenu.Italic />
-            <BubbleMenu.Underline />
-            <BubbleMenu.Strike />
+            <MoreTextStylesControl />
           </BubbleMenu.ItemGroup>
           {/*
             Span-level typography: the textStyle + highlight marks
-            (span-style-controls.tsx; popovers are non-portaled — see the
-            outside-pointerdown invariant above).
+            (span-style-controls.tsx; popovers render in place inside the
+            toolbar, which is inside the toolbar layer).
           */}
           <BubbleMenu.ItemGroup>
-            <FontFamilySelector />
-            <FontSizeSelector />
-            <TextColorSelector />
-            <HighlightSelector />
-          </BubbleMenu.ItemGroup>
-          {/*
-            Per-paragraph alignment: node attrs via the TextAlign extension
-            (content-level, rides the sync pipeline — NOT a block op).
-          */}
-          <BubbleMenu.ItemGroup>
+            <FontControl />
+            <ColorControl />
+            {/*
+              Per-paragraph alignment: node attrs via the TextAlign extension
+              (content-level, rides the sync pipeline — NOT a block op).
+            */}
             <AlignmentControls />
           </BubbleMenu.ItemGroup>
           <BubbleMenu.LinkSelector />
@@ -543,6 +540,13 @@ function SyncedTextEditor({
     </div>
   );
 }
+
+/*
+  BubbleMenu.Root forwards unknown props to Tiptap's BubbleMenu, which takes
+  `appendTo`, but its own prop types only list div attributes. Spread
+  through an untyped object so the layer reaches Tiptap.
+*/
+const INLINE_TOOLBAR_LAYER_PROPS = { appendTo: getInlineToolbarLayer } as object;
 
 /*
   Renderer constants mirrored from the SDK's TextBlockView (not exported):
