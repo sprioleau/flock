@@ -29,7 +29,7 @@ export function AppLogoMenu() {
   const sessionId = useSessionId();
   const createFlow = useMutation(api.flows.createFlow);
   const [isCreatingFlow, setIsCreatingFlow] = useState(false);
-  const { state, toggleSidebar } = useSidebar();
+  const { state, toggleSidebar, hasKeyboardShortcut } = useSidebar();
   const isCollapsed = state === "collapsed";
 
   async function startFlow() {
@@ -71,7 +71,7 @@ export function AppLogoMenu() {
         <DropdownMenuItem onClick={toggleSidebar}>
           <PanelLeftIcon />
           {isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          <DropdownMenuShortcut>⌘B</DropdownMenuShortcut>
+          {hasKeyboardShortcut && <DropdownMenuShortcut>⌘B</DropdownMenuShortcut>}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

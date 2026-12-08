@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 export default async function FlowPage({ params }: PageProps<"/flows/[flowId]">) {
   const { flowId } = await params;
   return (
-    <AppShell>
+    <AppShell isOverlay>
       <FlowEditor flowKey={flowId} />
     </AppShell>
   );

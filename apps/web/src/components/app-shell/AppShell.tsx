@@ -10,8 +10,12 @@ import { AppSidebar } from "./AppSidebar";
 */
 const SIDEBAR_COOKIE_NAME = "sidebar_state";
 
-export async function AppShell({ children }: { children: ReactNode }) {
+export async function AppShell({ children, isOverlay = false }: { children: ReactNode; isOverlay?: boolean }) {
   const cookieStore = await cookies();
   const isOpen = cookieStore.get(SIDEBAR_COOKIE_NAME)?.value !== "false";
-  return <AppSidebar isDefaultOpen={isOpen}>{children}</AppSidebar>;
+  return (
+    <AppSidebar isDefaultOpen={isOpen} isOverlay={isOverlay}>
+      {children}
+    </AppSidebar>
+  );
 }

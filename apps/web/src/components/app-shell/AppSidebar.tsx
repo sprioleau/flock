@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { activeBrandSectionSlug, BRAND_SECTIONS, type BrandSectionId } from "@/components/brand/brand-sections";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -107,11 +107,51 @@ const SIDEBAR_STYLE = {
   "--sidebar": "var(--background)",
 } as CSSProperties;
 
-export function AppSidebar({ children, isDefaultOpen }: { children: ReactNode; isDefaultOpen: boolean }) {
+export function AppSidebar({
+  children,
+  isDefaultOpen,
+  isOverlay = false,
+}: {
+  children: ReactNode;
+  isDefaultOpen: boolean;
+  /*
+    The editors: the sidebar stays at its icons and opens over the panels
+    beside it, so it never takes room from the canvas.
+  */
+  isOverlay?: boolean;
+}) {
   const pathname = usePathname();
+  const [isOverlayOpen, setIsOverlayOpen] = useState(false);
+  const sidebarRef = useRef<HTMLDivElement | null>(null);
+
+  /*
+    An open overlay closes on any click outside it and on leaving the page.
+  */
+  const [lastPathname, setLastPathname] = useState(pathname);
+  if (pathname !== lastPathname) {
+    setLastPathname(pathname);
+    setIsOverlayOpen(false);
+  }
+  useEffect(() => {
+    if (!isOverlayOpen) {
+      return;
+    }
+    function closeOnOutsidePointer(event: PointerEvent) {
+      const target = event.target as Node | null;
+      const isInsideSidebar = target !== null && sidebarRef.current?.contains(target) === true;
+      const isInsidePopup = target instanceof Element && target.closest("[data-slot$='-content'], [role='menu']") !== null;
+      if (!isInsideSidebar && !isInsidePopup) {
+        setIsOverlayOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    return () => document.removeEventListener("pointerdown", closeOnOutsidePointer);
+  }, [isOverlayOpen]);
+
+  const overlayProps = isOverlay ? { open: isOverlayOpen, onOpenChange: setIsOverlayOpen } : { defaultOpen: isDefaultOpen };
   return (
-    <SidebarProvider defaultOpen={isDefaultOpen} style={SIDEBAR_STYLE} className="h-dvh min-h-0 overflow-hidden">
-      <Sidebar collapsible="icon" aria-label="Primary">
+    <SidebarProvider {...overlayProps} hasKeyboardShortcut={!isOverlay} style={SIDEBAR_STYLE} className="h-dvh min-h-0 overflow-hidden">
+      <Sidebar collapsible="icon" aria-label="Primary" isOverlay={isOverlay} ref={sidebarRef}>
         {/*
           The Flock logo and its menu sit above a divider, apart from the
           pages, the way a design tool keeps its app menu.

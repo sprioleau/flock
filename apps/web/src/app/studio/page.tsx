@@ -34,7 +34,7 @@ export default async function StudioPage({ searchParams }: PageProps<"/studio">)
     Suspense boundary: StudioShell reads useSearchParams (?doc=<id>).
   */
   return (
-    <AppShell>
+    <AppShell isOverlay>
       <Suspense>
         <StudioShell />
       </Suspense>
