@@ -2,6 +2,7 @@ import type { CreatePersonaCommand } from "@flock/email-sdk";
 import { api } from "@convex/_generated/api";
 import { fetchAuthMutation } from "@/lib/auth/auth-server";
 import { hashIdentifier, logFailure, summarizeError } from "@/lib/observability/log";
+import { PERSONA_COLOR_PALETTE } from "@/lib/personas/persona-colors";
 
 /*
   Agent-parity createPersona executor (server-only, imported by the /api/chat
@@ -22,17 +23,6 @@ import { hashIdentifier, logFailure, summarizeError } from "@/lib/observability/
   uses the create form's default cooldown.
 */
 
-/*
-  The picker's swatch palette (PersonaPickerDialog PERSONA_COLOR_PALETTE).
-*/
-const PERSONA_COLOR_PALETTE = [
-  "#e11d48", /* rose */
-  "#0d9488", /* teal */
-  "#d97706", /* amber */
-  "#16a34a", /* green */
-  "#c026d3", /* fuchsia */
-  "#475569", /* slate */
-] as const;
 
 /*
   The create form's default eagerness ("Balanced" on the slider).

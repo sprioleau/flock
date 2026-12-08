@@ -200,7 +200,7 @@ export function buildPersonaPresenceUserId({
   then freeform behavior text that becomes the persona's prompt layer.
   v1: user-editable in-app (edit built-ins as copies); v0 renders read-only.
 */
-const BUILT_IN_PERSONAS: ReadonlyArray<{
+export const BUILT_IN_PERSONAS: ReadonlyArray<{
   slug: string;
   name: string;
   color: string;
@@ -262,12 +262,12 @@ How you respond:
     /*
       Teal — distinct from the agent violet, ghost sky, and the human hue wheel.
     */
-    color: "#0d9488",
+    color: "#0f766e",
     cooldownSeconds: 45,
     avatar: { kind: "icon", name: "Palette" },
     personaMarkdown: `---
 name: Styling Recommender
-color: "#0d9488"
+color: "#0f766e"
 capabilities: advisory
 cooldownSeconds: 45
 description: Spots styling inconsistencies and opportunities across blocks — and proposes the exact style change to fix them.
@@ -299,9 +299,9 @@ How you respond:
     slug: "builtin/qa-reviewer",
     name: "QA Reviewer",
     /*
-      Amber — distinct from the agent violet, ghost sky, and the human hue wheel.
+      Purple, brighter than the agent violet and distinct from the ghost sky and the human hue wheel. White label text on it clears 4.5:1.
     */
-    color: "#d97706",
+    color: "#9333ea",
     /*
       Relaxed vs the 45s built-ins: it reviews send-readiness, not keystrokes.
     */
@@ -309,7 +309,7 @@ How you respond:
     avatar: { kind: "icon", name: "ListChecks" },
     personaMarkdown: `---
 name: QA Reviewer
-color: "#d97706"
+color: "#9333ea"
 capabilities: advisory
 cooldownSeconds: 75
 description: Runs the pre-send QA checklist — missing alt text, placeholder links, CTAs that don't add up, and a proper footer.
@@ -356,7 +356,7 @@ How you respond:
     /*
       Lime — distinct from the agent violet, ghost sky, and the human hue wheel.
     */
-    color: "#65a30d",
+    color: "#4d7c0f",
     /*
       Most relaxed on the roster: dates change rarely between edits.
     */
@@ -364,7 +364,7 @@ How you respond:
     avatar: { kind: "icon", name: "CalendarCheck" },
     personaMarkdown: `---
 name: Date Checker
-color: "#65a30d"
+color: "#4d7c0f"
 capabilities: advisory
 cooldownSeconds: 90
 watch: text, button

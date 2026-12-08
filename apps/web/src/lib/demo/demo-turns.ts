@@ -76,7 +76,7 @@ export const DEMO_TURN_SCRIPT: readonly DemoTurnScript[] = [
   {
     personaSlug: "builtin/styling-recommender",
     personaName: "Styling Recommender",
-    personaColor: "#0d9488",
+    personaColor: "#0f766e",
     runningNarration:
       "Now the Styling Recommender takes its turn. Keep typing while it works — you are both in this document.",
     completedNarration:

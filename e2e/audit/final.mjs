@@ -48,9 +48,9 @@ const LAPTOP = { width: 1024, height: 768 };
 
 const TOUR_DISMISSED = JSON.stringify({ status: "dismissed", resumeStopId: null });
 const AGENTS = {
-  qa: { slug: "builtin/qa-reviewer", name: "QA Reviewer", color: "#d97706" },
+  qa: { slug: "builtin/qa-reviewer", name: "QA Reviewer", color: "#9333ea" },
   tone: { slug: "builtin/tone-police", name: "Tone Police", color: "#e11d48" },
-  styling: { slug: "builtin/styling-recommender", name: "Styling Recommender", color: "#0d9488" },
+  styling: { slug: "builtin/styling-recommender", name: "Styling Recommender", color: "#0f766e" },
 };
 const CAPTURE_PATTERN_PREFIX = "final-capture-";
 

@@ -43,6 +43,7 @@ import {
   type AgentThumbnailDraft,
 } from "./AgentThumbnailField";
 import { cn } from "@/lib/utils";
+import { PERSONA_COLOR_PALETTE } from "@/lib/personas/persona-colors";
 
 /*
   Multi-agent canvas — the persona picker: a dialog (opened from the
@@ -603,17 +604,6 @@ export function PersonaDefinitionView({
   );
 }
 
-/*
-  Accent colors offered by the swatch picker (distinct from the human hue wheel).
-*/
-const PERSONA_COLOR_PALETTE = [
-  "#e11d48", /* rose (Tone Police default) */
-  "#0d9488", /* teal (Styling Recommender default) */
-  "#d97706", /* amber */
-  "#16a34a", /* green */
-  "#c026d3", /* fuchsia */
-  "#475569", /* slate */
-];
 
 /*
   Eagerness ⟷ cooldown mapping. The user-facing control is an EAGERNESS
