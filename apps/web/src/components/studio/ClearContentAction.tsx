@@ -26,6 +26,7 @@ import {
   CLEAR_CONTENT_NOTHING_MESSAGE,
   CLEAR_CONTENT_UNDO_ACTION,
 } from "./clear-content-client";
+import { PanelSectionHeading } from "@/components/studio/PanelSectionHeading";
 
 /*
   "Clear the content" — one click that turns the email you designed into a
@@ -161,9 +162,7 @@ export function ClearContentAction() {
 
   return (
     <section className="flex flex-col gap-1.5" data-testid="clear-content-area">
-      <h3 className="px-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-        Start over
-      </h3>
+      <PanelSectionHeading className="px-1">Start over</PanelSectionHeading>
       <p className="px-1 text-xs leading-relaxed text-muted-foreground">
         {CLEAR_CONTENT_BLURB}
       </p>

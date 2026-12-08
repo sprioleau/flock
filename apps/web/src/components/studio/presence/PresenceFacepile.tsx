@@ -170,7 +170,7 @@ function OverflowChip({
         delay={200}
         className={cn(
           HUMAN_AVATAR_CLASSES,
-          "cursor-pointer bg-muted text-[10px] font-semibold text-muted-foreground hover:bg-accent",
+          "cursor-pointer bg-muted type-badge font-semibold text-muted-foreground hover:bg-accent",
         )}
         aria-label={label}
         data-testid="presence-overflow-chip"
@@ -197,7 +197,7 @@ function OverflowChip({
                     />
                     <span className="min-w-0 truncate">{entry.data.name}</span>
                     {(slug !== null || entry.data.isAgent === true) && (
-                      <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">
+                      <span className="ml-auto shrink-0 type-caption text-muted-foreground">
                         AI agent
                       </span>
                     )}
@@ -235,7 +235,7 @@ function OverflowChip({
   Shared avatar box: 24px, glyph typography; shape classes layer on top.
 */
 const AVATAR_BASE_CLASSES =
-  "relative flex size-6 shrink-0 items-center justify-center text-[10px] font-semibold text-white select-none";
+  "relative flex size-6 shrink-0 items-center justify-center type-badge font-semibold text-white select-none";
 
 /*
   Humans: the classic colored circle with a background ring.
@@ -450,7 +450,7 @@ function PersonaHoverCard({
       <div className="flex items-center gap-2">
         <AgentAvatar name={name} color={color} avatar={avatar} size="xs" />
         <p className="min-w-0 truncate text-sm font-medium">{name}</p>
-        <span className="ml-auto shrink-0 rounded-full border px-1.5 py-px text-[10px] text-muted-foreground">
+        <span className="ml-auto shrink-0 rounded-full border px-1.5 py-px type-badge text-muted-foreground">
           AI agent
         </span>
       </div>
@@ -461,11 +461,11 @@ function PersonaHoverCard({
         <PersonaCheckNowButton documentId={documentId} personaSlugs={[slug]} />
       </div>
       <div>
-        <p className="text-[11px] font-medium text-foreground/80">Recent recommendations</p>
+        <p className="type-caption font-medium text-foreground/80">Recent recommendations</p>
         {findingRows === undefined ? (
-          <p className="mt-1 text-[11px] text-muted-foreground">Loading…</p>
+          <p className="mt-1 type-caption text-muted-foreground">Loading…</p>
         ) : recentRows.length === 0 ? (
-          <p className="mt-1 text-[11px] text-muted-foreground">Nothing suggested yet.</p>
+          <p className="mt-1 type-caption text-muted-foreground">Nothing suggested yet.</p>
         ) : (
           <ul className="mt-1 flex flex-col gap-1">
             {recentRows.map((row) => {
@@ -476,10 +476,10 @@ function PersonaHoverCard({
                   className="flex items-center gap-1.5"
                   data-testid="persona-hover-recommendation"
                 >
-                  <span className="min-w-0 flex-1 truncate text-[11px]">{row.title}</span>
+                  <span className="min-w-0 flex-1 truncate text-xs">{row.title}</span>
                   <span
                     className={cn(
-                      "shrink-0 rounded-full border px-1.5 py-px text-[10px]",
+                      "shrink-0 rounded-full border px-1.5 py-px type-badge",
                       outcome.className,
                     )}
                   >
@@ -491,7 +491,7 @@ function PersonaHoverCard({
           </ul>
         )}
       </div>
-      <p className="text-[10px] text-muted-foreground/70">Click the avatar for full history.</p>
+      <p className="type-caption text-muted-foreground">Click the avatar for full history.</p>
     </div>
   );
 }

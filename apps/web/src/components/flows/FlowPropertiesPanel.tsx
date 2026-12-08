@@ -135,7 +135,7 @@ function WiredInputs({ node }: { node: FlowNode }) {
                 style={{ borderColor: PORT_COLOR_VARIABLE[port.type] }}
                 aria-hidden="true"
               />
-              <span className="w-16 shrink-0 font-mono text-[11px] tracking-wide uppercase" style={{ color: PORT_COLOR_VARIABLE[port.type] }}>
+              <span className="w-16 shrink-0 font-mono text-2xs tracking-wide uppercase" style={{ color: PORT_COLOR_VARIABLE[port.type] }}>
                 {port.label}
               </span>
               <span className="min-w-0 flex-1 text-xs text-muted-foreground">

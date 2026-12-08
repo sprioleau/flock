@@ -51,7 +51,7 @@ function QueuedMessageCard({ message, position, onUpdate, onRemove }: QueuedMess
       <span
         className={cn(
           "mt-px flex size-4 shrink-0 items-center justify-center rounded-full",
-          "bg-muted font-mono text-[10px] text-muted-foreground",
+          "bg-muted font-mono type-badge text-muted-foreground",
         )}
         aria-label={`Queue position ${position}`}
       >
@@ -146,12 +146,12 @@ export function QueuedMessageList({
   return (
     <div className="shrink-0 border-t px-3 py-2" data-testid="chat-queue">
       <div className="mb-1.5 flex items-baseline justify-between gap-2">
-        <p className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
+        <p className="type-overline text-muted-foreground">
           Queued · {queuedMessages.length}
         </p>
         <p
           className={cn(
-            "truncate text-[10px]",
+            "truncate type-caption",
             isErrorPaused ? "text-destructive" : "text-muted-foreground",
           )}
           data-queue-status

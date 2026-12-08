@@ -263,7 +263,7 @@ function PendingPinComposer({
       onClick={(event) => event.stopPropagation()}
       data-testid="comment-composer"
     >
-      <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+      <div className="flex items-center gap-1.5 type-caption text-muted-foreground">
         <MessageSquarePlusIcon className="size-3.5 shrink-0" aria-hidden />
         <span className="truncate">
           {pendingPin.context.blockType !== undefined

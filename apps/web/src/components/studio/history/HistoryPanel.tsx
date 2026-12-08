@@ -233,7 +233,7 @@ function AuthorBadge({ label }: { label: "Agent" | "You" | "User" }) {
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center rounded-full border px-1.5 py-px text-[10px] font-medium",
+        "inline-flex shrink-0 items-center rounded-full border px-1.5 py-px type-badge",
         label === "Agent"
           ? "border-violet-300 bg-violet-50 text-violet-700"
           : "border-border bg-muted text-muted-foreground",
@@ -291,17 +291,17 @@ function HistoryGroupRow({
           </span>
           {titleTransition !== null && <BeforeAfterChip transition={titleTransition} />}
           {isCurrentHead && (
-            <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-px text-[10px] font-medium text-primary">
+            <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-px type-badge text-primary">
               Current
             </span>
           )}
-          <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
+          <span className="shrink-0 type-caption tabular-nums text-muted-foreground">
             v{group.latestVersion}
           </span>
         </span>
         <span className="flex items-baseline gap-1.5 pl-0.5">
           {isBatch && (
-            <span className="min-w-0 flex-1 truncate text-[10px] text-muted-foreground">
+            <span className="min-w-0 flex-1 truncate type-caption text-muted-foreground">
               {group.entries.slice(0, 3).map((entry, index) => {
                 const subTransition = describeValueTransition({
                   op: entry.op,
@@ -325,7 +325,7 @@ function HistoryGroupRow({
           )}
           <span
             className={cn(
-              "text-[10px] text-muted-foreground",
+              "type-caption text-muted-foreground",
               !isBatch && "min-w-0 flex-1",
             )}
           >
@@ -396,11 +396,11 @@ function HistoryList({
                 Document created
               </span>
               {serverHeadVersion === 0 && (
-                <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-px text-[10px] font-medium text-primary">
+                <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-px type-badge text-primary">
                   Current
                 </span>
               )}
-              <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
+              <span className="shrink-0 type-caption tabular-nums text-muted-foreground">
                 v0
               </span>
             </button>

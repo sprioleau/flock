@@ -85,7 +85,7 @@ export function HtmlImportPreviewContent({
         <details className="rounded-md border p-3">
           <summary className="cursor-pointer text-sm font-medium">Sanitized source HTML</summary>
           <pre
-            className="mt-3 max-h-56 overflow-auto whitespace-pre-wrap break-words text-[11px] text-muted-foreground"
+            className="mt-3 max-h-56 overflow-auto whitespace-pre-wrap break-words type-caption text-muted-foreground"
             data-testid="html-import-sanitized-source"
           >
             {result.sanitizedHtml}

@@ -129,7 +129,7 @@ export function createStarterDocument(): EmailDocument {
               content: [
                 {
                   type: "text",
-                  text: "This is a real email, not a blank page — every block below is yours to rewrite, restyle, or delete.",
+                  text: "This is a real email, not a blank page — every block below is yours to rewrite, restyle or delete.",
                 },
               ],
             },

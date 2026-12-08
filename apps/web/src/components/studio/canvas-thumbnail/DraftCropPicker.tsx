@@ -353,7 +353,7 @@ export function DraftCropPicker({
           onKeyDown={handleBoxKeyDown}
           data-testid="thumbnail-crop-frame"
         >
-          <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-sm bg-primary px-1.5 py-0.5 text-[11px] font-medium text-primary-foreground shadow-sm">
+          <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-sm bg-primary px-1.5 py-0.5 type-badge text-primary-foreground shadow-sm">
             Thumbnail
           </span>
         </div>

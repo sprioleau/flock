@@ -58,7 +58,7 @@ export function BeforeAfterChip({
   return (
     <span
       className={cn(
-        "shrink-0 font-mono text-[10px] whitespace-nowrap text-muted-foreground",
+        "shrink-0 font-mono text-2xs whitespace-nowrap text-muted-foreground",
         transition.kind === "number" && "tabular-nums",
         className,
       )}
@@ -85,7 +85,7 @@ function ColorDot({ color }: { color: string }) {
 
 function TransitionArrow() {
   return (
-    <span aria-hidden className="text-[9px] leading-none text-muted-foreground/70">
+    <span aria-hidden className="text-2xs leading-none text-muted-foreground">
       →
     </span>
   );

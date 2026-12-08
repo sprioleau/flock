@@ -180,7 +180,7 @@ export function ColorPickerPopover({ color, ariaLabel, onPick, onGestureEnd }: C
         <div className="flex items-center gap-1.5">
           {(["R", "G", "B"] as const).map((channelLabel, channelIndex) => (
             <label key={channelLabel} className="flex min-w-0 flex-1 items-center gap-1">
-              <span className="text-[10px] font-medium text-muted-foreground">{channelLabel}</span>
+              <span className="type-caption font-medium text-muted-foreground">{channelLabel}</span>
               <Input
                 type="number"
                 min={0}

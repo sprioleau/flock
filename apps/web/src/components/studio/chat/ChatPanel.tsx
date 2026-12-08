@@ -35,6 +35,7 @@ import { usePromptHistory } from "./use-prompt-history";
 import { useSpeechInput } from "./use-speech-input";
 import { useFlockChat } from "./use-flock-chat";
 import { BrandKitChatArtifact } from "./widgets/BrandKitChatArtifact";
+import { CountBadge } from "@/components/studio/CountBadge";
 
 const EXPANDED_WIDTH_PX = 360;
 const COLLAPSED_WIDTH_PX = 48;
@@ -364,18 +365,10 @@ export function ChatPanel() {
                 construction (the count derives from the live controllers);
                 renders nothing at zero.
               */}
-              {pendingRecommendationCount > 0 && (
-                <span
-                  className={cn(
-                    "absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center",
-                    "rounded-full bg-primary px-1 text-[10px] font-medium text-primary-foreground",
-                  )}
-                  data-testid="chat-rail-recommendation-badge"
-                  aria-hidden
-                >
-                  {pendingRecommendationCount > 9 ? "9+" : pendingRecommendationCount}
-                </span>
-              )}
+              <CountBadge
+                count={pendingRecommendationCount}
+                data-testid="chat-rail-recommendation-badge"
+              />
             </TooltipTrigger>
             <TooltipContent side="right">
               Open chat <ShortcutKbd shortcutId="toggleChatPanel" />
@@ -522,7 +515,7 @@ export function ChatPanel() {
                     <span
                       className={cn(
                         "inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5",
-                        "text-[10px] font-medium text-muted-foreground",
+                        "type-badge text-muted-foreground",
                       )}
                       data-testid="composer-selection-chip"
                     >
@@ -543,7 +536,7 @@ export function ChatPanel() {
                   )}
                   {isListening && (
                     <span
-                      className="inline-flex items-center gap-1 text-[10px] font-medium text-destructive"
+                      className="inline-flex items-center gap-1 type-badge text-destructive"
                       data-testid="composer-listening-indicator"
                       role="status"
                     >

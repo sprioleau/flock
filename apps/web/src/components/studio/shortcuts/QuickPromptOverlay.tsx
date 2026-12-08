@@ -183,7 +183,7 @@ function QuickPromptCard({
             The resolved target, shown BEFORE the user types: an unseen binding
             that silently picked the wrong block would be worse than none.
           */
-          <div className="flex items-center gap-1.5 border-b px-4 py-2 text-[11px] text-muted-foreground">
+          <div className="flex items-center gap-1.5 border-b px-4 py-2 type-caption text-muted-foreground">
             <CrosshairIcon className="size-3.5 shrink-0" aria-hidden />
             <span className="shrink-0 font-medium" data-testid="quick-prompt-target-breadcrumb">
               {anchor.breadcrumb}

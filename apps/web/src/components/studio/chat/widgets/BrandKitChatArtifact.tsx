@@ -47,7 +47,7 @@ function IdentityImage({ label, url }: { label: string; url: string | undefined 
   return (
     <div className="flex min-w-0 items-center gap-1.5 rounded-md border bg-background/80 px-2 py-1.5">
       <img src={url} alt="" className="size-5 rounded object-contain" />
-      <span className="truncate text-[10px] text-muted-foreground">{label}</span>
+      <span className="truncate type-caption text-muted-foreground">{label}</span>
     </div>
   );
 }

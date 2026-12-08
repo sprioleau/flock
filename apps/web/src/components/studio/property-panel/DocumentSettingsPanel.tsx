@@ -11,6 +11,7 @@ import { EMAIL_SAFE_FONT_OPTIONS } from "../text-editor/email-safe-fonts";
 import { AlignField, ColorField, DropdownField, NumberField } from "./fields";
 import { getGlobalStyleHelp } from "./schema-help";
 import { useCommitGlobalStyles, useResolvedGlobals } from "./usePanelDispatch";
+import { PanelSectionHeading } from "@/components/studio/PanelSectionHeading";
 
 /*
   Document settings — shown when nothing is selected. Edits the root block's
@@ -139,7 +140,7 @@ export function DocumentSettingsPanel() {
         <AccordionContent className="space-y-4">
           {TYPOGRAPHY_GROUPS.map((group) => (
             <div key={group.heading} className="space-y-3">
-              <p className="text-xs font-semibold">{group.heading}</p>
+              <PanelSectionHeading as="p">{group.heading}</PanelSectionHeading>
               {fontFamilyField("Font family", group.fontFamilyKey)}
               {colorField("Text color", group.textColorKey)}
               {alignField("Alignment", group.textAlignKey)}

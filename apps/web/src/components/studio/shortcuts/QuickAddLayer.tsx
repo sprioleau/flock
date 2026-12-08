@@ -75,7 +75,7 @@ export function QuickAddLayer({ quickAdd }: { quickAdd: HoldToQuickAdd }) {
         style={{ left, top }}
       >
         <div className="flex items-center justify-between px-2 pt-1 pb-1.5">
-          <span className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
+          <span className="type-overline text-muted-foreground">
             Add block
           </span>
           <Kbd>A</Kbd>
@@ -97,7 +97,7 @@ export function QuickAddLayer({ quickAdd }: { quickAdd: HoldToQuickAdd }) {
             {item.label}
           </button>
         ))}
-        <p className="px-2 pt-1 pb-0.5 text-[10px] text-muted-foreground">
+        <p className="px-2 pt-1 pb-0.5 type-caption text-muted-foreground">
           Lands at the marked line
         </p>
       </div>

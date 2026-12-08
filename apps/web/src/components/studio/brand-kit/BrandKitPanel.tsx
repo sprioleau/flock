@@ -845,7 +845,7 @@ export function BrandKitPanel({
               <div className="flex flex-col gap-2 rounded-lg border border-dashed p-4">
                 <p className="text-sm text-muted-foreground">
                   No brand kit yet. Scan your site above — or start from Flock&apos;s own kit and
-                  make it yours. Rename it, recolor it, or run a scan later; a scan replaces it
+                  make it yours. Rename it, recolor it or run a scan later; a scan replaces it
                   outright.
                 </p>
                 <Button
@@ -1373,7 +1373,7 @@ function BrandKitSummary({
             {sortBrandColorsForDisplay(brandKit.colors).map((color) => (
               <span
                 key={color.id}
-                className="flex items-center gap-1.5 rounded-full border py-0.5 pr-2 pl-1 text-[11px] text-muted-foreground"
+                className="flex items-center gap-1.5 rounded-full border py-0.5 pr-2 pl-1 type-caption text-muted-foreground"
                 title={`${color.name} — ${color.hex} (${BRAND_COLOR_CATEGORY_LABELS[color.category].toLowerCase()})`}
               >
                 <span
@@ -1403,7 +1403,7 @@ function BrandKitSummary({
                 target="_blank"
                 rel="noreferrer"
                 title={url}
-                className="rounded-full border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                className="rounded-full border bg-muted px-2 py-0.5 type-badge text-muted-foreground hover:text-foreground"
                 data-testid={`brand-kit-social-link-${platform}`}
               >
                 {getSocialPlatformLabel(platform)}
@@ -1506,8 +1506,8 @@ function BrandAssetCard({
           <span
             className={
               isConfirmed
-                ? "flex shrink-0 items-center gap-1 rounded-full border border-success/40 bg-success/10 px-2 py-0.5 text-[11px] font-medium text-success"
-                : "shrink-0 rounded-full border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+                ? "flex shrink-0 items-center gap-1 rounded-full border border-success/40 bg-success/10 px-2 py-0.5 type-badge text-success"
+                : "shrink-0 rounded-full border bg-muted px-2 py-0.5 type-badge text-muted-foreground"
             }
             data-testid={`brand-kit-asset-${kind}-chip`}
           >

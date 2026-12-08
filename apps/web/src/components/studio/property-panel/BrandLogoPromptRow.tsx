@@ -14,6 +14,7 @@ import {
 import { useEditorStore } from "@/lib/editor-store";
 import { requestUiSurfaceOpen } from "@/lib/ui-surfaces";
 import { useActiveBrandKit, useSessionBrandKit } from "../brand-kit/useActiveBrandKit";
+import { PanelSectionHeading } from "@/components/studio/PanelSectionHeading";
 
 /*
   "Brand logo" row on the IMAGE panel, shown only for blocks marked
@@ -136,7 +137,7 @@ export function BrandLogoPromptRow({ blockId }: { blockId: BlockId }) {
 
   return (
     <div className="flex flex-col gap-1.5" data-testid="brand-logo-prompt">
-      <span className="text-xs font-medium text-muted-foreground">Brand logo</span>
+      <PanelSectionHeading as="p">Brand logo</PanelSectionHeading>
       {state.kind === "no-kit" && (
         <>
           <p className="text-xs text-muted-foreground">

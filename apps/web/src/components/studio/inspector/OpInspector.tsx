@@ -337,7 +337,7 @@ export function OpInspector() {
                   </div>
                 )}
                 {!hasOlder && (
-                  <p className="px-2 py-1 text-[10px] text-muted-foreground">
+                  <p className="px-2 py-1 text-2xs text-muted-foreground">
                     v0 · document created
                   </p>
                 )}
@@ -364,7 +364,7 @@ export function OpInspector() {
               <Button
                 variant="outline"
                 size="sm"
-                className="h-6 gap-1 rounded-full bg-background/95 px-2.5 text-[10px] shadow-md"
+                className="h-6 gap-1 rounded-full bg-background/95 px-2.5 text-2xs shadow-md"
                 onClick={resumeFollowing}
                 data-testid="inspector-resume-follow"
               >
@@ -421,7 +421,7 @@ function InspectorGroup({
       style={{ borderLeftColor: groupAuthor.color }}
       data-testid="inspector-batch-group"
     >
-      <p className="px-1.5 pt-1 text-[10px] text-muted-foreground">
+      <p className="px-1.5 pt-1 text-2xs text-muted-foreground">
         <span className="font-medium" style={{ color: groupAuthor.color }}>
           {groupAuthor.label}
         </span>{" "}
@@ -497,7 +497,7 @@ function InspectorRow({
         <span className="shrink-0 tabular-nums text-muted-foreground">
           v{entry.version}
         </span>
-        <span className="w-14 shrink-0 text-right text-[10px] text-muted-foreground">
+        <span className="w-14 shrink-0 text-right text-2xs text-muted-foreground">
           {formatRelativeTime(entry.createdAtMs, nowMs)}
         </span>
       </button>
@@ -507,18 +507,18 @@ function InspectorRow({
           data-testid="inspector-row-detail"
         >
           <div className="min-w-0">
-            <p className="mb-0.5 text-[10px] font-medium text-muted-foreground">op</p>
-            <pre className="max-h-48 overflow-auto rounded-sm bg-background p-1.5 text-[10px] leading-snug">
+            <p className="mb-0.5 text-2xs font-medium text-muted-foreground">op</p>
+            <pre className="max-h-48 overflow-auto rounded-sm bg-background p-1.5 text-2xs leading-snug">
               {JSON.stringify(entry.op, null, 2)}
             </pre>
           </div>
           <div className="min-w-0">
-            <p className="mb-0.5 text-[10px] font-medium text-muted-foreground">inverse</p>
-            <pre className="max-h-48 overflow-auto rounded-sm bg-background p-1.5 text-[10px] leading-snug">
+            <p className="mb-0.5 text-2xs font-medium text-muted-foreground">inverse</p>
+            <pre className="max-h-48 overflow-auto rounded-sm bg-background p-1.5 text-2xs leading-snug">
               {JSON.stringify(entry.inverse, null, 2)}
             </pre>
           </div>
-          <p className="text-[10px] text-muted-foreground md:col-span-2">
+          <p className="text-2xs text-muted-foreground md:col-span-2">
             authorId {entry.authorId} · caller {entry.caller} · kind {entry.kind}
             {entry.batchId !== undefined ? ` · batch ${entry.batchId}` : ""}
           </p>

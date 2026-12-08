@@ -87,13 +87,13 @@ export function RunDebugPanel({ flowId, nodeId }: { flowId: ReturnType<typeof us
         <CollapsibleContent className="flex flex-col border-t">
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-2 pt-2">
             <dt className="text-muted-foreground">Model</dt>
-            <dd className="truncate font-mono text-[11px]" title={latestRun.modelId}>
+            <dd className="truncate font-mono text-2xs" title={latestRun.modelId}>
               {latestRun.modelId}
             </dd>
           </dl>
           <span className="px-2 pt-2 pb-1.5 text-muted-foreground">Prompt sent</span>
           <ScrollArea className="border-t bg-background [&>[data-slot=scroll-area-viewport]]:max-h-40">
-            <pre className="p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap">{latestRun.resolvedPrompt}</pre>
+            <pre className="p-2 font-mono text-2xs leading-relaxed whitespace-pre-wrap">{latestRun.resolvedPrompt}</pre>
           </ScrollArea>
           {latestRun.errorMessage !== undefined && <p className="border-t px-2 py-2 text-destructive">{latestRun.errorMessage}</p>}
         </CollapsibleContent>

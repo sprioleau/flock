@@ -707,7 +707,7 @@ export const PAYWALL_REFUSAL_MESSAGE =
   "That page is behind a paywall or sign-in, so its content couldn't be read. Nothing was made up in its place — try a publicly readable link to the same page.";
 
 export const NO_MAIN_CONTENT_REFUSAL_MESSAGE =
-  "There wasn't enough readable content on that page to work from — it looks like it is mostly navigation, links, or media. Try a direct link to the page whose content you want.";
+  "There wasn't enough readable content on that page to work from — it looks like it is mostly navigation, links or media. Try a direct link to the page whose content you want.";
 
 /*
   ---------------------------------------------------------------------------

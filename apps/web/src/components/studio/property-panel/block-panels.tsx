@@ -37,6 +37,7 @@ import { TextareaField } from "./TextareaField";
 import { BackgroundImageFields, type BackgroundImageProperties } from "./BackgroundImageFields";
 import { getBlockPropertyHelp, type DescribableBlockType } from "./schema-help";
 import { useCommitBlockProperties, useResolvedGlobals } from "./usePanelDispatch";
+import { PanelSectionHeading } from "@/components/studio/PanelSectionHeading";
 
 /*
   Per-block property editors. Every control dispatches
@@ -83,8 +84,9 @@ export function ButtonPanel({ block }: { block: ButtonBlock }) {
         onCommit={(value) => commit({ label: value })}
       />
       <TextField
-        label="Link (href)"
+        label="Link"
         value={properties.href}
+        placeholder="https://"
         helpText={helpFor("href")}
         onCommit={(value) => commit({ href: value })}
       />
@@ -260,10 +262,10 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
         onCommit={(value) => commit({ backgroundColor: value })}
       />
       <TextField
-        label="Link (href)"
+        label="Link"
         value={properties.href}
         emptyBehavior="clear"
-        placeholder="none"
+        placeholder="https://"
         helpText={helpFor("href")}
         onCommit={(value) => commit({ href: value })}
       />
@@ -274,7 +276,7 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
         style, and color are per-image only.
       */}
       <div className="space-y-2">
-        <p className="text-xs font-medium text-muted-foreground">Border</p>
+        <PanelSectionHeading as="p">Border</PanelSectionHeading>
         <div className="grid grid-cols-2 gap-2">
           <NumberField
             label="Corner radius"
@@ -582,8 +584,9 @@ export function LinkPanel({ block }: { block: LinkBlock }) {
         onCommit={(value) => commit({ text: value })}
       />
       <TextField
-        label="Link (href)"
+        label="Link"
         value={properties.href}
+        placeholder="https://"
         helpText={helpFor("href")}
         onCommit={(value) => commit({ href: value })}
       />

@@ -57,23 +57,23 @@ export function CommentThreadView({
       {/*
         Placement context: what the comment was anchored to, frozen at creation.
       */}
-      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+      {/*
+        The location reads as the block and what it says ("Button: “Shop the
+        drop”"). The ancestor trail stays in the data for the agent; shown
+        here it read as a debug path.
+      */}
+      <div className="flex flex-wrap items-center gap-1.5 type-caption text-muted-foreground">
         <span className="font-medium text-foreground">
           {comment.context.blockType !== undefined
-            ? comment.context.blockType
+            ? `${comment.context.blockType}${comment.context.textSnippet !== undefined ? ":" : ""}`
             : "Email overall"}
         </span>
         {comment.context.textSnippet !== undefined && (
-          <span className="truncate">“{comment.context.textSnippet}”</span>
-        )}
-        {comment.context.breadcrumb.length > 0 && (
-          <span className="font-mono text-[10px] uppercase tracking-wide">
-            {comment.context.breadcrumb}
-          </span>
+          <span className="min-w-0 truncate">“{comment.context.textSnippet}”</span>
         )}
         {isOrphaned && (
           <span
-            className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400"
+            className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 type-badge text-amber-700 dark:text-amber-400"
             data-testid="comment-orphaned-badge"
           >
             <UnlinkIcon className="size-3" aria-hidden />
@@ -82,7 +82,7 @@ export function CommentThreadView({
         )}
         {!isOpen && (
           <span
-            className="ml-auto rounded-full border px-1.5 py-0.5 text-[10px] font-medium capitalize"
+            className="ml-auto rounded-full border px-1.5 py-0.5 type-badge capitalize"
             data-testid="comment-status-badge"
           >
             {comment.status}
@@ -96,7 +96,7 @@ export function CommentThreadView({
       <div className="flex max-h-56 flex-col gap-2 overflow-y-auto">
         {comment.thread.map((entry, index) => (
           <div key={`${entry.createdAtMs}-${index}`} className="flex flex-col gap-0.5">
-            <div className="flex items-baseline gap-1.5 text-[11px]">
+            <div className="flex items-baseline gap-1.5 type-caption">
               <span
                 className={cn(
                   "font-medium",

@@ -198,12 +198,12 @@ export function BlockPresenceIndicator({
           data-presence-strength={primary.isEditingHere ? "editing" : "selected"}
         />
       )}
-      <div className="absolute -top-2 right-1 flex max-w-full gap-1">
+      <div className="absolute -top-2.5 right-1 flex max-w-full gap-1">
         {visitors.map(({ entry, isEditingHere }) => (
           <span
             key={entry.userId}
             className={cn(
-              "flex items-center gap-0.5 truncate rounded-sm px-1 py-px text-[9px] font-medium leading-3 text-white",
+              "flex items-center gap-0.5 truncate rounded-sm px-1 py-px type-badge text-white",
               !isEditingHere && "opacity-70",
             )}
             style={{ backgroundColor: entry.data.color }}

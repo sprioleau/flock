@@ -254,7 +254,7 @@ export async function fetchPage(
     return failure({
       reason: "blocked_by_bot_challenge",
       message:
-        "This site blocks automated readers, so no page on it can be read — trying another page won't help. We won't guess at its branding: set your logo, colors, and links here by hand instead.",
+        "This site blocks automated readers, so no page on it can be read — trying another page won't help. We won't guess at its branding: set your logo, colors and links here by hand instead.",
       status: response.status,
       finalUrl,
     });

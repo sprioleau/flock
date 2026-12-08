@@ -112,7 +112,7 @@ export const SHOWCASE_BEATS: readonly ShowcaseBeat[] = [
     durationMs: 2_800,
     emailPatch: {
       supportingCopy:
-        "Shape the message together while your agents refine clarity, voice, and conversion in real time.",
+        "Shape the message together while your agents refine clarity, voice and conversion in real time.",
     },
   },
   {
@@ -145,7 +145,7 @@ export const SHOWCASE_BEATS: readonly ShowcaseBeat[] = [
 const INITIAL_EMAIL: ShowcaseEmail = {
   headline: "A launch update worth opening",
   supportingCopy:
-    "A quick look at the new way your team can build, review, and improve every campaign together.",
+    "A quick look at the new way your team can build, review and improve every campaign together.",
   cta: "Read the update",
 };
 

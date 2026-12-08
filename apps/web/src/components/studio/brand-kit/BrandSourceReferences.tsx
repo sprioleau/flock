@@ -109,7 +109,8 @@ export function BrandSourceReferences({
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-5" data-testid="brand-source-images">
           {images.map((image, index) => {
             const label = `Source image ${index + 1}`;
-            const alt = image.alt?.trim() || `${label} from ${websiteLabel}`;
+            const caption = image.alt?.trim() ?? "";
+            const alt = caption || `${label} from ${websiteLabel}`;
             return (
               <figure key={image.url} className="min-w-0 overflow-hidden rounded-md border bg-muted">
                 <button
@@ -121,9 +122,18 @@ export function BrandSourceReferences({
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={image.url} alt={alt} className="size-full object-cover" />
                 </button>
-                <figcaption className="truncate border-t bg-background px-2 py-1.5 text-[11px] text-muted-foreground">
-                  {label}
-                </figcaption>
+                {/*
+                  Caption only when the site gave the image a description:
+                  "Source image 3" under every tile carried no information.
+                */}
+                {caption !== "" && (
+                  <figcaption
+                    className="truncate border-t bg-background px-2 py-1.5 type-caption text-muted-foreground"
+                    title={caption}
+                  >
+                    {caption}
+                  </figcaption>
+                )}
               </figure>
             );
           })}

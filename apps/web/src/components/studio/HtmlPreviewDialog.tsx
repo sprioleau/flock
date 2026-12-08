@@ -203,7 +203,7 @@ export function HtmlPreviewDialog({ isIconTrigger = false }: { isIconTrigger?: b
         <DialogHeader>
           <DialogTitle>Email preview</DialogTitle>
           <DialogDescription>
-            Your email as it will arrive, the HTML it generates, and the plain-text version.
+            Your email as it will arrive, the HTML it generates and the plain-text version.
           </DialogDescription>
         </DialogHeader>
 

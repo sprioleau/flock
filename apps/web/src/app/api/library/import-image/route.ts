@@ -191,7 +191,7 @@ export async function POST(request: Request) {
   if (contentType === null) {
     return failureResponse({
       status: 422,
-      message: "That address didn't give us an image — try a direct link to a PNG, JPG, GIF, or WebP.",
+      message: "That address didn't give us an image — try a direct link to a PNG, JPG, GIF or WebP.",
     });
   }
 

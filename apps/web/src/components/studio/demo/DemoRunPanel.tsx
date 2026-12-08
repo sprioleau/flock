@@ -505,7 +505,7 @@ export function DemoRunCardView({
       <div className="mt-0.5 flex shrink-0 items-center justify-between gap-4 border-t border-foreground/10 pt-3">
         <div className="flex shrink-0 items-center gap-2">
           <span
-            className="shrink-0 text-[11px] whitespace-nowrap tabular-nums text-muted-foreground"
+            className="shrink-0 type-caption whitespace-nowrap tabular-nums text-muted-foreground"
             data-testid="demo-step-counter"
           >
             Step {stepNumber} of {DEMO_STEP_COUNT}
@@ -575,9 +575,9 @@ export function DemoWatchStep({
           <span
             key={turn.script.personaSlug}
             className={cn(
-              "flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[11px]",
+              "flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs",
               turn.status === "running" && "border-foreground/30 font-medium",
-              turn.status === "pending" && "text-muted-foreground opacity-70",
+              turn.status === "pending" && "text-muted-foreground",
             )}
             data-testid={`demo-turn-${index + 1}`}
             data-turn-status={turn.status}
@@ -670,12 +670,12 @@ export function DemoRecommendationsStep({
                   className="mt-0.5"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-medium">{row.title}</p>
-                  <p className="text-[10px] text-muted-foreground">{row.personaName}</p>
+                  <p className="text-xs font-medium">{row.title}</p>
+                  <p className="type-caption text-muted-foreground">{row.personaName}</p>
                 </div>
                 <span
                   className={cn(
-                    "shrink-0 rounded-full border px-1.5 py-px text-[10px] whitespace-nowrap",
+                    "shrink-0 rounded-full border px-1.5 py-px type-badge whitespace-nowrap",
                     outcome.className,
                   )}
                   data-testid="demo-recommendation-status"
@@ -691,7 +691,7 @@ export function DemoRecommendationsStep({
         The advisory boundary, stated as a feature rather than a caveat — it
         is the most defensible claim the product makes.
       */}
-      <p className="text-[11px] text-muted-foreground" data-testid="demo-advisory-note">
+      <p className="type-caption text-muted-foreground" data-testid="demo-advisory-note">
         Agents recommend. Only you apply.
       </p>
       {/*
@@ -755,8 +755,8 @@ export function DemoCommentsStep({
               className="cursor-pointer rounded-lg border px-2.5 py-2 text-left hover:bg-muted"
               data-testid={`demo-comment-choice-${choice.id}`}
             >
-              <span className="block text-[11px] font-medium">{choice.label}</span>
-              <span className="mt-0.5 block text-[10px] leading-relaxed text-muted-foreground">
+              <span className="block text-xs font-medium">{choice.label}</span>
+              <span className="mt-0.5 block type-caption text-muted-foreground">
                 &ldquo;{choice.commentText}&rdquo;
               </span>
             </button>
@@ -765,8 +765,8 @@ export function DemoCommentsStep({
       ) : (
         <>
           <div className="rounded-lg border px-2.5 py-2" data-testid="demo-comment-posted">
-            <p className="text-[10px] text-muted-foreground">Your comment, on the hero button</p>
-            <p className="mt-0.5 text-[11px] leading-relaxed">
+            <p className="type-caption text-muted-foreground">Your comment, on the hero button</p>
+            <p className="mt-0.5 text-xs leading-relaxed">
               &ldquo;{chosenChoice?.commentText}&rdquo;
             </p>
           </div>
@@ -802,7 +802,7 @@ export function DemoCommentsStep({
         the mock regardless; this is about what the visitor is told, never
         about what actually ran.
       */}
-      <p className="text-[11px] text-muted-foreground" data-testid="demo-mock-disclosure">
+      <p className="type-caption text-muted-foreground" data-testid="demo-mock-disclosure">
         That run was scripted: both reviews were prepared in advance rather than generated
         just now. Everything around them was the real product — real validation, real
         database rows, real presence, real undo. The next one won&apos;t be scripted.

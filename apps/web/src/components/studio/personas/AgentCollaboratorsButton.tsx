@@ -65,7 +65,7 @@ export function AgentCollaboratorsButton() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className={cn("gap-0.5 px-1.5", arePersonasPaused && "text-muted-foreground opacity-60")}
+                      className={cn("gap-0.5 px-1.5", arePersonasPaused && "text-muted-foreground")}
                       aria-label={
                         arePersonasPaused ? "Agents (recommendations paused)" : "Agents"
                       }

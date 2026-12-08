@@ -3,6 +3,7 @@
 import type { ResolvedPadding } from "@flock/email-sdk";
 import { NumberField } from "./fields";
 import { getBlockPropertyHelp, type DescribableBlockType } from "./schema-help";
+import { PanelSectionHeading } from "@/components/studio/PanelSectionHeading";
 
 /*
   The four outer-padding overrides shared by every editable block type.
@@ -52,7 +53,9 @@ export function PaddingFields({
 }: PaddingFieldsProps) {
   return (
     <div className="space-y-2">
-      <p className="text-xs font-medium text-muted-foreground">Padding (px)</p>
+      <PanelSectionHeading as="p">
+        Padding <span className="normal-case">(px)</span>
+      </PanelSectionHeading>
       <div className="grid grid-cols-2 gap-2">
         {PADDING_KEYS.map((key) => (
           <NumberField

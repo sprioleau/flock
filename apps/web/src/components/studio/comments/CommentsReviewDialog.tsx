@@ -9,6 +9,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -26,6 +27,7 @@ import { getIsCommentOrphaned, type CommentThread } from "./comment-context";
 import type { DispatchableComment } from "./comment-dispatch";
 import { CommentThreadView } from "./CommentThreadView";
 import { useCommentFixDispatch } from "./use-comment-fix-dispatch";
+import { CountBadge } from "@/components/studio/CountBadge";
 
 /*
   The review panel (header trigger + modal): every comment thread on the
@@ -108,18 +110,11 @@ export function CommentsReviewDialog({
                 }
               >
                 <MessagesSquareIcon />
-                {openComments.length > 0 && (
-                  <span
-                    className={cn(
-                      "absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center",
-                      "rounded-full bg-sky-500 px-1 text-[10px] font-medium text-white",
-                    )}
-                    data-testid="comments-open-count-badge"
-                    aria-hidden
-                  >
-                    {openComments.length > 9 ? "9+" : openComments.length}
-                  </span>
-                )}
+                <CountBadge
+                  count={openComments.length}
+                  className="bg-sky-600 text-white"
+                  data-testid="comments-open-count-badge"
+                />
               </DialogTrigger>
             }
           />
@@ -130,21 +125,10 @@ export function CommentsReviewDialog({
         <DialogHeader>
           <DialogTitle>Comments</DialogTitle>
           <DialogDescription>
-            Review feedback on this canvas — reply, resolve, dismiss, or send comments to the AI
-            to fix.
+            Review feedback on this canvas. Reply, resolve, dismiss or send comments to the AI to
+            fix.
           </DialogDescription>
         </DialogHeader>
-
-        {activeDraftDispatchables.length > 0 && (
-          <Button
-            size="sm"
-            className="gap-1.5 self-start"
-            onClick={() => runFix(activeDraftDispatchables)}
-            data-testid="comments-fix-all-button"
-          >
-            Fix all open comments ({activeDraftDispatchables.length})
-          </Button>
-        )}
 
         <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto pr-1">
           {(comments ?? []).length === 0 && (
@@ -165,7 +149,7 @@ export function CommentsReviewDialog({
                 )}
                 data-testid="comments-review-item"
               >
-                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <div className="flex items-center gap-1.5 type-caption text-muted-foreground">
                   <span className="rounded-sm bg-muted px-1.5 py-0.5 font-medium">
                     {comment.context.draftName}
                   </span>
@@ -203,6 +187,21 @@ export function CommentsReviewDialog({
             );
           })}
         </div>
+
+        {/*
+          The primary action sits in the standard footer at the standard
+          button size, like every other dialog's main action.
+        */}
+        {activeDraftDispatchables.length > 0 && (
+          <DialogFooter>
+            <Button
+              onClick={() => runFix(activeDraftDispatchables)}
+              data-testid="comments-fix-all-button"
+            >
+              Fix all open comments ({activeDraftDispatchables.length})
+            </Button>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );

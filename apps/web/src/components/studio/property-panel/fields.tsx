@@ -257,12 +257,12 @@ export function PercentSliderField({
           onValueCommitted={() => endCoalescing()}
         />
         <span
-          className="w-16 shrink-0 text-right font-mono text-[11px] text-muted-foreground tabular-nums"
+          className="w-16 shrink-0 text-right font-mono type-caption text-muted-foreground tabular-nums"
           data-slot="slider-readout"
         >
           {valuePercent === undefined ? clearedLabel : `${valuePercent}%`}
           {valuePercent !== undefined && detailText !== undefined && (
-            <span className="block text-[9px] text-muted-foreground/70">{detailText}</span>
+            <span className="block type-caption text-muted-foreground">{detailText}</span>
           )}
         </span>
         {onClear !== undefined && valuePercent !== undefined && (

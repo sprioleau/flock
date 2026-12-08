@@ -311,7 +311,7 @@ function SavedSectionManagerCard({
               variant="ghost"
               size="icon-sm"
               aria-label={`Rename saved section ${row.name}`}
-              className="shrink-0 opacity-60 hover:opacity-100"
+              className="shrink-0 text-muted-foreground hover:text-foreground"
               onClick={onStartRename}
             >
               <PencilIcon />
@@ -439,7 +439,7 @@ function ClampedDescription({ text }: { text: string }) {
         <button
           type="button"
           onClick={() => setIsExpanded((wasExpanded) => !wasExpanded)}
-          className="cursor-pointer text-[11px] font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="cursor-pointer type-caption font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {isExpanded ? "Less" : "More"}
         </button>

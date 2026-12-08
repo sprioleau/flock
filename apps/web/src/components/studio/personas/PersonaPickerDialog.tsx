@@ -507,7 +507,7 @@ function PersonaDefinition({
             {isRemoving ? "Deleting…" : "Delete"}
           </Button>
         )}
-        {errorMessage !== null && <p className="text-[11px] text-destructive">{errorMessage}</p>}
+        {errorMessage !== null && <p className="type-caption text-destructive">{errorMessage}</p>}
       </div>
     </div>
   );
@@ -810,7 +810,7 @@ function PersonaEditForm({
             onChange={(event) => patchModel({ rawMarkdown: event.target.value })}
             rows={10}
             spellCheck={false}
-            className="max-h-64 min-h-40 font-mono text-[11px] leading-relaxed md:text-[11px]"
+            className="max-h-64 min-h-40 font-mono text-xs leading-relaxed md:text-xs"
             data-testid={`persona-form-raw-${persona.slug}`}
           />
         </div>
@@ -848,7 +848,7 @@ function PersonaEditForm({
       </div>
       {errorMessage !== null && (
         <p
-          className="text-[11px] text-destructive"
+          className="type-caption text-destructive"
           data-testid={`persona-editor-error-${persona.slug}`}
         >
           {errorMessage}
@@ -872,7 +872,7 @@ const PERSONA_SECTION_PLACEHOLDERS: Record<string, string> = {
   "What you watch for":
     "The concrete, spottable problems this agent scans the email for — e.g. meaningful images missing alt text; link text that just says 'click here'; text too low-contrast to read.",
   "How you respond":
-    "How findings are worded — e.g. quote the exact content it's about, say why it matters, and offer a concrete fix the user could paste in. At most two findings per pass.",
+    "How findings are worded — e.g. quote the exact content it's about, say why it matters and offer a concrete fix the user could paste in. At most two findings per pass.",
 };
 
 const PERSONA_INTRO_PLACEHOLDER =
@@ -1047,7 +1047,7 @@ function StructuredPersonaFields({
             }
             rows={2}
             spellCheck={false}
-            className="min-h-12 font-mono text-[11px] leading-relaxed md:text-[11px]"
+            className="min-h-12 font-mono text-xs leading-relaxed md:text-xs"
             data-testid={`persona-form-advanced-${testIdSuffix}`}
           />
         </div>
@@ -1221,7 +1221,7 @@ function PersonaCreateForm({ sessionId, onClose }: PersonaCreateFormProps) {
         </Button>
       </div>
       {errorMessage !== null && (
-        <p className="text-[11px] text-destructive" data-testid="persona-create-error">
+        <p className="type-caption text-destructive" data-testid="persona-create-error">
           {errorMessage}
         </p>
       )}

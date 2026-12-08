@@ -160,7 +160,7 @@ export function LoginPlayground({ loginDock }: { loginDock: ReactNode }) {
               <aside className="border-t border-black/10 bg-white/75 p-5 dark:border-white/10 dark:bg-white/5 lg:border-t-0 lg:border-l">
                 <div className="flex items-center justify-between gap-3">
                   <h2 className="text-sm font-semibold">Collaboration activity</h2>
-                  <span className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                  <span className="flex items-center gap-1.5 type-caption text-muted-foreground">
                     <span className="size-1.5 rounded-full bg-emerald-500" />
                     {isReducedMotion ? "Summary" : "Live"}
                   </span>
@@ -176,7 +176,7 @@ export function LoginPlayground({ loginDock }: { loginDock: ReactNode }) {
                   {scene.completedActivities.slice(-4).map((activity) => (
                     <li
                       key={activity}
-                      className="rounded-lg border border-border/70 bg-background/60 px-2.5 py-2 text-[11px] leading-4 text-muted-foreground"
+                      className="rounded-lg border border-border/70 bg-background/60 px-2.5 py-2 type-caption text-muted-foreground"
                     >
                       {activity}
                     </li>
@@ -186,7 +186,7 @@ export function LoginPlayground({ loginDock }: { loginDock: ReactNode }) {
                   {scene.cursors.map((cursor) => (
                     <li
                       key={cursor.id}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/70 px-2 py-1 text-[10px]"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/70 px-2 py-1 type-badge"
                       title={cursor.role}
                     >
                       <span
@@ -198,7 +198,7 @@ export function LoginPlayground({ loginDock }: { loginDock: ReactNode }) {
                   ))}
                 </ul>
                 <div className="mt-5 border-t border-border pt-4">
-                  <p className="text-[11px] leading-4 text-muted-foreground">
+                  <p className="type-caption text-muted-foreground">
                     This preview is a deterministic simulation. It uses no model calls or user data.
                   </p>
                 </div>

@@ -95,7 +95,7 @@ export function EditSuggestionsWidget({ data }: { data: EditSuggestionsDataPart 
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-medium">{suggestion.title}</p>
                 {suggestion.description !== undefined && (
-                  <p className="text-[11px] text-muted-foreground">{suggestion.description}</p>
+                  <p className="type-caption text-muted-foreground">{suggestion.description}</p>
                 )}
               </div>
             </div>
@@ -137,19 +137,19 @@ export function EditSuggestionsWidget({ data }: { data: EditSuggestionsDataPart 
                 </>
               )}
               {phase.name === "stale" && (
-                <span className="text-[11px] text-muted-foreground">
+                <span className="type-caption text-muted-foreground">
                   This suggestion no longer matches your email.
                 </span>
               )}
               {phase.name === "applied" && phase.revertErrorMessage !== null && (
-                <span className="text-[11px] text-destructive">{phase.revertErrorMessage}</span>
+                <span className="type-caption text-destructive">{phase.revertErrorMessage}</span>
               )}
             </div>
           </div>
         );
       })}
       {data.droppedCount > 0 && (
-        <p className="text-[11px] text-muted-foreground" data-edit-suggestions-dropped>
+        <p className="type-caption text-muted-foreground" data-edit-suggestions-dropped>
           {data.droppedCount === 1
             ? "One more idea was left out because it no longer matched your email."
             : `${data.droppedCount} more ideas were left out because they no longer matched your email.`}

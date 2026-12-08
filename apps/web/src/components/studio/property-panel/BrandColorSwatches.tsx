@@ -22,7 +22,7 @@ export function BrandColorSwatches({ onPick }: { onPick: (color: string) => void
   }
   return (
     <div className="flex flex-col gap-1" data-testid="brand-color-swatches">
-      <span className="text-[10px] font-medium text-muted-foreground">Brand colors</span>
+      <span className="type-caption font-medium text-muted-foreground">Brand colors</span>
       <div className="flex flex-wrap items-center gap-1">
         {palette.map(({ color, label }) => (
           <button

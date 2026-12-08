@@ -125,7 +125,7 @@ export function FlowNodeCard({
         <Icon className="size-4 shrink-0" style={{ color: accent }} aria-hidden="true" />
         <span className="flex-1 truncate text-sm font-medium">{spec.label}</span>
         {isQueued && (
-          <span className="rounded-full border px-2 py-0.5 font-mono text-[10px] text-muted-foreground">queued</span>
+          <span className="rounded-full border px-2 py-0.5 font-mono type-badge text-muted-foreground">queued</span>
         )}
         {isRunnable && (
           <IconButtonTooltip label={isRunning ? "Running" : "Run to here"}>
@@ -205,7 +205,7 @@ function PortLabel({
   return (
     <span
       className={cn(
-        "absolute flex items-center font-mono text-[11px] tracking-wide uppercase",
+        "absolute flex items-center font-mono text-2xs tracking-wide uppercase",
         side === "left" ? "left-3" : "right-3",
       )}
       style={{ top: 4 + index * PORT_ROW_HEIGHT, height: PORT_ROW_HEIGHT, color: PORT_COLOR_VARIABLE[type] }}

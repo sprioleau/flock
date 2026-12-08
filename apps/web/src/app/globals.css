@@ -27,6 +27,12 @@
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-sans);
+  /*
+    One step below text-xs for the small text roles (overline and badge).
+    11px on a 16px line keeps the small text from crowding its neighbours.
+  */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -95,7 +101,11 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  /*
+    Darker than the stock 0.556 so muted text clears AA (4.5:1) on the
+    muted and accent fills as well as on white, not only on white.
+  */
+  --muted-foreground: oklch(0.52 0 0);
   --canvas-dot: rgb(115 115 115 / 28%);
   /*
     Canvas chrome tokens. Each state owns one colour so selection, drop
@@ -187,6 +197,37 @@
   html {
     @apply font-sans;
   }
+}
+
+/*
+  Small text roles for app chrome. Never use them in email output: block
+  renderers own their own type. Each role sets type only, so pair it with a
+  colour token (text-muted-foreground for captions and overlines).
+  - type-caption: 12px helper text, descriptions, meta lines and the
+    smallest readable copy. Nothing in the app is smaller than this except
+    the two roles below.
+  - type-overline: 11px uppercase group headings (panel sections, list
+    groups). Tracked out so the caps stay legible.
+  - type-badge: 11px counts, status pills and keycaps.
+*/
+@utility type-caption {
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+
+@utility type-overline {
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+@utility type-badge {
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 /*

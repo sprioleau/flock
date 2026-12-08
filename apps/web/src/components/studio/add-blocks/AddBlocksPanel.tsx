@@ -16,6 +16,7 @@ import { PaletteTile } from "./PaletteTile";
 import { SavedSectionsManagerDialog } from "./SavedSectionsManagerDialog";
 import { SectionTemplatePreview } from "./SectionTemplatePreview";
 import { useClickToAdd } from "./use-click-to-add";
+import { PanelSectionHeading } from "@/components/studio/PanelSectionHeading";
 
 /*
   The Blocks tab of the right rail: the full add-blocks palette — Content and
@@ -58,9 +59,7 @@ export function AddBlocksPanel() {
       </p>
       {PALETTE_GROUPS.map((group) => (
         <section key={group.label} className="flex flex-col gap-1.5">
-          <h3 className="px-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            {group.label}
-          </h3>
+          <PanelSectionHeading className="px-1">{group.label}</PanelSectionHeading>
           <div className="grid grid-cols-2 gap-1.5">
             {group.items.map((item) => (
               <PaletteTile key={item.id} item={item} onAdd={addPaletteItem} />
@@ -69,9 +68,7 @@ export function AddBlocksPanel() {
         </section>
       ))}
       <section className="flex flex-col gap-1.5" data-testid="sections-area">
-        <h3 className="px-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-          Sections
-        </h3>
+        <PanelSectionHeading className="px-1">Sections</PanelSectionHeading>
         <div className="grid grid-cols-2 gap-1.5">
           <PaletteTile item={EMPTY_SECTION_ITEM} onAdd={addPaletteItem} />
           <button
@@ -207,9 +204,9 @@ function SectionGalleryView({
       <TooltipProvider delay={350}>
         {SECTION_GALLERY.map((category) => (
           <div key={category.id} className="flex flex-col gap-1.5">
-            <h4 className="px-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <PanelSectionHeading as="h4" className="px-1">
               {category.label}
-            </h4>
+            </PanelSectionHeading>
             <div className={cn("grid gap-1.5", isPreviewModeOn ? "grid-cols-1" : "grid-cols-2")}>
               {category.items.map((item) =>
                 isPreviewModeOn ? (

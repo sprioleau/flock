@@ -39,7 +39,7 @@ export function ChatTableWidget({ data }: { data: TableDataPart }) {
         </tbody>
       </table>
       {data.moreRowCount !== undefined && data.moreRowCount > 0 && (
-        <p className="text-[11px] text-muted-foreground" data-table-more-rows>
+        <p className="type-caption text-muted-foreground" data-table-more-rows>
           +{data.moreRowCount} more in your library
         </p>
       )}

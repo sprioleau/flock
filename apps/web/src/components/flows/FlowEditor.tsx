@@ -506,7 +506,7 @@ function FlowCanvas({
           />
           <div className="ml-auto flex items-center gap-2">
             {isDebugEnabled && (
-              <span className="pointer-events-auto rounded-full border bg-card px-2.5 py-1 font-mono text-[11px] text-muted-foreground">
+              <span className="pointer-events-auto rounded-full border bg-card px-2.5 py-1 font-mono text-2xs text-muted-foreground">
                 debug mode
               </span>
             )}

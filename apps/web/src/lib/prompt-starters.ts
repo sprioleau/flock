@@ -115,7 +115,7 @@ export const PROMPT_STARTERS: readonly PromptStarter[] = [
     id: "restyle-theme",
     label: "Restyle the theme",
     prompt:
-      "Give this draft a warmer theme — a soft off-white background, a deeper accent color on the buttons, and rounder button corners — and apply it across every section.",
+      "Give this draft a warmer theme — a soft off-white background, a deeper accent color on the buttons and rounder button corners — and apply it across every section.",
   },
   {
     /*

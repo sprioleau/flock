@@ -101,7 +101,7 @@ describe("scaffoldSectionInputSchema", () => {
       name: "scaffoldSection",
       params: {
         subheadline:
-          "Welcome to Flock. This is a real email, not a blank page — every block is yours to rewrite, restyle, or delete.",
+          "Welcome to Flock. This is a real email, not a blank page — every block is yours to rewrite, restyle or delete.",
         brandName: "Flock",
         ctaLabel: "Shop the Sale",
         headline: "Labor Day Sale: 20% Off All Merch!",
