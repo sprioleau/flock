@@ -660,9 +660,15 @@ function LibraryAssetCard({
   return (
     <li
       className={cn(
-        "flex flex-col overflow-hidden rounded-lg border transition-shadow has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50",
+        /*
+          Concentric corners: the kind pill is 18px tall (9px radius) and
+          sits 7px inside the card's outer edge, so the card rounds at 16px.
+          Focus is a solid 2px ring on a 2px gap that follows that radius;
+          a selected card keeps its primary ring when focused.
+        */
+        "flex flex-col overflow-hidden rounded-2xl border transition-shadow has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-popover",
         isSelected &&
-          "ring-2 ring-primary ring-offset-2 ring-offset-popover has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary",
+          "ring-2 ring-primary ring-offset-2 ring-offset-popover has-[:focus-visible]:ring-primary",
       )}
     >
       <div className="relative">
