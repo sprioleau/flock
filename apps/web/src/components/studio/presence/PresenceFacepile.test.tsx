@@ -61,7 +61,7 @@ vi.mock("@/lib/presence", () => ({
   useOptionalPresenceRoster: () => null,
 }));
 
-import { DisplayNameRow } from "./PresenceFacepile";
+import { DisplayNameRow, splitFacepileMembers } from "./PresenceFacepile";
 
 interface ElementWithProps extends ReactElement {
   props: Record<string, unknown>;
@@ -261,5 +261,34 @@ describe("abandoning the edit", () => {
       the whole popover out from under the person still editing.
     */
     expect(event.stopPropagation).toHaveBeenCalled();
+  });
+});
+
+/*
+  The facepile never relies on a parent clip: it shows whole avatars up to
+  its cap and a +N chip for the rest, and the chip takes one of the slots.
+*/
+describe("splitFacepileMembers", () => {
+  const members = ["you", "ana", "styling", "tone", "ben"];
+
+  it("shows everyone when they fit, with no chip", () => {
+    expect(splitFacepileMembers({ members: members.slice(0, 3), maxVisibleAvatars: 3 })).toEqual({
+      visibleMembers: ["you", "ana", "styling"],
+      hiddenMembers: [],
+    });
+  });
+
+  it("gives the chip one slot and counts everyone it stands for", () => {
+    const { visibleMembers, hiddenMembers } = splitFacepileMembers({
+      members,
+      maxVisibleAvatars: 3,
+    });
+    expect(visibleMembers).toEqual(["you", "ana"]);
+    expect(hiddenMembers).toEqual(["styling", "tone", "ben"]);
+  });
+
+  it("always keeps you visible, even at the tightest cap", () => {
+    expect(splitFacepileMembers({ members, maxVisibleAvatars: 1 }).visibleMembers).toEqual(["you"]);
+    expect(splitFacepileMembers({ members, maxVisibleAvatars: 0 }).hiddenMembers).toHaveLength(4);
   });
 });

@@ -47,7 +47,15 @@ import { extractPersonaSlugFromPresenceUserId } from "./persona-cursor-helpers";
 
   Renders nothing when no document/presence room is open.
 */
-export function PresenceFacepile() {
+export function PresenceFacepile({
+  maxVisibleAvatars = DEFAULT_MAX_VISIBLE_AVATARS,
+}: {
+  /*
+    Whole avatars shown before the rest collapse into a +N chip. The toolbar
+    lowers it as it narrows; the facepile never relies on a parent clip.
+  */
+  maxVisibleAvatars?: number;
+} = {}) {
   const roster = useOptionalPresenceRoster();
   /*
     The recommendations modal opened from a persona avatar (pre-filtered).
@@ -66,6 +74,10 @@ export function PresenceFacepile() {
   if (onlineMembers.length === 0) {
     return null;
   }
+  const { visibleMembers, hiddenMembers } = splitFacepileMembers({
+    members: onlineMembers,
+    maxVisibleAvatars,
+  });
   const openRecommendationsForSlug = (slug: string): void => {
     setRecommendationsSlug(slug);
     setIsRecommendationsOpen(true);
@@ -77,8 +89,8 @@ export function PresenceFacepile() {
         group separators, so the avatar stack renders bare like every other
         toolbar control.
       */}
-      <div className="flex items-center -space-x-1.5" data-testid="presence-facepile">
-        {onlineMembers.map((entry) =>
+      <div className="flex shrink-0 items-center -space-x-1.5" data-testid="presence-facepile">
+        {visibleMembers.map((entry) =>
           entry.isSelf ? (
             <SelfAvatar key={entry.userId} entry={entry} />
           ) : isPersonaEntry(entry) ? (
@@ -94,6 +106,12 @@ export function PresenceFacepile() {
             <MemberAvatar key={entry.userId} entry={entry} />
           ),
         )}
+        {hiddenMembers.length > 0 && (
+          <OverflowChip
+            hiddenMembers={hiddenMembers}
+            onOpenRecommendations={openRecommendationsForSlug}
+          />
+        )}
       </div>
       <PersonaRecommendationsDialog
         isOpen={isRecommendationsOpen}
@@ -101,6 +119,115 @@ export function PresenceFacepile() {
         initialPersonaSlug={recommendationsSlug}
       />
     </TooltipProvider>
+  );
+}
+
+const DEFAULT_MAX_VISIBLE_AVATARS = 4;
+
+/*
+  Which members get a whole avatar and which collapse into the +N chip.
+  When anyone is hidden, the chip itself takes one avatar slot, so the row
+  never grows past `maxVisibleAvatars` circles. You always stay visible: the
+  roster lists self first and the first slot is never given up.
+*/
+export function splitFacepileMembers<TMember>({
+  members,
+  maxVisibleAvatars,
+}: {
+  members: TMember[];
+  maxVisibleAvatars: number;
+}): { visibleMembers: TMember[]; hiddenMembers: TMember[] } {
+  const slots = Math.max(1, Math.floor(maxVisibleAvatars));
+  if (members.length <= slots) {
+    return { visibleMembers: members, hiddenMembers: [] };
+  }
+  const visibleCount = Math.max(1, slots - 1);
+  return {
+    visibleMembers: members.slice(0, visibleCount),
+    hiddenMembers: members.slice(visibleCount),
+  };
+}
+
+/*
+  The +N chip: same footprint as an avatar. Hover or click lists who it
+  stands for; an advisory persona in that list still opens its
+  recommendations, as its avatar would.
+*/
+function OverflowChip({
+  hiddenMembers,
+  onOpenRecommendations,
+}: {
+  hiddenMembers: PresenceRosterEntry[];
+  onOpenRecommendations: (slug: string) => void;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const count = hiddenMembers.length;
+  const label = `${count} more ${count === 1 ? "person" : "people"} here`;
+  return (
+    <Popover.Root open={isOpen} onOpenChange={setIsOpen}>
+      <Popover.Trigger
+        openOnHover
+        delay={200}
+        className={cn(
+          HUMAN_AVATAR_CLASSES,
+          "cursor-pointer bg-muted text-[10px] font-semibold text-muted-foreground hover:bg-accent",
+        )}
+        aria-label={label}
+        data-testid="presence-overflow-chip"
+      >
+        +{count}
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner side="bottom" align="end" sideOffset={6} className="isolate z-50">
+          <Popover.Popup className="z-50 w-60 rounded-md border bg-popover p-1.5 text-popover-foreground shadow-md outline-none">
+            <p className="px-1.5 pt-1 pb-1.5 text-xs font-medium text-muted-foreground">
+              Also here
+            </p>
+            <ul className="flex flex-col">
+              {hiddenMembers.map((entry) => {
+                const slug = isPersonaEntry(entry)
+                  ? extractPersonaSlugFromPresenceUserId(entry.userId)
+                  : null;
+                const row = (
+                  <>
+                    <span
+                      className="size-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: entry.data.color }}
+                      aria-hidden
+                    />
+                    <span className="min-w-0 truncate">{entry.data.name}</span>
+                    {(slug !== null || entry.data.isAgent === true) && (
+                      <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">
+                        AI agent
+                      </span>
+                    )}
+                  </>
+                );
+                return (
+                  <li key={entry.userId}>
+                    {slug === null ? (
+                      <div className="flex items-center gap-2 px-1.5 py-1 text-xs">{row}</div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="flex w-full items-center gap-2 rounded-sm px-1.5 py-1 text-left text-xs hover:bg-accent"
+                        aria-label={`${getPresenceMemberLabel(entry)}, view recommendations`}
+                        onClick={() => {
+                          setIsOpen(false);
+                          onOpenRecommendations(slug);
+                        }}
+                      >
+                        {row}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 
@@ -141,7 +268,7 @@ function AvatarGlyph({ entry }: { entry: PresenceRosterEntry }) {
   return <>{entry.data.name.charAt(0).toUpperCase()}</>;
 }
 
-function memberLabel(entry: PresenceRosterEntry): string {
+export function getPresenceMemberLabel(entry: PresenceRosterEntry): string {
   if (isPersonaEntry(entry)) {
     const status = entry.data.status;
     return `${entry.data.name} (AI persona)${status !== undefined ? ` — ${status}` : ""}`;
@@ -184,7 +311,7 @@ function MemberAvatar({ entry }: { entry: PresenceRosterEntry }) {
       <TooltipTrigger
         className={isAgentShaped ? AGENT_AVATAR_CLASSES : HUMAN_AVATAR_CLASSES}
         style={isAgentShaped ? undefined : { backgroundColor: entry.data.color }}
-        aria-label={memberLabel(entry)}
+        aria-label={getPresenceMemberLabel(entry)}
         data-testid="presence-avatar"
         data-presence-user={entry.userId}
       >
@@ -193,7 +320,7 @@ function MemberAvatar({ entry }: { entry: PresenceRosterEntry }) {
           <AvatarGlyph entry={entry} />
         </span>
       </TooltipTrigger>
-      <TooltipContent side="bottom">{memberLabel(entry)}</TooltipContent>
+      <TooltipContent side="bottom">{getPresenceMemberLabel(entry)}</TooltipContent>
     </Tooltip>
   );
 }
@@ -227,7 +354,7 @@ function PersonaAvatar({
           setIsHoverCardOpen(false);
           onOpenRecommendations(slug);
         }}
-        aria-label={`${memberLabel(entry)} — view recommendations`}
+        aria-label={`${getPresenceMemberLabel(entry)} — view recommendations`}
         data-testid="presence-avatar"
         data-presence-user={entry.userId}
       >
@@ -381,7 +508,7 @@ function SelfAvatar({ entry }: { entry: PresenceRosterEntry }) {
         className={cn(HUMAN_AVATAR_CLASSES, "cursor-pointer hover:brightness-110")}
         style={{ backgroundColor: entry.data.color }}
         title="Your account"
-        aria-label={`${memberLabel(entry)} — your display name`}
+        aria-label={`${getPresenceMemberLabel(entry)} — your display name`}
         data-testid="presence-avatar-self"
       >
         <AvatarGlyph entry={entry} />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { ChevronDownIcon, ImagesIcon, PaletteIcon, UploadIcon } from "lucide-react";
 import { resolveGlobalStyles, ROOT_BLOCK_ID, type GlobalStyles } from "@flock/email-sdk";
@@ -35,7 +35,7 @@ import { toast } from "@/components/ui/toast";
 import { DraftBrandPill } from "../brand-kit/DraftBrandPill";
 import { getBrandKitListLabel } from "../brand-kit/brand-kit-list";
 import { useActiveBrandKit, useSyncActiveKitForCanvas } from "../brand-kit/useActiveBrandKit";
-import { ThemeOverrideDot } from "./ThemeOverrideDot";
+import { useThemeOverrideExplanation } from "../toolbar/useThemeOverrideExplanation";
 import { ThemeSwatch } from "./ThemeSwatch";
 
 /*
@@ -54,7 +54,32 @@ import { ThemeSwatch } from "./ThemeSwatch";
   reactive Convex query, mock fallback when none — so saving a kit in the
   brand kit panel restyles this dropdown in every open tab live.
 */
-export function ThemeMenu() {
+export function ThemeMenu({
+  isTriggerHidden = false,
+  isSuffixShown = true,
+  isLabelShown = true,
+  menuAnchor,
+}: {
+  /*
+    The toolbar folds Brand into its More menu at narrow widths. The menu
+    stays MOUNTED (it keeps the canvas kit in sync and answers the agent's
+    openPanel("theme")), only its trigger leaves, and the menu then opens
+    from `menuAnchor`, the More button.
+  */
+  isTriggerHidden?: boolean;
+  /*
+    Whether the trigger has room for the theme name after "Brand". Driven by
+    the toolbar's own width, so the suffix never shows exactly when the
+    header has no room for it.
+  */
+  isSuffixShown?: boolean;
+  /*
+    Narrower still, the word "Brand" goes too and the swatch stands for it;
+    the tooltip and accessible name keep saying Brand and theme.
+  */
+  isLabelShown?: boolean;
+  menuAnchor?: RefObject<HTMLElement | null>;
+} = {}) {
   const { brandKit, isBoundToCanvas, hasSavedKit, kitId } = useActiveBrandKit();
   useSyncActiveKitForCanvas();
   const dispatch = useEditorStore((state) => state.dispatch);
@@ -78,6 +103,7 @@ export function ThemeMenu() {
   const isDocumentReady = useEditorStore((state) => state.isDocumentReady);
   const documentId = useEditorStore((state) => state.documentId);
   const recordDocumentBrandPointer = useMutation(api.brandKits.recordDocumentBrandPointer);
+  const overrideExplanation = useThemeOverrideExplanation();
   /*
     Controlled ONLY so the agent's openPanel("theme") command can open it —
     human interaction flows through onOpenChange exactly as before.
@@ -140,47 +166,80 @@ export function ThemeMenu() {
       <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
       {/*
         Tooltip + menu trigger on ONE element (base-ui render composition):
-        below xl the trigger is swatch-only, so the hover label carries the
-        control's name (item 32 — every header control shows what it does).
+        the hover label carries the control's name even when the suffix is
+        gone (item 32: every header control shows what it does).
       */}
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-label="Brand and theme"
-                    disabled={!isDocumentReady}
-                  />
-                }
-                data-testid="theme-menu-trigger"
-              >
-                <ThemeSwatch globals={currentGlobals} />
-                <span>Brand</span>
-                {/*
-                  Narrow-width degradation: the theme name is the first thing
-                  to go; "Brand" and the swatch stay.
-                */}
-                <span className="hidden max-w-28 truncate text-muted-foreground xl:inline">
-                  · {hasSavedKit ? (activeVariation?.name ?? "Custom") : "No brand"}
-                </span>
-                <ChevronDownIcon className="text-muted-foreground" />
-              </DropdownMenuTrigger>
-            }
-          />
-          <TooltipContent side="bottom">Brand and theme</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
+      {!isTriggerHidden && (
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={
+                        overrideExplanation === null
+                          ? "Brand and theme"
+                          : `Brand and theme. ${overrideExplanation}`
+                      }
+                      disabled={!isDocumentReady}
+                    />
+                  }
+                  data-testid="theme-menu-trigger"
+                >
+                  <ThemeSwatch globals={currentGlobals} />
+                  {isLabelShown && <span>Brand</span>}
+                  {/*
+                    Truncates with an ellipsis if it ever meets a tighter
+                    header than the toolbar planned for, so the trigger
+                    never clips mid-word.
+                  */}
+                  {isLabelShown && isSuffixShown && (
+                    <span className="max-w-28 truncate text-muted-foreground">
+                      · {hasSavedKit ? (activeVariation?.name ?? "Custom") : "No brand"}
+                    </span>
+                  )}
+                  {/*
+                    §14.5a override status: this draft still follows a theme
+                    but has local changes. Inside the trigger so it reads as
+                    part of Brand, worded by the trigger's label and tooltip.
+                  */}
+                  {overrideExplanation !== null && (
+                    <span
+                      className="size-1.5 shrink-0 rounded-full bg-primary"
+                      data-testid="theme-override-status-dot"
+                      aria-hidden
+                    />
+                  )}
+                  <ChevronDownIcon className="text-muted-foreground" />
+                </DropdownMenuTrigger>
+              }
+            />
+            <TooltipContent side="bottom" className="max-w-64">
+              <span className="flex flex-col gap-0.5">
+                <span>Brand and theme</span>
+                {overrideExplanation !== null && (
+                  <span className="opacity-80">{overrideExplanation}</span>
+                )}
+              </span>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      )}
         {/*
           Roomier than the menu defaults on purpose (owner feedback: "let
           the themes breathe") — same spacing/typography treatment as the
           Brand kit modal's theme rows so the two surfaces read as one
           system: a real heading, then generous py-2.5 rows.
         */}
-        <DropdownMenuContent align="start" sideOffset={6} className="w-64 p-1.5">
+        <DropdownMenuContent
+          align={isTriggerHidden ? "end" : "start"}
+          sideOffset={6}
+          anchor={isTriggerHidden ? menuAnchor : undefined}
+          className="w-64 p-1.5"
+        >
           {hasKitSwitcher && (
             <>
               <DropdownMenuGroup>
@@ -270,13 +329,6 @@ export function ThemeMenu() {
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      {/*
-        §14.5a: the Webflow-style override dot — this draft still has a parent
-        theme, but some of its properties are its own. Sits immediately after
-        the dropdown, which is what the owner asked for ("a small circle next
-        to the theme dropdown"). Renders null when there is nothing to say.
-      */}
-      {documentId !== null && <ThemeOverrideDot documentId={documentId} />}
       {/*
         Stage M: the ACTIVE draft's non-blocking "Updated brand available"
         pill lives beside the theme control (the sibling-frame pills mount

@@ -648,7 +648,7 @@ export function DraftSelector({
   };
 
   return (
-    <div className="flex items-center gap-0.5" data-testid="draft-selector">
+    <div className="flex min-w-0 items-center gap-0.5" data-testid="draft-selector">
       <TooltipProvider>
         <Tooltip>
           <TooltipTrigger
@@ -662,9 +662,11 @@ export function DraftSelector({
                   On the first draft this must READ disabled at a glance (owner
                   emphasis) — the base button's 50%-opacity alone is too subtle
                   for a bare ghost chevron, so drop to washed-out muted (same
-                  below).
+                  below). Both arrows step aside when the studio toolbar marks
+                  itself compact (toolbar-layout.ts), so the draft name keeps
+                  its room; the drafts menu still switches drafts.
                 */
-                className="disabled:text-muted-foreground disabled:opacity-30"
+                className="disabled:text-muted-foreground disabled:opacity-30 in-data-toolbar-compact:hidden"
                 onClick={() => previousDraft !== null && onActivateDraft(previousDraft._id)}
                 data-testid="draft-selector-prev"
               />
@@ -700,7 +702,7 @@ export function DraftSelector({
         <DropdownMenu>
           <DropdownMenuTrigger
             className={cn(
-              "flex h-7 max-w-56 items-center gap-1 rounded-md px-2 text-xs font-medium",
+              "flex h-7 max-w-56 min-w-12 items-center gap-1 rounded-md px-2 text-xs font-medium",
               "outline-none hover:bg-accent data-popup-open:bg-accent",
             )}
             aria-label="Drafts on this canvas"
@@ -840,7 +842,7 @@ export function DraftSelector({
                 size="icon-sm"
                 aria-label="Next draft"
                 disabled={nextDraft === null}
-                className="disabled:text-muted-foreground disabled:opacity-30"
+                className="disabled:text-muted-foreground disabled:opacity-30 in-data-toolbar-compact:hidden"
                 onClick={() => nextDraft !== null && onActivateDraft(nextDraft._id)}
                 data-testid="draft-selector-next"
               />

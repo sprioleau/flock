@@ -162,23 +162,25 @@ export function HistoryPanel() {
   return (
     <Sheet open={isOpen} onOpenChange={handleOpenChange} modal={false}>
       {/*
-        Tooltip + sheet trigger on ONE element (base-ui render composition)
-        — full header hover coverage (item 32).
+        Tooltip + sheet trigger on ONE element (base-ui render composition).
+        A quiet icon beside undo and redo rather than a labeled button: the
+        owner deprioritized History, and it sits on the same spine as undo.
+        At narrow widths the toolbar hides this and offers History in its
+        More menu, which opens the sheet through the "history" open request.
       */}
       <TooltipProvider>
         <Tooltip>
           <TooltipTrigger
             render={
               <SheetTrigger
-                render={<Button variant="outline" size="sm" className="gap-1.5" />}
+                render={<Button variant="ghost" size="icon-sm" aria-label="History" />}
                 data-testid="history-open-button"
               >
-                <ClockIcon className="size-4" />
-                History
+                <ClockIcon />
               </SheetTrigger>
             }
           />
-          <TooltipContent side="bottom">Edit history &amp; versions</TooltipContent>
+          <TooltipContent side="bottom">History and versions</TooltipContent>
         </Tooltip>
       </TooltipProvider>
       <SheetContent

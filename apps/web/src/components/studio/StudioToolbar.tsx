@@ -1,12 +1,7 @@
 "use client";
 
-import { Redo2Icon, Undo2Icon } from "lucide-react";
+import { useRef } from "react";
 import { AppMenu } from "@/components/app-shell/AppMenu";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { DashboardLinkFallback } from "@/lib/auth/DashboardLinkFallback";
-import { UserButton } from "@/lib/auth/UserButton";
-import { selectCanRedo, selectCanUndo, useEditorStore } from "@/lib/editor-store";
 import { BrandKitPanel } from "./brand-kit/BrandKitPanel";
 import { CommentsControl } from "./comments/CommentsControl";
 import { useAppSettings } from "./demo/app-settings";
@@ -15,8 +10,12 @@ import { LibraryPanel } from "./library/LibraryPanel";
 import { AgentCollaboratorsButton } from "./personas/AgentCollaboratorsButton";
 import { PresenceFacepile } from "./presence/PresenceFacepile";
 import { ReplayPanel } from "./replay/ReplayPanel";
-import { ShortcutKbd } from "./shortcuts/ShortcutKbd";
 import { ThemeMenu } from "./theme/ThemeMenu";
+import { ToolbarAccountSlot } from "./toolbar/ToolbarAccountSlot";
+import { ToolbarMoreMenu } from "./toolbar/ToolbarMoreMenu";
+import { planToolbarLayout } from "./toolbar/toolbar-layout";
+import { UndoRedoGroup } from "./toolbar/UndoRedoGroup";
+import { useElementWidth } from "./toolbar/useElementWidth";
 import { HtmlEmailImportDialog } from "./HtmlEmailImportDialog";
 
 /*
@@ -31,9 +30,11 @@ import { HtmlEmailImportDialog } from "./HtmlEmailImportDialog";
   cluster groups like-with-like, separated by vertical dividers, left to
   right: presence avatars | AGENT surfaces (AI collaborators +
   recommendation history + the comments combo, whose review panel dispatches
-  AI fixes) | HISTORY (undo/redo, the History drawer, and the settings-gated
-  time-travel replay) | remaining settings-gated debug lenses (op
-  inspector).
+  AI fixes) | HISTORY (one undo/redo group ending in a quiet History icon,
+  and the settings-gated time-travel replay) | More (whatever folded) |
+  remaining settings-gated debug lenses (op inspector).
+
+  Skin rule: icon-only buttons are ghost; outline is for labeled triggers.
 */
 export function StudioToolbar({
   leading,
@@ -42,35 +43,37 @@ export function StudioToolbar({
   leading?: React.ReactNode;
   children?: React.ReactNode;
 }) {
-  const undo = useEditorStore((state) => state.undo);
-  const redo = useEditorStore((state) => state.redo);
-  const canUndo = useEditorStore(selectCanUndo);
-  const canRedo = useEditorStore(selectCanRedo);
   /*
     The op inspector gates itself off this same flag (returns null) — read
     it here too so its group divider never strands when the lens is hidden.
   */
   const { isOpInspectorEnabled } = useAppSettings();
+  const headerRef = useRef<HTMLElement>(null);
+  const moreTriggerRef = useRef<HTMLButtonElement>(null);
+  const layout = planToolbarLayout(useElementWidth(headerRef));
+  const isBrandFolded = layout.foldedItems.includes("brand");
+  const isPresenceFolded = layout.foldedItems.includes("presence");
+  const isHistoryFolded = layout.foldedItems.includes("history");
+  const isAgentsFolded = layout.foldedItems.includes("agents");
 
   return (
     /*
-      Narrow-width containment (owner report: header content spilled across
-      the property panel): BOTH groups carry min-w-0 so their truncatable
-      children (the draft-name trigger, the facepile wrapper below) actually
-      shrink instead of forcing the row wider than the canvas column, and
-      overflow-hidden is the backstop — nothing in this header may ever
-      paint over the sidebar.
+      PRIORITY OVERFLOW, not clipping (toolbar-layout.ts): the header
+      measures its own width and lower-priority controls step down, then
+      move into the More menu, before anything would run out of room. The
+      left group keeps min-w-0 so the draft name is what truncates first.
     */
-    <header className="flex h-12 shrink-0 items-center justify-between gap-2 overflow-hidden border-b bg-background px-3">
-      {/*
-        overflow-hidden on the group too: if space runs out below every
-        child's minimum, the group CLIPS at its own edge instead of painting
-        underneath the action cluster to its right. Natural flex basis (no
-        flex-1) on purpose: the group keeps its content size and only gives
-        way under real pressure — a zero basis let an oversized right
-        cluster starve it to nothing.
-      */}
-      <div className="flex min-w-0 shrink items-center gap-2 overflow-hidden">
+    <header
+      ref={headerRef}
+      /*
+        Compact is read by the drafts selector (in-data-toolbar-compact), so
+        one measurement drives every step-down, including the ones inside
+        the leading slot.
+      */
+      data-toolbar-compact={layout.isCompact || undefined}
+      className="flex h-12 shrink-0 items-center justify-between gap-2 border-b bg-background px-3"
+    >
+      <div className="flex min-w-0 shrink items-center gap-2">
         {/*
           The way back out of the full-screen editor: Home, Emails, Flows
           and Brand behind the Flock logo.
@@ -81,41 +84,34 @@ export function StudioToolbar({
           ONE Brand menu (owner, toolbar option A): the theme list, then
           Brand kit, Asset library and Import HTML email. Those three keep
           their dialogs mounted here with their own buttons hidden; the menu
-          opens them by name.
+          opens them by name. When Brand folds, the menu stays mounted and
+          opens from the More button instead.
         */}
-        <ThemeMenu />
+        <ThemeMenu
+          isTriggerHidden={isBrandFolded}
+          isSuffixShown={layout.isBrandSuffixShown}
+          isLabelShown={layout.isBrandLabelShown}
+          menuAnchor={moreTriggerRef}
+        />
         <BrandKitPanel isTriggerHidden />
         <LibraryPanel isTriggerHidden />
         <HtmlEmailImportDialog isTriggerHidden />
       </div>
 
-      <div className="flex min-w-0 items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1.5">
         {/*
           ACCOUNT. First in the right cluster, immediately before the human
-          avatars it belongs with — both answer "who is here". Renders null
-          when auth is disabled, so the divider below never strands.
-
-          The two lines below are ONE slot: DashboardLinkFallback renders
-          precisely when UserButton does not (auth off, or identity still
-          resolving), so exactly one of them ever paints here. It is the
-          studio's only way back to /dashboard in those states — the account
-          menu that normally carries that link is not on screen. Same skin,
-          same index in this flex row, so the swap on load moves nothing to
-          its right. See lib/auth/user-menu-visibility.ts.
+          avatars it belongs with — both answer "who is here". One slot: the
+          account menu, or the way back to your emails while there is no
+          identity, wearing the same icon so the slot never flickers.
         */}
-        <DashboardLinkFallback />
-        <UserButton />
+        <ToolbarAccountSlot />
 
         {/*
-          PRESENCE. Constrained from the OUTSIDE (facepile internals belong
-          to the presence workstream): the avatar stack lives in a
-          HARD-CAPPED slot (max-w-40) that also shrinks first when the row
-          tightens — so even a misbehaving facepile can never starve the
-          rest of the header or cross into the property panel.
+          PRESENCE. The facepile sizes itself: whole avatars up to the
+          layout's cap and a +N chip for the rest, never a parent clip.
         */}
-        <div className="max-w-40 min-w-0 shrink overflow-hidden">
-          <PresenceFacepile />
-        </div>
+        {!isPresenceFolded && <PresenceFacepile maxVisibleAvatars={layout.maxVisibleAvatars} />}
 
         <ToolbarGroupDivider />
 
@@ -123,58 +119,28 @@ export function StudioToolbar({
           AGENT surfaces — their own space, separate from the human avatars
           (owner decision): the AI collaborators sheet + recommendation
           history, and the comments combo (its review panel dispatches
-          AI fixes).
+          AI fixes). When Agents folds, its menu leaves and its two dialogs
+          stay mounted for the More menu to open by name.
         */}
-        <AgentCollaboratorsButton />
+        <div className={isAgentsFolded ? "hidden" : "contents"}>
+          <AgentCollaboratorsButton />
+        </div>
         <CommentsControl />
 
         <ToolbarGroupDivider />
 
         {/*
-          HISTORY — everything on the one history spine sits adjacent:
-          undo/redo, the History drawer (children slot), and time-travel
-          replay when the settings toggle enables it.
+          HISTORY spine: undo and redo share one compact group, with the
+          History icon (children slot) quietly at its end. When History
+          folds into More its trigger is hidden but stays mounted, because
+          the sheet it owns must still open from the More menu.
         */}
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Undo"
-                  disabled={!canUndo}
-                  onClick={() => void undo()}
-                />
-              }
-            >
-              <Undo2Icon />
-            </TooltipTrigger>
-            <TooltipContent side="bottom" className="flex items-center gap-1.5">
-              Undo <ShortcutKbd shortcutId="undo" />
-            </TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Redo"
-                  disabled={!canRedo}
-                  onClick={() => void redo()}
-                />
-              }
-            >
-              <Redo2Icon />
-            </TooltipTrigger>
-            <TooltipContent side="bottom" className="flex items-center gap-1.5">
-              Redo <ShortcutKbd shortcutId="redo" />
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-        {children}
+        <UndoRedoGroup
+          trailing={<div className={isHistoryFolded ? "hidden" : "contents"}>{children}</div>}
+        />
         <ReplayPanel />
+
+        <ToolbarMoreMenu foldedItems={layout.foldedItems} triggerRef={moreTriggerRef} />
 
         {/*
           Settings-gated debug lenses (divider gated on the same flag so it
