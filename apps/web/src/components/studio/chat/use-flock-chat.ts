@@ -80,13 +80,17 @@ import { readBrandKitGenerationIntent } from "./brand-kit-chat-intent";
 import { generateBrandKitFromUrl } from "../brand-kit/brand-kit-generate-client";
 import {
   getChatMessageText,
+  getSettledTurnParts,
   getVisibleThreadProvisioningError,
   isChatLifecycleCurrent,
   isInterruptedTurnRetrySafe,
   mergePersistedChatMessages,
   createUserChatMessage,
+  readCachedTurnParts,
+  restoreCachedTurnParts,
   shouldApplyChatHydration,
   toPersistedChatMessages,
+  writeCachedTurnParts,
   type PersistedChatTurn,
 } from "./durable-chat";
 
@@ -1508,6 +1512,14 @@ export function useFlockChat(): FlockChat {
           if (content.length === 0) {
             return;
           }
+          /*
+            The server keeps text only; this browser keeps the step chips
+            and revert batch ids so they survive a reload (durable-chat.ts).
+          */
+          const settledParts = getSettledTurnParts(message);
+          if (settledParts !== null) {
+            writeCachedTurnParts({ threadKey, turnId: message.id, parts: settledParts });
+          }
           const input = {
             canvasId: currentCanvasId,
             sessionId: currentSessionId,
@@ -1573,7 +1585,13 @@ export function useFlockChat(): FlockChat {
     }
     hydratedSnapshotRef.current = { threadKey: currentThreadKey, turns: persistedTurns };
     setMessages((liveMessages) =>
-      mergePersistedChatMessages(toPersistedChatMessages(persistedTurns), liveMessages),
+      mergePersistedChatMessages(
+        restoreCachedTurnParts(
+          toPersistedChatMessages(persistedTurns),
+          readCachedTurnParts(currentThreadKey),
+        ),
+        liveMessages,
+      ),
     );
     queueMicrotask(() => {
       setHydratedThreadKey(currentThreadKey);

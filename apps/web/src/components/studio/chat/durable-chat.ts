@@ -228,3 +228,102 @@ export function isInterruptedTurnRetrySafe({
     }),
   );
 }
+
+/*
+  Settled turns keep their step chips and their revert action across a
+  reload.
+
+  Convex stores each finalized turn as plain text (see chatTurns in the
+  schema), so a hydrated transcript used to come back without the tool parts
+  that draw "Rewrote the wording" and carry the batchId behind "Revert these
+  changes". Until the server stores rich parts, this browser keeps its own
+  copy of every settled assistant turn's parts, keyed by thread and turn id,
+  and hydration lays them back over the text-only rows.
+
+  Only TERMINAL tool parts are kept: an approval prompt or a half-streamed
+  call must never come back as something the person can act on again. Data
+  parts (widgets) stay live-only, exactly as before.
+*/
+const TURN_PARTS_STORAGE_KEY_PREFIX = "flock_chat_turn_parts:";
+const MAX_CACHED_TURNS_PER_THREAD = 40;
+const SETTLED_TOOL_PART_STATES: ReadonlySet<string> = new Set([
+  "output-available",
+  "output-error",
+  "output-denied",
+]);
+
+export type CachedTurnParts = Record<string, FlockChatMessage["parts"]>;
+
+export function getSettledTurnParts(
+  message: Pick<FlockChatMessage, "parts">,
+): FlockChatMessage["parts"] | null {
+  const settledParts = message.parts.filter(
+    (part) =>
+      part.type === "text" ||
+      (isStaticToolUIPart(part) && SETTLED_TOOL_PART_STATES.has(part.state)),
+  );
+  const hasToolPart = settledParts.some((part) => isStaticToolUIPart(part));
+  return hasToolPart ? settledParts : null;
+}
+
+export function restoreCachedTurnParts(
+  persistedMessages: readonly FlockChatMessage[],
+  cachedTurnParts: CachedTurnParts,
+): FlockChatMessage[] {
+  return persistedMessages.map((message) => {
+    const cachedParts = cachedTurnParts[message.id];
+    if (message.role !== "assistant" || cachedParts === undefined) {
+      return message;
+    }
+    /*
+      The persisted text is the source of truth. A cached copy whose text
+      disagrees belongs to some other version of the turn, so it is ignored.
+    */
+    if (getChatMessageText({ parts: cachedParts }) !== getChatMessageText(message)) {
+      return message;
+    }
+    return { ...message, parts: cachedParts };
+  });
+}
+
+export function readCachedTurnParts(threadKey: string): CachedTurnParts {
+  try {
+    const rawValue = window.localStorage.getItem(`${TURN_PARTS_STORAGE_KEY_PREFIX}${threadKey}`);
+    if (rawValue === null) {
+      return {};
+    }
+    const parsedValue: unknown = JSON.parse(rawValue);
+    return typeof parsedValue === "object" && parsedValue !== null && !Array.isArray(parsedValue)
+      ? (parsedValue as CachedTurnParts)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+export function writeCachedTurnParts({
+  threadKey,
+  turnId,
+  parts,
+}: {
+  threadKey: string;
+  turnId: string;
+  parts: FlockChatMessage["parts"];
+}): void {
+  const storageKey = `${TURN_PARTS_STORAGE_KEY_PREFIX}${threadKey}`;
+  const cachedTurnParts = readCachedTurnParts(threadKey);
+  delete cachedTurnParts[turnId];
+  cachedTurnParts[turnId] = parts;
+  /*
+    Insertion order is turn order, so the oldest turns drop first.
+  */
+  const keptEntries = Object.entries(cachedTurnParts).slice(-MAX_CACHED_TURNS_PER_THREAD);
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(keptEntries)));
+  } catch {
+    /*
+      Storage full or unavailable: the turn still renders live, it just
+      comes back as text after a reload.
+    */
+  }
+}

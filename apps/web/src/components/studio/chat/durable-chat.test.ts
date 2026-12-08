@@ -8,9 +8,13 @@ import {
   getVisibleThreadProvisioningError,
   isChatLifecycleCurrent,
   isInterruptedTurnRetrySafe,
+  getSettledTurnParts,
   mergePersistedChatMessages,
+  readCachedTurnParts,
+  restoreCachedTurnParts,
   shouldApplyChatHydration,
   toPersistedChatMessages,
+  writeCachedTurnParts,
 } from "./durable-chat";
 
 function message(
@@ -469,6 +473,95 @@ describe("durable canvas chat mapping", () => {
         ] as FlockChatMessage[],
       }),
     ).toBe(false);
+  });
+});
+
+describe("settled turn parts across a reload", () => {
+  function createMemoryStorage(): Storage {
+    const values = new Map<string, string>();
+    return {
+      get length() {
+        return values.size;
+      },
+      clear: () => values.clear(),
+      getItem: (key) => values.get(key) ?? null,
+      key: (index) => Array.from(values.keys())[index] ?? null,
+      removeItem: (key) => {
+        values.delete(key);
+      },
+      setItem: (key, value) => {
+        values.set(key, value);
+      },
+    };
+  }
+
+  const settledAssistantMessage = {
+    id: "assistant-1",
+    role: "assistant",
+    parts: [
+      {
+        type: "tool-getBlock",
+        toolCallId: "call-look",
+        state: "output-available",
+        input: { blockId: "block-1" },
+        output: { status: "ok" },
+      },
+      {
+        type: "tool-updateBlockProperties",
+        toolCallId: "call-edit",
+        state: "output-available",
+        input: { blockId: "block-1" },
+        output: { status: "applied", batchId: "batch-1" },
+      },
+      {
+        type: "tool-sendTestEmail",
+        toolCallId: "call-send",
+        state: "approval-requested",
+        input: {},
+        approval: { id: "approval-1" },
+      },
+      { type: "text", text: "I tightened the headline." },
+    ],
+  } as FlockChatMessage;
+
+  it("brings back a settled turn's step chips and revert batch after a reload", () => {
+    vi.stubGlobal("window", { localStorage: createMemoryStorage() });
+    try {
+      const settledParts = getSettledTurnParts(settledAssistantMessage);
+      expect(settledParts).not.toBeNull();
+      writeCachedTurnParts({ threadKey: "canvas-1:thread-1", turnId: "assistant-1", parts: settledParts! });
+
+      const reloaded = restoreCachedTurnParts(
+        toPersistedChatMessages([
+          { turnId: "user-1", role: "user", content: "Tighten it", sequence: 1 },
+          { turnId: "assistant-1", role: "assistant", content: "I tightened the headline.", sequence: 2 },
+        ]),
+        readCachedTurnParts("canvas-1:thread-1"),
+      );
+
+      expect(reloaded[1]!.parts).toEqual([
+        settledAssistantMessage.parts[0],
+        settledAssistantMessage.parts[1],
+        { type: "text", text: "I tightened the headline." },
+      ]);
+      /*
+        An approval prompt must never come back as something to act on again.
+      */
+      expect(reloaded[1]!.parts.some((part) => part.type === "tool-sendTestEmail")).toBe(false);
+      expect(readCachedTurnParts("canvas-1:thread-2")).toEqual({});
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps the persisted text when the cached copy belongs to a different version of the turn", () => {
+    const persisted = toPersistedChatMessages([
+      { turnId: "assistant-1", role: "assistant", content: "A different reply", sequence: 1 },
+    ]);
+
+    expect(
+      restoreCachedTurnParts(persisted, { "assistant-1": getSettledTurnParts(settledAssistantMessage)! }),
+    ).toEqual(persisted);
   });
 });
 

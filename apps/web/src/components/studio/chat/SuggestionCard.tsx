@@ -196,16 +196,31 @@ export function SuggestionCard({ isPanelExpanded, suggestions, personaAdvisors }
   const regionRef = useRef<HTMLDivElement>(null);
   const [highlightRequestId, setHighlightRequestId] = useState(0);
 
+  const hasPendingAttentionFocusRef = useRef(false);
+
   function revealForAttention(): void {
     setIsTrayCollapsed(false);
+    hasPendingAttentionFocusRef.current = true;
     setHighlightRequestId((previousId) => previousId + 1);
+  }
+
+  /*
+    Scroll and focus AFTER the commit, not inside the request: the caller
+    usually expands the chat panel in the same tick, and until that render
+    lands the panel body is still inert, which silently refuses focus.
+  */
+  useEffect(() => {
+    if (!hasPendingAttentionFocusRef.current) {
+      return;
+    }
+    hasPendingAttentionFocusRef.current = false;
     const region = regionRef.current;
     if (region === null) {
       return;
     }
     region.scrollIntoView({ block: "nearest" });
     region.focus({ preventScroll: true });
-  }
+  }, [highlightRequestId]);
 
   useUiSurfaceAttentionRequest("suggestions", revealForAttention);
 
