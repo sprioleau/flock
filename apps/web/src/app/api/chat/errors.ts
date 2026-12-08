@@ -6,6 +6,8 @@ import {
   logFailure,
   summarizeError,
   toFailureSignature,
+  truncateJson,
+  unwrapThrown,
   type ModelErrorCode,
 } from "@/lib/observability/log";
 import { TerminalChatError } from "./tools";
@@ -139,9 +141,89 @@ export function toChatErrorText(error: unknown): string {
     failureKind: isToolCallValidationError ? "retryable" : "terminal",
     errors: [
       {
-        code: isToolCallValidationError ? "op_validation_failed" : "stream_error",
-        message: error instanceof Error ? error.message : String(error),
+        code: isToolCallValidationError ? "op_validation_failed" : toStreamErrorCode(error),
+        message: toRawErrorMessage(error),
       },
     ],
   });
+}
+
+/*
+  The most a provider response body may add to the raw message. The quota
+  metric and RetryInfo the client reads sit near the start of Gemini's body.
+*/
+const MAX_PROVIDER_BODY_CHARS = 2_000;
+
+/*
+  Stream failures the client words differently. The message stays the raw
+  text (the client only offers it behind "Copy error details"); the code is
+  what lets the client pick the right sentence without guessing from text
+  that lost its HTTP status on the way.
+*/
+export type StreamErrorCode =
+  | "provider_rate_limited"
+  | "provider_rejected"
+  | "network_failed"
+  | "stream_error";
+
+function readStatusCode(error: unknown): number | undefined {
+  if (typeof error !== "object" || error === null) {
+    return undefined;
+  }
+  const status = (error as { statusCode?: unknown }).statusCode;
+  return typeof status === "number" ? status : undefined;
+}
+
+/*
+  A RetryError (the SDK gave up after its own retries) wraps the provider
+  failure that actually explains the turn.
+*/
+function unwrapProviderError(thrown: unknown): unknown {
+  const error = unwrapThrown(thrown);
+  if (typeof error === "object" && error !== null && "lastError" in error) {
+    const lastError = (error as { lastError?: unknown }).lastError;
+    if (lastError !== undefined && lastError !== null) {
+      return lastError;
+    }
+  }
+  return error;
+}
+
+export function toStreamErrorCode(thrown: unknown): StreamErrorCode {
+  const error = unwrapProviderError(thrown);
+  const modelErrorCode = classifyModelError(error);
+  if (modelErrorCode === "rate_limited") {
+    return "provider_rate_limited";
+  }
+  if (modelErrorCode === "network_failed") {
+    return "network_failed";
+  }
+  const statusCode = readStatusCode(error);
+  /*
+    Only a 4xx means the provider refused THIS request. A 5xx is the provider
+    having a bad moment, which the client words as a generic failure.
+  */
+  if (statusCode !== undefined && statusCode >= 400 && statusCode < 500) {
+    return "provider_rejected";
+  }
+  return "stream_error";
+}
+
+/*
+  The raw text kept for "Copy error details": the message plus, for a
+  provider failure, its response body (Gemini's quota metric and RetryInfo
+  live there when the message is terse).
+*/
+function toRawErrorMessage(thrown: unknown): string {
+  const message = thrown instanceof Error ? thrown.message : String(thrown);
+  const providerError = unwrapProviderError(thrown);
+  if (typeof providerError !== "object" || providerError === null) {
+    return message;
+  }
+  const responseBody = (providerError as { responseBody?: unknown }).responseBody;
+  if (responseBody === undefined || responseBody === null || responseBody === "") {
+    return message;
+  }
+  const bodyText = truncateJson(responseBody, MAX_PROVIDER_BODY_CHARS);
+  return message.includes(bodyText) ? message : `${message}\n\n${bodyText}`;
 }

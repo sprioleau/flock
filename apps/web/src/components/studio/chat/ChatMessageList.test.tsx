@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { FlockChatMessage } from "@/lib/chat-contract";
+import { serializeChatError, type FlockChatMessage } from "@/lib/chat-contract";
 import { ChatMessageList } from "./ChatMessageList";
 
 function assistantMessage(text: string, createdAtMs = 1): FlockChatMessage {
@@ -53,5 +53,71 @@ describe("ChatMessageList assistant prose", () => {
     expect(markup.indexOf('data-testid="brand-kit-artifact"')).toBeLessThan(
       markup.indexOf("Show me the Resend brand kit"),
     );
+  });
+});
+
+const GEMINI_DAILY_QUOTA_MESSAGE =
+  "You exceeded your current quota, please check your plan and billing details. " +
+  "* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, " +
+  "limit: 500, model: gemini-3.5-flash-lite\n" +
+  "description: Generate content requests per day limit exceeded on Free Tier\n" +
+  "Please retry in 11h46m31.08s.";
+
+function renderWithError(error: Error, isRetryAvailable = true): string {
+  return renderToStaticMarkup(
+    <ChatMessageList
+      messages={[]}
+      error={error}
+      isAwaitingResponse={false}
+      isTurnInProgress={false}
+      isRetryAvailable={isRetryAvailable}
+      onRetry={vi.fn()}
+      onApprovalResponse={vi.fn()}
+    />,
+  );
+}
+
+describe("ChatMessageList error card", () => {
+  it("shows the daily-limit copy, hides the raw quota dump and offers no retry", () => {
+    const markup = renderWithError(
+      new Error(
+        serializeChatError({
+          kind: "flock-chat-error",
+          failureKind: "terminal",
+          errors: [{ code: "provider_rate_limited", message: GEMINI_DAILY_QUOTA_MESSAGE }],
+        }),
+      ),
+    );
+
+    expect(markup).toContain("Flock&#x27;s AI has hit its daily limit.");
+    expect(markup).toContain("It resets in about 12 hours.");
+    expect(markup).not.toContain("You exceeded your current quota");
+    expect(markup).not.toContain("generativelanguage.googleapis.com");
+    expect(markup).not.toContain("Details");
+    expect(markup).not.toContain("wait a moment");
+    expect(markup).not.toMatch(/>Retry</);
+    expect(markup).toContain("Copy error details");
+  });
+
+  it("keeps Retry for a short rate limit", () => {
+    const markup = renderWithError(new Error("429 Too Many Requests"));
+
+    expect(markup).toContain("Flock&#x27;s AI is busy right now.");
+    expect(markup).toMatch(/>Retry</);
+  });
+
+  it("shows curated route messages as they are, without a copy action", () => {
+    const markup = renderWithError(
+      new Error(
+        serializeChatError({
+          kind: "flock-chat-error",
+          failureKind: "terminal",
+          errors: [{ code: "turn_budget_exhausted", message: "You have used today's free turns." }],
+        }),
+      ),
+    );
+
+    expect(markup).toContain("You have used today&#x27;s free turns.");
+    expect(markup).not.toContain("Copy error details");
   });
 });

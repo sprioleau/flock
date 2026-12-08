@@ -2,10 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 import { isStaticToolUIPart } from "ai";
-import { Loader2Icon, MessagesSquareIcon, TriangleAlertIcon, Undo2Icon } from "lucide-react";
+import {
+  CheckIcon,
+  CopyIcon,
+  Loader2Icon,
+  MessagesSquareIcon,
+  TriangleAlertIcon,
+  Undo2Icon,
+} from "lucide-react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { Button } from "@/components/ui/button";
 import { parseChatErrorText, type FlockChatMessage } from "@/lib/chat-contract";
+import { getChatErrorCopy } from "@/lib/chat-error-copy";
 import { useEditorStore } from "@/lib/editor-store";
 import { cn } from "@/lib/utils";
 import { EditorCommandChip } from "./EditorCommandChip";
@@ -34,6 +43,9 @@ import { SectionVariationsWidget } from "./widgets/SectionVariationsWidget";
 const RAW_WRAPPED_ERROR_CODES: ReadonlySet<string> = new Set([
   "stream_error",
   "op_validation_failed",
+  "provider_rate_limited",
+  "provider_rejected",
+  "network_failed",
 ]);
 
 const CHAT_MARKDOWN_CLASSNAME = cn(
@@ -54,30 +66,66 @@ const CHAT_MARKDOWN_CLASSNAME = cn(
   "[&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1",
 );
 
+const INTERRUPTED_TURN_MESSAGE =
+  "The response was interrupted before it finished. Retry to continue this turn.";
+
+interface FriendlyError {
+  title: string;
+  detail?: string;
+  canRetry: boolean;
+  rawText?: string;
+}
+
 /*
   User-facing copy for a terminal turn failure. Structured payloads carry
   curated messages EXCEPT for the raw-wrapped codes above; those — and
-  unstructured errors (raw provider/network failures) — are translated, so
-  internal details like API error dumps never render as the message. The raw
-  text stays available behind a collapsed "Details" disclosure.
+  unstructured errors (raw provider/network failures) — go through
+  getChatErrorCopy, so API error dumps never render in the card. The raw text
+  is only reachable through "Copy error details".
 */
-function getFriendlyErrorMessage(error: Error): { messageText: string; rawText?: string } {
+function getFriendlyError(error: Error): FriendlyError {
   const payload = parseChatErrorText(error.message);
   const curatedMessages =
     payload?.errors
       .filter(({ code }) => !RAW_WRAPPED_ERROR_CODES.has(code))
       .map(({ message }) => message) ?? [];
   if (curatedMessages.length > 0) {
-    return { messageText: curatedMessages.join(" ") };
+    return { title: curatedMessages.join(" "), canRetry: true };
   }
   const rawText = payload?.errors.map(({ message }) => message).join(" ") ?? error.message;
-  const isRateLimited = /quota|rate.?limit|resource.?exhausted|429/i.test(rawText);
-  return {
-    messageText: isRateLimited
-      ? "The AI service is temporarily over its usage limit. Wait a moment, then try again."
-      : "Something went wrong while responding. Try sending your message again.",
+  const { title, detail, canRetry } = getChatErrorCopy({
+    code: payload?.errors[0]?.code,
     rawText,
-  };
+  });
+  return { title, detail, canRetry, rawText };
+}
+
+function CopyErrorDetailsButton({ rawText, className }: { rawText: string; className?: string }) {
+  const [hasCopied, setHasCopied] = useState(false);
+
+  async function copyErrorDetails() {
+    try {
+      await navigator.clipboard.writeText(rawText);
+      setHasCopied(true);
+    } catch {
+      setHasCopied(false);
+    }
+  }
+
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      className={cn("text-muted-foreground", className)}
+      onClick={() => {
+        void copyErrorDetails();
+      }}
+    >
+      {hasCopied ? <CheckIcon /> : <CopyIcon />}
+      {hasCopied ? "Copied" : "Copy error details"}
+    </Button>
+  );
 }
 
 function ErrorBubble({
@@ -89,30 +137,39 @@ function ErrorBubble({
   onRetry?: () => void;
   messageOverride?: string;
 }) {
-  const { messageText, rawText } = getFriendlyErrorMessage(error);
+  const friendlyError: FriendlyError =
+    messageOverride === undefined
+      ? getFriendlyError(error)
+      : { title: messageOverride, canRetry: true };
+  const shouldShowRetry = onRetry !== undefined && friendlyError.canRetry;
+  const rawText = friendlyError.rawText;
 
   return (
     <div
-      className="flex items-start gap-2 rounded-lg border border-destructive/50 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+      className="flex items-start gap-2 rounded-lg border border-destructive/50 bg-card px-3 py-2 text-sm text-foreground"
       data-chat-error
+      role="alert"
     >
-      <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+      <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
       <div className="min-w-0 flex-1">
-        <p className="break-words">{messageOverride ?? messageText}</p>
-        {onRetry !== undefined && (
-          <button
-            type="button"
-            className="mt-2 rounded-md border px-2 py-1 text-xs font-medium hover:bg-destructive/10"
-            onClick={onRetry}
-          >
-            Retry
-          </button>
+        <p className="break-words font-medium">{friendlyError.title}</p>
+        {friendlyError.detail !== undefined && (
+          <p className="mt-0.5 break-words text-muted-foreground">{friendlyError.detail}</p>
         )}
-        {rawText !== undefined && (
-          <details className="mt-1 text-destructive/70">
-            <summary className="cursor-pointer select-none">Details</summary>
-            <p className="mt-1 break-words whitespace-pre-wrap">{rawText}</p>
-          </details>
+        {(shouldShowRetry || rawText !== undefined) && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {shouldShowRetry && (
+              <Button type="button" variant="outline" size="xs" onClick={onRetry}>
+                Retry
+              </Button>
+            )}
+            {rawText !== undefined && (
+              /*
+                Alone, the ghost button pulls left so its label lines up with the text above.
+              */
+              <CopyErrorDetailsButton rawText={rawText} className={shouldShowRetry ? undefined : "-ml-2"} />
+            )}
+          </div>
         )}
       </div>
     </div>
@@ -536,7 +593,8 @@ export function ChatMessageList({
         )}
         {error === undefined && isRetryAvailable && (
           <ErrorBubble
-            error={new Error("The response was interrupted before it finished. Retry to continue this turn.")}
+            error={new Error(INTERRUPTED_TURN_MESSAGE)}
+            messageOverride={INTERRUPTED_TURN_MESSAGE}
             onRetry={onRetry}
           />
         )}

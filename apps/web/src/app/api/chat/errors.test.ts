@@ -1,4 +1,4 @@
-import { InvalidToolInputError, NoSuchToolError } from "ai";
+import { APICallError, InvalidToolInputError, NoSuchToolError, RetryError } from "ai";
 import { describe, expect, it } from "vitest";
 import { parseChatErrorText } from "@/lib/chat-contract";
 import { toChatErrorText } from "./errors";
@@ -70,5 +70,74 @@ describe("toChatErrorText", () => {
     const payload = parseChatErrorText(toChatErrorText("AI_APICallError: 503 upstream"));
     expect(payload?.failureKind).toBe("terminal");
     expect(payload?.errors[0]?.code).toBe("stream_error");
+  });
+});
+
+function createGeminiError({
+  statusCode,
+  message,
+  responseBody,
+}: {
+  statusCode: number;
+  message: string;
+  responseBody?: string;
+}): APICallError {
+  return new APICallError({
+    message,
+    url: "https://generativelanguage.googleapis.com/v1beta/models/gemini:streamGenerateContent",
+    requestBodyValues: {},
+    statusCode,
+    responseBody,
+  });
+}
+
+describe("toChatErrorText provider failures", () => {
+  it("codes a Gemini 429 as provider_rate_limited and keeps the RetryInfo body for the client", () => {
+    const responseBody = JSON.stringify({
+      error: {
+        code: 429,
+        status: "RESOURCE_EXHAUSTED",
+        details: [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "42391s" }],
+      },
+    });
+    const payload = parseChatErrorText(
+      toChatErrorText(createGeminiError({ statusCode: 429, message: "You exceeded your current quota.", responseBody })),
+    );
+
+    expect(payload?.errors[0]?.code).toBe("provider_rate_limited");
+    expect(payload?.errors[0]?.message).toContain('"retryDelay":"42391s"');
+  });
+
+  it("looks through the SDK's RetryError to the provider failure", () => {
+    const lastError = createGeminiError({ statusCode: 429, message: "Resource has been exhausted (e.g. check quota)." });
+    const retryError = new RetryError({
+      message: "Failed after 3 attempts.",
+      reason: "maxRetriesExceeded",
+      errors: [lastError],
+    });
+
+    expect(parseChatErrorText(toChatErrorText(retryError))?.errors[0]?.code).toBe("provider_rate_limited");
+  });
+
+  it("codes a Gemini 400 INVALID_ARGUMENT as provider_rejected", () => {
+    const payload = parseChatErrorText(
+      toChatErrorText(createGeminiError({ statusCode: 400, message: "Request contains an invalid argument." })),
+    );
+
+    expect(payload?.errors[0]?.code).toBe("provider_rejected");
+  });
+
+  it("leaves a provider 500 as a plain stream_error rather than blaming the chat", () => {
+    const payload = parseChatErrorText(
+      toChatErrorText(createGeminiError({ statusCode: 500, message: "An internal error has occurred." })),
+    );
+
+    expect(payload?.errors[0]?.code).toBe("stream_error");
+  });
+
+  it("codes a server-side fetch failure as network_failed", () => {
+    const payload = parseChatErrorText(toChatErrorText(new TypeError("fetch failed")));
+
+    expect(payload?.errors[0]?.code).toBe("network_failed");
   });
 });
