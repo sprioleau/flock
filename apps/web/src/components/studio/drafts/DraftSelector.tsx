@@ -9,6 +9,7 @@ import {
   ChevronRightIcon,
   CopyIcon,
   FrameIcon,
+  ImageIcon,
   LightbulbIcon,
   Link2Icon,
   LinkIcon,
@@ -50,6 +51,8 @@ import { useEditorStore } from "@/lib/editor-store";
 import { getOrCreateSessionId } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { useActiveBrandKit } from "../brand-kit/useActiveBrandKit";
+import { ThumbnailPicker } from "../canvas-thumbnail/ThumbnailPicker";
+import { useThumbnailOwner } from "../canvas-thumbnail/use-thumbnail-owner";
 import { publishGenerationTargetDocument, useIsAgentBusy } from "../chat/agent-status";
 import { sendPromptThroughComposer } from "../chat/composer-handoff";
 import {
@@ -130,6 +133,11 @@ export function DraftSelector({
     else in this component styles anything.
   */
   const { brandKit, isBoundToCanvas } = useActiveBrandKit();
+  /*
+    Only the owner chooses the picture on the email's card in Your emails.
+  */
+  const { isOwner: isThumbnailOwner } = useThumbnailOwner();
+  const [isThumbnailPickerOpen, setIsThumbnailPickerOpen] = useState(false);
   const [isRenaming, setIsRenaming] = useState(false);
   const [nameInput, setNameInput] = useState("");
   const [isCreatePending, setIsCreatePending] = useState(false);
@@ -742,6 +750,19 @@ export function DraftSelector({
             <DropdownMenuItem onClick={copyCanvasLink}>
               <Link2Icon /> Copy canvas link
             </DropdownMenuItem>
+            {isThumbnailOwner ? (
+              <DropdownMenuItem
+                onClick={() => {
+                  /*
+                    Defer past the menu's close/focus-return, same as rename.
+                  */
+                  setTimeout(() => setIsThumbnailPickerOpen(true), 0);
+                }}
+                data-testid="draft-menu-set-thumbnail"
+              >
+                <ImageIcon /> Set thumbnail…
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuSeparator />
             <TooltipProvider>
               <MaybeDisabledTooltip
@@ -919,6 +940,10 @@ export function DraftSelector({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {isThumbnailOwner ? (
+        <ThumbnailPicker isOpen={isThumbnailPickerOpen} onOpenChange={setIsThumbnailPickerOpen} />
+      ) : null}
 
       <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
         <DialogContent className="max-w-sm" data-testid="draft-delete-dialog">
