@@ -5,6 +5,7 @@ import { BatchLogRecordProcessor } from "@opentelemetry/sdk-logs";
 import { NodeSDK } from "@opentelemetry/sdk-node";
 import { PostHogSpanProcessor } from "@posthog/ai/otel";
 import { after } from "next/server";
+import { resolveConsoleLogLevel } from "./console-log-severity";
 
 /*
   PostHog over OpenTelemetry, Node.js runtime only: src/instrumentation.ts
@@ -80,9 +81,13 @@ function bridgeConsoleToPostHogLogs(): void {
     console[method] = (...args: unknown[]) => {
       original(...args);
       try {
+        const level = resolveConsoleLogLevel({ severityNumber, severityText }, args);
+        if (level === null) {
+          return;
+        }
         logger.emit({
-          severityNumber,
-          severityText,
+          severityNumber: level.severityNumber,
+          severityText: level.severityText,
           body: formatConsoleArgs(args),
           attributes: readStructuredAttributes(args),
         });

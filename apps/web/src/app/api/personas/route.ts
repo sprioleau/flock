@@ -12,11 +12,18 @@ import { api } from "@convex/_generated/api";
 import { chargeCreditForRequest } from "@/lib/auth/credits";
 import { MOCK_MODEL_HEADER, MODEL_RESPONSE_HEADER } from "@/lib/chat-contract";
 import { selectIsMockForced } from "@/lib/demo/mock-authority";
-import { createTraceId, logFailure, logRecord, summarizeError } from "@/lib/observability/log";
+import {
+  createTraceId,
+  hashIdentifier,
+  logFailure,
+  logRecord,
+  summarizeError,
+} from "@/lib/observability/log";
 import {
   modelTelemetryFor,
   type ModelTelemetryContext,
 } from "@/lib/observability/model-telemetry";
+import { getSessionIdFromCookieHeader } from "@/lib/session-cookie";
 import { stableStringify } from "@/lib/suggestions/serialize-block";
 import { MOCK_MODEL_ID } from "../chat/constants";
 import { selectSeededFinding } from "./demo-findings";
@@ -634,6 +641,7 @@ export async function POST(request: Request) {
       operation: "personas.review",
       traceId,
       isMock: isMockRun,
+      sessionHash: hashIdentifier(getSessionIdFromCookieHeader(request.headers.get("cookie"))),
     };
     let object: { findings: RunnerOutputFinding[] };
     let mockFindingSource: string | null = null;
