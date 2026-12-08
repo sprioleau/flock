@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useConvex, useQuery } from "convex/react";
-import { ClockIcon, Loader2Icon } from "lucide-react";
+import { ClockIcon, HistoryIcon, Loader2Icon } from "lucide-react";
 import { api } from "@convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,7 +20,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useEditorStore } from "@/lib/editor-store";
-import { useUiSurfaceOpenRequest } from "@/lib/ui-surfaces";
 import { cn } from "@/lib/utils";
 import {
   buildHistoryGroups,
@@ -108,12 +107,6 @@ export function HistoryPanel() {
   };
 
   /*
-    Agent-parity: the chat's openPanel("history") command opens this drawer
-    through the same anchor-on-open path as a human click.
-  */
-  useUiSurfaceOpenRequest("history", () => handleOpenChange(true));
-
-  /*
     The live newest-first feed: fixed anchor, reactive — new ops stream in.
   */
   const headPage = useQuery(
@@ -163,24 +156,23 @@ export function HistoryPanel() {
     <Sheet open={isOpen} onOpenChange={handleOpenChange} modal={false}>
       {/*
         Tooltip + sheet trigger on ONE element (base-ui render composition).
-        A quiet icon beside undo and redo rather than a labeled button: the
-        owner deprioritized History, and it sits on the same spine as undo.
-        At narrow widths the toolbar hides this and offers History in its
-        More menu, which opens the sheet through the "history" open request.
+        A debug lens (debug mode only): users get History as the replay
+        slider instead (ReplayPanel), which also answers the "history" open
+        request from the More menu and the chat.
       */}
       <TooltipProvider>
         <Tooltip>
           <TooltipTrigger
             render={
               <SheetTrigger
-                render={<Button variant="ghost" size="icon-sm" aria-label="History" />}
-                data-testid="history-open-button"
+                render={<Button variant="ghost" size="icon-sm" aria-label="Version history" />}
+                data-testid="version-history-open-button"
               >
-                <ClockIcon />
+                <HistoryIcon />
               </SheetTrigger>
             }
           />
-          <TooltipContent side="bottom">History and versions</TooltipContent>
+          <TooltipContent side="bottom">Version history (debug)</TooltipContent>
         </Tooltip>
       </TooltipProvider>
       <SheetContent

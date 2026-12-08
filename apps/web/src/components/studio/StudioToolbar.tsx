@@ -4,12 +4,12 @@ import { useRef } from "react";
 import { AppMenu } from "@/components/app-shell/AppMenu";
 import { BrandKitPanel } from "./brand-kit/BrandKitPanel";
 import { CommentsControl } from "./comments/CommentsControl";
-import { useAppSettings } from "./demo/app-settings";
+import { useDebugMode, useDebugModeControls } from "@/lib/debug/debug-mode";
+import { HistoryPanel } from "./history/HistoryPanel";
 import { OpInspector } from "./inspector/OpInspector";
 import { LibraryPanel } from "./library/LibraryPanel";
 import { AgentCollaboratorsButton } from "./personas/AgentCollaboratorsButton";
 import { PresenceFacepile } from "./presence/PresenceFacepile";
-import { ReplayPanel } from "./replay/ReplayPanel";
 import { ThemeMenu } from "./theme/ThemeMenu";
 import { ToolbarAccountSlot } from "./toolbar/ToolbarAccountSlot";
 import { ToolbarMoreMenu } from "./toolbar/ToolbarMoreMenu";
@@ -30,9 +30,9 @@ import { HtmlEmailImportDialog } from "./HtmlEmailImportDialog";
   cluster groups like-with-like, separated by vertical dividers, left to
   right: presence avatars | AGENT surfaces (AI collaborators +
   recommendation history + the comments combo, whose review panel dispatches
-  AI fixes) | HISTORY (one undo/redo group ending in a quiet History icon,
-  and the settings-gated time-travel replay) | More (whatever folded) |
-  remaining settings-gated debug lenses (op inspector).
+  AI fixes) | HISTORY (one undo/redo group ending in a quiet History icon
+  that opens the replay slider) | More (whatever folded) | debug lenses
+  (Version history and the op inspector, only in debug mode).
 
   Skin rule: icon-only buttons are ghost; outline is for labeled triggers.
 */
@@ -44,10 +44,11 @@ export function StudioToolbar({
   children?: React.ReactNode;
 }) {
   /*
-    The op inspector gates itself off this same flag (returns null) — read
-    it here too so its group divider never strands when the lens is hidden.
+    Debug mode (?debug=1 or Ctrl/Cmd+Alt+Shift+D) is the only way to the
+    developer lenses. The toolbar owns the URL flag and the shortcut.
   */
-  const { isOpInspectorEnabled } = useAppSettings();
+  useDebugModeControls();
+  const isDebugMode = useDebugMode();
   const headerRef = useRef<HTMLElement>(null);
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
   const layout = planToolbarLayout(useElementWidth(headerRef));
@@ -138,16 +139,19 @@ export function StudioToolbar({
         <UndoRedoGroup
           trailing={<div className={isHistoryFolded ? "hidden" : "contents"}>{children}</div>}
         />
-        <ReplayPanel />
 
         <ToolbarMoreMenu foldedItems={layout.foldedItems} triggerRef={moreTriggerRef} />
 
         {/*
-          Settings-gated debug lenses (divider gated on the same flag so it
-          never strands alone).
+          Debug lenses, never shown to users.
         */}
-        {isOpInspectorEnabled && <ToolbarGroupDivider />}
-        <OpInspector />
+        {isDebugMode && (
+          <>
+            <ToolbarGroupDivider />
+            <HistoryPanel />
+            <OpInspector />
+          </>
+        )}
       </div>
     </header>
   );

@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useEditorStore } from "@/lib/editor-store";
 import { cn } from "@/lib/utils";
-import { IS_DEV_TOOLS_ENABLED, useAppSettings } from "../demo/app-settings";
+import { useDebugMode } from "@/lib/debug/debug-mode";
 import {
   buildHistoryGroups,
   formatRelativeTime,
@@ -69,7 +69,7 @@ const FOLLOW_PAUSE_THRESHOLD_PX = 48;
   one reactive `getOperations` subscription, zero mutations.
 */
 export function OpInspector() {
-  const { isOpInspectorEnabled } = useAppSettings();
+  const isDebugMode = useDebugMode();
   const convexClient = useConvex();
   const documentId = useEditorStore((state) => state.documentId);
   const authorId = useEditorStore((state) => state.authorId);
@@ -238,10 +238,10 @@ export function OpInspector() {
   };
 
   /*
-    Hidden unless enabled via the settings FAB (after the hooks above, per
-    the rules of hooks). Unmounting also closes an open console on disable.
+    Debug mode only (after the hooks above, per the rules of hooks).
+    Unmounting also closes an open console when debug mode turns off.
   */
-  if (!IS_DEV_TOOLS_ENABLED || !isOpInspectorEnabled) {
+  if (!isDebugMode) {
     return null;
   }
 

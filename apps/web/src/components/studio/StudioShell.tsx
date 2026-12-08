@@ -24,7 +24,7 @@ import { DemoRunPanel } from "./demo/DemoRunPanel";
 import { CanvasDndContext } from "./dnd/CanvasDndContext";
 import { DraftFramesCanvas } from "./drafts/DraftFramesCanvas";
 import { DraftSelector } from "./drafts/DraftSelector";
-import { HistoryPanel } from "./history/HistoryPanel";
+import { ReplayPanel } from "./replay/ReplayPanel";
 import { PropertyPanelSlot } from "./PropertyPanelSlot";
 import { StudioShortcuts } from "./shortcuts/StudioShortcuts";
 import { StudioToolbar } from "./StudioToolbar";
@@ -258,7 +258,7 @@ export function StudioShell() {
         <ChatPanel />
         <main className="relative flex min-w-0 flex-1 flex-col">
           <StudioToolbar leading={<DraftSelector onActivateDraft={switchToDraft} />}>
-            <HistoryPanel />
+            <ReplayPanel />
           </StudioToolbar>
           {/*
             The canvas and everything floating over it share one positioned

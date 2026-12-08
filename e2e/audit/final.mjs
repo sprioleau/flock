@@ -405,7 +405,7 @@ const ITEMS = [
     run: async (page) => {
       await openStudio(page, BOOT.anonDocumentId);
       await page.getByTestId("history-open-button").first().click({ timeout: 15_000 });
-      await page.getByTestId("history-panel").first().waitFor({ timeout: 15_000 });
+      await page.getByTestId("replay-panel").first().waitFor({ timeout: 15_000 });
       await settle(page, 2500);
     },
   },
@@ -416,7 +416,9 @@ const ITEMS = [
     local: { ...anonQuiet, ...noAgents },
     run: async (page) => {
       await openStudio(page, BOOT.anonDocumentId);
-      await page.getByTestId("settings-fab").first().click({ timeout: 15_000 });
+      /*
+        The settings cog is gone: show the canvas corner without it.
+      */
       await settle(page, 1000);
     },
   },

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2Icon, PauseIcon, PlayIcon } from "lucide-react";
+import { ClockIcon, Loader2Icon, PauseIcon, PlayIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useEditorStore } from "@/lib/editor-store";
 import { cn } from "@/lib/utils";
-import { useAppSettings } from "../demo/app-settings";
+import { useUiSurfaceOpenRequest } from "@/lib/ui-surfaces";
 import { BeforeAfterChip } from "../history/BeforeAfterChip";
 import { ReadOnlyEmailPreview } from "../history/ReadOnlyEmailPreview";
 import { deriveOpAuthor, describeEntryHuman } from "../history/op-author";
@@ -35,7 +35,9 @@ const BASE_VERSIONS_PER_SECOND = 2;
 type PlaybackSpeed = 1 | 2;
 
 /*
-  The "Replay" toolbar button + left-side drawer: the document's history
+  History, for users: the quiet clock icon at the end of the undo/redo
+  group (or History in the More menu, or the chat's openPanel("history"))
+  opens this right-side panel. The document's history
   played back as a movie. A scrubber (0..head) drives a reconstructed
   read-only preview via `getDocumentAtVersion` — the SAME path the History
   panel's VersionPreview uses — so the live canvas underneath is never
@@ -51,7 +53,6 @@ type PlaybackSpeed = 1 | 2;
   stalling (not skipping) on an unwarmed frame, and stops at head.
 */
 export function ReplayPanel() {
-  const { isTimeTravelReplayEnabled } = useAppSettings();
   const documentId = useEditorStore((state) => state.documentId);
   const authorId = useEditorStore((state) => state.authorId);
   const serverHeadVersion = useEditorStore((state) => state.serverHeadVersion);
@@ -104,6 +105,12 @@ export function ReplayPanel() {
     handleOpenChangeRef.current = handleOpenChange;
   });
   useEffect(() => registerReplayPanelOpener(() => handleOpenChangeRef.current(true)), []);
+
+  /*
+    Agent parity and the More menu: the "history" open request lands here,
+    through the same freshly-frozen head path as a click.
+  */
+  useUiSurfaceOpenRequest("history", () => handleOpenChangeRef.current(true));
 
   /*
     Warm the prefetch window around the playhead on every move.
@@ -197,14 +204,6 @@ export function ReplayPanel() {
       ? describeValueTransition({ op: currentEntry.op, inverse: currentEntry.inverse })
       : null;
 
-  /*
-    Hidden unless enabled via the settings FAB (after the hooks above, per
-    the rules of hooks). Unmounting also closes an open panel on disable.
-  */
-  if (!isTimeTravelReplayEnabled) {
-    return null;
-  }
-
   return (
     /*
       disablePointerDismissal: replaying continues while the user clicks
@@ -220,14 +219,14 @@ export function ReplayPanel() {
           <TooltipTrigger
             render={
               <SheetTrigger
-                render={<Button variant="ghost" size="icon-sm" aria-label="Time-travel replay" />}
-                data-testid="replay-open-button"
+                render={<Button variant="ghost" size="icon-sm" aria-label="History" />}
+                data-testid="history-open-button"
               >
-                <PlayIcon />
+                <ClockIcon />
               </SheetTrigger>
             }
           />
-          <TooltipContent side="bottom">Time-travel replay</TooltipContent>
+          <TooltipContent side="bottom">History</TooltipContent>
         </Tooltip>
       </TooltipProvider>
       <SheetContent
@@ -242,10 +241,10 @@ export function ReplayPanel() {
         data-testid="replay-panel"
       >
         <SheetHeader>
-          <SheetTitle>Time-travel replay</SheetTitle>
+          <SheetTitle>History</SheetTitle>
           <SheetDescription>
-            Watch the document rebuild itself, version by version. Read-only —
-            the live draft is untouched.
+            Drag the slider or press play to watch this email rebuild, change by
+            change. The live draft is untouched.
           </SheetDescription>
         </SheetHeader>
 
@@ -300,7 +299,7 @@ export function ReplayPanel() {
             onChange={(event) => handleScrub(Number(event.target.value))}
             disabled={headVersionAtOpen === 0}
             className="w-full accent-primary"
-            aria-label="Replay version scrubber"
+            aria-label="History slider"
             data-testid="replay-scrubber"
           />
           <div className="flex items-center gap-1.5">

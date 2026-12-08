@@ -7,14 +7,13 @@ import { useDockSheetInsets } from "./canvas-pill/dock-sheet-insets";
 import { ClaimCanvasCta } from "./ClaimCanvasCta";
 import { AgentReviewPrompt } from "./demo-brands/AgentReviewPrompt";
 import { DemoBrandSwitcher } from "./demo-brands/DemoBrandSwitcher";
-import { SettingsFab } from "./demo/SettingsFab";
 
 /*
   The canvas's pill dock: it owns BOTH bottom corners of the canvas.
 
   Bottom-left: the demo brand switcher, then "Save your work". Bottom-right:
   the draft arrows and zoom pill (passed in as `trailing`, because the canvas
-  owns zoom and the active draft), then the settings gear, with the agents'
+  owns zoom and the active draft), with the agents'
   "Can we review this email?" offer stacked directly above them.
 
   Both corners are children of ONE flex row, so they cannot overlap: when the
@@ -72,7 +71,6 @@ export function CanvasCornerDock({
         trailing={
           <>
             {trailing}
-            <SettingsFab />
           </>
         }
       />
