@@ -10,7 +10,6 @@ import {
 } from "@flock/email-sdk";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { useAppSettings } from "@/components/studio/demo/app-settings";
 import { useEditorStore } from "@/lib/editor-store";
 import { useIsTourRunning } from "@/lib/tour/tour-progress";
 import { persistDismissedPatternKey, readDismissedPatternKeys } from "./dismissals";
@@ -49,11 +48,10 @@ import type { RecentPropertyEdit, Suggestion, SuggestionRungId } from "./types";
   hides the card without applying anything. Regeneration then happens lazily
   on the next qualifying gesture.
 
-  THE "Suggest related edits" SETTING (app-settings.ts) gates GENERATION AND
-  DISPLAY ONLY — never the op log. That log is the shared history spine
-  (undo/redo, the history panel, revert, replay); a suggestions preference
-  has no business switching it off, and this hook only ever READS it. So
-  turning the setting back on re-runs the rules over the operations already
+  Suggestions are always on. The one gate left is the onboarding tour (see
+  below), and it gates GENERATION AND DISPLAY ONLY — never the op log. That
+  log is the shared history spine (undo/redo, the history panel, revert,
+  replay), and this hook only ever READS it. So opening the gate again re-runs the rules over the operations already
   recorded and surfaces a suggestion immediately, instead of making the user
   perform a fresh edit to coax the feature back. Turning it off clears any
   live card rather than stranding one the user can no longer act on.
@@ -261,7 +259,15 @@ export interface SuggestionsController {
   /*
     The brief post-apply state (revert affordance), or null.
   */
-  appliedState: { rungLabel: string; revertErrorMessage: string | null } | null;
+  appliedState: {
+    rungLabel: string;
+    revertErrorMessage: string | null;
+    /*
+      The suggestion that was applied, so the canvas can keep showing its
+      "Applied, Revert" state on the same block.
+    */
+    suggestion: Suggestion;
+  } | null;
   applyRung: (rungId: SuggestionRungId) => void;
   dismiss: () => void;
   revertApplied: () => void;
@@ -271,7 +277,6 @@ export function useSuggestions(): SuggestionsController {
   const convexClient = useConvex();
   const documentId = useEditorStore((state) => state.documentId);
   const serverHeadVersion = useEditorStore((state) => state.serverHeadVersion);
-  const { isSuggestionsEnabled: isSuggestionsSettingEnabled } = useAppSettings();
   /*
     THE ONBOARDING TOUR SUPPRESSES SUGGESTIONS WHILE IT IS ON SCREEN.
 
@@ -282,16 +287,16 @@ export function useSuggestions(): SuggestionsController {
     finite and the user is mid-sentence in it; suggestions are ambient and will
     still be there afterwards.
 
-    Folding it into `isSuggestionsEnabled` rather than adding a second gate is
-    what makes this cheap: every behaviour the setting already has is now the
-    tour's too. Starting the tour clears any live card instead of stranding one
+    Related-edit suggestions are otherwise always on (the old settings switch
+    is gone), so the tour is the only gate. `isSuggestionsEnabled` keeps the
+    gate's behaviours in one place. Starting the tour clears any live card instead of stranding one
     behind it, and finishing the tour re-runs the rules over the operations
     already recorded — so a suggestion the user earned while the tour was up
     appears the moment it closes, rather than needing a fresh edit to coax back.
     It never touches the op log; that stays the shared history spine either way.
   */
   const isTourRunning = useIsTourRunning();
-  const isSuggestionsEnabled = isSuggestionsSettingEnabled && !isTourRunning;
+  const isSuggestionsEnabled = !isTourRunning;
 
   const [phase, setPhase] = useState<SuggestionPhase>({ name: "hidden" });
   /*
@@ -331,7 +336,7 @@ export function useSuggestions(): SuggestionsController {
     }
   }
   /*
-    Mirrors the setting, but written only from the effect below — the render
+    Mirrors the gate, but written only from the effect below — the render
     pass must not touch refs.
   */
   const wasGenerationEnabledRef = useRef(isSuggestionsEnabled);
@@ -361,7 +366,7 @@ export function useSuggestions(): SuggestionsController {
     /*
       Switched back ON: rewind the generation high-water mark so the op-log
       tail this hook has ALREADY seen is re-evaluated. That is what returns
-      suggestions built from edits made while the setting was off, instead of
+      suggestions built from edits made while the gate was off, instead of
       making the user perform a fresh edit to coax the feature back.
     */
     if (isSuggestionsEnabled && !wasGenerationEnabledRef.current) {
@@ -381,7 +386,7 @@ export function useSuggestions(): SuggestionsController {
       traceEvaluation({ step: "page", isDone: page.isDone, count: page.operations.length });
       /*
         Visibility gate. Deliberately BEFORE the high-water mark advances, so
-        versions that stream past while the setting is off are not marked as
+        versions that stream past while the gate is off are not marked as
         evaluated and stay eligible when it comes back on.
       */
       if (!isSuggestionsEnabled) {
@@ -628,14 +633,18 @@ export function useSuggestions(): SuggestionsController {
     /*
       The `isSuggestionsEnabled` term is belt-and-braces: the render-time
       adjustment above already hides the card, but this guarantees no card
-      (and so no ⌥A hint) can survive a single render with the setting off.
+      (and so no ⌥A hint) can survive a single render with the gate off.
       appliedState is deliberately NOT gated — it is the revert affordance
       for a change the user already made, and hiding it would strand that.
     */
     visibleSuggestion: isSuggestionsEnabled && phase.name === "visible" ? phase.suggestion : null,
     appliedState:
       phase.name === "applied"
-        ? { rungLabel: phase.rungLabel, revertErrorMessage: phase.revertErrorMessage }
+        ? {
+            rungLabel: phase.rungLabel,
+            revertErrorMessage: phase.revertErrorMessage,
+            suggestion: phase.suggestion,
+          }
         : null,
     applyRung,
     dismiss,

@@ -4,20 +4,14 @@ import { CHAT_PROVIDER_LABELS } from "@/lib/chat-provider";
 
 const updateAppSettingsMock = vi.hoisted(() => vi.fn());
 const useAppSettingsMock = vi.hoisted(() => vi.fn());
-const restartTourMock = vi.hoisted(() => vi.fn());
 vi.mock("./app-settings", () => ({
+  IS_DEV_TOOLS_ENABLED: true,
   updateAppSettings: updateAppSettingsMock,
   useAppSettings: useAppSettingsMock,
   getAppSettings: vi.fn(),
 }));
 vi.mock("@/lib/auth/use-owner-override", () => ({
   useOwnerOverride: () => ({ isUnlocked: false }),
-}));
-vi.mock("next-themes", () => ({
-  useTheme: () => ({ theme: "system", setTheme: vi.fn() }),
-}));
-vi.mock("@/lib/tour/tour-progress", () => ({
-  restartTour: restartTourMock,
 }));
 
 import { ChatProviderSetting, SettingsFab } from "./SettingsFab";
@@ -119,7 +113,6 @@ describe("the app settings menu", () => {
     useAppSettingsMock.mockReturnValue({
       isTimeTravelReplayEnabled: false,
       isOpInspectorEnabled: false,
-      isSuggestionsEnabled: true,
       chatProviderId: null,
     });
 
@@ -131,40 +124,34 @@ describe("the app settings menu", () => {
     expect(visibleText(tree)).not.toContain("Ghost collaborator");
   });
 
-  it("keeps the real settings controls available", () => {
+  it("keeps replay and, in development, the op inspector", () => {
     useAppSettingsMock.mockReturnValue({
       isTimeTravelReplayEnabled: false,
       isOpInspectorEnabled: false,
-      isSuggestionsEnabled: true,
       chatProviderId: null,
     });
 
     const testIds = collectElements(SettingsFab()).map(
       (element) => element.props["data-testid"],
     );
-    expect(testIds).toContain("settings-restart-tour");
-    expect(testIds).toContain("settings-suggestions-toggle");
     expect(testIds).toContain("settings-replay-toggle");
     expect(testIds).toContain("settings-inspector-toggle");
   });
 
-  it("keeps the walkthrough as an accessible manual action", () => {
-    restartTourMock.mockReset();
+  it("drops the walkthrough, appearance and suggestions rows", () => {
     useAppSettingsMock.mockReturnValue({
       isTimeTravelReplayEnabled: false,
       isOpInspectorEnabled: false,
-      isSuggestionsEnabled: true,
       chatProviderId: null,
     });
 
     const tree = SettingsFab();
-    const launchItem = collectElements(tree).find(
-      (element) => element.props["data-testid"] === "settings-restart-tour",
-    );
-    expect(launchItem).toBeDefined();
-    expect(visibleText(launchItem)).toContain("Show me around");
-    (launchItem?.props.onClick as (() => void) | undefined)?.();
-    expect(restartTourMock).toHaveBeenCalledOnce();
+    const testIds = collectElements(tree).map((element) => element.props["data-testid"]);
+    expect(testIds).not.toContain("settings-restart-tour");
+    expect(testIds).not.toContain("settings-suggestions-toggle");
+    expect(testIds).not.toContain("settings-theme-light");
+    expect(visibleText(tree)).not.toContain("Show me around");
+    expect(visibleText(tree)).not.toContain("Appearance");
   });
 });
 

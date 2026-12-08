@@ -38,12 +38,21 @@ vi.mock("@/lib/suggestions/suggestion-surface-store", () => ({
 vi.mock("react", async () => {
   const actual = await vi.importActual<typeof import("react")>("react");
   /*
-    The mount registration is a side effect with no bearing on the tree.
+    The mount registration and anchor-element tracking are side effects with
+    no bearing on what the card says or does.
   */
-  return { ...actual, useEffect: () => {} };
+  return {
+    ...actual,
+    useEffect: () => {},
+    useState: (initial: unknown) => [initial, () => {}],
+    useCallback: (callback: unknown) => callback,
+  };
 });
 
-import { BlockSuggestionPill } from "./BlockSuggestionPill";
+const handOffPromptToComposer = vi.hoisted(() => vi.fn());
+vi.mock("./chat/composer-handoff", () => ({ handOffPromptToComposer }));
+
+import { BlockSuggestionCardBody, BlockSuggestionPill } from "./BlockSuggestionPill";
 
 interface ElementWithProps extends ReactElement {
   props: Record<string, unknown>;
@@ -96,6 +105,7 @@ function visibleText(node: ReactNode): string {
 }
 
 const applyDefaultRung = vi.fn();
+const revertApplied = vi.fn();
 
 function makeAnchor(overrides: Partial<BlockSuggestionAnchor> = {}): BlockSuggestionAnchor {
   return {
@@ -105,7 +115,10 @@ function makeAnchor(overrides: Partial<BlockSuggestionAnchor> = {}): BlockSugges
     title: "Style the other buttons to match?",
     defaultRungId: "section",
     defaultRungLabel: "The other 2 buttons in this section",
+    defaultRungShortLabel: "Apply to 2 more",
     applyDefaultRung,
+    applied: null,
+    revertApplied,
     ...overrides,
   };
 }
@@ -122,8 +135,18 @@ const blockId = "btn_two" as BlockId;
 beforeEach(() => {
   anchorRef.current = makeAnchor();
   applyDefaultRung.mockReset();
+  revertApplied.mockReset();
   hideAnchoredSuggestion.mockReset();
+  handOffPromptToComposer.mockReset();
 });
+
+function findHide(node: ReactNode): ElementWithProps | undefined {
+  return collectElements(node).find((element) => element.props.testId === "block-suggestion-hide");
+}
+
+function renderCard(anchor: BlockSuggestionAnchor = makeAnchor()) {
+  return BlockSuggestionCardBody({ anchor, onHide: hideAnchoredSuggestion });
+}
 
 describe("when no suggestion is anchored here", () => {
   it("renders nothing — every selected block mounts one of these", () => {
@@ -132,27 +155,32 @@ describe("when no suggestion is anchored here", () => {
   });
 });
 
-describe("the pill", () => {
-  it("asks the suggestion's own question — no canvas-only copy to drift", () => {
-    const text = visibleText(BlockSuggestionPill({ blockId }));
-    expect(text).toContain("Style the other buttons to match?");
+describe("the open offer", () => {
+  it("asks the suggestion's own question and names the scope in the detail line", () => {
+    const tree = renderCard();
+    expect(visibleText(findByTestId(tree, "block-suggestion-title"))).toBe(
+      "Style the other buttons to match?",
+    );
+    expect(visibleText(findByTestId(tree, "block-suggestion-scope"))).toBe(
+      "The other 2 buttons in this section",
+    );
   });
 
-  it("offers exactly one action, labelled in the rules' words", () => {
-    const tree = BlockSuggestionPill({ blockId });
-    const apply = findByTestId(tree, "block-suggestion-apply");
-    expect(apply).toBeDefined();
-    expect(visibleText(apply)).toBe("The other 2 buttons in this section");
+  it("keeps the primary button short and puts the full scope in its tooltip", () => {
+    const apply = findByTestId(renderCard(), "block-suggestion-apply");
+    expect(visibleText(apply)).toBe("Apply to 2 more");
+    expect(apply!.props.title).toBe("The other 2 buttons in this section");
+    expect(apply!.props.isPrimary).toBe(true);
   });
 
   it("never names a block id or a property key", () => {
-    const text = visibleText(BlockSuggestionPill({ blockId }));
+    const text = visibleText(renderCard());
     expect(text).not.toContain("btn_two");
     expect(text).not.toMatch(/backgroundColor|blockId|updateBlockProperties/);
   });
 
   it("applies through the ONE controller, and swallows the click on the way", () => {
-    const apply = findByTestId(BlockSuggestionPill({ blockId }), "block-suggestion-apply");
+    const apply = findByTestId(renderCard(), "block-suggestion-apply");
     const event = makeClickEvent();
     (apply!.props.onClick as (event: unknown) => void)(event);
     expect(applyDefaultRung).toHaveBeenCalledTimes(1);
@@ -163,36 +191,59 @@ describe("the pill", () => {
     expect(event.preventDefault).toHaveBeenCalled();
   });
 
-  it("uses plain buttons, never a Base UI control", () => {
-    /*
-      Base UI warnings are thrown errors in production; the sibling chat card
-      holds the same line.
-    */
-    for (const testId of ["block-suggestion-apply", "block-suggestion-hide"]) {
-      const button = findByTestId(BlockSuggestionPill({ blockId }), testId);
-      expect(button!.type).toBe("button");
-      expect(button!.props.type).toBe("button");
-    }
+  it("offers Ask in chat as the secondary action, inserting an editable prompt", () => {
+    const ask = findByTestId(renderCard(), "block-suggestion-ask-in-chat");
+    expect(ask!.props.isPrimary).toBeUndefined();
+    (ask!.props.onClick as (event: unknown) => void)(makeClickEvent());
+    expect(handOffPromptToComposer).toHaveBeenCalledWith(
+      "Apply the change I just made to the other 2 buttons in this section.",
+    );
+    expect(applyDefaultRung).not.toHaveBeenCalled();
   });
 });
 
 describe("the ×", () => {
   it("says HIDE, because that is all it does", () => {
-    const hide = findByTestId(BlockSuggestionPill({ blockId }), "block-suggestion-hide");
-    expect(hide!.props["aria-label"]).toBe("Hide this suggestion");
+    const hide = findHide(renderCard());
+    expect(hide!.props.label).toBe("Hide this suggestion");
     /*
       "Dismiss" is the chat card's word for the permanent, whole-document
       pattern dismissal. These two must not read as the same action.
     */
-    expect(String(hide!.props["aria-label"])).not.toMatch(/dismiss/i);
+    expect(String(hide!.props.label)).not.toMatch(/dismiss/i);
   });
 
   it("hides this instance only — it never reaches the dismissal bookkeeping", () => {
-    const hide = findByTestId(BlockSuggestionPill({ blockId }), "block-suggestion-hide");
+    const hide = findHide(renderCard());
     const event = makeClickEvent();
     (hide!.props.onClick as (event: unknown) => void)(event);
     expect(hideAnchoredSuggestion).toHaveBeenCalledTimes(1);
     expect(applyDefaultRung).not.toHaveBeenCalled();
     expect(event.stopPropagation).toHaveBeenCalled();
+  });
+});
+
+describe("after Apply", () => {
+  const appliedAnchor = () =>
+    makeAnchor({
+      applied: { rungLabel: "The other 2 buttons in this section", revertErrorMessage: null },
+    });
+
+  it("shows Applied with a Revert button instead of the offer", () => {
+    const tree = renderCard(appliedAnchor());
+    expect(visibleText(tree)).toContain("Applied");
+    expect(findByTestId(tree, "block-suggestion-apply")).toBeUndefined();
+    const revert = findByTestId(tree, "block-suggestion-revert");
+    (revert!.props.onClick as (event: unknown) => void)(makeClickEvent());
+    expect(revertApplied).toHaveBeenCalledTimes(1);
+  });
+
+  it("says why when the revert failed", () => {
+    const tree = renderCard(
+      makeAnchor({
+        applied: { rungLabel: "x", revertErrorMessage: "Couldn't revert that change." },
+      }),
+    );
+    expect(visibleText(tree)).toContain("Couldn't revert that change.");
   });
 });

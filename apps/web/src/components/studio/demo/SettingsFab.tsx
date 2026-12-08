@@ -1,20 +1,17 @@
 "use client";
 
-import { CompassIcon, MonitorIcon, MoonIcon, SettingsIcon, SunIcon } from "lucide-react";
-import { useTheme } from "next-themes";
+import { HistoryIcon, SettingsIcon, SquareTerminalIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
+  MenuCheckboxRow,
+  MenuLabel,
+  MenuRadioRow,
 } from "@/components/ui/dropdown-menu";
 import { useOwnerOverride } from "@/lib/auth/use-owner-override";
 import {
@@ -23,46 +20,31 @@ import {
   chatProviderIdSchema,
   type ChatProviderId,
 } from "@/lib/chat-provider";
-import { restartTour } from "@/lib/tour/tour-progress";
-import { getShortcutDisplay } from "../shortcuts/ShortcutKbd";
-import { updateAppSettings, useAppSettings } from "./app-settings";
+import { IS_DEV_TOOLS_ENABLED, updateAppSettings, useAppSettings } from "./app-settings";
 
 /*
-  The app-wide settings entry point: a small floating action button in the
+  The editor settings entry point: a small floating action button in the
   bottom-right corner (fixed to the viewport, above the canvas chrome but
   below dialogs/sheets at z-50) opening a compact settings menu.
 
   Settings:
-  - "Show me around": starts or restarts the optional walkthrough by updating
-    its localStorage progress (lib/tour/tour-progress.ts). An action, not a
-    toggle, and the only way the walkthrough is launched.
-  - "Time-travel replay" / "Op inspector" toggles (persisted the same way):
-    reveal those power-user toolbar buttons — both hidden by default.
-  - "Suggest related edits": whether proactive suggestion cards appear. ON by
-    default (the feature shipped visible). Purely a visibility switch — the
-    op log keeps recording either way, so switching it back on surfaces
-    suggestions from edits already made rather than starting from scratch.
+  - "Time-travel replay": reveals the replay toolbar button. Hidden by
+    default.
+  - "Op inspector" (development builds only): reveals the live change log.
   - "Chat service" (owner override only): which provider answers chat turns.
     See ChatProviderSetting below for why it is absent rather than disabled.
+
+  Appearance lives in the app Settings dialog (the shortcut still cycles it)
+  and related-edit suggestions are always on, so neither has a row here.
 */
 export function SettingsFab() {
-  const {
-    isTimeTravelReplayEnabled,
-    isOpInspectorEnabled,
-    isSuggestionsEnabled,
-    chatProviderId,
-  } = useAppSettings();
+  const { isTimeTravelReplayEnabled, isOpInspectorEnabled, chatProviderId } =
+    useAppSettings();
   /*
     UI convenience only — the server re-checks the cookie on every chat turn
     and ignores a provider request from a caller without one.
   */
   const { isUnlocked: hasOwnerOverride } = useOwnerOverride();
-  /*
-    App-chrome theme (light / dark / system), persisted by next-themes. Safe
-    to read here without a mounted guard: the menu content only renders after
-    a click, which is always post-hydration.
-  */
-  const { theme, setTheme } = useTheme();
 
   return (
     /*
@@ -76,7 +58,7 @@ export function SettingsFab() {
             <Button
               variant="outline"
               size="icon"
-              aria-label="App settings"
+              aria-label="Editor settings"
               className="rounded-full bg-background shadow-lg"
             />
           }
@@ -84,80 +66,12 @@ export function SettingsFab() {
         >
           <SettingsIcon />
         </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" align="end" sideOffset={8} className="w-60">
+        <DropdownMenuContent side="top" align="end" sideOffset={8} className="w-72">
           <DropdownMenuGroup>
-            {/*
-              The muted key hint (DropdownMenuShortcut pattern): ⇧⌘L cycles
-              light → dark → system (bound in StudioShortcuts).
-            */}
-            <DropdownMenuLabel className="flex items-center">
-              Appearance
-              <DropdownMenuShortcut>{getShortcutDisplay("cycleTheme")}</DropdownMenuShortcut>
-            </DropdownMenuLabel>
-            {/*
-              Theme applies to app chrome only — the email document keeps its
-              own author-chosen colors in both modes.
-            */}
-            <DropdownMenuRadioGroup
-              value={theme ?? "system"}
-              onValueChange={(value) => setTheme(value)}
-            >
-              <DropdownMenuRadioItem value="light" closeOnClick={false} data-testid="settings-theme-light">
-                <SunIcon className="size-4 shrink-0" />
-                Light
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="dark" closeOnClick={false} data-testid="settings-theme-dark">
-                <MoonIcon className="size-4 shrink-0" />
-                Dark
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="system" closeOnClick={false} data-testid="settings-theme-system">
-                <MonitorIcon className="size-4 shrink-0" />
-                System
-              </DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>Settings</DropdownMenuLabel>
-            {/*
-              The "Agents…" entry moved to the studio header next to the
-              presence facepile (AgentCollaboratorsButton) — collaborators
-              are first-class, not a debug setting.
-            */}
-            {/*
-              An ACTION rather than a toggle, and the only one in this group:
-              it resets the localStorage tour progress to the first stop, so
-              the walkthrough starts immediately. This is the manual entry
-              point for onboarding and the way QA re-runs the tour without
-              clearing site data. Closes the menu on click (unlike
-              the toggles below) because the thing it produces appears on the
-              canvas behind it.
-            */}
-            <DropdownMenuItem onClick={restartTour} data-testid="settings-restart-tour">
-              <CompassIcon className="size-4 shrink-0" />
-              <span className="flex flex-col gap-0.5 py-0.5">
-                <span>Show me around</span>
-                <span className="text-xs text-muted-foreground">
-                  Replays the five-step tour of the studio
-                </span>
-              </span>
-            </DropdownMenuItem>
-            <DropdownMenuCheckboxItem
-              checked={isSuggestionsEnabled}
-              onCheckedChange={(isChecked) =>
-                updateAppSettings({ isSuggestionsEnabled: isChecked })
-              }
-              closeOnClick={false}
-              data-testid="settings-suggestions-toggle"
-            >
-              <span className="flex flex-col gap-0.5 py-0.5">
-                <span>Suggest related edits</span>
-                <span className="text-xs text-muted-foreground">
-                  Offers to apply a change you just made to similar blocks
-                </span>
-              </span>
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuCheckboxItem
+            <MenuLabel>Editor settings</MenuLabel>
+            <MenuCheckboxRow
+              icon={<HistoryIcon />}
+              detail="Adds a toolbar button that replays every change"
               checked={isTimeTravelReplayEnabled}
               onCheckedChange={(isChecked) =>
                 updateAppSettings({ isTimeTravelReplayEnabled: isChecked })
@@ -165,26 +79,22 @@ export function SettingsFab() {
               closeOnClick={false}
               data-testid="settings-replay-toggle"
             >
-              <span className="flex flex-col gap-0.5 py-0.5">
-                <span>Time-travel replay</span>
-                <span className="text-xs text-muted-foreground">
-                  Adds a toolbar button that replays the document&apos;s history
-                </span>
-              </span>
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuCheckboxItem
-              checked={isOpInspectorEnabled}
-              onCheckedChange={(isChecked) => updateAppSettings({ isOpInspectorEnabled: isChecked })}
-              closeOnClick={false}
-              data-testid="settings-inspector-toggle"
-            >
-              <span className="flex flex-col gap-0.5 py-0.5">
-                <span>Op inspector</span>
-                <span className="text-xs text-muted-foreground">
-                  Adds a toolbar button that opens the live change log
-                </span>
-              </span>
-            </DropdownMenuCheckboxItem>
+              Time-travel replay
+            </MenuCheckboxRow>
+            {IS_DEV_TOOLS_ENABLED ? (
+              <MenuCheckboxRow
+                icon={<SquareTerminalIcon />}
+                detail="Development only. Shows the live change log."
+                checked={isOpInspectorEnabled}
+                onCheckedChange={(isChecked) =>
+                  updateAppSettings({ isOpInspectorEnabled: isChecked })
+                }
+                closeOnClick={false}
+                data-testid="settings-inspector-toggle"
+              >
+                Op inspector
+              </MenuCheckboxRow>
+            ) : null}
           </DropdownMenuGroup>
           <ChatProviderSetting
             isUnlocked={hasOwnerOverride}
@@ -240,12 +150,12 @@ export function ChatProviderSetting(props: {
           this row is here and nobody else's menu has it, without naming a
           mechanism the reader has no use for.
         */}
-        <DropdownMenuLabel className="flex flex-col gap-0.5">
-          <span>Chat service (yours only)</span>
-          <span className="font-normal">
+        <MenuLabel>
+          Chat service (yours only)
+          <span className="block font-normal">
             Which service answers your chat messages
           </span>
-        </DropdownMenuLabel>
+        </MenuLabel>
         <DropdownMenuRadioGroup
           value={props.chatProviderId ?? DEPLOYMENT_DEFAULT_VALUE}
           onValueChange={(value) => {
@@ -253,22 +163,22 @@ export function ChatProviderSetting(props: {
             updateAppSettings({ chatProviderId: parsed.success ? parsed.data : null });
           }}
         >
-          <DropdownMenuRadioItem
+          <MenuRadioRow
             value={DEPLOYMENT_DEFAULT_VALUE}
             closeOnClick={false}
             data-testid="settings-chat-provider-default"
           >
             Automatic
-          </DropdownMenuRadioItem>
+          </MenuRadioRow>
           {CHAT_PROVIDER_IDS.map((providerId) => (
-            <DropdownMenuRadioItem
+            <MenuRadioRow
               key={providerId}
               value={providerId}
               closeOnClick={false}
               data-testid={`settings-chat-provider-${providerId}`}
             >
               {CHAT_PROVIDER_LABELS[providerId]}
-            </DropdownMenuRadioItem>
+            </MenuRadioRow>
           ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuGroup>

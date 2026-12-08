@@ -1,14 +1,21 @@
 "use client";
 
-import { useEffect, type MouseEvent } from "react";
-import { SparklesIcon, XIcon } from "lucide-react";
+import { useCallback, useEffect, useState, type MouseEvent } from "react";
+import { CheckIcon, MessageSquarePlusIcon, Undo2Icon } from "lucide-react";
 import type { BlockId } from "@flock/email-sdk";
+import { Popover, PopoverContent } from "@/components/ui/popover";
 import { useEditorStore } from "@/lib/editor-store";
 import {
   useAnchoredBlockSuggestion,
   useBlockSuggestionSurfaceStore,
+  type BlockSuggestionAnchor,
 } from "@/lib/suggestions/suggestion-surface-store";
-import { cn } from "@/lib/utils";
+import { handOffPromptToComposer } from "./chat/composer-handoff";
+import {
+  SuggestionActionButton,
+  SuggestionDismissButton,
+  SuggestionMark,
+} from "./chat/SuggestionAction";
 
 /*
   The suggestion, where the user is actually looking.
@@ -20,35 +27,28 @@ import { cn } from "@/lib/utils";
   the change lands. The card stays exactly as it was; both surfaces show the
   one live suggestion and either can act on it.
 
-  V1 SCOPE. One primary action: the DEFAULT rung, which is the smallest-scope
-  rung and never the confirm-gated whole-email re-theme (shortcuts.ts picks
-  it, this component does not choose). The rest of the escalation ladder, the
-  re-theme confirm, and the post-apply "Applied — Revert" state all stay in
-  the chat card; applying here simply makes the pill go away.
+  ONE PRIMARY ACTION: the DEFAULT rung, which is the smallest-scope rung and
+  never the confirm-gated whole-email re-theme (shortcuts.ts picks it, this
+  component does not choose). Its button carries a short label ("Apply to 1
+  more") and the full scope ("The other text block in this section") sits in
+  the detail line. "Ask in chat" is the secondary action. After Apply the
+  card stays on the block as "Applied" with a Revert button until the
+  controller clears it. The rest of the escalation ladder and the re-theme
+  confirm stay in the chat card.
 
-  PLACEMENT — below the block, left-aligned (`top-full left-0`). A selected
-  block already carries chrome in two zones: the action row floats above its
-  top-right (`-top-9 right-0`) and the ancestor breadcrumb sits outside its
-  left edge (`right-full top-0`). Above-left is NOT free, because the action
-  row is ~160px wide and a button block is narrower than that — the owner's
-  exact case — so an "above" pill would land under the action row. Below the
-  block is unoccupied by construction, and it is the one zone whose width is
-  not bounded by the block's own width, which is what a narrow button needs.
-  It paints over the top of whatever follows; that is the same trade the
-  action row already makes upward, and it lasts only as long as the
-  suggestion. Pure CSS inside the shell's relative wrapper, so canvas
-  scrolling, panel collapse, and block reflow are handled for free.
+  PLACEMENT — a card beside the block (right, then left), so it never covers
+  the next block in the email. Only when neither side has room does it fall
+  back above the block, clear of its selection header (below would cover
+  the next block). It is a portalled popover anchored to the block's
+  shell, positioned and flipped inside the canvas area, at z-40: above
+  canvas chrome and agent cursors, below dialogs and sheets. When the block
+  scrolls out of view the card hides with it.
 
-  Z-INDEX — z-30, matching the action row, inside the selected shell's z-10
-  stacking context. That is the documented rung for "controls on the selected
-  block": above outlines (6) and cursors (20), below the bubble menu and drag
-  chrome (50). Deliberately NOT a portalled popover, which would jump to 50
-  and escape the canvas clip.
-
-  CLICKS — every handler stops propagation before doing anything. The shell
-  around it turns a click into "select", and a click on an ALREADY-selected
-  text or button block into "open the inline editor"; without the guard,
-  clicking Apply would also start editing the button's label.
+  CLICKS — every handler stops propagation before doing anything. React
+  events bubble through the portal to the shell, which turns a click into
+  "select" and a click on an ALREADY-selected text or button block into
+  "open the inline editor"; without the guard, clicking Apply would also
+  start editing the button's label.
 */
 export interface BlockSuggestionPillProps {
   blockId: BlockId;
@@ -66,6 +66,14 @@ export function BlockSuggestionPill({ blockId }: BlockSuggestionPillProps) {
     (state) => state.hideAnchoredSuggestion,
   );
   const registerMountedPill = useBlockSuggestionSurfaceStore((state) => state.registerMountedPill);
+  /*
+    The block's shell is the positioning anchor: this component renders
+    inside it, so a zero-size marker's parent is the shell.
+  */
+  const [shellElement, setShellElement] = useState<HTMLElement | null>(null);
+  const markerRef = useCallback((node: HTMLSpanElement | null) => {
+    setShellElement(node?.parentElement ?? null);
+  }, []);
 
   /*
     Tell the keyboard path this suggestion is visible even with the chat
@@ -73,7 +81,7 @@ export function BlockSuggestionPill({ blockId }: BlockSuggestionPillProps) {
     the real mount rather than inferred, so it can never claim ⌥A for a pill
     that is not on screen.
   */
-  const isVisible = anchor !== null;
+  const isVisible = anchor !== null && anchor.applied === null;
   useEffect(() => {
     if (!isVisible) {
       return;
@@ -85,70 +93,158 @@ export function BlockSuggestionPill({ blockId }: BlockSuggestionPillProps) {
     return null;
   }
 
-  const stopThen = (action: () => void) => (event: MouseEvent) => {
+  const collisionBoundary =
+    shellElement?.closest<HTMLElement>('[data-testid="draft-frames-canvas"]') ?? undefined;
+
+  return (
+    <>
+      <span ref={markerRef} hidden />
+      {shellElement !== null && (
+        <Popover open modal={false}>
+          <PopoverContent
+            anchor={shellElement}
+            side="right"
+            align="start"
+            sideOffset={getSideOffset}
+            collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "start" }}
+            collisionBoundary={collisionBoundary}
+            collisionPadding={12}
+            positionerClassName="z-40 data-[anchor-hidden]:invisible"
+            initialFocus={false}
+            finalFocus={false}
+            aria-label="Suggestion"
+            className="w-80 p-4"
+            onClick={stopOnly}
+            onDoubleClick={stopOnly}
+            onMouseDown={stopOnly}
+            data-testid={`block-suggestion-${blockId}`}
+          >
+            <BlockSuggestionCardBody anchor={anchor} onHide={hideAnchoredSuggestion} />
+          </PopoverContent>
+        </Popover>
+      )}
+    </>
+  );
+}
+
+/*
+  Beside the block a small gap is enough. Above it the card has to clear the
+  selection header (name tag and action row, about 36px tall) so the block's
+  own tools stay usable.
+*/
+function getSideOffset({ side }: { side: string }): number {
+  if (side === "top") {
+    return 44;
+  }
+  return side === "bottom" ? 8 : 16;
+}
+
+/*
+  Swallow the click before acting (see CLICKS above).
+*/
+function stopThen(action: () => void) {
+  return (event: MouseEvent) => {
     event.stopPropagation();
     event.preventDefault();
     action();
   };
+}
 
-  return (
-    <div
-      className={cn(
-        "absolute top-full left-0 z-30 mt-1.5 flex max-w-lg flex-wrap items-center gap-2",
-        /*
-          This box's own `absolute` is what the corner × positions against —
-          no `relative` here, which would fight it. pr-7 keeps the corner
-          empty: the × is out of flow, so without reserved padding a long
-          title or a wrapped Apply would slide underneath it.
-        */
-        "rounded-md border bg-background py-1 pr-7 pl-2 shadow-md",
-      )}
-      data-testid={`block-suggestion-${blockId}`}
-    >
-      <div className="flex items-center gap-2">
-        <SparklesIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-        <p className="text-xs font-medium" data-testid="block-suggestion-title">
-          {anchor.title}
-        </p>
+function stopOnly(event: MouseEvent) {
+  event.stopPropagation();
+}
+
+/*
+  The card's content, offer or applied. A plain function of the anchor so
+  its copy and wiring can be checked without a DOM.
+*/
+export function BlockSuggestionCardBody({
+  anchor,
+  onHide,
+}: {
+  anchor: BlockSuggestionAnchor;
+  onHide: () => void;
+}) {
+  const { applied } = anchor;
+  if (applied !== null) {
+    return (
+      <div className="flex flex-col gap-2" data-testid="block-suggestion-applied">
+        <div className="flex items-center gap-3">
+          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+            <CheckIcon className="size-3.5" aria-hidden />
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <p className="text-sm font-medium">Applied</p>
+            <p className="truncate text-xs text-muted-foreground">{applied.rungLabel}</p>
+          </div>
+          <SuggestionActionButton
+            onClick={stopThen(anchor.revertApplied)}
+            data-testid="block-suggestion-revert"
+          >
+            <Undo2Icon />
+            Revert
+          </SuggestionActionButton>
+        </div>
+        {applied.revertErrorMessage !== null && (
+          <p className="text-xs text-destructive">{applied.revertErrorMessage}</p>
+        )}
       </div>
-      <button
-        type="button"
-        onClick={stopThen(anchor.applyDefaultRung)}
-        className={cn(
-          "inline-flex cursor-pointer items-center rounded-md bg-primary px-3 py-2",
-          "text-[11px] text-primary-foreground hover:bg-primary/90",
-        )}
-        data-testid="block-suggestion-apply"
-      >
-        {anchor.defaultRungLabel}
-      </button>
-      <button
-        type="button"
-        /*
-          "Hide", not "Dismiss": this only takes the pill off the canvas for
-          this one suggestion. Dismissing the PATTERN for the document is the
-          chat card's × and stays there — a reflexive click on something that
-          just appeared under the cursor must not silence a whole class of
-          suggestion for ever.
-        */
-        aria-label="Hide this suggestion"
-        onClick={stopThen(hideAnchoredSuggestion)}
-        /*
-          Cornered, not in the content row: in flow it inherited the row's
-          height and dropped BELOW Apply the moment a narrow block — a button
-          in a column — made the pill wrap. Out of flow it stays put whatever
-          the title's length does, and Apply keeps its natural place next to
-          the title. Same treatment as the chat card's ×, so the two read as
-          the same control.
-        */
-        className={cn(
-          "absolute top-1 right-1 cursor-pointer rounded-sm",
-          "text-muted-foreground hover:text-foreground",
-        )}
-        data-testid="block-suggestion-hide"
-      >
-        <XIcon className="size-3.5" />
-      </button>
+    );
+  }
+  return (
+    <div className="flex gap-3">
+      <SuggestionMark className="mt-0.5" />
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className="flex items-start gap-2">
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <p className="text-sm leading-5 font-medium" data-testid="block-suggestion-title">
+              {anchor.title}
+            </p>
+            <p className="text-xs text-muted-foreground" data-testid="block-suggestion-scope">
+              {anchor.defaultRungLabel}
+            </p>
+          </div>
+          {/*
+            "Hide", not "Dismiss": this only takes the card off the canvas
+            for this one suggestion. Dismissing the PATTERN for the document
+            is the chat card's × and stays there — a reflexive click on
+            something that just appeared under the cursor must not silence a
+            whole class of suggestion for ever.
+          */}
+          <SuggestionDismissButton
+            label="Hide this suggestion"
+            tooltip="Hide this suggestion"
+            onClick={stopThen(onHide)}
+            testId="block-suggestion-hide"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <SuggestionActionButton
+            isPrimary
+            title={anchor.defaultRungLabel}
+            onClick={stopThen(anchor.applyDefaultRung)}
+            data-testid="block-suggestion-apply"
+          >
+            {anchor.defaultRungShortLabel}
+          </SuggestionActionButton>
+          <SuggestionActionButton
+            onClick={stopThen(() => handOffPromptToComposer(buildAskInChatPrompt(anchor)))}
+            data-testid="block-suggestion-ask-in-chat"
+          >
+            <MessageSquarePlusIcon />
+            Ask in chat
+          </SuggestionActionButton>
+        </div>
+      </div>
     </div>
   );
+}
+
+/*
+  What "Ask in chat" puts in the composer: the offer in the user's words,
+  ready to edit, never auto-sent.
+*/
+export function buildAskInChatPrompt(anchor: Pick<BlockSuggestionAnchor, "defaultRungLabel">): string {
+  const scope = anchor.defaultRungLabel.replace(/…$/, "");
+  return `Apply the change I just made to ${scope.charAt(0).toLowerCase()}${scope.slice(1)}.`;
 }

@@ -34,7 +34,10 @@ function makeAnchor(overrides: Partial<BlockSuggestionAnchor> = {}): BlockSugges
     title: "Style the other buttons to match?",
     defaultRungId: "section",
     defaultRungLabel: "The other 2 buttons in this section",
+    defaultRungShortLabel: "Apply to 2 more",
     applyDefaultRung: () => {},
+    applied: null,
+    revertApplied: () => {},
     ...overrides,
   };
 }
@@ -170,6 +173,18 @@ describe("hiding a pill", () => {
     store.hideAnchoredSuggestion();
     store.publishAnchor(makeAnchor({ suggestionId: "suggestion-2" }));
     expect(useBlockSuggestionSurfaceStore.getState().hiddenSuggestionId).toBeNull();
+  });
+
+  it("keeps a hidden card hidden when the same suggestion is applied from chat", () => {
+    const store = useBlockSuggestionSurfaceStore.getState();
+    store.publishAnchor(makeAnchor());
+    store.hideAnchoredSuggestion();
+    store.publishAnchor(
+      makeAnchor({ applied: { rungLabel: "The other 2 buttons", revertErrorMessage: null } }),
+    );
+    const state = useBlockSuggestionSurfaceStore.getState();
+    expect(state.anchor?.applied).not.toBeNull();
+    expect(state.hiddenSuggestionId).toBe("suggestion-1");
   });
 });
 

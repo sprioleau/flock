@@ -15,6 +15,7 @@ import {
   Sheet,
   SheetContent,
   SheetDescription,
+  SheetHeader,
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
@@ -26,7 +27,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useEditorStore } from "@/lib/editor-store";
 import { cn } from "@/lib/utils";
-import { useAppSettings } from "../demo/app-settings";
+import { IS_DEV_TOOLS_ENABLED, useAppSettings } from "../demo/app-settings";
 import {
   buildHistoryGroups,
   formatRelativeTime,
@@ -240,14 +241,14 @@ export function OpInspector() {
     Hidden unless enabled via the settings FAB (after the hooks above, per
     the rules of hooks). Unmounting also closes an open console on disable.
   */
-  if (!isOpInspectorEnabled) {
+  if (!IS_DEV_TOOLS_ENABLED || !isOpInspectorEnabled) {
     return null;
   }
 
   return (
     /*
       disablePointerDismissal: a console should keep streaming while the
-      user edits the canvas — close is the header chevron or Escape.
+      user edits the canvas — close is the header close button or Escape.
     */
     <Sheet open={isOpen} onOpenChange={handleOpenChange} modal={false} disablePointerDismissal>
       {/*
@@ -272,52 +273,41 @@ export function OpInspector() {
       <SheetContent
         side="bottom"
         hasOverlay={false}
-        showCloseButton={false}
         className="z-40 h-[320px] gap-0 p-0"
         data-testid="op-inspector-panel"
       >
-        {/*
-          Content is centered in a max-w column so it stays readable in the
-          gap between the (z-50) side sheets when those are open too.
-        */}
-        <div className="border-b px-3 py-1.5">
-          <div className="mx-auto flex w-full max-w-3xl items-center gap-2">
-          <SquareTerminalIcon className="size-3.5 text-muted-foreground" />
-          <SheetTitle className="font-mono text-xs font-medium">op log</SheetTitle>
-          <SheetDescription className="sr-only">
-            Live operation log for this document: every edit as an op with its
-            stored inverse.
+        <SheetHeader
+          className="py-3"
+          actions={
+            <>
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium",
+                  isFollowing
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                    : "border-border bg-muted text-muted-foreground",
+                )}
+                data-testid="inspector-follow-state"
+              >
+                <span
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    isFollowing ? "bg-emerald-500" : "bg-muted-foreground/50",
+                  )}
+                />
+                {isFollowing ? "Live" : "Paused"}
+              </span>
+              <span className="text-xs tabular-nums text-muted-foreground">
+                Version {serverHeadVersion}
+              </span>
+            </>
+          }
+        >
+          <SheetTitle>Op inspector</SheetTitle>
+          <SheetDescription>
+            Every edit to this email as it lands, with what undo would do.
           </SheetDescription>
-          <span
-            className={cn(
-              "inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-[10px] font-medium",
-              isFollowing
-                ? "border-emerald-300 bg-emerald-50 text-emerald-700"
-                : "border-border bg-muted text-muted-foreground",
-            )}
-            data-testid="inspector-follow-state"
-          >
-            <span
-              className={cn(
-                "size-1.5 rounded-full",
-                isFollowing ? "bg-emerald-500" : "bg-muted-foreground/50",
-              )}
-            />
-            {isFollowing ? "live" : "paused"}
-          </span>
-          <span className="ml-auto font-mono text-[10px] tabular-nums text-muted-foreground">
-            head v{serverHeadVersion}
-          </span>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Close op inspector"
-            onClick={() => handleOpenChange(false)}
-          >
-            <ChevronDownIcon />
-          </Button>
-          </div>
-        </div>
+        </SheetHeader>
 
         <div className="relative min-h-0 flex-1">
           <div

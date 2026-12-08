@@ -253,6 +253,7 @@ function composeLadder({
     rungs.push({
       id: "section",
       label: `The other ${countNoun({ count: sectionCandidates.length, blockType })} in this section`,
+      shortLabel: `Apply to ${sectionCandidates.length} more`,
       ops: composeOps(sectionCandidates),
     });
   }
@@ -263,6 +264,10 @@ function composeLadder({
         sectionCandidates.length > 0
           ? `All ${countNoun({ count: candidates.length, blockType })} in the email`
           : `The other ${countNoun({ count: candidates.length, blockType })} in the email`,
+      shortLabel:
+        sectionCandidates.length > 0
+          ? `Apply to all ${candidates.length}`
+          : `Apply to ${candidates.length} more`,
       ops: composeOps(candidates),
     });
   }
@@ -281,6 +286,7 @@ function composeLadder({
       rungs.push({
         id: "retheme",
         label: "Re-theme the email…",
+        shortLabel: "Re-theme…",
         needsConfirm: true,
         confirmDescription:
           `Restyle the whole email around ${value}: every button takes this color ` +
@@ -499,6 +505,7 @@ interface CritiqueCopy {
   */
   againstPhrase: string;
   rungLabel: string;
+  shortLabel: string;
 }
 
 const CRITIQUE_COPY: Partial<Record<Block["type"], CritiqueCopy>> = {
@@ -507,12 +514,14 @@ const CRITIQUE_COPY: Partial<Record<Block["type"], CritiqueCopy>> = {
     subjectPhrase: "Its label",
     againstPhrase: "this fill",
     rungLabel: "Use a readable label color",
+    shortLabel: "Fix contrast",
   },
   link: {
     title: "That link is hard to read",
     subjectPhrase: "It",
     againstPhrase: "the background behind it",
     rungLabel: "Use a readable link color",
+    shortLabel: "Fix contrast",
   },
 };
 
@@ -587,6 +596,7 @@ const lowContrastEditRule: SuggestionRule = {
         {
           id: "fix",
           label: copy.rungLabel,
+          shortLabel: copy.shortLabel,
           ops: [
             {
               name: "updateBlockProperties",

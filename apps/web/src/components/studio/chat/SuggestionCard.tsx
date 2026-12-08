@@ -1,19 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  MessageSquarePlusIcon,
-  SparklesIcon,
-  Undo2Icon,
-  XIcon,
-} from "lucide-react";
+import { CheckIcon, ChevronDownIcon, MessageSquarePlusIcon, Undo2Icon } from "lucide-react";
 import type { PersonaAdvisorsController, PersonaCard } from "@/lib/personas/use-persona-advisors";
 import type { SuggestionsController } from "@/lib/suggestions/use-suggestions";
 import type { Suggestion, SuggestionRungId } from "@/lib/suggestions/types";
 import {
   formatSuggestionShortcutHint,
+  getDefaultRung,
   getIsSuggestionReachable,
   resolveSuggestionShortcut,
 } from "@/lib/suggestions/shortcuts";
@@ -28,6 +22,11 @@ import {
   type AgentAvatarValue,
 } from "../personas/AgentAvatar";
 import { handOffPromptToComposer } from "./composer-handoff";
+import {
+  SuggestionActionButton,
+  SuggestionDismissButton,
+  SuggestionMark,
+} from "./SuggestionAction";
 
 /*
   The Phase 7.3 suggestion surface: one slim, dismissible card directly above
@@ -103,10 +102,11 @@ export interface SuggestionCardProps {
   personaAdvisors: PersonaAdvisorsController;
 }
 
-const quietButtonClassName = cn(
-  "inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[11px]",
-  "text-muted-foreground hover:bg-muted hover:text-foreground",
-);
+/*
+  The card surface shared with the canvas card: same radius, border and
+  shadow as popovers.
+*/
+const cardClassName = "rounded-xl border bg-popover p-3 text-popover-foreground shadow-sm";
 
 /*
   Collapsed/expanded tray preference — a tiny module-level store exposed via
@@ -302,13 +302,13 @@ export function SuggestionCard({ isPanelExpanded, suggestions, personaAdvisors }
           onClick={toggleTrayCollapsed}
           aria-expanded={!isTrayCollapsed}
           className={cn(
-            "flex cursor-pointer items-center gap-1 text-[10px] font-medium tracking-wide",
-            "text-muted-foreground uppercase hover:text-foreground",
+            "flex cursor-pointer items-center gap-1 text-xs font-medium",
+            "text-muted-foreground hover:text-foreground",
           )}
           data-testid="suggestions-tray-toggle"
         >
           <ChevronDownIcon
-            className={cn("size-3 transition-transform", isTrayCollapsed && "-rotate-90")}
+            className={cn("size-3.5 transition-transform", isTrayCollapsed && "-rotate-90")}
           />
           Suggestions · {visibleCardCount}
         </button>
@@ -317,7 +317,7 @@ export function SuggestionCard({ isPanelExpanded, suggestions, personaAdvisors }
             type="button"
             tabIndex={tabIndex}
             onClick={dismissAll}
-            className="cursor-pointer text-[11px] text-muted-foreground hover:text-foreground"
+            className="cursor-pointer text-xs text-muted-foreground hover:text-foreground"
             data-testid="suggestions-dismiss-all"
           >
             Dismiss all
@@ -325,13 +325,14 @@ export function SuggestionCard({ isPanelExpanded, suggestions, personaAdvisors }
         )}
       </div>
       {/*
-        The tray body: height-capped with internal scrolling so open cards
-        never crowd out the conversation (the chat stays the dominant
-        surface); collapsed = just the header row above "Editing:".
+        The tray body: its own scroll region, height-capped so open cards
+        never crowd out the conversation, and ending above the "Editing:"
+        line with bottom padding so the last card's buttons are never on the
+        clip edge. Collapsed = just the header row.
       */}
       {!isTrayCollapsed && (
       <div
-        className="flex max-h-40 flex-col gap-2 overflow-y-auto"
+        className="-mx-1 flex max-h-[min(18rem,36vh)] flex-col gap-2 overflow-y-auto overscroll-contain px-1 pb-1"
         data-testid="suggestions-tray"
       >
       {personaAdvisors.cards.map((card) => (
@@ -345,32 +346,16 @@ export function SuggestionCard({ isPanelExpanded, suggestions, personaAdvisors }
         />
       ))}
       {(visibleSuggestion !== null || appliedState !== null) && (
-      <div className="rounded-lg border bg-muted/30 px-2.5 py-2">
+      <div className={cn(cardClassName, "shrink-0")}>
         {appliedState !== null ? (
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <CheckIcon className="size-3.5 shrink-0 text-muted-foreground" />
-              <p
-                className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
-                data-testid="suggestion-applied"
-              >
-                Applied — {appliedState.rungLabel}
-              </p>
-              <button
-                type="button"
-                tabIndex={tabIndex}
-                onClick={revertApplied}
-                className={quietButtonClassName}
-                data-testid="suggestion-revert"
-              >
-                <Undo2Icon className="size-3" />
-                Revert
-              </button>
-            </div>
-            {appliedState.revertErrorMessage !== null && (
-              <p className="text-[11px] text-destructive">{appliedState.revertErrorMessage}</p>
-            )}
-          </div>
+          <AppliedRow
+            label={appliedState.rungLabel}
+            revertErrorMessage={appliedState.revertErrorMessage}
+            tabIndex={tabIndex}
+            onRevert={revertApplied}
+            testId="suggestion-applied"
+            revertTestId="suggestion-revert"
+          />
         ) : visibleSuggestion !== null ? (
           /*
             Keyed by suggestion id so the inline confirm state resets whenever
@@ -417,89 +402,70 @@ function PersonaFindingCard({
   );
   return (
     <div
-      className="rounded-lg border bg-muted/30 px-2.5 py-2"
+      className={cn(cardClassName, "shrink-0")}
       data-testid="persona-finding-card"
       data-persona-slug={suggestion.personaSlug}
     >
       {appliedState !== null ? (
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <CheckIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            <p
-              className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
-              data-testid="persona-finding-applied"
-            >
-              Applied — {suggestion.personaName}&apos;s suggestion
-            </p>
-            <button
-              type="button"
-              tabIndex={tabIndex}
-              onClick={onRevert}
-              className={quietButtonClassName}
-              data-testid="persona-finding-revert"
-            >
-              <Undo2Icon className="size-3" />
-              Revert
-            </button>
-          </div>
-          {appliedState.revertErrorMessage !== null && (
-            <p className="text-[11px] text-destructive">{appliedState.revertErrorMessage}</p>
-          )}
-        </div>
+        <AppliedRow
+          label={`${suggestion.personaName}'s suggestion`}
+          revertErrorMessage={appliedState.revertErrorMessage}
+          tabIndex={tabIndex}
+          onRevert={onRevert}
+          testId="persona-finding-applied"
+          revertTestId="persona-finding-revert"
+        />
       ) : (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1.5">
           <div className="flex items-start gap-2">
             <PersonaChip
               name={suggestion.personaName}
               color={suggestion.personaColor}
               avatar={personaAvatars.get(suggestion.personaSlug ?? "")}
             />
-            <button
-              type="button"
-              aria-label={`Dismiss ${suggestion.personaName} suggestion`}
-              tabIndex={tabIndex}
-              onClick={onDismiss}
-              className="ml-auto cursor-pointer rounded-sm text-muted-foreground hover:text-foreground"
-              data-testid="persona-finding-dismiss"
-            >
-              <XIcon className="size-3.5" />
-            </button>
+            <div className="ml-auto">
+              <SuggestionDismissButton
+                label={`Dismiss ${suggestion.personaName} suggestion`}
+                tooltip="Dismiss"
+                tabIndex={tabIndex}
+                onClick={onDismiss}
+                testId="persona-finding-dismiss"
+              />
+            </div>
           </div>
-          <p className="text-xs font-medium" data-testid="persona-finding-title">
+          <p className="text-sm font-medium" data-testid="persona-finding-title">
             {suggestion.title}
           </p>
-          <p className="text-[11px] text-muted-foreground" data-testid="persona-finding-description">
+          <p className="text-xs text-muted-foreground" data-testid="persona-finding-description">
             {suggestion.description}
           </p>
-          {suggestion.ops.length > 0 ? (
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              <button
-                type="button"
-                tabIndex={tabIndex}
-                onClick={onApply}
-                className={quietButtonClassName}
-                data-testid="persona-finding-apply"
-              >
-                <CheckIcon className="size-3" />
-                Apply
-              </button>
-            </div>
-          ) : suggestion.suggestedPrompt !== undefined ? (
-            /*
-              Op-less finding with a runner-authored handoff prompt: insert
-              it into the composer for the user to review and send (or edit).
-            */
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              <button
-                type="button"
-                tabIndex={tabIndex}
-                onClick={() => handOffPromptToComposer(suggestion.suggestedPrompt!)}
-                className={quietButtonClassName}
-                data-testid="persona-finding-ask-in-chat"
-              >
-                <MessageSquarePlusIcon className="size-3" />
-                Ask in chat
-              </button>
+          {suggestion.ops.length > 0 || suggestion.suggestedPrompt !== undefined ? (
+            <div className="flex flex-wrap gap-2 pt-1.5">
+              {suggestion.ops.length > 0 && (
+                <SuggestionActionButton
+                  isPrimary
+                  tabIndex={tabIndex}
+                  onClick={onApply}
+                  data-testid="persona-finding-apply"
+                >
+                  Apply
+                </SuggestionActionButton>
+              )}
+              {/*
+                Runner-authored handoff prompt: insert it into the composer
+                for the user to review and send (or edit). Always the
+                secondary action.
+              */}
+              {suggestion.suggestedPrompt !== undefined && (
+                <SuggestionActionButton
+                  tabIndex={tabIndex}
+                  onClick={() => handOffPromptToComposer(suggestion.suggestedPrompt!)}
+                  data-testid="persona-finding-ask-in-chat"
+                >
+                  <MessageSquarePlusIcon />
+                  Ask in chat
+                </SuggestionActionButton>
+              )}
             </div>
           ) : null}
         </div>
@@ -522,11 +488,10 @@ function PersonaChip({
 }) {
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-full border px-1.5 py-0.5 text-[10px] font-medium"
-      style={{ borderColor: color, color }}
+      className="inline-flex items-center gap-1.5 text-xs font-medium"
       data-testid="persona-finding-chip"
     >
-      <AgentAvatar name={name} color={color} avatar={avatar} size={12} />
+      <AgentAvatar name={name} color={color} avatar={avatar} size="xs" />
       {name}
     </span>
   );
@@ -617,78 +582,114 @@ function SuggestionBody({
     isConfirming: confirmingRung !== undefined,
   });
 
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-start gap-2">
-        <SparklesIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-        <p className="min-w-0 flex-1 text-xs font-medium" data-testid="suggestion-title">
-          {suggestion.title}
-        </p>
-        <button
-          type="button"
-          aria-label="Dismiss suggestion"
-          tabIndex={tabIndex}
-          onClick={dismiss}
-          className="cursor-pointer rounded-sm text-muted-foreground hover:text-foreground"
-          data-testid="suggestion-dismiss"
-        >
-          <XIcon className="size-3.5" />
-        </button>
-      </div>
+  const defaultRungId = getDefaultRung(suggestion)?.id ?? null;
 
-      {confirmingRung !== undefined ? (
-        <>
-          <p className="pl-5.5 text-[11px] text-muted-foreground">
-            {confirmingRung.confirmDescription}
+  return (
+    <div className="flex gap-2.5">
+      <SuggestionMark size={20} className="mt-0.5" />
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1 text-sm leading-5 font-medium" data-testid="suggestion-title">
+            {suggestion.title}
           </p>
-          <div className="flex flex-wrap gap-1.5 pl-5.5 pt-1">
-            <button
-              type="button"
-              tabIndex={tabIndex}
-              onClick={() => applyRung(confirmingRung.id)}
-              className={cn(
-                "inline-flex cursor-pointer items-center rounded-md bg-primary px-2 py-1",
-                "text-[11px] text-primary-foreground hover:bg-primary/90",
-              )}
-              data-testid="suggestion-confirm-apply"
-            >
-              Re-theme the email
-            </button>
-            <button
-              type="button"
-              tabIndex={tabIndex}
-              onClick={() => setConfirmingRungId(null)}
-              className={quietButtonClassName}
-              data-testid="suggestion-confirm-cancel"
-            >
-              Cancel
-            </button>
-          </div>
-          <ShortcutHint text={shortcutHint} />
-        </>
-      ) : (
-        <>
-          <p className="pl-5.5 text-[11px] text-muted-foreground" data-testid="suggestion-description">
-            {suggestion.description}
-          </p>
-          <div className="flex flex-wrap gap-1.5 pl-5.5 pt-1">
-            {suggestion.rungs.map((rung) => (
-              <button
-                key={rung.id}
-                type="button"
+          {/*
+            Permanent for this pattern on this email, so the tooltip says so.
+          */}
+          <SuggestionDismissButton
+            label="Dismiss suggestion"
+            tooltip="Don't suggest this again"
+            tabIndex={tabIndex}
+            onClick={dismiss}
+            testId="suggestion-dismiss"
+          />
+        </div>
+
+        {confirmingRung !== undefined ? (
+          <>
+            <p className="text-xs text-muted-foreground">{confirmingRung.confirmDescription}</p>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <SuggestionActionButton
+                isPrimary
                 tabIndex={tabIndex}
-                onClick={() =>
-                  rung.needsConfirm === true ? setConfirmingRungId(rung.id) : applyRung(rung.id)
-                }
-                className={quietButtonClassName}
-                data-testid={`suggestion-rung-${rung.id}`}
+                onClick={() => applyRung(confirmingRung.id)}
+                data-testid="suggestion-confirm-apply"
               >
-                {rung.label}
-              </button>
-            ))}
-          </div>
-          <ShortcutHint text={shortcutHint} />
-        </>
+                Re-theme the email
+              </SuggestionActionButton>
+              <SuggestionActionButton
+                tabIndex={tabIndex}
+                onClick={() => setConfirmingRungId(null)}
+                data-testid="suggestion-confirm-cancel"
+              >
+                Cancel
+              </SuggestionActionButton>
+            </div>
+            <ShortcutHint text={shortcutHint} />
+          </>
+        ) : (
+          <>
+            <p className="text-xs text-muted-foreground" data-testid="suggestion-description">
+              {suggestion.description}
+            </p>
+            <div className="flex flex-wrap gap-2 pt-1">
+              {suggestion.rungs.map((rung) => (
+                <SuggestionActionButton
+                  key={rung.id}
+                  isPrimary={rung.id === defaultRungId}
+                  tabIndex={tabIndex}
+                  title={rung.label}
+                  onClick={() =>
+                    rung.needsConfirm === true ? setConfirmingRungId(rung.id) : applyRung(rung.id)
+                  }
+                  data-testid={`suggestion-rung-${rung.id}`}
+                >
+                  {rung.shortLabel ?? rung.label}
+                </SuggestionActionButton>
+              ))}
+            </div>
+            <ShortcutHint text={shortcutHint} />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/*
+  The brief post-apply state, shared by rule and persona cards (and matching
+  the canvas card): a check, what was applied and an outline Revert.
+*/
+function AppliedRow({
+  label,
+  revertErrorMessage,
+  tabIndex,
+  onRevert,
+  testId,
+  revertTestId,
+}: {
+  label: string;
+  revertErrorMessage: string | null;
+  tabIndex: number;
+  onRevert: () => void;
+  testId: string;
+  revertTestId: string;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center gap-2.5">
+        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+          <CheckIcon className="size-3" aria-hidden />
+        </span>
+        <p className="min-w-0 flex-1 truncate text-sm" data-testid={testId}>
+          Applied, <span className="text-muted-foreground">{label}</span>
+        </p>
+        <SuggestionActionButton tabIndex={tabIndex} onClick={onRevert} data-testid={revertTestId}>
+          <Undo2Icon />
+          Revert
+        </SuggestionActionButton>
+      </div>
+      {revertErrorMessage !== null && (
+        <p className="text-xs text-destructive">{revertErrorMessage}</p>
       )}
     </div>
   );
@@ -704,7 +705,7 @@ function SuggestionBody({
 function ShortcutHint({ text }: { text: string }) {
   return (
     <p
-      className="pt-0.5 pl-5.5 text-[10px] text-muted-foreground"
+      className="text-xs text-muted-foreground"
       data-testid="suggestion-shortcut-hint"
       aria-hidden
     >

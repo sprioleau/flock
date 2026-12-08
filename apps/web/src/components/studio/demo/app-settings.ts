@@ -13,24 +13,25 @@ import { chatProviderIdSchema, type ChatProviderId } from "@/lib/chat-provider";
 
   Settings all live behind the settings FAB:
   - Time-travel replay / Op inspector: reveal their toolbar buttons —
-    power-user surfaces hidden by default.
-  - Suggestions: whether proactive suggestion cards are SHOWN. Unlike the
-    others this defaults ON, because the feature shipped visible and with no
-    toggle at all — defaulting off would silently take away behavior users
-    already have. Flip the default below to change that.
+    power-user surfaces hidden by default. The op inspector is a developer
+    tool and only exists outside production builds.
+
+  Related-edit suggestions used to have a switch here. They are always on
+  now; an old stored `isSuggestionsEnabled` key is simply ignored by the
+  parser below and dropped on the next write.
 */
+
+/*
+  Developer-only surfaces (the op inspector) exist in dev and test builds and
+  never in production.
+*/
+export const IS_DEV_TOOLS_ENABLED = process.env.NODE_ENV !== "production";
 
 const APP_SETTINGS_STORAGE_KEY = "flock:app-settings";
 
 export interface AppSettings {
   isTimeTravelReplayEnabled: boolean;
   isOpInspectorEnabled: boolean;
-  /*
-    Show proactive suggestion cards. A VISIBILITY setting only — it never
-    gates the op log, which is the shared history spine (see
-    lib/suggestions/use-suggestions.ts).
-  */
-  isSuggestionsEnabled: boolean;
   /*
     Which inference provider chat turns ask for, or `null` for "whatever the
     deployment is configured for" — the state everyone is in until an owner
@@ -44,7 +45,6 @@ export interface AppSettings {
 const DEFAULT_APP_SETTINGS: AppSettings = {
   isTimeTravelReplayEnabled: false,
   isOpInspectorEnabled: false,
-  isSuggestionsEnabled: true,
   chatProviderId: null,
 };
 
@@ -72,15 +72,12 @@ function readSettingsFromStorage(): AppSettings {
       ...(typeof candidate.isTimeTravelReplayEnabled === "boolean"
         ? { isTimeTravelReplayEnabled: candidate.isTimeTravelReplayEnabled }
         : {}),
-      ...(typeof candidate.isOpInspectorEnabled === "boolean"
-        ? { isOpInspectorEnabled: candidate.isOpInspectorEnabled }
-        : {}),
       /*
-        Absent for everyone who stored settings before this key existed —
-        they keep the default (ON), which is the behavior they already had.
+        A value stored by a dev build never turns the inspector on in
+        production.
       */
-      ...(typeof candidate.isSuggestionsEnabled === "boolean"
-        ? { isSuggestionsEnabled: candidate.isSuggestionsEnabled }
+      ...(IS_DEV_TOOLS_ENABLED && typeof candidate.isOpInspectorEnabled === "boolean"
+        ? { isOpInspectorEnabled: candidate.isOpInspectorEnabled }
         : {}),
       /*
         A provider id retired between releases must not pin a browser to a

@@ -55,6 +55,11 @@ export interface SuggestionRung {
   */
   label: string;
   /*
+    Short button text ("Apply to 2 more"). The full `label` moves to the
+    card's detail line and the button's tooltip. Falls back to `label`.
+  */
+  shortLabel?: string;
+  /*
     Pre-composed ops, dispatched verbatim (and instantly) on Apply.
   */
   ops: Operation[];

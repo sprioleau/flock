@@ -76,6 +76,27 @@ const FRONT_PATH_BARE = buildRoundedPentagonPath({
   cornerTrim: 3.3,
 });
 
+/*
+  Image avatars sit inside a slightly smaller pentagon so the agent's color
+  stays visible as a thin frame around the photo, keeping one silhouette for
+  image and glyph avatars (white areas of a photo no longer read as a gap).
+*/
+const IMAGE_FRAME_INSET = 1.8;
+
+const IMAGE_PATH_WITH_RING = buildRoundedPentagonPath({
+  centerX: CENTER_X,
+  centerY: CENTER_Y,
+  radius: FRONT_RADIUS_WITH_RING - IMAGE_FRAME_INSET,
+  cornerTrim: 2.6,
+});
+
+const IMAGE_PATH_BARE = buildRoundedPentagonPath({
+  centerX: CENTER_X,
+  centerY: CENTER_Y,
+  radius: FRONT_RADIUS_BARE - IMAGE_FRAME_INSET,
+  cornerTrim: 2.9,
+});
+
 const RING_PATH = buildRoundedPentagonPath({
   centerX: CENTER_X,
   centerY: CENTER_Y,
@@ -139,6 +160,7 @@ export function AgentAvatar({
   const pixels = typeof size === "number" ? size : SIZE_PIXELS[size];
   const glyph = resolveAgentAvatarGlyph(avatar);
   const frontPath = hasRing ? FRONT_PATH_WITH_RING : FRONT_PATH_BARE;
+  const imagePath = hasRing ? IMAGE_PATH_WITH_RING : IMAGE_PATH_BARE;
   return (
     <span
       className={cn(
@@ -162,7 +184,7 @@ export function AgentAvatar({
         {glyph.kind === "image" && (
           <>
             <clipPath id={clipPathId}>
-              <path d={frontPath} />
+              <path d={imagePath} />
             </clipPath>
             <image
               href={glyph.url}

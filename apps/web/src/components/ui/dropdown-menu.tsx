@@ -251,6 +251,197 @@ function DropdownMenuShortcut({
   )
 }
 
+/*
+  The one menu row. Every row has the same density (32px for one line,
+  taller when a detail line is present), a reserved leading icon slot so
+  titles share one left edge, and a trailing slot where the selected check
+  always lives. Plain rows, checkbox rows and radio rows share the layout.
+*/
+const MENU_ROW_CLASSES =
+  "group/menu-row relative flex min-h-8 cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+
+interface MenuRowSlots {
+  icon?: React.ReactNode
+  detail?: React.ReactNode
+  trailing?: React.ReactNode
+  children?: React.ReactNode
+}
+
+function MenuRowLeading({
+  icon,
+  hasDetail,
+}: {
+  icon?: React.ReactNode
+  hasDetail: boolean
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      data-slot="menu-row-icon"
+      className={cn(
+        "flex size-4 shrink-0 items-center justify-center text-muted-foreground group-data-[variant=destructive]/menu-row:text-destructive",
+        hasDetail && "mt-0.5 self-start"
+      )}
+    >
+      {icon}
+    </span>
+  )
+}
+
+function MenuRowText({
+  children,
+  detail,
+}: {
+  children?: React.ReactNode
+  detail?: React.ReactNode
+}) {
+  return (
+    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span className="truncate leading-5">{children}</span>
+      {detail ? (
+        <span className="text-xs leading-4 text-muted-foreground">{detail}</span>
+      ) : null}
+    </span>
+  )
+}
+
+function MenuRowCheckSlot({ children }: { children?: React.ReactNode }) {
+  return (
+    <span
+      data-slot="menu-row-check"
+      className="flex size-4 shrink-0 items-center justify-center text-foreground"
+    >
+      {children}
+    </span>
+  )
+}
+
+function MenuRow({
+  className,
+  icon,
+  detail,
+  trailing,
+  isSelected,
+  variant = "default",
+  children,
+  ...props
+}: MenuPrimitive.Item.Props &
+  MenuRowSlots & {
+    /*
+      Single-choice menus pass this on every row: the selected one shows the
+      trailing check, the others keep the slot so trailing content aligns.
+    */
+    isSelected?: boolean
+    variant?: "default" | "destructive"
+  }) {
+  return (
+    <MenuPrimitive.Item
+      data-slot="menu-row"
+      data-variant={variant}
+      data-has-detail={detail ? "" : undefined}
+      className={cn(MENU_ROW_CLASSES, className)}
+      {...props}
+    >
+      <MenuRowLeading icon={icon} hasDetail={Boolean(detail)} />
+      <MenuRowText detail={detail}>{children}</MenuRowText>
+      {trailing ? (
+        <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+          {trailing}
+        </span>
+      ) : null}
+      {isSelected !== undefined ? (
+        <MenuRowCheckSlot>
+          {isSelected ? (
+            <>
+              <CheckIcon aria-hidden="true" />
+              <span className="sr-only">(selected)</span>
+            </>
+          ) : null}
+        </MenuRowCheckSlot>
+      ) : null}
+    </MenuPrimitive.Item>
+  )
+}
+
+function MenuCheckboxRow({
+  className,
+  icon,
+  detail,
+  trailing,
+  children,
+  ...props
+}: MenuPrimitive.CheckboxItem.Props & MenuRowSlots) {
+  return (
+    <MenuPrimitive.CheckboxItem
+      data-slot="menu-row"
+      data-has-detail={detail ? "" : undefined}
+      className={cn(MENU_ROW_CLASSES, className)}
+      {...props}
+    >
+      <MenuRowLeading icon={icon} hasDetail={Boolean(detail)} />
+      <MenuRowText detail={detail}>{children}</MenuRowText>
+      {trailing ? (
+        <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+          {trailing}
+        </span>
+      ) : null}
+      <MenuRowCheckSlot>
+        <MenuPrimitive.CheckboxItemIndicator>
+          <CheckIcon />
+        </MenuPrimitive.CheckboxItemIndicator>
+      </MenuRowCheckSlot>
+    </MenuPrimitive.CheckboxItem>
+  )
+}
+
+function MenuRadioRow({
+  className,
+  icon,
+  detail,
+  trailing,
+  children,
+  ...props
+}: MenuPrimitive.RadioItem.Props & MenuRowSlots) {
+  return (
+    <MenuPrimitive.RadioItem
+      data-slot="menu-row"
+      data-has-detail={detail ? "" : undefined}
+      className={cn(MENU_ROW_CLASSES, className)}
+      {...props}
+    >
+      <MenuRowLeading icon={icon} hasDetail={Boolean(detail)} />
+      <MenuRowText detail={detail}>{children}</MenuRowText>
+      {trailing ? (
+        <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+          {trailing}
+        </span>
+      ) : null}
+      <MenuRowCheckSlot>
+        <MenuPrimitive.RadioItemIndicator>
+          <CheckIcon />
+        </MenuPrimitive.RadioItemIndicator>
+      </MenuRowCheckSlot>
+    </MenuPrimitive.RadioItem>
+  )
+}
+
+/*
+  The one group label: muted 12px sentence case, on the same left edge as
+  the row icons.
+*/
+function MenuLabel({ className, ...props }: MenuPrimitive.GroupLabel.Props) {
+  return (
+    <MenuPrimitive.GroupLabel
+      data-slot="menu-label"
+      className={cn(
+        "px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
 export {
   DropdownMenu,
   DropdownMenuPortal,
@@ -267,4 +458,8 @@ export {
   DropdownMenuSub,
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
+  MenuCheckboxRow,
+  MenuLabel,
+  MenuRadioRow,
+  MenuRow,
 }

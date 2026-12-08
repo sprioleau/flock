@@ -61,13 +61,27 @@ export interface BlockSuggestionAnchor {
   */
   defaultRungId: SuggestionRungId;
   /*
-    That rung's label, verbatim — the pill's primary action.
+    That rung's full label, verbatim ("The other 2 buttons in this
+    section"). Shown as the card's detail line.
   */
   defaultRungLabel: string;
+  /*
+    The short button text ("Apply to 2 more").
+  */
+  defaultRungShortLabel: string;
   /*
     Applies the default rung through ChatPanel's single controller.
   */
   applyDefaultRung: () => void;
+  /*
+    The applied state, or null while the offer is still open. While set the
+    canvas card shows "Applied" with a Revert button on the same block.
+  */
+  applied: { rungLabel: string; revertErrorMessage: string | null } | null;
+  /*
+    Reverts the applied batch through the same controller.
+  */
+  revertApplied: () => void;
 }
 
 interface BlockSuggestionSurfaceState {
@@ -111,7 +125,11 @@ function areAnchorsEquivalent({
     a.suggestionId === b.suggestionId &&
     a.title === b.title &&
     a.defaultRungId === b.defaultRungId &&
-    a.defaultRungLabel === b.defaultRungLabel
+    a.defaultRungLabel === b.defaultRungLabel &&
+    a.defaultRungShortLabel === b.defaultRungShortLabel &&
+    a.applied?.rungLabel === b.applied?.rungLabel &&
+    a.applied?.revertErrorMessage === b.applied?.revertErrorMessage &&
+    (a.applied === null) === (b.applied === null)
   );
 }
 
@@ -131,8 +149,12 @@ export const useBlockSuggestionSurfaceStore = create<BlockSuggestionSurfaceState
       }
       /*
         A different suggestion is a different offer — it deserves its own
-        chance to be seen, so the canvas-local hide does not carry over.
+        chance to be seen, so the canvas-local hide does not carry over. The
+        same suggestion moving to its applied state keeps the hide.
       */
+      if (anchor !== null && anchor.suggestionId === state.anchor?.suggestionId) {
+        return { anchor };
+      }
       return { anchor, hiddenSuggestionId: null };
     }),
   hideAnchoredSuggestion: () =>
@@ -215,7 +237,7 @@ export function useIsBlockSuggestionPillMounted(): boolean {
 */
 export function usePublishBlockSuggestion(suggestions: SuggestionsController): void {
   const documentId = useEditorStore((state) => state.documentId);
-  const { visibleSuggestion } = suggestions;
+  const { visibleSuggestion, appliedState } = suggestions;
 
   /*
     Declared FIRST so it has already refreshed by the time the publishing
@@ -228,6 +250,30 @@ export function usePublishBlockSuggestion(suggestions: SuggestionsController): v
 
   useEffect(() => {
     const { publishAnchor } = useBlockSuggestionSurfaceStore.getState();
+    /*
+      Just applied: keep the card on the same block in its "Applied, Revert"
+      state until the controller clears it.
+    */
+    if (appliedState !== null) {
+      const appliedSuggestion = appliedState.suggestion;
+      const appliedRung = getDefaultRung(appliedSuggestion) ?? appliedSuggestion.rungs[0];
+      publishAnchor({
+        documentId,
+        blockId: appliedSuggestion.anchorBlockId,
+        suggestionId: appliedSuggestion.id,
+        title: appliedSuggestion.title,
+        defaultRungId: appliedRung?.id ?? "section",
+        defaultRungLabel: appliedRung?.label ?? appliedState.rungLabel,
+        defaultRungShortLabel: appliedRung?.shortLabel ?? appliedRung?.label ?? "",
+        applyDefaultRung: () => {},
+        applied: {
+          rungLabel: appliedState.rungLabel,
+          revertErrorMessage: appliedState.revertErrorMessage,
+        },
+        revertApplied: () => controllerRef.current.revertApplied(),
+      });
+      return;
+    }
     const defaultRung = visibleSuggestion === null ? null : getDefaultRung(visibleSuggestion);
     if (visibleSuggestion === null || defaultRung === null) {
       /*
@@ -244,9 +290,12 @@ export function usePublishBlockSuggestion(suggestions: SuggestionsController): v
       title: visibleSuggestion.title,
       defaultRungId: defaultRung.id,
       defaultRungLabel: defaultRung.label,
+      defaultRungShortLabel: defaultRung.shortLabel ?? defaultRung.label,
       applyDefaultRung: () => controllerRef.current.applyRung(defaultRung.id),
+      applied: null,
+      revertApplied: () => {},
     });
-  }, [visibleSuggestion, documentId]);
+  }, [visibleSuggestion, appliedState, documentId]);
 
   /*
     Leaving the studio takes the pill with it.
