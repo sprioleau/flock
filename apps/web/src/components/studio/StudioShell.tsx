@@ -262,32 +262,36 @@ export function StudioShell() {
           <StudioToolbar leading={<DraftSelector onActivateDraft={switchToDraft} />}>
             <HistoryPanel />
           </StudioToolbar>
-          <DraftFramesCanvas onActivateDraft={switchToDraft} />
           {/*
-            TEMPORARY mount of the canvas breadcrumb bar; to be folded into
-            one bottom lane with the floating canvas pills.
+            The canvas and everything floating over it share one positioned
+            box that ends ABOVE the bottom lane, so the corner pills, the
+            demo narration and the review offer can never cover the
+            breadcrumb bar.
           */}
+          <div className="relative flex min-h-0 flex-1 flex-col" data-testid="canvas-overlay-area">
+            <DraftFramesCanvas onActivateDraft={switchToDraft} />
+            {/*
+              The /demo narration, docked over the canvas. Inside <main> on
+              purpose: a viewport-fixed bar would cover either the chat panel
+              (where the agents' recommendation cards land — the exact thing it
+              is pointing at) or the property panel. Renders null on every
+              document that is not the demo's own scratch draft.
+            */}
+            <DemoRunPanel />
+            {/*
+              Inside <main> for the same reason: bottom-left of the canvas,
+              the demo brand switcher and "Claim this canvas" side by side.
+            */}
+            <CanvasCornerDock />
+            {/*
+              Demo-brand canvases only (convex/demoBrands.ts): the agents'
+              "can we review this?" offer, top-right. Null everywhere else.
+            */}
+            <AgentReviewPrompt />
+          </div>
           <div className="shrink-0" data-testid="canvas-bottom-lane-breadcrumb">
             <CanvasBreadcrumbBar />
           </div>
-          {/*
-            The /demo narration, docked over the canvas. Inside <main> on
-            purpose: a viewport-fixed bar would cover either the chat panel
-            (where the agents' recommendation cards land — the exact thing it
-            is pointing at) or the property panel. Renders null on every
-            document that is not the demo's own scratch draft.
-          */}
-          <DemoRunPanel />
-          {/*
-            Inside <main> for the same reason: bottom-left of the canvas,
-            the demo brand switcher and "Claim this canvas" side by side.
-          */}
-          <CanvasCornerDock />
-          {/*
-            Demo-brand canvases only (convex/demoBrands.ts): the agents'
-            "can we review this?" offer, top-right. Null everywhere else.
-          */}
-          <AgentReviewPrompt />
           <EditorNotice />
         </main>
         <PropertyPanelSlot />

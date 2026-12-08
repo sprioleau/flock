@@ -274,8 +274,9 @@ export function revealAgentCards(): void {
   beside the card (StudioShell), so the chat panel and the property panel —
   both siblings of <main> — are outside it by construction. That matters most
   on step 2, where the Accept/Dismiss buttons the visitor has to press live in
-  the chat panel: dimming those would point at the wrong surface. `top-12`
-  clears the toolbar's own `h-12` header for the same reason.
+  the chat panel: dimming those would point at the wrong surface. Its box
+  (StudioShell's canvas overlay area) already starts below the toolbar and
+  ends above the breadcrumb bar, so `inset-0` dims the canvas and nothing else.
 
   Z-INDEX. The card is `z-40`; this is `z-30`, so the scrim always passes
   UNDER the card it is pointing at — a card dimmed by its own scrim would be
@@ -300,7 +301,7 @@ export function DemoCanvasScrim({
     <div
       aria-hidden
       className={cn(
-        "pointer-events-none absolute inset-x-0 top-12 bottom-0 z-30",
+        "pointer-events-none absolute inset-0 z-30",
         /*
           Half the tour's `bg-black/45`, deliberately. That one is a MODAL
           dim behind a surface that does take the screen; this one swallows
@@ -366,7 +367,8 @@ const TURN_STATUS_LABELS: Record<DemoTurnState["status"], string> = {
   The rule and its rationale are in demo-steps.ts (`selectDemoCardDock`): the
   card takes the half of the canvas its own step is NOT talking about, because
   a card sitting on the block it is describing is worse than no card at all.
-  `upper-right` clears the 48px toolbar; both keep to the right, because the
+  Both docks sit 1rem in from the canvas area's corners (the toolbar and the
+  breadcrumb bar are outside that area); both keep to the right, because the
   chat panel — and the recommendation cards inside it — are on the left.
 
   Positioned inside <main> rather than the viewport (StudioShell mounts it
@@ -374,7 +376,7 @@ const TURN_STATUS_LABELS: Record<DemoTurnState["status"], string> = {
   or the property panel, neither of which it is ever describing.
 */
 const DOCK_CLASS_NAMES: Record<DemoCardDock, string> = {
-  "upper-right": "top-16 right-4",
+  "upper-right": "top-4 right-4",
   "lower-right": "bottom-4 right-4",
 };
 
@@ -408,7 +410,7 @@ export function DemoRunCardView({
     <div
       className={cn(
         "absolute z-40 flex w-[22rem] max-w-[calc(100%-2rem)] flex-col gap-3",
-        "max-h-[calc(100%-5.5rem)] rounded-xl border bg-background/95 p-4 shadow-lg backdrop-blur",
+        "max-h-[calc(100%-2rem)] rounded-xl border bg-background/95 p-4 shadow-lg backdrop-blur",
         DOCK_CLASS_NAMES[selectDemoCardDock(step)],
       )}
       data-testid="demo-run-panel"
