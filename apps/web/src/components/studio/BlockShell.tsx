@@ -189,11 +189,11 @@ export function BlockShell({ block, children, className }: BlockShellProps) {
     >
       {isSelected && (
         /*
-          Selection chrome in two non-colliding zones: one header row above
-          the block (name tag top-left, action row top-right) and, only when
-          the live suggestion is about THIS block, the suggestion pill below
-          it (see BlockSuggestionPill). The full path lives in the canvas
-          breadcrumb bar, not on the block.
+          Selection chrome that never covers the block: the name tag above
+          it, the action toolbar below it (BlockSelectionHeader) and, only
+          when the live suggestion is about THIS block, the suggestion card
+          beside it (see BlockSuggestionPill). The full path lives in the
+          canvas breadcrumb bar, not on the block.
         */
         <>
           <BlockSelectionHeader block={block}>
@@ -228,60 +228,113 @@ export const CANVAS_ZOOM_CHANGE_EVENT = "flock:canvas-zoom-change";
   with CSS zoom (--canvas-zoom), so content inside this transform renders at
   1 CSS pixel = 1 screen pixel at every zoom level. Width is exactly the
   block's on-screen width, so the tag lands on the block's left edge and the
-  actions on its right edge.
+  toolbar centres on the block.
 */
-function getScreenSizeStyle(isInside: boolean): CSSProperties {
+function getScreenSizeStyle(side: ChromeSide): CSSProperties {
   return {
     transform: "scale(calc(1 / var(--canvas-zoom, 1)))",
-    transformOrigin: isInside ? "top left" : "bottom left",
+    transformOrigin: side === "above" ? "bottom left" : "top left",
     width: "calc(100% * var(--canvas-zoom, 1))",
   };
 }
 
+export type ChromeSide = "above" | "below";
+
 /*
-  Whether the header has room ABOVE the block inside the frame (the frame
-  clips its email at the canvas root's top edge). Compared in screen pixels.
+  Where the selected block's two pieces of chrome go. The name tag prefers
+  ABOVE the block and the toolbar prefers BELOW it, so neither ever covers
+  the block's content. A piece without room on its side (the frame clips the
+  email at the canvas root's edges) flips to the other side. When the block
+  fills the visible email and neither side has room, each piece keeps its
+  preferred side: being clipped by the frame edge is better than covering
+  the content.
 */
-function getHasRoomAbove({ shell, header }: { shell: HTMLElement; header: HTMLElement }): boolean {
-  const canvasRoot = shell.closest<HTMLElement>("[data-dnd-canvas-root]");
-  if (canvasRoot === null) {
-    return true;
+export function getSelectionChromePlacement({
+  roomAbove,
+  roomBelow,
+  tagHeight,
+  toolbarHeight,
+}: {
+  roomAbove: number;
+  roomBelow: number;
+  tagHeight: number;
+  toolbarHeight: number;
+}): { tag: ChromeSide; toolbar: ChromeSide } {
+  const isTagRoomAbove = tagHeight <= roomAbove;
+  const isToolbarRoomBelow = toolbarHeight <= roomBelow;
+  const tag: ChromeSide = !isTagRoomAbove && tagHeight <= roomBelow ? "below" : "above";
+  const toolbar: ChromeSide = !isToolbarRoomBelow && toolbarHeight <= roomAbove ? "above" : "below";
+  if (tag !== toolbar) {
+    return { tag, toolbar };
   }
-  const roomAbove = shell.getBoundingClientRect().top - canvasRoot.getBoundingClientRect().top;
-  return header.getBoundingClientRect().height <= roomAbove;
+  /*
+    Both pieces on one side: they stack, so that side needs room for both.
+    If it has it, keep them together; otherwise fall back to preferences.
+  */
+  const room = tag === "above" ? roomAbove : roomBelow;
+  return tagHeight + toolbarHeight <= room ? { tag, toolbar } : { tag: "above", toolbar: "below" };
 }
 
 /*
-  The header row on the selected block: the block-name tag (sentence case,
-  12px semibold, selection fill) on the left and the action row on the
-  right, both at screen size. It sits 8px above the block's top edge, which
-  clears the selection stroke on leaves (drawn 4px outside the block). On a
-  block too narrow for both, the action row moves to its own line above the
-  tag (still right-aligned). When the frame's top edge would clip it (the
-  first block, or a narrow block at low zoom), it moves inside the block's
-  top edge instead.
+  Free room above and below the block inside the frame, in screen pixels.
+*/
+function measureRoom(shell: HTMLElement): { roomAbove: number; roomBelow: number } {
+  const canvasRoot = shell.closest<HTMLElement>("[data-dnd-canvas-root]");
+  if (canvasRoot === null) {
+    return { roomAbove: Number.POSITIVE_INFINITY, roomBelow: Number.POSITIVE_INFINITY };
+  }
+  const shellRect = shell.getBoundingClientRect();
+  const rootRect = canvasRoot.getBoundingClientRect();
+  return { roomAbove: shellRect.top - rootRect.top, roomBelow: rootRect.bottom - shellRect.bottom };
+}
+
+/*
+  The selected block's chrome, at screen size and 8px off the block (which
+  clears the selection stroke on leaves, drawn 4px outside the block): the
+  block-name tag (sentence case, 12px semibold, selection fill) above the
+  block on its left edge, and the action toolbar below the block, centred on
+  it. A toolbar wider than a narrow block overflows both edges evenly.
+  getSelectionChromePlacement flips either piece when the frame edge leaves
+  no room on its side.
 */
 function BlockSelectionHeader({ block, children }: { block: Block; children: ReactNode }) {
   const label = useEditorStore((state) => getBlockPathLabel({ block, doc: state.doc }));
   const anchorRef = useRef<HTMLDivElement | null>(null);
-  const rowRef = useRef<HTMLDivElement | null>(null);
-  const [isInside, setIsInside] = useState(false);
+  const tagRef = useRef<HTMLSpanElement | null>(null);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const [placement, setPlacement] = useState<{ tag: ChromeSide; toolbar: ChromeSide }>({
+    tag: "above",
+    toolbar: "below",
+  });
 
   useLayoutEffect(() => {
     const anchor = anchorRef.current;
-    const row = rowRef.current;
+    const tag = tagRef.current;
+    const toolbar = toolbarRef.current;
     const shell = anchor?.parentElement ?? null;
-    if (anchor === null || row === null || shell === null) {
+    if (anchor === null || tag === null || toolbar === null || shell === null) {
       return;
     }
     function measure(): void {
-      if (row !== null && shell !== null) {
-        setIsInside(!getHasRoomAbove({ shell, header: row }));
+      if (tag === null || toolbar === null || shell === null) {
+        return;
       }
+      /*
+        8px gap plus the piece itself, in screen pixels.
+      */
+      const next = getSelectionChromePlacement({
+        ...measureRoom(shell),
+        tagHeight: tag.getBoundingClientRect().height + 8,
+        toolbarHeight: toolbar.getBoundingClientRect().height + 8,
+      });
+      setPlacement((current) =>
+        current.tag === next.tag && current.toolbar === next.toolbar ? current : next,
+      );
     }
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(row);
+    observer.observe(tag);
+    observer.observe(toolbar);
     observer.observe(shell);
     window.addEventListener(CANVAS_ZOOM_CHANGE_EVENT, measure);
     window.addEventListener("resize", measure);
@@ -292,22 +345,64 @@ function BlockSelectionHeader({ block, children }: { block: Block; children: Rea
     };
   }, [label]);
 
+  const tagElement = (
+    <span
+      key="tag"
+      ref={tagRef}
+      className="inline-flex h-[26px] shrink-0 select-none items-center self-start whitespace-nowrap rounded-[7px] bg-canvas-selection px-2 text-xs font-semibold text-canvas-selection-foreground shadow-sm"
+      data-testid={`block-tag-${block.id}`}
+      data-side={placement.tag}
+    >
+      {label}
+    </span>
+  );
+  const toolbarElement = (
+    <div
+      key="toolbar"
+      ref={toolbarRef}
+      className="pointer-events-auto shrink-0 self-center"
+      data-testid={`block-toolbar-${block.id}`}
+      data-side={placement.toolbar}
+    >
+      {children}
+    </div>
+  );
+
+  function renderZone(side: ChromeSide) {
+    const pieces = [
+      ...(placement.tag === side ? [tagElement] : []),
+      ...(placement.toolbar === side ? [toolbarElement] : []),
+    ];
+    return (
+      <div
+        className={cn(
+          "absolute left-0 flex flex-col gap-1",
+          side === "above" ? "bottom-0 pb-2" : "top-0 pt-2",
+        )}
+        style={getScreenSizeStyle(side)}
+      >
+        {/*
+          Stacked on one side, the tag stays nearer the top: tag then toolbar.
+        */}
+        {pieces}
+      </div>
+    );
+  }
+
   return (
     <div
       ref={anchorRef}
       className={cn(
-        "pointer-events-none absolute z-30 h-0",
+        "pointer-events-none absolute inset-y-0 z-30",
         /*
-          A section's header spans the email content width, like its
+          A section's chrome spans the email content width, like its
           outline, not the full-bleed band.
         */
         block.type === "section"
           ? "inset-x-[max(0px,calc(50%-var(--email-content-width,600px)/2))]"
           : "inset-x-0",
-        isInside ? "top-0" : "bottom-full",
       )}
       data-testid={`block-selection-header-${block.id}`}
-      data-placement={isInside ? "inside" : "above"}
       {...{ [BLOCK_CHROME_ATTRIBUTE]: "" }}
       /*
         A fast double-click on the chrome must not reach the shell's
@@ -315,25 +410,8 @@ function BlockSelectionHeader({ block, children }: { block: Block; children: Rea
       */
       onDoubleClick={(event) => event.stopPropagation()}
     >
-      <div
-        ref={rowRef}
-        className={cn(
-          "absolute left-0 flex items-end justify-end gap-x-2 gap-y-1",
-          isInside ? "top-0 flex-wrap px-2 pt-2" : "bottom-0 flex-wrap-reverse pb-2",
-        )}
-        style={getScreenSizeStyle(isInside)}
-      >
-        <span
-          className={cn(
-            "mr-auto inline-flex h-[26px] shrink-0 select-none items-center rounded-[7px] bg-canvas-selection px-2 text-xs font-semibold text-canvas-selection-foreground shadow-sm",
-            !isInside && "-ml-1",
-          )}
-          data-testid={`block-tag-${block.id}`}
-        >
-          {label}
-        </span>
-        <div className="pointer-events-auto shrink-0">{children}</div>
-      </div>
+      <div className="absolute inset-x-0 bottom-full h-0">{renderZone("above")}</div>
+      <div className="absolute inset-x-0 top-full h-0">{renderZone("below")}</div>
     </div>
   );
 }

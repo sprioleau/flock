@@ -88,7 +88,7 @@ vi.mock("./BlockActionRow", () => ({ BlockActionRow: () => null }));
 vi.mock("./BlockSuggestionPill", () => ({ BlockSuggestionPill: () => null }));
 vi.mock("./presence/BlockPresenceIndicator", () => ({ BlockPresenceIndicator: () => null }));
 
-import { BlockShell } from "./BlockShell";
+import { BlockShell, getSelectionChromePlacement } from "./BlockShell";
 
 /*
   One real block of each level, built with the app's own factories so the
@@ -228,5 +228,37 @@ describe("the drop target", () => {
   it("stays off every block that is not the drop target", () => {
     dragState.dropContainerId = column.id;
     expect(shellClassName(row)).not.toContain("bg-canvas-drop-tint");
+  });
+});
+
+describe("selection chrome placement", () => {
+  const sizes = { tagHeight: 34, toolbarHeight: 40 };
+
+  it("puts the name tag above the block and the toolbar below it", () => {
+    expect(getSelectionChromePlacement({ roomAbove: 200, roomBelow: 200, ...sizes })).toEqual({
+      tag: "above",
+      toolbar: "below",
+    });
+  });
+
+  it("flips the tag below the first block, where the frame clips the top", () => {
+    expect(getSelectionChromePlacement({ roomAbove: 10, roomBelow: 300, ...sizes })).toEqual({
+      tag: "below",
+      toolbar: "below",
+    });
+  });
+
+  it("flips the toolbar above the last block, where the frame clips the bottom", () => {
+    expect(getSelectionChromePlacement({ roomAbove: 300, roomBelow: 10, ...sizes })).toEqual({
+      tag: "above",
+      toolbar: "above",
+    });
+  });
+
+  it("never stacks both on a side too small for the two of them", () => {
+    expect(getSelectionChromePlacement({ roomAbove: 10, roomBelow: 50, ...sizes })).toEqual({
+      tag: "above",
+      toolbar: "below",
+    });
   });
 });

@@ -128,15 +128,13 @@ export function BlockSuggestionPill({ blockId }: BlockSuggestionPillProps) {
 }
 
 /*
-  Beside the block a small gap is enough. Above it the card has to clear the
-  selection header (name tag and action row, about 36px tall) so the block's
-  own tools stay usable.
+  Beside the block a small gap is enough. Above or below it the card has to
+  clear the selection chrome (the name tag sits above the block and the
+  action toolbar below it, each about 36px with its gap) so the block's own
+  tools stay usable.
 */
 function getSideOffset({ side }: { side: string }): number {
-  if (side === "top") {
-    return 44;
-  }
-  return side === "bottom" ? 8 : 16;
+  return side === "top" || side === "bottom" ? 44 : 16;
 }
 
 /*

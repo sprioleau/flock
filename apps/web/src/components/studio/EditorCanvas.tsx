@@ -80,12 +80,17 @@ export function EditorCanvas() {
           {
             backgroundColor: rootStyles.emailBackgroundColor,
             /*
-              Headroom for the selected block's screen-size header (name tag
-              and action row, about 36px on screen): 48 screen pixels at any
+              Headroom for the selected block's screen-size name tag (about
+              36px on screen with its gap): 48 screen pixels at any
               zoom, never less than the old 40px, so the frame's clip never
               cuts the header off the first block.
             */
             paddingTop: "max(40px, calc(48px / var(--canvas-zoom, 1)))",
+            /*
+              The same footroom for the action toolbar, which sits below the
+              selected block, so the last block's toolbar is not clipped.
+            */
+            paddingBottom: "max(40px, calc(48px / var(--canvas-zoom, 1)))",
             /*
               Section outlines clip to the email content width, not the
               full-bleed band (block-level-accent).
