@@ -15,12 +15,20 @@ import {
 import { START_PATH } from "@/lib/auth/config";
 import { DEMO_BRANDS, findDemoBrand } from "@/lib/demo-brands";
 import { useEditorStore } from "@/lib/editor-store";
+import { cn } from "@/lib/utils";
+import {
+  CANVAS_PILL_SURFACE_CLASS_NAME,
+  CanvasPillText,
+  CanvasPillTile,
+} from "../canvas-pill/CanvasPill";
 
 /*
   "Viewing: Patagonia ▾" — swap the demo brand.
 
-  Docked bottom-left of the canvas (CanvasCornerDock), and only on a demo-brand canvas: an
-  ordinary canvas has no demo brand to swap. Picking another brand goes
+  Docked bottom-left of the canvas (CanvasCornerDock), and only on a
+  demo-brand canvas: an ordinary canvas has no demo brand to swap. Same
+  CanvasPill and the same title-over-detail order as the save card ("Patagonia"
+  over "Demo brand"); on a narrow canvas it collapses to the brand mark. Picking another brand goes
   through /start?brand=…, which remembers the choice in the cookie, saves
   that brand's kit and reopens (or creates) that brand's canvas. Coming back
   to a brand returns to the same canvas, edits included.
@@ -41,15 +49,23 @@ export function DemoBrandSwitcher() {
     <div className="animate-in fade-in-0 duration-300">
       <DropdownMenu>
         <DropdownMenuTrigger
-          className="flex h-12 items-center gap-2.5 rounded-xl border bg-background/95 pr-2.5 pl-2 text-left shadow-lg backdrop-blur transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className={cn(
+            CANVAS_PILL_SURFACE_CLASS_NAME,
+            "flex h-12 items-center gap-2.5 pr-2.5 pl-2 whitespace-nowrap transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none @max-[40rem]/dock:gap-1 @max-[40rem]/dock:pr-1.5",
+          )}
+          title={`Demo brand: ${activeBrand.name}`}
           data-testid="demo-brand-switcher"
         >
           <BrandMark brand={activeBrand} />
-          <span className="flex flex-col leading-tight">
-            <span className="text-xs text-muted-foreground">Demo brand</span>
-            <span className="text-sm font-medium text-foreground">{activeBrand.name}</span>
-          </span>
-          <ChevronsUpDownIcon className="size-3.5 text-muted-foreground" aria-hidden />
+          <CanvasPillText
+            className="@max-[40rem]/dock:sr-only"
+            title={activeBrand.name}
+            detail="Demo brand"
+          />
+          <ChevronsUpDownIcon
+            className="size-3.5 text-muted-foreground @max-[28rem]/dock:hidden"
+            aria-hidden
+          />
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-64 p-1.5">
           <DropdownMenuGroup>
@@ -87,16 +103,13 @@ export function DemoBrandSwitcher() {
 function BrandMark({ brand }: { brand: (typeof DEMO_BRANDS)[number] }) {
   const swatch = brand.kit.colors?.[0]?.hex ?? "#111111";
   return (
-    <span
-      className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-white"
-      aria-hidden
-    >
+    <CanvasPillTile className="bg-white">
       {brand.kit.logoUrl !== undefined ? (
         /* eslint-disable-next-line @next/next/no-img-element */
         <img src={brand.kit.logoUrl} alt="" className="max-h-5 max-w-6 object-contain" />
       ) : (
         <span className="size-4 rounded-full" style={{ backgroundColor: swatch }} />
       )}
-    </span>
+    </CanvasPillTile>
   );
 }

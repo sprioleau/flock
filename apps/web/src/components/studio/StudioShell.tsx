@@ -20,8 +20,6 @@ import { getOrCreateSessionId } from "@/lib/session";
 import { BrandOnboardingGate } from "./brand-kit/BrandOnboardingGate";
 import { ChatPanel } from "./chat/ChatPanel";
 import { CanvasBreadcrumbBar } from "./canvas-breadcrumb/CanvasBreadcrumbBar";
-import { CanvasCornerDock } from "./CanvasCornerDock";
-import { AgentReviewPrompt } from "./demo-brands/AgentReviewPrompt";
 import { DemoRunPanel } from "./demo/DemoRunPanel";
 import { CanvasDndContext } from "./dnd/CanvasDndContext";
 import { DraftFramesCanvas } from "./drafts/DraftFramesCanvas";
@@ -279,15 +277,11 @@ export function StudioShell() {
             */}
             <DemoRunPanel />
             {/*
-              Inside <main> for the same reason: bottom-left of the canvas,
-              the demo brand switcher and "Claim this canvas" side by side.
+              The pill dock (demo brand, save your work, zoom, settings and
+              the agents' review offer) is mounted by DraftFramesCanvas,
+              because the zoom pill in its right corner is the canvas's own
+              state. It still lives inside this box, above the bottom lane.
             */}
-            <CanvasCornerDock />
-            {/*
-              Demo-brand canvases only (convex/demoBrands.ts): the agents'
-              "can we review this?" offer, top-right. Null everywhere else.
-            */}
-            <AgentReviewPrompt />
           </div>
           <div className="shrink-0" data-testid="canvas-bottom-lane-breadcrumb">
             <CanvasBreadcrumbBar />

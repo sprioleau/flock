@@ -6,8 +6,10 @@ import { api } from "@convex/_generated/api";
 import { AgentAvatar } from "@/components/studio/personas/AgentAvatar";
 import { Button } from "@/components/ui/button";
 import { useEditorStore } from "@/lib/editor-store";
+import { cn } from "@/lib/utils";
 import { setPersonaEnabled, useEnabledPersonaSlugs } from "@/lib/personas/enabled-personas";
 import { requestPersonaSweep } from "@/lib/personas/persona-sweep";
+import { CANVAS_PILL_SURFACE_CLASS_NAME } from "../canvas-pill/CanvasPill";
 
 /*
   The agents ask first.
@@ -20,9 +22,10 @@ import { requestPersonaSweep } from "@/lib/personas/persona-sweep";
   show, and asking keeps it something the visitor invited rather than
   something that happened to them.
 
-  Docked bottom-right, just above the zoom controls (owner: at the top it
-  sat under every header menu that opens downward). Bottom-left is the
-  brand switcher and claim control, so the two corners never compete.
+  Stacked in the dock's bottom-right group directly above the zoom pill
+  (CanvasCornerDock; owner: at the top it sat under every header menu that
+  opens downward). The dock places it, so it never needs an offset of its
+  own, and the canvas reserves room under it while it is open.
 
   Asked once per canvas; either answer is remembered. "Not now" leaves the
   agents enabled, so they still react to the visitor's own edits.
@@ -112,7 +115,10 @@ export function AgentReviewPrompt() {
     <div
       role="dialog"
       aria-label="Agent review"
-      className="absolute right-4 bottom-[4.5rem] z-20 w-[22rem] rounded-xl border bg-background/95 p-4 shadow-lg backdrop-blur animate-in fade-in-0 slide-in-from-bottom-2 duration-500"
+      className={cn(
+        CANVAS_PILL_SURFACE_CLASS_NAME,
+        "w-[22rem] max-w-full p-4 animate-in fade-in-0 slide-in-from-bottom-2 duration-500",
+      )}
       data-testid="agent-review-prompt"
     >
       <div className="flex items-start gap-3">

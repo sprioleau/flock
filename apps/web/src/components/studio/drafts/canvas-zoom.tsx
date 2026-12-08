@@ -3,6 +3,7 @@
 import { MinusIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { CanvasPill } from "../canvas-pill/CanvasPill";
 
 export const MIN_CANVAS_ZOOM_PERCENT = 2;
 export const MAX_CANVAS_ZOOM_PERCENT = 200;
@@ -209,6 +210,123 @@ export function getGroupFocusScrollTarget({
   };
 }
 
+/*
+  The zoom a canvas opens at: the default 70% unless that would leave a
+  frame sliced by the right edge. Then it picks the most frames of the
+  active group that still fit whole at no less than `minZoomPercent` and
+  zooms so the NEXT frame starts exactly at the edge (out when the sliced
+  frame can join the whole ones, in when it cannot), never past
+  `maxZoomPercent`. When not even one frame fits at the minimum it shows
+  that one frame anyway.
+
+  `frameRightEdgesPx` are the natural (unzoomed) right edges of the group's
+  frames in scene coordinates, left to right, assuming the scene starts at
+  the canvas's left edge; `frameGapPx` is the natural gap after each frame,
+  which also holds the active frame's toolbar.
+*/
+export function getWholeFramesZoomPercent({
+  viewportWidthPx,
+  frameRightEdgesPx,
+  frameGapPx,
+  defaultZoomPercent = DEFAULT_CANVAS_ZOOM_PERCENT,
+  minZoomPercent,
+  maxZoomPercent,
+}: {
+  viewportWidthPx: number;
+  frameRightEdgesPx: number[];
+  frameGapPx: number;
+  defaultZoomPercent?: number;
+  minZoomPercent: number;
+  maxZoomPercent: number;
+}): number {
+  const safeViewportWidthPx = getPositiveFiniteValue(viewportWidthPx);
+  const frameCount = frameRightEdgesPx.length;
+  if (frameCount === 0 || safeViewportWidthPx === 0) {
+    return defaultZoomPercent;
+  }
+  /*
+    The zoom at which the first `count` frames and the gap after them fill
+    the canvas exactly, so the next frame starts right at its edge.
+  */
+  function getFillZoomPercent(count: number): number {
+    const contentWidthPx = frameRightEdgesPx[count - 1]! + frameGapPx;
+    return contentWidthPx > 0 ? (safeViewportWidthPx / contentWidthPx) * 100 : Infinity;
+  }
+  if (getFillZoomPercent(frameCount) >= defaultZoomPercent) {
+    return defaultZoomPercent;
+  }
+  let wholeFrameCount = 1;
+  for (let count = frameCount - 1; count >= 1; count -= 1) {
+    if (getFillZoomPercent(count) >= minZoomPercent) {
+      wholeFrameCount = count;
+      break;
+    }
+  }
+  /*
+    Rounded up, so the next frame starts just past the edge instead of
+    peeking in as a sliver. The gap after the last whole frame is far wider
+    than the rounding, so that frame and its toolbar still fit.
+  */
+  const zoomPercent = Math.ceil(getFillZoomPercent(wholeFrameCount));
+  return clampZoomPercent(Math.min(maxZoomPercent, zoomPercent));
+}
+
+/*
+  Where to scroll so a draft reads as THE active one: fully in view with a
+  gutter on both sides (its vertical toolbar lives in the right gutter), not
+  parked flush against whatever borders the canvas. A frame that is already
+  comfortably in view does not move. One that is not is centred when it fits
+  with its gutters, otherwise its left edge (and label) lead. Vertically the
+  frame's top (or, for the first view, its group header) sits `topInsetPx`
+  below the top edge unless it is already visible above the bottom inset.
+
+  `targetRect` is in scroll-content pixels (already zoomed).
+*/
+export function getDraftRevealScrollTarget({
+  targetRect,
+  viewportWidthPx,
+  viewportHeightPx,
+  scrollLeftPx,
+  scrollTopPx,
+  gutterPx,
+  topInsetPx,
+  bottomInsetPx,
+  shouldAlignTop = false,
+}: {
+  targetRect: CanvasContentBounds;
+  viewportWidthPx: number;
+  viewportHeightPx: number;
+  scrollLeftPx: number;
+  scrollTopPx: number;
+  gutterPx: number;
+  topInsetPx: number;
+  bottomInsetPx: number;
+  shouldAlignTop?: boolean;
+}): CanvasScrollTarget {
+  const safeViewportWidthPx = getPositiveFiniteValue(viewportWidthPx);
+  const safeViewportHeightPx = getPositiveFiniteValue(viewportHeightPx);
+  const neededLeftPx = targetRect.leftPx - gutterPx;
+  const neededRightPx = targetRect.rightPx + gutterPx;
+  const isHorizontallyComfortable =
+    neededLeftPx >= scrollLeftPx && neededRightPx <= scrollLeftPx + safeViewportWidthPx;
+  let nextScrollLeftPx = scrollLeftPx;
+  if (!isHorizontallyComfortable) {
+    nextScrollLeftPx =
+      neededRightPx - neededLeftPx <= safeViewportWidthPx
+        ? (targetRect.leftPx + targetRect.rightPx) / 2 - safeViewportWidthPx / 2
+        : neededLeftPx;
+  }
+  const isTopVisible =
+    targetRect.topPx >= scrollTopPx + topInsetPx &&
+    targetRect.topPx < scrollTopPx + safeViewportHeightPx - bottomInsetPx;
+  const nextScrollTopPx =
+    shouldAlignTop || !isTopVisible ? targetRect.topPx - topInsetPx : scrollTopPx;
+  return {
+    scrollLeftPx: Math.max(0, nextScrollLeftPx),
+    scrollTopPx: Math.max(0, nextScrollTopPx),
+  };
+}
+
 export function CanvasZoomControls({
   zoomPercent,
   onZoomChange,
@@ -223,10 +341,11 @@ export function CanvasZoomControls({
   const isZoomOutDisabled = zoomPercent <= MIN_CANVAS_ZOOM_PERCENT;
   const isZoomInDisabled = zoomPercent >= MAX_CANVAS_ZOOM_PERCENT;
   return (
-    <div
-      className="absolute right-4 bottom-4 z-30 flex h-12 items-center rounded-xl border bg-background/95 px-1.5 shadow-lg backdrop-blur"
-      data-testid="canvas-zoom-controls"
-    >
+    /*
+      Placed by CanvasCornerDock (bottom-right, beside the settings gear), so
+      it carries no position of its own.
+    */
+    <CanvasPill className="px-1.5" data-testid="canvas-zoom-controls">
       <TooltipProvider delay={250}>
         <Tooltip>
           <TooltipTrigger render={<span className="inline-flex" />}>
@@ -258,7 +377,7 @@ export function CanvasZoomControls({
                   onFitToView();
                 }
               }}
-              className="min-w-16 justify-center px-2 font-mono tabular-nums"
+              className="min-w-14 justify-center px-2 tabular-nums"
               data-testid="canvas-zoom-indicator"
             >
               {zoomPercent}%
@@ -267,7 +386,11 @@ export function CanvasZoomControls({
           <TooltipContent>Double-click to fit view</TooltipContent>
         </Tooltip>
         <Tooltip>
-          <TooltipTrigger render={<span className="inline-flex" />}>
+          {/*
+            The first thing to go on a narrow canvas: double-clicking the
+            readout still fits the view.
+          */}
+          <TooltipTrigger render={<span className="inline-flex @max-[28rem]/dock:hidden" />}>
             <Button
               variant="ghost"
               size="icon-sm"
@@ -298,6 +421,6 @@ export function CanvasZoomControls({
           <TooltipContent>Zoom in</TooltipContent>
         </Tooltip>
       </TooltipProvider>
-    </div>
+    </CanvasPill>
   );
 }

@@ -21,7 +21,6 @@ import { usePersonaAdvisors } from "@/lib/personas/use-persona-advisors";
 import { usePublishBlockSuggestion } from "@/lib/suggestions/suggestion-surface-store";
 import { useSuggestions } from "@/lib/suggestions/use-suggestions";
 import { cn } from "@/lib/utils";
-import { SettingsFab } from "../demo/SettingsFab";
 import { ActiveDraftIndicator } from "../drafts/ActiveDraftIndicator";
 import { updatePanelPreferences, usePanelPreferences } from "../panel-preferences";
 import { ShortcutKbd } from "../shortcuts/ShortcutKbd";
@@ -334,6 +333,11 @@ export function ChatPanel() {
           isExpanded ? "pointer-events-none opacity-0" : "opacity-100 delay-100",
         )}
         aria-hidden={isExpanded}
+        /*
+          inert, not just aria-hidden: a hidden half must also leave the tab
+          order, or keyboard focus lands on controls nobody can see.
+        */
+        inert={isExpanded}
       >
         <TooltipProvider>
           <Tooltip>
@@ -390,6 +394,7 @@ export function ChatPanel() {
         )}
         style={{ width: EXPANDED_WIDTH_PX }}
         aria-hidden={!isExpanded}
+        inert={!isExpanded}
       >
         <div className="flex h-12 shrink-0 items-center justify-between border-b px-4">
           <h1 className="font-heading text-sm font-semibold">Flock</h1>
@@ -604,12 +609,6 @@ export function ChatPanel() {
           </div>
         </div>
       </div>
-
-      {/*
-        App-wide settings FAB (fixed to the viewport, so its position is
-        independent of this panel's width animation).
-      */}
-      <SettingsFab />
     </aside>
   );
 }

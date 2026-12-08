@@ -20,12 +20,15 @@ import {
   chatProviderIdSchema,
   type ChatProviderId,
 } from "@/lib/chat-provider";
+import { CANVAS_PILL_ICON_BUTTON_CLASS_NAME } from "../canvas-pill/CanvasPill";
 import { IS_DEV_TOOLS_ENABLED, updateAppSettings, useAppSettings } from "./app-settings";
 
 /*
-  The editor settings entry point: a small floating action button in the
-  bottom-right corner (fixed to the viewport, above the canvas chrome but
-  below dialogs/sheets at z-50) opening a compact settings menu.
+  The editor settings entry point: a dock-sized gear in the canvas's
+  bottom-right corner, beside the zoom pill (CanvasCornerDock mounts it),
+  opening a compact settings menu. It used to be fixed to the viewport and
+  floated over the right panel's fields; inside the dock it only ever
+  covers canvas, and moves aside with the rest of the dock for sheets.
 
   Settings:
   - "Time-travel replay": reveals the replay toolbar button. Hidden by
@@ -47,62 +50,56 @@ export function SettingsFab() {
   const { isUnlocked: hasOwnerOverride } = useOwnerOverride();
 
   return (
-    /*
-      bottom-16 keeps clear of the Next.js dev-tools badge, which owns the
-      exact bottom-right corner during `next dev`.
-    */
-    <div className="fixed right-4 bottom-16 z-40">
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Editor settings"
-              className="rounded-full bg-background shadow-lg"
-            />
-          }
-          data-testid="settings-fab"
-        >
-          <SettingsIcon />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" align="end" sideOffset={8} className="w-72">
-          <DropdownMenuGroup>
-            <MenuLabel>Editor settings</MenuLabel>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            aria-label="Editor settings"
+            title="Editor settings"
+            className={CANVAS_PILL_ICON_BUTTON_CLASS_NAME}
+          />
+        }
+        data-testid="settings-fab"
+      >
+        <SettingsIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="end" sideOffset={8} className="w-72">
+        <DropdownMenuGroup>
+          <MenuLabel>Editor settings</MenuLabel>
+          <MenuCheckboxRow
+            icon={<HistoryIcon />}
+            detail="Adds a toolbar button that replays every change"
+            checked={isTimeTravelReplayEnabled}
+            onCheckedChange={(isChecked) =>
+              updateAppSettings({ isTimeTravelReplayEnabled: isChecked })
+            }
+            closeOnClick={false}
+            data-testid="settings-replay-toggle"
+          >
+            Time-travel replay
+          </MenuCheckboxRow>
+          {IS_DEV_TOOLS_ENABLED ? (
             <MenuCheckboxRow
-              icon={<HistoryIcon />}
-              detail="Adds a toolbar button that replays every change"
-              checked={isTimeTravelReplayEnabled}
+              icon={<SquareTerminalIcon />}
+              detail="Development only. Shows the live change log."
+              checked={isOpInspectorEnabled}
               onCheckedChange={(isChecked) =>
-                updateAppSettings({ isTimeTravelReplayEnabled: isChecked })
+                updateAppSettings({ isOpInspectorEnabled: isChecked })
               }
               closeOnClick={false}
-              data-testid="settings-replay-toggle"
+              data-testid="settings-inspector-toggle"
             >
-              Time-travel replay
+              Op inspector
             </MenuCheckboxRow>
-            {IS_DEV_TOOLS_ENABLED ? (
-              <MenuCheckboxRow
-                icon={<SquareTerminalIcon />}
-                detail="Development only. Shows the live change log."
-                checked={isOpInspectorEnabled}
-                onCheckedChange={(isChecked) =>
-                  updateAppSettings({ isOpInspectorEnabled: isChecked })
-                }
-                closeOnClick={false}
-                data-testid="settings-inspector-toggle"
-              >
-                Op inspector
-              </MenuCheckboxRow>
-            ) : null}
-          </DropdownMenuGroup>
-          <ChatProviderSetting
-            isUnlocked={hasOwnerOverride}
-            chatProviderId={chatProviderId}
-          />
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
+          ) : null}
+        </DropdownMenuGroup>
+        <ChatProviderSetting
+          isUnlocked={hasOwnerOverride}
+          chatProviderId={chatProviderId}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

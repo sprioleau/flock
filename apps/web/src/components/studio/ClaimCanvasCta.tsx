@@ -14,6 +14,7 @@ import {
 import { toast } from "@/components/ui/toast";
 import { SAVE_WORK_SUBTITLE, SAVE_WORK_TITLE } from "@/lib/auth/magic-link-copy";
 import { useFlockAuth } from "@/lib/auth/use-flock-auth";
+import { CanvasPill, CanvasPillText, CanvasPillTile } from "./canvas-pill/CanvasPill";
 import { useClearContent } from "./ClearContentAction";
 import { CLEAR_CONTENT_BLURB, CLEAR_CONTENT_UNDO_ACTION } from "./clear-content-client";
 
@@ -23,9 +24,10 @@ import { CLEAR_CONTENT_BLURB, CLEAR_CONTENT_UNDO_ACTION } from "./clear-content-
   Visitors now land straight in the editor (app/page.tsx), so nobody has been
   asked for an email by the time they are making things. This card is where
   that question lives instead: docked bottom-left of the canvas, to the right
-  of the demo brand switcher and the same height (CanvasCornerDock), small
+  of the demo brand switcher on the same CanvasPill (CanvasCornerDock), small
   enough to ignore and present enough to find. Its form opens above it,
-  aligned to its left edge.
+  aligned to its left edge. When the canvas is narrow it collapses to its
+  status tile; the title stays as the button's accessible name.
 
   The "⋯" menu beside it holds "Start over" (the Blocks panel's clear the
   content, same confirmation and same one-click undo) and "Hide the save card".
@@ -74,9 +76,9 @@ export function ClaimCanvasCta() {
   }
 
   return (
-    <div
+    <CanvasPill
       ref={anchorRef}
-      className="flex h-12 items-center rounded-xl border bg-background/95 shadow-lg backdrop-blur animate-in fade-in-0 slide-in-from-bottom-2 duration-300"
+      className="animate-in fade-in-0 slide-in-from-bottom-2 duration-300"
       data-testid="claim-canvas-cta"
     >
       <AccountPopover
@@ -87,21 +89,23 @@ export function ClaimCanvasCta() {
           render: (
             <button
               type="button"
-              className="flex h-full items-center gap-2.5 rounded-l-xl pr-3 pl-2 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="flex h-full items-center gap-2.5 rounded-l-xl pr-3 pl-2 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none @max-[52rem]/dock:pr-2"
+              title={SAVE_WORK_TITLE}
             />
           ),
           children: (
             <>
-              <span
-                className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-amber-400/10"
-                aria-hidden
-              >
-                <span className="size-2 rounded-full bg-amber-400" />
-              </span>
-              <span className="flex flex-col leading-tight">
-                <span className="text-sm font-medium text-foreground">{SAVE_WORK_TITLE}</span>
-                <span className="text-xs text-muted-foreground">{SAVE_WORK_SUBTITLE}</span>
-              </span>
+              {/*
+                The warning token is the studio's one "not saved yet" colour.
+              */}
+              <CanvasPillTile className="bg-warning/10">
+                <span className="size-2 rounded-full bg-warning" />
+              </CanvasPillTile>
+              <CanvasPillText
+                className="@max-[52rem]/dock:sr-only"
+                title={SAVE_WORK_TITLE}
+                detail={SAVE_WORK_SUBTITLE}
+              />
             </>
           ),
         }}
@@ -160,7 +164,7 @@ export function ClaimCanvasCta() {
         </DropdownMenuContent>
       </DropdownMenu>
       {clear.confirmDialog}
-    </div>
+    </CanvasPill>
   );
 }
 

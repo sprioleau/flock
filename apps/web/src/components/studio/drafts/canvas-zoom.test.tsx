@@ -6,9 +6,11 @@ import {
   calculateFitCanvasViewport,
   calculateFitCanvasLayout,
   clampZoomPercent,
+  getDraftRevealScrollTarget,
   getFocalPointPreservingScrollTarget,
   getGroupFocusScrollTarget,
   getNextZoomPercent,
+  getWholeFramesZoomPercent,
 } from "./canvas-zoom";
 
 interface ElementWithProps extends ReactElement {
@@ -309,5 +311,166 @@ describe("canvas zoom controls", () => {
     expect(reset.props.title).toBe("Reset zoom to 70%");
     (reset.props.onClick as () => void)();
     expect(onResetZoom).toHaveBeenCalledTimes(1);
+  });
+});
+
+/*
+  Three 680px frames 64px apart after 64px of scene padding: right edges at
+  744, 1488 and 2232 natural pixels, each followed by a 64px gap.
+*/
+const THREE_FRAME_RIGHT_EDGES_PX = [744, 1488, 2232];
+
+function getOpeningZoom(viewportWidthPx: number): number {
+  return getWholeFramesZoomPercent({
+    viewportWidthPx,
+    frameRightEdgesPx: THREE_FRAME_RIGHT_EDGES_PX,
+    frameGapPx: 64,
+    minZoomPercent: 50,
+    maxZoomPercent: 100,
+  });
+}
+
+/*
+  What the canvas shows at a zoom: the last frame whose right edge is in
+  view, and whether the frame after it pokes in.
+*/
+function getVisibleFrames(viewportWidthPx: number, zoomPercent: number) {
+  const scale = zoomPercent / 100;
+  const wholeCount = THREE_FRAME_RIGHT_EDGES_PX.filter(
+    (rightPx) => rightPx * scale <= viewportWidthPx,
+  ).length;
+  const nextFrameLeftPx = THREE_FRAME_RIGHT_EDGES_PX[wholeCount - 1]! + 64;
+  const isNextFrameSliced =
+    wholeCount < THREE_FRAME_RIGHT_EDGES_PX.length && nextFrameLeftPx * scale < viewportWidthPx;
+  return { wholeCount, isNextFrameSliced };
+}
+
+describe("the zoom the canvas opens at", () => {
+  it("keeps the default when every frame already fits whole", () => {
+    expect(getOpeningZoom(1800)).toBe(DEFAULT_CANVAS_ZOOM_PERCENT);
+  });
+
+  it("zooms out just enough to show two whole frames and no slice of the third", () => {
+    /*
+      At 70% a 1000px canvas shows one and a half frames.
+    */
+    expect(getVisibleFrames(1000, 70).isNextFrameSliced).toBe(true);
+    const zoomPercent = getOpeningZoom(1000);
+    expect(zoomPercent).toBeLessThan(70);
+    expect(getVisibleFrames(1000, zoomPercent)).toEqual({
+      wholeCount: 2,
+      isNextFrameSliced: false,
+    });
+  });
+
+  it("zooms in instead when the sliced frame could only fit below the minimum", () => {
+    /*
+      Two frames would need 45%, under the 50% floor, so one frame fills the
+      canvas and the second starts past its edge.
+    */
+    const zoomPercent = getOpeningZoom(700);
+    expect(zoomPercent).toBeGreaterThan(70);
+    expect(getVisibleFrames(700, zoomPercent)).toEqual({
+      wholeCount: 1,
+      isNextFrameSliced: false,
+    });
+  });
+
+  it("never zooms in past the maximum", () => {
+    expect(
+      getWholeFramesZoomPercent({
+        viewportWidthPx: 1000,
+        frameRightEdgesPx: [744, 1488],
+        frameGapPx: 64,
+        minZoomPercent: 90,
+        maxZoomPercent: 100,
+      }),
+    ).toBe(100);
+  });
+
+  it("still shows one whole frame when that needs less than the minimum", () => {
+    const zoomPercent = getOpeningZoom(384);
+    expect(zoomPercent).toBeLessThan(50);
+    expect(getVisibleFrames(384, zoomPercent)).toEqual({
+      wholeCount: 1,
+      isNextFrameSliced: false,
+    });
+  });
+});
+
+describe("framing the active draft", () => {
+  const VIEWPORT = {
+    viewportWidthPx: 900,
+    viewportHeightPx: 700,
+    gutterPx: 48,
+    topInsetPx: 16,
+    bottomInsetPx: 80,
+  };
+
+  it("centres a new draft that landed flush against the right edge", () => {
+    /*
+      476px frame whose right edge sits exactly on the viewport edge: no room
+      for its toolbar.
+    */
+    const target = getDraftRevealScrollTarget({
+      ...VIEWPORT,
+      targetRect: { leftPx: 1024, topPx: 100, rightPx: 1500, bottomPx: 1400 },
+      scrollLeftPx: 600,
+      scrollTopPx: 0,
+    });
+    expect(target.scrollLeftPx).toBe(1262 - 450);
+    expect(1500 + 48).toBeLessThanOrEqual(target.scrollLeftPx + 900);
+    expect(1024 - 48).toBeGreaterThanOrEqual(target.scrollLeftPx);
+  });
+
+  it("leaves a draft alone when it already has its gutters", () => {
+    const target = getDraftRevealScrollTarget({
+      ...VIEWPORT,
+      targetRect: { leftPx: 200, topPx: 100, rightPx: 676, bottomPx: 1400 },
+      scrollLeftPx: 100,
+      scrollTopPx: 40,
+    });
+    expect(target).toEqual({ scrollLeftPx: 100, scrollTopPx: 40 });
+  });
+
+  it("leads with the left edge when the draft is wider than the canvas", () => {
+    const target = getDraftRevealScrollTarget({
+      ...VIEWPORT,
+      targetRect: { leftPx: 1000, topPx: 100, rightPx: 1900, bottomPx: 1400 },
+      scrollLeftPx: 0,
+      scrollTopPx: 0,
+    });
+    expect(target.scrollLeftPx).toBe(952);
+  });
+
+  it("brings a draft whose label scrolled away back under the top inset", () => {
+    const target = getDraftRevealScrollTarget({
+      ...VIEWPORT,
+      targetRect: { leftPx: 200, topPx: 100, rightPx: 676, bottomPx: 1400 },
+      scrollLeftPx: 100,
+      scrollTopPx: 600,
+    });
+    expect(target.scrollTopPx).toBe(84);
+  });
+
+  it("treats a label hidden under the dock strip as out of view", () => {
+    const target = getDraftRevealScrollTarget({
+      ...VIEWPORT,
+      targetRect: { leftPx: 200, topPx: 650, rightPx: 676, bottomPx: 1400 },
+      scrollLeftPx: 100,
+      scrollTopPx: 0,
+    });
+    expect(target.scrollTopPx).toBe(634);
+  });
+
+  it("aligns the group header to the top for the opening view", () => {
+    const target = getDraftRevealScrollTarget({
+      ...VIEWPORT,
+      targetRect: { leftPx: 45, topPx: 45, rightPx: 1000, bottomPx: 1400 },
+      scrollLeftPx: 0,
+      scrollTopPx: 120,
+      shouldAlignTop: true,
+    });
+    expect(target.scrollTopPx).toBe(29);
   });
 });

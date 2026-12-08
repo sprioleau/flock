@@ -2,6 +2,8 @@
 
 import {
   useEffect,
+  useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -32,6 +34,13 @@ import {
 } from "@/components/ui/dialog";
 import { getActiveEditorStore } from "@/lib/editor-store";
 import { CANVAS_ZOOM_CHANGE_EVENT } from "../BlockShell";
+import { CanvasCornerDock } from "../CanvasCornerDock";
+import {
+  CANVAS_DOCK_CLEARANCE_PX,
+  CANVAS_DOCK_HEIGHT_PX,
+  CANVAS_DOCK_OFFSET_PX,
+  CanvasPill,
+} from "../canvas-pill/CanvasPill";
 import { cn } from "@/lib/utils";
 import { useGenerationTargetDocumentId } from "../chat/agent-status";
 import { useCanvasDragStore } from "../dnd/drag-drop-store";
@@ -49,9 +58,12 @@ import {
   calculateFitCanvasViewport,
   CanvasZoomControls,
   DEFAULT_CANVAS_ZOOM_PERCENT,
+  getDraftRevealScrollTarget,
   getFocalPointPreservingScrollTarget,
   getGroupFocusScrollTarget,
   getNextZoomPercent,
+  getWholeFramesZoomPercent,
+  type CanvasContentBounds,
 } from "./canvas-zoom";
 import { DraftGroupMoveDraftMenu } from "./DraftGroupMoveDraftMenu";
 import { DraftGroupSection } from "./DraftGroupSection";
@@ -95,6 +107,24 @@ const MAX_LIVE_SIBLING_PREVIEWS = 8;
 const CANVAS_FRAME_GAP_PX = 64;
 const CANVAS_PAN_THRESHOLD_PX = 4;
 const CANVAS_KEYBOARD_PAN_PX = 96;
+/*
+  Framing a draft (screen pixels): the gutter kept on each side of an active
+  frame, which also holds its vertical toolbar, and the gap kept above the
+  frame's label or group header.
+*/
+const DRAFT_REVEAL_GUTTER_PX = 48;
+const CANVAS_TOP_INSET_PX = 16;
+/*
+  The first view zooms out no further than this to show whole frames, and
+  in no further than 100% to hide a sliced one.
+*/
+const INITIAL_VIEW_MIN_ZOOM_PERCENT = 50;
+const INITIAL_VIEW_MAX_ZOOM_PERCENT = 100;
+/*
+  The strip the dock occupies before it has measured itself.
+*/
+const DEFAULT_DOCK_RESERVED_PX =
+  CANVAS_DOCK_OFFSET_PX + CANVAS_DOCK_HEIGHT_PX + CANVAS_DOCK_CLEARANCE_PX;
 
 interface CanvasPanGesture {
   pointerId: number;
@@ -135,6 +165,7 @@ export function DraftFramesCanvas({
   const framesScrollerRef = useRef<HTMLDivElement>(null);
   const canvasSceneRef = useRef<HTMLDivElement>(null);
   const lastScrolledDocumentIdRef = useRef<string | null>(null);
+  const pendingRevealRef = useRef<{ documentId: string; isInitialView: boolean } | null>(null);
   const pendingFocusedGroupKeyRef = useRef<string | null>(null);
   const panGestureRef = useRef<CanvasPanGesture | null>(null);
   const isSpacePressedRef = useRef(false);
@@ -144,6 +175,12 @@ export function DraftFramesCanvas({
   const [groupPendingDelete, setGroupPendingDelete] = useState<DraftGroupListEntry | null>(null);
   const [isDeletePending, setIsDeletePending] = useState(false);
   const [isPanning, setIsPanning] = useState(false);
+  /*
+    How tall the bottom strip under the pill dock is right now (it grows
+    while the review offer is open). The scroller pads its content by this
+    much so nothing has to sit under the pills.
+  */
+  const [dockReservedPx, setDockReservedPx] = useState(DEFAULT_DOCK_RESERVED_PX);
   const groupRows = buildDraftGroupLayout({
     groups: draftGroups ?? [],
     drafts: drafts ?? [],
@@ -202,7 +239,7 @@ export function DraftFramesCanvas({
     const naturalHeightPx = sceneRect.height / currentZoomFactor;
     const fitLayout = calculateFitCanvasViewport({
       viewportWidthPx: scroller.clientWidth,
-      viewportHeightPx: scroller.clientHeight,
+      viewportHeightPx: Math.max(0, scroller.clientHeight - dockReservedPx),
       contentBounds: {
         leftPx: 0,
         topPx: 0,
@@ -511,24 +548,135 @@ export function DraftFramesCanvas({
     window.dispatchEvent(new Event(CANVAS_ZOOM_CHANGE_EVENT));
   }, [zoomPercent]);
 
+  function getInitialViewZoomPercent(): number {
+    const scroller = framesScrollerRef.current;
+    const scene = canvasSceneRef.current;
+    const groupElement = groupRefsByKey.current.get(activeGroupKey);
+    if (scroller === null || scene === null || groupElement === undefined) {
+      return zoomPercent;
+    }
+    const zoomFactor = zoomPercent / 100;
+    const sceneLeftPx = scene.getBoundingClientRect().left;
+    const frameRightEdgesPx = Array.from(
+      groupElement.querySelectorAll<HTMLElement>("[data-testid='draft-frame']"),
+    )
+      .map((frame) => (frame.getBoundingClientRect().right - sceneLeftPx) / zoomFactor)
+      .sort((first, second) => first - second);
+    return getWholeFramesZoomPercent({
+      viewportWidthPx: scroller.clientWidth,
+      frameRightEdgesPx,
+      frameGapPx: CANVAS_FRAME_GAP_PX,
+      minZoomPercent: INITIAL_VIEW_MIN_ZOOM_PERCENT,
+      maxZoomPercent: INITIAL_VIEW_MAX_ZOOM_PERCENT,
+    });
+  }
+
+  function revealDraft({
+    documentId,
+    isInitialView,
+  }: {
+    documentId: string;
+    isInitialView: boolean;
+  }): void {
+    const scroller = framesScrollerRef.current;
+    const frameElement = frameRefsById.current.get(documentId);
+    if (scroller === null || frameElement === undefined) {
+      return;
+    }
+    const scrollerRect = scroller.getBoundingClientRect();
+    function toContentBounds(rect: DOMRect): CanvasContentBounds {
+      return {
+        leftPx: rect.left - scrollerRect.left + scroller!.scrollLeft,
+        topPx: rect.top - scrollerRect.top + scroller!.scrollTop,
+        rightPx: rect.right - scrollerRect.left + scroller!.scrollLeft,
+        bottomPx: rect.bottom - scrollerRect.top + scroller!.scrollTop,
+      };
+    }
+    const frameBounds = toContentBounds(frameElement.getBoundingClientRect());
+    let targetRect = frameBounds;
+    let isOpeningAtGroupStart = false;
+    const groupElement = groupRefsByKey.current.get(activeGroupKey);
+    if (isInitialView && groupElement !== undefined) {
+      /*
+        The opening view leads with the group header, and stays at the
+        group's first frame when the active one is already in view there.
+      */
+      const groupBounds = toContentBounds(groupElement.getBoundingClientRect());
+      isOpeningAtGroupStart = frameBounds.rightPx <= scroller.clientWidth;
+      targetRect = { ...frameBounds, topPx: groupBounds.topPx };
+    }
+    const target = getDraftRevealScrollTarget({
+      targetRect,
+      viewportWidthPx: scroller.clientWidth,
+      viewportHeightPx: scroller.clientHeight,
+      scrollLeftPx: scroller.scrollLeft,
+      scrollTopPx: scroller.scrollTop,
+      gutterPx: DRAFT_REVEAL_GUTTER_PX,
+      topInsetPx: CANVAS_TOP_INSET_PX,
+      bottomInsetPx: dockReservedPx,
+      shouldAlignTop: isInitialView,
+    });
+    /*
+      An opening view that starts at the group's first frame stays at the
+      canvas's left edge: the zoom was chosen for exactly that position.
+    */
+    scroller.scrollTo({
+      left: isOpeningAtGroupStart ? 0 : target.scrollLeftPx,
+      top: target.scrollTopPx,
+      behavior: isInitialView ? "auto" : "smooth",
+    });
+  }
+
   /*
     Bring the newly activated frame into view. Depends on `drafts` too: on a
     deep link the store connects BEFORE the draft-list subscription resolves,
     so the frame element doesn't exist on the first run — the retry when the
     list arrives positions it. The ref guards against re-scrolling (yanking a
     manually scrolled view) on unrelated list updates like renames.
+
+    The FIRST framing is the canvas's opening view: it shows whole frames
+    only (getWholeFramesZoomPercent) and includes the group header. Later
+    ones (switching drafts, New draft) keep the zoom and frame the draft with
+    room for its toolbar (getDraftRevealScrollTarget). A zoom change has to
+    render before anything can be measured, so it parks the reveal until the
+    layout effect below.
   */
+  const frameActiveDraft = useEffectEvent((documentId: string) => {
+    if (!frameRefsById.current.has(documentId)) {
+      return;
+    }
+    const isInitialView = lastScrolledDocumentIdRef.current === null;
+    lastScrolledDocumentIdRef.current = documentId;
+    if (isInitialView) {
+      const initialZoomPercent = getInitialViewZoomPercent();
+      if (initialZoomPercent !== zoomPercent) {
+        pendingRevealRef.current = { documentId, isInitialView };
+        requestAnimationFrame(() => setZoomPercent(initialZoomPercent));
+        return;
+      }
+    }
+    revealDraft({ documentId, isInitialView });
+  });
+
   useEffect(() => {
     if (activeDocumentId === null || activeDocumentId === lastScrolledDocumentIdRef.current) {
       return;
     }
-    const frameElement = frameRefsById.current.get(activeDocumentId);
-    if (frameElement === undefined) {
+    frameActiveDraft(activeDocumentId);
+  }, [activeDocumentId, drafts]);
+
+  const revealPendingDraft = useEffectEvent(() => {
+    const pending = pendingRevealRef.current;
+    if (pending === null) {
       return;
     }
-    lastScrolledDocumentIdRef.current = activeDocumentId;
-    frameElement.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
-  }, [activeDocumentId, drafts]);
+    pendingRevealRef.current = null;
+    revealDraft(pending);
+  });
+
+  useLayoutEffect(() => {
+    revealPendingDraft();
+  }, [zoomPercent]);
 
   const previousDraft = activeIndex > 0 && drafts !== undefined ? drafts[activeIndex - 1]! : null;
   const nextDraft =
@@ -647,8 +795,18 @@ export function DraftFramesCanvas({
         onKeyDown={handleCanvasKeyDown}
         onKeyUp={handleCanvasKeyUp}
         onBlur={(event) => cancelCanvasPan(event.currentTarget)}
+        style={{ scrollPaddingTop: CANVAS_TOP_INSET_PX, scrollPaddingBottom: dockReservedPx }}
       >
-        <div className="flex w-max min-w-full justify-center">
+        {/*
+          Padding outside the scene's zoom. Bottom: the strip under the pill
+          dock, so the canvas can always scroll its last pixels above the
+          pills instead of leaving them underneath. Right: the last draft can
+          scroll clear of the right panel with room for its toolbar.
+        */}
+        <div
+          className="flex w-max min-w-full justify-center"
+          style={{ paddingBottom: dockReservedPx, paddingRight: DRAFT_REVEAL_GUTTER_PX }}
+        >
           <div
             ref={canvasSceneRef}
             className="flex w-max min-w-max flex-col gap-16 p-16"
@@ -719,20 +877,29 @@ export function DraftFramesCanvas({
       </div>
 
       {/*
-        Light prev/next affordances at the canvas edges (item 2 of the
-        frames spec) — activate + scroll the neighbor into view.
+        The pill dock owns both bottom corners. The canvas hands it what only
+        the canvas knows: the draft arrows and the zoom pill.
       */}
-      {previousDraft !== null && (
-        <FrameEdgeArrow side="left" onClick={() => onActivateDraft(previousDraft._id)} />
-      )}
-      {nextDraft !== null && (
-        <FrameEdgeArrow side="right" onClick={() => onActivateDraft(nextDraft._id)} />
-      )}
-      <CanvasZoomControls
-        zoomPercent={zoomPercent}
-        onZoomChange={applyCanvasZoom}
-        onFitToView={fitDraftsToView}
-        onResetZoom={resetCanvasZoom}
+      <CanvasCornerDock
+        onReservedHeightChange={setDockReservedPx}
+        trailing={
+          <>
+            {(drafts?.length ?? 0) > 1 ? (
+              <DraftArrowsPill
+                onPrevious={
+                  previousDraft === null ? undefined : () => onActivateDraft(previousDraft._id)
+                }
+                onNext={nextDraft === null ? undefined : () => onActivateDraft(nextDraft._id)}
+              />
+            ) : null}
+            <CanvasZoomControls
+              zoomPercent={zoomPercent}
+              onZoomChange={applyCanvasZoom}
+              onFitToView={fitDraftsToView}
+              onResetZoom={resetCanvasZoom}
+            />
+          </>
+        }
       />
 
       <Dialog
@@ -848,7 +1015,12 @@ function SiblingDraftFrame({
             "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
             isDragActive
               ? "cursor-not-allowed opacity-50 saturate-50"
-              : "cursor-pointer hover:ring-2 hover:ring-ring/60",
+              : /*
+                  Hover lifts the frame instead of ringing it: a coloured ring
+                  read as a second active draft, and it lingered on the
+                  previous draft under the pointer after New draft.
+                */
+                "cursor-pointer hover:shadow-md",
           )}
           data-testid="draft-frame-preview"
           data-drop-rejected={isDragActive || undefined}
@@ -902,23 +1074,42 @@ function LiveSiblingPreview({
 }
 
 /*
-  Subtle floating prev/next chevron at a canvas edge.
+  Previous and next draft, docked beside the zoom pill. They used to float
+  at the canvas's side edges at 60% opacity, over whatever email was behind
+  them. The toolbar's draft chevrons do the same job, so on a narrow canvas
+  this pill is the first to step aside.
 */
-function FrameEdgeArrow({ side, onClick }: { side: "left" | "right"; onClick: () => void }) {
+function DraftArrowsPill({
+  onPrevious,
+  onNext,
+}: {
+  onPrevious?: () => void;
+  onNext?: () => void;
+}) {
   return (
-    <Button
-      variant="outline"
-      size="icon-sm"
-      onClick={onClick}
-      aria-label={side === "left" ? "Previous draft" : "Next draft"}
-      className={cn(
-        "absolute top-1/2 z-20 -translate-y-1/2 rounded-full bg-background/85 shadow-sm backdrop-blur",
-        "opacity-60 hover:opacity-100",
-        side === "left" ? "left-3" : "right-3",
-      )}
-      data-testid={side === "left" ? "frames-arrow-prev" : "frames-arrow-next"}
-    >
-      {side === "left" ? <ChevronLeftIcon /> : <ChevronRightIcon />}
-    </Button>
+    <CanvasPill className="gap-0.5 px-1.5 @max-[40rem]/dock:hidden">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        onClick={onPrevious}
+        disabled={onPrevious === undefined}
+        aria-label="Previous draft"
+        title="Previous draft"
+        data-testid="frames-arrow-prev"
+      >
+        <ChevronLeftIcon />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        onClick={onNext}
+        disabled={onNext === undefined}
+        aria-label="Next draft"
+        title="Next draft"
+        data-testid="frames-arrow-next"
+      >
+        <ChevronRightIcon />
+      </Button>
+    </CanvasPill>
   );
 }
