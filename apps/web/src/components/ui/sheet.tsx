@@ -52,59 +52,130 @@ const SHEET_SIDE_CLASSES = {
     "inset-x-0 bottom-0 border-t data-open:slide-in-from-bottom data-closed:slide-out-to-bottom",
 } as const
 
+/*
+  Two sheet widths: panel for side tools that sit next to the canvas
+  (history, replay) and wide for workspaces that need room (brand kit).
+  Only applies to left and right sheets.
+*/
+const SHEET_SIZE_CLASSES = {
+  panel: "w-[26rem] max-w-[calc(100vw-2rem)]",
+  wide: "w-[min(48rem,calc(100vw-2rem))]",
+} as const
+
+type SheetSize = keyof typeof SHEET_SIZE_CLASSES
+
+/*
+  Lets SheetHeader put the close button in its trailing slot; the fallback
+  corner close hides itself when a header owns it.
+*/
+const SheetCloseSlotContext = React.createContext(false)
+
+function SheetCloseButton({ className }: { className?: string }) {
+  return (
+    <SheetPrimitive.Close
+      data-slot="sheet-close"
+      render={
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className={cn(
+            "shrink-0 text-muted-foreground hover:text-foreground",
+            className
+          )}
+        />
+      }
+    >
+      <XIcon />
+      <span className="sr-only">Close</span>
+    </SheetPrimitive.Close>
+  )
+}
+
 function SheetContent({
   className,
   children,
   side = "right",
+  size,
   hasOverlay = true,
   showCloseButton = true,
   ...props
 }: SheetPrimitive.Popup.Props & {
   side?: keyof typeof SHEET_SIDE_CLASSES
+  size?: SheetSize
   /*
     Render the dimming backdrop (turn off for non-modal panels).
   */
   hasOverlay?: boolean
   showCloseButton?: boolean
 }) {
+  const isVertical = side === "left" || side === "right"
   return (
     <SheetPortal>
       {hasOverlay && <SheetOverlay />}
       <SheetPrimitive.Popup
         data-slot="sheet-content"
+        data-size={size}
         className={cn(
-          "fixed z-50 flex flex-col bg-background text-sm shadow-lg ring-1 ring-foreground/10 outline-none duration-200 data-open:animate-in data-closed:animate-out",
+          "group/sheet-content fixed z-50 flex flex-col bg-background text-sm shadow-lg ring-1 ring-foreground/10 outline-none duration-200 data-open:animate-in data-closed:animate-out",
           SHEET_SIDE_CLASSES[side],
+          size && isVertical ? SHEET_SIZE_CLASSES[size] : null,
           className
         )}
         {...props}
       >
-        {children}
+        <SheetCloseSlotContext.Provider value={showCloseButton}>
+          {children}
+        </SheetCloseSlotContext.Provider>
         {showCloseButton && (
-          <SheetPrimitive.Close
-            data-slot="sheet-close"
-            render={
-              <Button
-                variant="ghost"
-                className="absolute top-2 right-2"
-                size="icon-sm"
-              />
-            }
-          >
-            <XIcon />
-            <span className="sr-only">Close</span>
-          </SheetPrimitive.Close>
+          <SheetCloseButton className="absolute top-3 right-3 group-has-[[data-header-close]]/sheet-content:hidden" />
         )}
       </SheetPrimitive.Popup>
     </SheetPortal>
   )
 }
 
-function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
+/*
+  Same header as dialogs: title and description, then actions, then close
+  in one row. Header and SheetBody share the 24px inset.
+*/
+function SheetHeader({
+  className,
+  children,
+  actions,
+  ...props
+}: React.ComponentProps<"div"> & {
+  actions?: React.ReactNode
+}) {
+  const shouldShowClose = React.useContext(SheetCloseSlotContext)
   return (
     <div
       data-slot="sheet-header"
-      className={cn("flex flex-col gap-1.5 border-b p-4", className)}
+      data-header-close={shouldShowClose ? "" : undefined}
+      className={cn("flex shrink-0 items-start gap-3 border-b px-6 py-4", className)}
+      {...props}
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 pt-1">{children}</div>
+      {actions || shouldShowClose ? (
+        <div className="-mr-1.5 flex shrink-0 items-center gap-1.5">
+          {actions}
+          {shouldShowClose ? <SheetCloseButton /> : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/*
+  Scrolling body with the same inset on both sides as the header.
+*/
+function SheetBody({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="sheet-body"
+      className={cn(
+        "min-h-0 flex-1 overflow-y-auto px-6 py-4 [scrollbar-gutter:stable_both-edges]",
+        className
+      )}
       {...props}
     />
   )
@@ -114,7 +185,10 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="sheet-footer"
-      className={cn("mt-auto flex flex-col gap-2 border-t p-4", className)}
+      className={cn(
+        "mt-auto flex shrink-0 flex-col-reverse gap-2 border-t px-6 py-4 sm:flex-row sm:items-center sm:justify-end",
+        className
+      )}
       {...props}
     />
   )
@@ -145,6 +219,7 @@ function SheetDescription({
 
 export {
   Sheet,
+  SheetBody,
   SheetClose,
   SheetContent,
   SheetDescription,
@@ -155,3 +230,4 @@ export {
   SheetTitle,
   SheetTrigger,
 }
+export type { SheetSize }

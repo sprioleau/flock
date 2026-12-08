@@ -231,9 +231,14 @@ export function ReplayPanel() {
         </Tooltip>
       </TooltipProvider>
       <SheetContent
-        side="left"
+        side="right"
+        size="panel"
         hasOverlay={false}
-        className="w-[440px] max-w-[calc(100vw-2rem)]"
+        /*
+          Opens below the 48px studio toolbar so its controls stay visible.
+          History and Replay share this side and width.
+        */
+        className="top-12 h-auto"
         data-testid="replay-panel"
       >
         <SheetHeader>

@@ -26,24 +26,46 @@ function PopoverContent({
   align = "start",
   side = "bottom",
   anchor,
+  collisionAvoidance,
+  collisionBoundary,
+  collisionPadding,
+  positionerClassName,
   ...props
-}: PopoverPrimitive.Popup.Props & {
+}: PopoverPrimitive.Popup.Props &
+  Pick<
+    PopoverPrimitive.Positioner.Props,
+    "collisionAvoidance" | "collisionBoundary" | "collisionPadding"
+  > & {
+  /*
+    Classes for the positioning layer, e.g. a lower z-index for popovers that
+    belong to the canvas and must stay under dialogs.
+  */
+  positionerClassName?: string
   /*
     Position against this element instead of the trigger, e.g. a whole
     control group whose left edge the popup should line up with.
   */
   anchor?: PopoverPrimitive.Positioner.Props["anchor"]
-  sideOffset?: number
+  sideOffset?: PopoverPrimitive.Positioner.Props["sideOffset"]
   align?: "start" | "center" | "end"
   side?: "top" | "bottom" | "left" | "right"
 }) {
   return (
     <PopoverPrimitive.Portal>
-      <PopoverPrimitive.Positioner anchor={anchor} sideOffset={sideOffset} align={align} side={side} className="z-50">
+      <PopoverPrimitive.Positioner
+        anchor={anchor}
+        sideOffset={sideOffset}
+        align={align}
+        side={side}
+        collisionAvoidance={collisionAvoidance}
+        collisionBoundary={collisionBoundary}
+        collisionPadding={collisionPadding}
+        className={cn("z-50", positionerClassName)}
+      >
         <PopoverPrimitive.Popup
           data-slot="popover-content"
           className={cn(
-            "rounded-xl bg-popover p-3 text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            "rounded-xl bg-popover p-3 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
             className
           )}
           {...props}

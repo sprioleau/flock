@@ -183,8 +183,13 @@ export function HistoryPanel() {
       </TooltipProvider>
       <SheetContent
         side="right"
+        size="panel"
         hasOverlay={false}
-        className="w-[420px] max-w-[calc(100vw-2rem)]"
+        /*
+          Opens below the 48px studio toolbar so its controls stay visible.
+          History and Replay share this side and width.
+        */
+        className="top-12 h-auto"
         data-testid="history-panel"
       >
         <SheetHeader>

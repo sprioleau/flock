@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { EmptyState, LoadingState } from "@/components/ui/async-state";
 import {
   Tooltip,
   TooltipContent,
@@ -362,139 +362,142 @@ export function LibraryPanel({
           </Tooltip>
         </TooltipProvider>
         )}
-        <DialogContent className="sm:max-w-xl" data-testid="library-panel">
+        <DialogContent
+          size="form"
+          className="max-h-[min(88vh,48rem)] grid-rows-[auto_auto_minmax(0,1fr)_auto]"
+          data-testid="library-panel"
+        >
           <DialogHeader>
             <DialogTitle>Asset Library</DialogTitle>
             <DialogDescription>
-              Every image you upload or generate, in one place — one library per browser.
+              Every image you upload or generate, in one place.
             </DialogDescription>
           </DialogHeader>
 
           {/*
-            One header row over the grid: kind filters on the left, Upload on
-            the right — the library's own way in for new images (same shared
-            upload path as the property panel, but a pure library add: no
-            block's src is touched).
+            Toolbar over the grid: kind filters on the left, Upload and From
+            URL on the right. From URL opens an inline row under the toolbar
+            that pushes the grid down, so it never covers the grid or the
+            empty-state sentence.
           */}
-          <div className="flex flex-wrap items-center gap-1">
-            <div
-              className="flex flex-wrap items-center gap-1"
-              role="group"
-              aria-label="Filter by kind"
-            >
-              {FILTER_CHIPS.map((chip) => (
-                <Button
-                  key={chip.value}
-                  variant={kindFilter === chip.value ? "secondary" : "ghost"}
-                  size="sm"
-                  className="h-7 px-2.5 text-xs"
-                  aria-pressed={kindFilter === chip.value}
-                  onClick={() => setKindFilter(chip.value)}
-                  data-testid={`library-filter-${chip.value}`}
-                >
-                  {chip.label}
-                </Button>
-              ))}
-            </div>
-            <input
-              ref={uploadInputRef}
-              type="file"
-              accept="image/*"
-              multiple
-              aria-label="Choose image files to upload"
-              tabIndex={-1}
-              className="hidden"
-              data-testid="library-upload-file-input"
-              onChange={(event) => {
-                const files = Array.from(event.target.files ?? []);
-                /*
-                  Allow re-selecting the same file(s) later.
-                */
-                event.target.value = "";
-                if (files.length > 0) {
-                  void uploadFilesToLibrary(files);
-                }
-              }}
-            />
-            <div className="ml-auto flex items-center gap-1">
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 gap-1.5 px-2.5 text-xs"
-                disabled={isUploading}
-                aria-label="Upload image to your library"
-                data-testid="library-upload-button"
-                onClick={() => uploadInputRef.current?.click()}
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-1">
+              <div
+                className="flex flex-wrap items-center gap-1"
+                role="group"
+                aria-label="Filter by kind"
               >
-                {isUploading ? (
-                  <Loader2 className="animate-spin" data-testid="library-upload-spinner" />
-                ) : (
-                  <Upload />
-                )}
-                {isUploading ? "Uploading…" : "Upload image"}
-              </Button>
-              <Popover open={isImportPopoverOpen} onOpenChange={setIsImportPopoverOpen}>
-                <PopoverTrigger
-                  render={
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-7 gap-1.5 px-2.5 text-xs"
-                      aria-label="Import image from a URL"
-                    />
+                {FILTER_CHIPS.map((chip) => (
+                  <Button
+                    key={chip.value}
+                    variant={kindFilter === chip.value ? "secondary" : "ghost"}
+                    size="sm"
+                    aria-pressed={kindFilter === chip.value}
+                    onClick={() => setKindFilter(chip.value)}
+                    data-testid={`library-filter-${chip.value}`}
+                  >
+                    {chip.label}
+                  </Button>
+                ))}
+              </div>
+              <input
+                ref={uploadInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                aria-label="Choose image files to upload"
+                tabIndex={-1}
+                className="hidden"
+                data-testid="library-upload-file-input"
+                onChange={(event) => {
+                  const files = Array.from(event.target.files ?? []);
+                  /*
+                    Allow re-selecting the same file(s) later.
+                  */
+                  event.target.value = "";
+                  if (files.length > 0) {
+                    void uploadFilesToLibrary(files);
                   }
+                }}
+              />
+              <div className="ml-auto flex items-center gap-1.5">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={isUploading}
+                  aria-label="Upload image to your library"
+                  data-testid="library-upload-button"
+                  onClick={() => uploadInputRef.current?.click()}
+                >
+                  {isUploading ? (
+                    <Loader2 className="animate-spin" data-testid="library-upload-spinner" />
+                  ) : (
+                    <Upload />
+                  )}
+                  {isUploading ? "Uploading…" : "Upload image"}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-expanded={isImportPopoverOpen}
+                  aria-controls="library-import-url-row"
+                  aria-label="Import image from a URL"
+                  onClick={() => setIsImportPopoverOpen((isCurrentlyOpen) => !isCurrentlyOpen)}
                   data-testid="library-import-url-button"
                 >
                   <LinkIcon />
                   From URL
-                </PopoverTrigger>
-                <PopoverContent
-                  className="w-80 space-y-2"
-                  align="end"
-                  data-testid="library-import-url-popover"
-                >
-                  <Label
-                    htmlFor="library-import-url-input"
-                    className="text-xs text-muted-foreground"
-                  >
-                    Image URL
-                  </Label>
-                  <div className="flex gap-1.5">
-                    <Input
-                      id="library-import-url-input"
-                      value={importUrlDraft}
-                      placeholder="https://…"
-                      className="h-7 font-mono text-xs"
-                      aria-label="Image URL to import"
-                      onChange={(event) => setImportUrlDraft(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") {
-                          event.preventDefault();
-                          void importImageFromUrl();
-                        }
-                      }}
-                    />
-                    <Button
-                      size="sm"
-                      className="h-7 shrink-0"
-                      disabled={isImporting || importUrlDraft.trim() === ""}
-                      aria-label="Import this image into your library"
-                      data-testid="library-import-url-submit"
-                      onClick={() => void importImageFromUrl()}
-                    >
-                      {isImporting ? (
-                        <Loader2 className="animate-spin" data-testid="library-import-spinner" />
-                      ) : null}
-                      {isImporting ? "Importing…" : "Import"}
-                    </Button>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    We copy the image into your library, so it keeps working even if the original
-                    link goes away.
-                  </p>
-                </PopoverContent>
-              </Popover>
+                </Button>
+              </div>
             </div>
+            {isImportPopoverOpen ? (
+              <div
+                id="library-import-url-row"
+                className="flex flex-col gap-1.5 rounded-lg border bg-muted/40 p-3"
+                data-testid="library-import-url-popover"
+              >
+                <Label htmlFor="library-import-url-input">Image URL</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="library-import-url-input"
+                    autoFocus
+                    value={importUrlDraft}
+                    placeholder="https://"
+                    onChange={(event) => setImportUrlDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        void importImageFromUrl();
+                      }
+                      if (event.key === "Escape") {
+                        /*
+                          Close just this row, not the whole library.
+                        */
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setIsImportPopoverOpen(false);
+                      }
+                    }}
+                  />
+                  <Button
+                    className="shrink-0"
+                    disabled={isImporting || importUrlDraft.trim() === ""}
+                    aria-label="Import this image into your library"
+                    data-testid="library-import-url-submit"
+                    onClick={() => void importImageFromUrl()}
+                  >
+                    {isImporting ? (
+                      <Loader2 className="animate-spin" data-testid="library-import-spinner" />
+                    ) : null}
+                    {isImporting ? "Importing…" : "Import"}
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  We copy the image into your library so it keeps working if the original link
+                  goes away.
+                </p>
+              </div>
+            ) : null}
           </div>
 
           {/*
@@ -503,18 +506,24 @@ export function LibraryPanel({
             are never clipped by the scroll container, first row and edge
             tiles included.
           */}
-          <div className="-mx-2 max-h-[50vh] min-h-32 overflow-y-auto p-2">
+          <div className="-mx-2 min-h-32 overflow-y-auto p-2">
             {isLoading ? (
-              <p className="py-10 text-center text-sm text-muted-foreground">Loading your library…</p>
+              <LoadingState label="Loading your library…" className="justify-center py-10" />
             ) : visibleAssets.length === 0 ? (
-              <p
-                className="mx-auto max-w-sm py-10 text-center text-sm text-muted-foreground"
-                data-testid="library-empty"
-              >
-                {kindFilter === "all"
-                  ? "Nothing here yet — images you upload or generate land in your library automatically."
-                  : `No ${KIND_LABELS[kindFilter].toLowerCase()} images yet.`}
-              </p>
+              <EmptyState
+                icon={ImagesIcon}
+                title={
+                  kindFilter === "all"
+                    ? "Nothing here yet"
+                    : `No ${KIND_LABELS[kindFilter].toLowerCase()} images yet`
+                }
+                description={
+                  kindFilter === "all"
+                    ? "Images you upload or generate land in your library automatically."
+                    : undefined
+                }
+                className="border-0"
+              />
             ) : (
               <ul className="grid grid-cols-3 gap-3">
                 {visibleAssets.map((asset) => (
@@ -537,23 +546,25 @@ export function LibraryPanel({
             )}
           </div>
 
-          <div className="flex items-center justify-between gap-2 border-t pt-3">
-            <p className="min-w-0 truncate text-xs text-muted-foreground" data-testid="library-selection-summary">
-              {selectedAsset === null
-                ? "Select an image to insert it into your draft."
-                : [
-                    selectedAsset.name,
-                    selectedAsset.sizeBytes === undefined
-                      ? null
-                      : formatFileSize(selectedAsset.sizeBytes),
-                    selectedAsset.mimeType?.split("/")[1]?.toUpperCase() ?? null,
-                  ]
-                    .filter((part) => part !== null)
-                    .join(" · ")}
-            </p>
+          <DialogFooter
+            leading={
+              <p className="truncate" data-testid="library-selection-summary">
+                {selectedAsset === null
+                  ? "Select an image to insert it into your draft."
+                  : [
+                      selectedAsset.name,
+                      selectedAsset.sizeBytes === undefined
+                        ? null
+                        : formatFileSize(selectedAsset.sizeBytes),
+                      selectedAsset.mimeType?.split("/")[1]?.toUpperCase() ?? null,
+                    ]
+                      .filter((part) => part !== null)
+                      .join(" · ")}
+              </p>
+            }
+          >
+            <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
             <Button
-              size="sm"
-              className="shrink-0"
               disabled={selectedAsset === null}
               onClick={() => {
                 if (selectedAsset !== null) {
@@ -564,7 +575,7 @@ export function LibraryPanel({
             >
               {isImageBlockSelected ? "Insert into selected image" : "Add to draft"}
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -583,7 +594,7 @@ export function LibraryPanel({
           }
         }}
       >
-        <DialogContent className="max-w-sm" data-testid="library-delete-dialog">
+        <DialogContent size="confirm" data-testid="library-delete-dialog">
           <DialogHeader>
             <DialogTitle>
               {deleteRefusalMessage === null ? "Delete this image?" : "This image is still in use"}
@@ -594,13 +605,12 @@ export function LibraryPanel({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <DialogClose render={<Button variant="outline" size="sm" />}>
+            <DialogClose render={<Button variant="outline" />}>
               {deleteRefusalMessage === null ? "Cancel" : "Close"}
             </DialogClose>
             {deleteRefusalMessage === null ? (
               <Button
                 variant="destructive"
-                size="sm"
                 disabled={isDeletePending}
                 onClick={() => void confirmDelete()}
                 data-testid="library-delete-confirm"
@@ -745,10 +755,10 @@ function LibraryAssetCard({
           </span>
         )}
         <span className="flex items-center gap-1">
-          <span className="shrink-0 rounded-full border bg-muted px-1.5 py-px text-[10px] font-medium text-muted-foreground">
+          <span className="shrink-0 rounded-full border bg-muted px-1.5 py-px text-xs font-medium text-muted-foreground">
             {KIND_LABELS[asset.kind]}
           </span>
-          <span className="truncate text-[10px] text-muted-foreground">
+          <span className="truncate text-xs text-muted-foreground">
             {formatRelativeTime(asset.createdAtMs)}
           </span>
         </span>

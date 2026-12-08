@@ -114,17 +114,16 @@ export function PersonaPickerDialog({ isOpen, onOpenChange }: PersonaPickerDialo
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent
-        className="grid max-h-[85vh] min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:max-w-4xl"
+        size="workspace"
+        className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0"
         data-testid="persona-picker"
       >
-        <DialogHeader className="gap-2 px-6 pt-6 pb-5">
-          <div>
-            <DialogTitle>Agents</DialogTitle>
-            <DialogDescription>
-              Advisory teammates that review your edits and leave suggestions. Enabled agents join
-              the document&apos;s facepile while you work.
-            </DialogDescription>
-          </div>
+        <DialogHeader className="px-6 pt-6 pb-5">
+          <DialogTitle>Agents</DialogTitle>
+          <DialogDescription>
+            Advisory teammates that review your edits and leave suggestions. Enabled agents join
+            the document&apos;s facepile while you work.
+          </DialogDescription>
         </DialogHeader>
         <div className="grid min-h-0 min-w-0 overflow-hidden border-t sm:grid-cols-[minmax(13rem,0.36fr)_minmax(0,0.64fr)]">
           <aside className="flex min-h-0 min-w-0 flex-col border-b sm:border-b-0 sm:border-r">

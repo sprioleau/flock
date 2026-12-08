@@ -6,6 +6,7 @@ import type { FunctionReturnType } from "convex/server";
 import { MessageSquarePlusIcon } from "lucide-react";
 import { api } from "@convex/_generated/api";
 import { handOffPromptToComposer } from "@/components/studio/chat/composer-handoff";
+import { EmptyState, LoadingState } from "@/components/ui/async-state";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -135,57 +136,59 @@ export function PersonaRecommendationsDialog({
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent
-        className="sm:max-w-xl"
+        size="form"
         finalFocus={handleFinalFocus}
         data-testid="persona-recommendations"
       >
-        <DialogHeader>
+        <DialogHeader
+          actions={
+            /*
+              Sweep-all "Check now" (owner ask): every ENABLED agent reviews
+              the document as it is, right now. It sits in the header actions
+              so the filter chips get the full row. Hidden when nothing is
+              enabled (history stays readable regardless).
+            */
+            enabledSlugs.length > 0 ? (
+              <PersonaCheckNowButton documentId={documentId} personaSlugs={enabledSlugs} />
+            ) : null
+          }
+        >
           <DialogTitle>Recommendations</DialogTitle>
           <DialogDescription>
             Everything your agents have suggested for this email, newest first, with what
             happened to each suggestion.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex items-start justify-between gap-2">
-          <div
-            className="flex min-w-0 flex-wrap items-center gap-1.5"
-            role="tablist"
-            aria-label="Filter by agent"
-          >
+        <div
+          className="flex min-w-0 flex-wrap items-center gap-1.5"
+          role="tablist"
+          aria-label="Filter by agent"
+        >
+          <RecommendationsTab
+            label="All"
+            isSelected={selectedSlug === null}
+            onSelect={() => setSelectedSlug(null)}
+            testId="recommendations-tab-all"
+          />
+          {(personas ?? []).map((persona) => (
             <RecommendationsTab
-              label="All"
-              isSelected={selectedSlug === null}
-              onSelect={() => setSelectedSlug(null)}
-              testId="recommendations-tab-all"
+              key={persona.slug}
+              label={persona.name}
+              color={persona.color}
+              avatar={persona.avatar}
+              isSelected={selectedSlug === persona.slug}
+              isInactive={!enabledSlugs.includes(persona.slug)}
+              onSelect={() => setSelectedSlug(persona.slug)}
+              testId={`recommendations-tab-${persona.slug.replaceAll("/", "-")}`}
             />
-            {(personas ?? []).map((persona) => (
-              <RecommendationsTab
-                key={persona.slug}
-                label={persona.name}
-                color={persona.color}
-                isSelected={selectedSlug === persona.slug}
-                isInactive={!enabledSlugs.includes(persona.slug)}
-                onSelect={() => setSelectedSlug(persona.slug)}
-                testId={`recommendations-tab-${persona.slug.replaceAll("/", "-")}`}
-              />
-            ))}
-          </div>
-          {/*
-            Sweep-all "Check now" (owner ask): every ENABLED agent reviews
-            the document as it is, right now — hidden when nothing is
-            enabled (history stays readable regardless).
-          */}
-          {enabledSlugs.length > 0 && (
-            <PersonaCheckNowButton documentId={documentId} personaSlugs={enabledSlugs} />
-          )}
+          ))}
         </div>
         {/*
-          FIXED height (owner ask): tab switches change the list contents,
-          never the modal dimensions — the list is the scrollable region.
-          One fixed value (not viewport-relative): tall enough for 2-3 rows,
-          scroll takes over beyond that, and no dead area with one row.
+          The list sizes to its content up to a cap and scrolls beyond it,
+          like the other list dialogs, so two findings or none leave no tall
+          blank body.
         */}
-        <div className="flex h-[400px] flex-col gap-2 overflow-y-auto">
+        <div className="flex max-h-[min(400px,55vh)] flex-col gap-2 overflow-y-auto">
           {visibleFailures.map((failure) => {
             const persona = personas?.find((row) => row.slug === failure.personaSlug);
             const name = persona?.name ?? "This agent";
@@ -204,13 +207,12 @@ export function PersonaRecommendationsDialog({
             );
           })}
           {findingRows === undefined ? (
-            <p className="py-6 text-center text-xs text-muted-foreground">
-              Loading recommendations…
-            </p>
+            <LoadingState label="Loading recommendations…" className="justify-center py-6" />
           ) : visibleRows.length === 0 ? (
-            <p className="py-6 text-center text-xs text-muted-foreground">
-              No recommendations here yet — they appear as agents review your edits.
-            </p>
+            <EmptyState
+              title="No recommendations here yet"
+              description="They appear as agents review your edits."
+            />
           ) : (
             visibleRows.map((row) => (
               <RecommendationRow
@@ -230,6 +232,7 @@ export function PersonaRecommendationsDialog({
 function RecommendationsTab({
   label,
   color,
+  avatar,
   isSelected,
   isInactive = false,
   onSelect,
@@ -237,6 +240,7 @@ function RecommendationsTab({
 }: {
   label: string;
   color?: string;
+  avatar?: AgentAvatarValue;
   isSelected: boolean;
   /*
     Registry persona that isn't currently enabled — history stays browsable.
@@ -267,11 +271,7 @@ function RecommendationsTab({
       data-inactive={isInactive || undefined}
     >
       {color !== undefined && (
-        <span
-          className={cn("size-2 shrink-0 rounded-full", isInactive && "opacity-60")}
-          style={{ backgroundColor: color }}
-          aria-hidden
-        />
+        <AgentAvatar name={label} color={color} avatar={avatar} size="xs" />
       )}
       {label}
     </button>

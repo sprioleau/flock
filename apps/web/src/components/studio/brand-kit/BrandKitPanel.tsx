@@ -8,7 +8,6 @@ import {
   Loader2Icon,
   PaletteIcon,
   SquareArrowOutUpRightIcon,
-  XIcon,
   ZoomInIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -27,7 +26,7 @@ import {
 } from "@/components/ui/tooltip";
 import {
   Sheet,
-  SheetClose,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -689,36 +688,28 @@ export function BrandKitPanel({
       </TooltipProvider>
       )}
       {/*
-        A bottom sheet that enters and exits from the bottom of the editor.
-        Equal top and side gaps reveal the dimmed canvas while the flush
-        bottom edge keeps the surface visually anchored. It has only two
-        states: open at this size or fully dismissed.
+        A true drawer from the right at the shared wide sheet size, with the
+        shared header (title, Full brand page, close) so it matches the
+        other overlays instead of reading as a cut-off dialog.
       */}
       <SheetContent
-        side="bottom"
-        showCloseButton={false}
-        className="inset-x-[2.5vw] top-[2.5vw] bottom-0 max-w-none gap-0 rounded-t-2xl rounded-b-none p-0"
+        side="right"
+        size="wide"
+        className="gap-0"
         data-testid="brand-kit-panel"
       >
-        <SheetHeader className="flex-row items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            <SheetTitle>Brand kit</SheetTitle>
-            <SheetDescription>
-              Pick this kit for a canvas and everyone on it shares its themes.
-            </SheetDescription>
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
-            {/*
+        <SheetHeader
+          actions={
+            /*
               The ONE remaining path to the immersive /brand workspace from
-              inside the editor (owner: the header used to carry a second,
-              separate icon for this — consolidated down to this one entry
-              point). This sheet stays for in-flow tweaks; the full page is
-              where the email-design.md guidance and section sub-nav live.
-            */}
+              inside the editor. This sheet stays for in-flow tweaks; the
+              full page is where the email-design.md guidance and section
+              sub-nav live.
+            */
             <Button
               variant="ghost"
               size="sm"
-              className="gap-1.5 text-xs text-muted-foreground"
+              className="gap-1.5 text-muted-foreground"
               nativeButton={false}
               render={<Link href={BRAND_PATH} />}
               data-testid="brand-kit-open-full-page"
@@ -726,22 +717,15 @@ export function BrandKitPanel({
               <span className="hidden sm:inline">Full brand page</span>
               <SquareArrowOutUpRightIcon className="size-3.5" />
             </Button>
-            {/*
-              Close affordance (owner decision 3, explicit alongside
-              expand/collapse). Placed in-flow next to the other header
-              controls rather than the sheet's own absolutely-positioned
-              default, which would collide with them in this corner.
-            */}
-            <SheetClose
-              render={<Button variant="ghost" size="icon-sm" aria-label="Close brand kit" />}
-              data-testid="brand-kit-sheet-close"
-            >
-              <XIcon />
-            </SheetClose>
-          </div>
+          }
+        >
+          <SheetTitle>Brand kit</SheetTitle>
+          <SheetDescription>
+            Pick this kit for a canvas and everyone on it shares its themes.
+          </SheetDescription>
         </SheetHeader>
 
-        <div className="-mr-2 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-6 pr-4">
+        <SheetBody className="flex flex-col gap-6 py-6">
           {/*
             The generate flow LEADS the modal (owner call): the URL scrape is
             what creates the kit, so it reads as the primary entry point,
@@ -1181,7 +1165,7 @@ export function BrandKitPanel({
               </InlineError>
             )}
           </section>
-        </div>
+        </SheetBody>
       </SheetContent>
       </Sheet>
     </>
