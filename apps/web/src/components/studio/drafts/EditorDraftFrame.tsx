@@ -355,7 +355,14 @@ function FrameShell({
             or the in-frame right-edge column-split drop zones.
           */}
           {isActive && (
-            <div className="pointer-events-none absolute inset-y-0 left-full z-10 ml-3">
+            /*
+              The gap clears the selection outline, which stands 8 screen
+              pixels off the frame at every zoom.
+            */
+            <div
+              className="pointer-events-none absolute inset-y-0 left-full z-10"
+              style={{ marginLeft: "calc(20px / var(--canvas-zoom, 1))" }}
+            >
               <div className="pointer-events-auto sticky top-2 w-max">
                 <DraftFrameToolbar />
               </div>

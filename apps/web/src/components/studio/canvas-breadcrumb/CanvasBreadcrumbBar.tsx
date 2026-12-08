@@ -1,18 +1,46 @@
 "use client";
 
 import { Fragment } from "react";
-import { ChevronRightIcon, EllipsisIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  EllipsisIcon,
+  FolderIcon,
+  FolderInputIcon,
+  FolderPlusIcon,
+  PencilLineIcon,
+  ScanIcon,
+} from "lucide-react";
 import { ROOT_BLOCK_ID, type BlockId, type EmailDocument } from "@flock/email-sdk";
+import type { Id } from "@convex/_generated/dataModel";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  MenuLabel,
+  MenuRow,
 } from "@/components/ui/dropdown-menu";
 import { getBlockPathLabel } from "@/lib/block-display-label";
 import { useEditorStore } from "@/lib/editor-store";
 import { getAncestorIds } from "@/lib/get-ancestor-ids";
 import { cn } from "@/lib/utils";
+import { getDraftCountLabel } from "../drafts/DraftGroupHeader";
+import { useDraftGroupCanvasBridge } from "../drafts/draft-group-canvas-bridge";
+import {
+  buildDraftGroupLayout,
+  UNGROUPED_DRAFT_GROUP_KEY,
+  type DraftGroupLayoutDraft,
+  type DraftGroupLayoutGroup,
+} from "../drafts/draft-group-layout";
+import { getDraftGroupMoveDestinations } from "../drafts/DraftGroupMoveDraftMenu";
+import { useCanvasDrafts } from "../drafts/use-canvas-drafts";
+import { useDraftGroupActions } from "../drafts/use-draft-group-actions";
 import { BLOCK_TREE_NAV_SCOPE_ATTRIBUTE } from "../shortcuts/use-block-tree-keyboard";
 
 /*
@@ -52,8 +80,104 @@ export function getCanvasBreadcrumbPath({
   ];
 }
 
+/*
+  The draft is the path's first block step: the email itself is named by
+  the draft's own name, and with no block selected the draft is where you
+  are. Without a draft name the path is left as it was.
+*/
+export function withDraftStep({
+  path,
+  draftName,
+}: {
+  path: CanvasBreadcrumbStep[];
+  draftName: string | undefined;
+}): CanvasBreadcrumbStep[] {
+  if (draftName === undefined) {
+    return path;
+  }
+  if (path.length === 0) {
+    return [{ blockId: null, label: draftName }];
+  }
+  return path.map((step, index) => (index === 0 ? { ...step, label: draftName } : step));
+}
+
+export interface CanvasBreadcrumbGroupOption {
+  key: string;
+  name: string;
+  draftCount: number;
+}
+
+/*
+  Everything the group segment shows: which group the active draft is in,
+  the groups to switch to, and where the draft can move.
+*/
+export interface CanvasBreadcrumbGroups {
+  activeGroupKey: string;
+  activeGroupName: string;
+  isActiveGroupReal: boolean;
+  options: CanvasBreadcrumbGroupOption[];
+  moveDestinations: { groupId: string; name: string }[];
+  firstDraftIdByGroupKey: Record<string, string | undefined>;
+}
+
+export function getCanvasBreadcrumbGroups({
+  groups,
+  drafts,
+  activeDraftId,
+}: {
+  groups: readonly DraftGroupLayoutGroup[];
+  drafts: readonly DraftGroupLayoutDraft[];
+  activeDraftId: string;
+}): CanvasBreadcrumbGroups | null {
+  const activeDraft = drafts.find((draft) => draft._id === activeDraftId);
+  if (activeDraft === undefined) {
+    return null;
+  }
+  const rows = buildDraftGroupLayout({ groups, drafts });
+  const activeRow = rows.find((row) => row.drafts.some((draft) => draft._id === activeDraftId));
+  const activeGroupKey = activeRow?.key ?? UNGROUPED_DRAFT_GROUP_KEY;
+  return {
+    activeGroupKey,
+    activeGroupName: activeRow?.group?.name ?? "Ungrouped",
+    isActiveGroupReal: activeRow?.group != null,
+    options: rows.map((row) => ({
+      key: row.key,
+      name: row.group?.name ?? "Ungrouped",
+      draftCount: row.drafts.length,
+    })),
+    moveDestinations: getDraftGroupMoveDestinations({
+      groups: [
+        { groupId: UNGROUPED_DRAFT_GROUP_KEY, name: "Ungrouped" },
+        ...[...groups]
+          .sort((first, second) => first.orderIndex - second.orderIndex)
+          .map((group) => ({ groupId: group._id, name: group.name })),
+      ],
+      currentGroupId: activeGroupKey,
+    }),
+    firstDraftIdByGroupKey: Object.fromEntries(rows.map((row) => [row.key, row.drafts[0]?._id])),
+  };
+}
+
+/*
+  The picker's actions. Switching to a group opens its first draft and
+  frames the whole group; the rest act on the active draft or its group.
+*/
+export interface CanvasBreadcrumbGroupActions {
+  onSwitchGroup: (groupKey: string) => void;
+  onShowGroup: () => void;
+  onMoveDraft: (toGroupKey: string) => void;
+  onRenameGroup: () => void;
+  onNewGroup: () => void;
+}
+
 export interface CanvasBreadcrumbBarViewProps {
   path: CanvasBreadcrumbStep[];
+  /*
+    The group segment that leads the path. Left out (no canvas groups data
+    yet), the bar shows the block path alone.
+  */
+  groups?: CanvasBreadcrumbGroups | null;
+  groupActions?: CanvasBreadcrumbGroupActions;
   onSelectStep: (blockId: BlockId | null) => void;
   /*
     Arms (or clears, with null) the canvas hover-preview outline.
@@ -112,8 +236,104 @@ function KeyboardHints() {
   selected block's parent fold into a "…" menu; below 40rem the keyboard
   hints hide.
 */
+/*
+  The first segment: the active draft's group, opening a picker to switch
+  groups, show the whole group, move the draft, rename the group or start a
+  new one. Below a 30rem container the name folds into a folder icon; the
+  picker stays one click away.
+*/
+function GroupSegment({
+  groups,
+  actions,
+}: {
+  groups: CanvasBreadcrumbGroups;
+  actions: CanvasBreadcrumbGroupActions;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <button
+            type="button"
+            aria-label={`Group: ${groups.activeGroupName}`}
+            title={groups.activeGroupName}
+            className={cn(
+              SEGMENT_CLASS_NAME,
+              "min-w-0 gap-1 border border-border text-foreground data-popup-open:bg-muted",
+            )}
+            data-testid="canvas-breadcrumb-group"
+          />
+        }
+      >
+        <FolderIcon aria-hidden className="size-3.5 shrink-0 @min-[30rem]:hidden" />
+        <span className="hidden max-w-[18ch] truncate @min-[30rem]:inline">
+          {groups.activeGroupName}
+        </span>
+        <ChevronDownIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" side="top" sideOffset={6} className="w-60">
+        <DropdownMenuGroup>
+          <MenuLabel>Groups</MenuLabel>
+          {groups.options.map((option) => (
+            <MenuRow
+              key={option.key}
+              isSelected={option.key === groups.activeGroupKey}
+              trailing={getDraftCountLabel(option.draftCount)}
+              onClick={() => actions.onSwitchGroup(option.key)}
+            >
+              {option.name}
+            </MenuRow>
+          ))}
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <MenuRow icon={<ScanIcon />} onClick={actions.onShowGroup}>
+          Show all drafts
+        </MenuRow>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger
+            className="min-h-8 gap-2 px-2 py-1.5"
+            disabled={groups.moveDestinations.length === 0}
+          >
+            <FolderInputIcon className="text-muted-foreground" />
+            <span className="flex-1">Move to group</span>
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="w-52">
+            {groups.moveDestinations.map((destination) => (
+              <MenuRow
+                key={destination.groupId}
+                onClick={() => actions.onMoveDraft(destination.groupId)}
+              >
+                {destination.name}
+              </MenuRow>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        {groups.isActiveGroupReal ? (
+          <MenuRow
+            icon={<PencilLineIcon />}
+            onClick={() => {
+              /*
+                Deferred past the menu's close and focus return, so the
+                group's name input keeps focus once it opens.
+              */
+              setTimeout(actions.onRenameGroup, 0);
+            }}
+          >
+            Rename group
+          </MenuRow>
+        ) : null}
+        <MenuRow icon={<FolderPlusIcon />} onClick={actions.onNewGroup}>
+          New group
+        </MenuRow>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export function CanvasBreadcrumbBarView({
   path,
+  groups,
+  groupActions,
   onSelectStep,
   onPreviewStep,
   className,
@@ -125,6 +345,7 @@ export function CanvasBreadcrumbBarView({
   */
   const foldableSteps = path.length > 3 ? path.slice(1, -2) : [];
   const isFoldable = foldableSteps.length > 0;
+  const hasGroupSegment = groups != null && groupActions !== undefined;
 
   function renderAncestor(step: CanvasBreadcrumbStep, extraClassName?: string) {
     return (
@@ -154,17 +375,22 @@ export function CanvasBreadcrumbBarView({
       data-testid="canvas-breadcrumb-bar"
       {...{ [BLOCK_TREE_NAV_SCOPE_ATTRIBUTE]: "" }}
     >
-      {currentStep === undefined ? (
+      {currentStep === undefined && !hasGroupSegment ? (
         <p className="min-w-0 truncate text-muted-foreground">Select a block</p>
       ) : (
         <nav aria-label="Selected block path" className="min-w-0">
           <ol className="flex min-w-0 items-center gap-0.5">
+            {hasGroupSegment ? (
+              <li className="flex min-w-0 shrink-0">
+                <GroupSegment groups={groups} actions={groupActions} />
+              </li>
+            ) : null}
             {path.map((step, index) => {
               const isCurrent = index === path.length - 1;
               const isFolded = foldableSteps.includes(step);
               return (
                 <Fragment key={step.blockId ?? "email"}>
-                  {index > 0 && (
+                  {(index > 0 || hasGroupSegment) && (
                     <li
                       aria-hidden
                       className={cn("flex", isFolded && "hidden @min-[30rem]:flex")}
@@ -235,16 +461,65 @@ export function CanvasBreadcrumbBarView({
   The canvas breadcrumb bar for the ACTIVE draft: reads the active editor
   store (it renders outside every frame's EditorStoreProvider, so
   useEditorStore resolves to the active instance, the same way the right
-  panel's header does).
+  panel's header does). The group segment reaches the canvas through the
+  draft-group bridge, since framing and activating drafts are the canvas's.
 */
 export function CanvasBreadcrumbBar({ className }: { className?: string }) {
   const doc = useEditorStore((state) => state.doc);
   const selectedBlockId = useEditorStore((state) => state.selectedBlockId);
   const selectBlock = useEditorStore((state) => state.selectBlock);
   const setHoverPreviewBlock = useEditorStore((state) => state.setHoverPreviewBlock);
+  const { drafts, draftGroups, activeDocumentId } = useCanvasDrafts();
+  const { createGroup, moveDraftToGroup } = useDraftGroupActions();
+  const focusGroup = useDraftGroupCanvasBridge((state) => state.focusGroup);
+  const activateDraft = useDraftGroupCanvasBridge((state) => state.activateDraft);
+  const setRenamingGroupKey = useDraftGroupCanvasBridge((state) => state.setRenamingGroupKey);
+  const activeDraft =
+    activeDocumentId === null ? undefined : drafts?.find((draft) => draft._id === activeDocumentId);
+  const groups =
+    activeDraft === undefined || drafts === undefined || draftGroups === undefined
+      ? null
+      : getCanvasBreadcrumbGroups({
+          groups: draftGroups,
+          drafts,
+          activeDraftId: activeDraft._id,
+        });
+
+  const groupActions: CanvasBreadcrumbGroupActions = {
+    onSwitchGroup: (groupKey) => {
+      const firstDraftId = groups?.firstDraftIdByGroupKey[groupKey];
+      if (groupKey !== groups?.activeGroupKey && firstDraftId !== undefined) {
+        activateDraft?.(firstDraftId as Id<"documents">);
+      }
+      focusGroup?.(groupKey);
+    },
+    onShowGroup: () => {
+      if (groups !== null) {
+        focusGroup?.(groups.activeGroupKey);
+      }
+    },
+    onMoveDraft: (toGroupKey) => {
+      if (activeDraft !== undefined && groups !== null) {
+        moveDraftToGroup({ draftId: activeDraft._id, toGroupId: toGroupKey });
+      }
+    },
+    onRenameGroup: () => {
+      if (groups !== null && groups.isActiveGroupReal) {
+        setRenamingGroupKey(groups.activeGroupKey);
+        focusGroup?.(groups.activeGroupKey);
+      }
+    },
+    onNewGroup: createGroup,
+  };
+
   return (
     <CanvasBreadcrumbBarView
-      path={getCanvasBreadcrumbPath({ doc, selectedBlockId })}
+      path={withDraftStep({
+        path: getCanvasBreadcrumbPath({ doc, selectedBlockId }),
+        draftName: activeDraft?.name,
+      })}
+      groups={groups}
+      groupActions={groupActions}
       onSelectStep={selectBlock}
       onPreviewStep={setHoverPreviewBlock}
       className={className}

@@ -67,11 +67,9 @@ import {
 } from "./canvas-zoom";
 import { DraftGroupMoveDraftMenu } from "./DraftGroupMoveDraftMenu";
 import { DraftGroupSection } from "./DraftGroupSection";
-import {
-  UNGROUPED_DRAFT_GROUP_KEY,
-  buildDraftGroupLayout,
-  getReorderedDraftGroupIds,
-} from "./draft-group-layout";
+import { useDraftGroupCanvasBridge } from "./draft-group-canvas-bridge";
+import { UNGROUPED_DRAFT_GROUP_KEY, buildDraftGroupLayout } from "./draft-group-layout";
+import { useDraftGroupActions } from "./use-draft-group-actions";
 import { EditorDraftFrame } from "./EditorDraftFrame";
 import {
   useCanvasDrafts,
@@ -120,6 +118,7 @@ const CANVAS_TOP_INSET_PX = 16;
 */
 const INITIAL_VIEW_MIN_ZOOM_PERCENT = 50;
 const INITIAL_VIEW_MAX_ZOOM_PERCENT = 100;
+const MAX_GROUP_FOCUS_ZOOM_PERCENT = 100;
 /*
   The strip the dock occupies before it has measured itself.
 */
@@ -154,7 +153,14 @@ export function DraftFramesCanvas({
   onActivateDraft: (documentId: Id<"documents">) => void;
 }) {
   const convexClient = useConvex();
-  const { drafts, draftGroups, activeDocumentId, activeIndex, canvasId } = useCanvasDrafts();
+  const { drafts, draftGroups, activeDocumentId, activeIndex } = useCanvasDrafts();
+  const {
+    renameGroup: updateDraftGroup,
+    moveGroup: moveDraftGroup,
+    moveDraftToGroup,
+  } = useDraftGroupActions();
+  const renamingGroupKey = useDraftGroupCanvasBridge((state) => state.renamingGroupKey);
+  const setRenamingGroupKey = useDraftGroupCanvasBridge((state) => state.setRenamingGroupKey);
   /*
     The document a live AI generation streams into (drafts menu flows) —
     only THAT frame shows the working state; clears when the turn settles.
@@ -275,24 +281,52 @@ export function DraftFramesCanvas({
       rightPx: groupElement.offsetLeft + groupElement.offsetWidth,
       bottomPx: groupElement.offsetTop + groupElement.offsetHeight,
     };
-    const fitLayout = calculateFitCanvasViewport({
-      viewportWidthPx: scroller.clientWidth,
-      viewportHeightPx: scroller.clientHeight,
-      contentBounds: groupBounds,
-      paddingPx: CANVAS_FRAME_GAP_PX,
-    });
-    setZoomPercent(fitLayout.zoomPercent);
+    /*
+      Showing a group never zooms past 100%: a small group (a new, empty
+      one) would otherwise fill the screen at the maximum zoom.
+    */
+    const groupZoomPercent = Math.min(
+      calculateFitCanvasViewport({
+        viewportWidthPx: scroller.clientWidth,
+        viewportHeightPx: scroller.clientHeight,
+        contentBounds: groupBounds,
+        paddingPx: CANVAS_FRAME_GAP_PX,
+      }).zoomPercent,
+      MAX_GROUP_FOCUS_ZOOM_PERCENT,
+    );
+    setZoomPercent(groupZoomPercent);
     requestAnimationFrame(() => {
       const target = getGroupFocusScrollTarget({
         groupBounds,
         viewportWidthPx: scroller.clientWidth,
         viewportHeightPx: scroller.clientHeight,
-        zoomPercent: fitLayout.zoomPercent,
+        zoomPercent: groupZoomPercent,
       });
       scroller.scrollLeft = target.scrollLeftPx;
       scroller.scrollTop = target.scrollTopPx;
     });
   }
+
+  /*
+    Hands the breadcrumb's group picker and the drafts menu what only the
+    canvas can do: frame a group and activate a draft. The ref always holds
+    this render's handlers, so the bridge entries never go stale.
+  */
+  const canvasHandlersRef = useRef({ focusDraftGroup, onActivateDraft });
+  useLayoutEffect(() => {
+    canvasHandlersRef.current = { focusDraftGroup, onActivateDraft };
+  });
+  useEffect(() => {
+    const { setCanvasHandlers } = useDraftGroupCanvasBridge.getState();
+    setCanvasHandlers({
+      focusGroup: (groupKey) => canvasHandlersRef.current.focusDraftGroup(groupKey),
+      activateDraft: (documentId) => canvasHandlersRef.current.onActivateDraft(documentId),
+    });
+    return () => {
+      setCanvasHandlers({ focusGroup: null, activateDraft: null });
+      useDraftGroupCanvasBridge.getState().setRenamingGroupKey(null);
+    };
+  }, []);
 
   useEffect(() => {
     const pendingGroupKey = pendingFocusedGroupKeyRef.current;
@@ -300,67 +334,6 @@ export function DraftFramesCanvas({
       focusDraftGroup(pendingGroupKey);
     }
   }, [draftGroups]);
-
-  function createDraftGroup(): void {
-    if (canvasId === null) {
-      return;
-    }
-    const name = `Group ${(draftGroups?.length ?? 0) + 1}`;
-    void convexClient
-      .mutation(api.draftGroups.create, { canvasId, name })
-      .catch((error: unknown) => {
-        console.error("create draft group failed", error);
-        getActiveEditorStore().getState().showNotice("Couldn't create the group.");
-      });
-  }
-
-  function updateDraftGroup(
-    groupKey: string,
-    value: { name: string; description?: string },
-  ): void {
-    void convexClient
-      .mutation(api.draftGroups.update, {
-        groupId: groupKey as Id<"draftGroups">,
-        name: value.name,
-        description: value.description ?? null,
-      })
-      .catch((error: unknown) => {
-        console.error("update draft group failed", error);
-        getActiveEditorStore().getState().showNotice("Couldn't update the group.");
-      });
-  }
-
-  function moveDraftGroup(groupKey: string, direction: "up" | "down"): void {
-    if (canvasId === null || draftGroups === undefined) {
-      return;
-    }
-    const groupIds = getReorderedDraftGroupIds({
-      groupIds: draftGroups.map((group) => group._id),
-      groupId: groupKey,
-      direction,
-    }) as Id<"draftGroups">[];
-    void convexClient.mutation(api.draftGroups.reorderGroups, { canvasId, groupIds }).catch(
-      (error: unknown) => {
-        console.error("reorder draft groups failed", error);
-        getActiveEditorStore().getState().showNotice("Couldn't reorder the groups.");
-      },
-    );
-  }
-
-  function moveDraftToGroup({ draftId, toGroupId }: { draftId: string; toGroupId: string }): void {
-    void convexClient
-      .mutation(api.draftGroups.moveDraft, {
-        documentId: draftId as Id<"documents">,
-        groupId:
-          toGroupId === UNGROUPED_DRAFT_GROUP_KEY
-            ? null
-            : (toGroupId as Id<"draftGroups">),
-      })
-      .catch((error: unknown) => {
-        console.error("move draft to group failed", error);
-        getActiveEditorStore().getState().showNotice("Couldn't move the draft.");
-      });
-  }
 
   function confirmDeleteDraftGroup(): void {
     if (groupPendingDelete === null || isDeletePending) {
@@ -848,10 +821,20 @@ export function DraftFramesCanvas({
                     name={row.group?.name ?? "Ungrouped"}
                     description={row.group?.description}
                     draftCount={row.drafts.length}
+                    /*
+                      Ungrouped drafts sit on the bare canvas: no tint, and
+                      no title at all until some group exists to tell them
+                      apart from.
+                    */
+                    tintIndex={row.group === null ? null : groupIndex}
+                    isTitleVisible={row.group !== null || (draftGroups?.length ?? 0) > 0}
                     isFocused={visibleFocusedGroupKey === row.key}
+                    isRenaming={renamingGroupKey === row.key}
+                    onRenamingChange={(isRenaming) =>
+                      setRenamingGroupKey(isRenaming ? row.key : null)
+                    }
                     onFocusGroup={focusDraftGroup}
                     onRenameGroup={row.group === null ? undefined : updateDraftGroup}
-                    onCreateGroup={createDraftGroup}
                     onDeleteGroup={
                       row.group === null
                         ? undefined

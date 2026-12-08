@@ -8,6 +8,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   CopyIcon,
+  FolderPlusIcon,
   FrameIcon,
   ImageIcon,
   LightbulbIcon,
@@ -68,6 +69,7 @@ import {
 } from "./draft-generation";
 import { computeNextDraftName, computeVariationDraftName } from "./draft-naming";
 import { useCanvasDrafts, type DraftListEntry } from "./use-canvas-drafts";
+import { useDraftGroupActions } from "./use-draft-group-actions";
 
 /*
   The two agent-composed draft actions in the menu.
@@ -127,6 +129,7 @@ export function DraftSelector({
 }) {
   const convexClient = useConvex();
   const { drafts, activeDocumentId, activeIndex } = useCanvasDrafts();
+  const { createGroup, isCreateGroupAvailable } = useDraftGroupActions();
   /*
     Read for ONE reason: a design variation varies the theme, and the themes it
     may vary to are the canvas's bound kit's own (pickVariationTheme). Nothing
@@ -713,7 +716,7 @@ export function DraftSelector({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="min-w-56">
             <DropdownMenuGroup>
-              <DropdownMenuLabel className="text-[10px] tracking-wide text-muted-foreground uppercase">
+              <DropdownMenuLabel className="type-overline text-muted-foreground">
                 Drafts on this canvas
               </DropdownMenuLabel>
               {drafts.map((draft) => (
@@ -802,6 +805,9 @@ export function DraftSelector({
             <DropdownMenuSeparator />
             <DropdownMenuItem disabled={isCreatePending} onClick={createDraft}>
               <PlusIcon /> New draft
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!isCreateGroupAvailable} onClick={createGroup}>
+              <FolderPlusIcon /> New group
             </DropdownMenuItem>
             <TooltipProvider>
               <MaybeDisabledTooltip
@@ -1025,7 +1031,7 @@ function DraftMenuEntry({
       <div className="flex min-w-0 flex-col">
         <span className="truncate font-medium">{draft.name}</span>
         {(draft.agentName !== undefined || forkedFromName !== null) && (
-          <span className="truncate text-[10px] text-muted-foreground">
+          <span className="truncate type-caption text-muted-foreground">
             {draft.agentName !== undefined && <em>{draft.agentName}</em>}
             {draft.agentName !== undefined && forkedFromName !== null && " · "}
             {forkedFromName !== null && <>Forked from {forkedFromName}</>}

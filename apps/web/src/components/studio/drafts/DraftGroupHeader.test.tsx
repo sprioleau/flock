@@ -2,68 +2,94 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
   DraftGroupHeader,
-  getDraftGroupClickAction,
   getDraftGroupEditExitAction,
   getShouldCommitDraftGroupEditOnBlur,
-  isDraftGroupActivationKey,
   isDraftGroupRenameActivationKey,
   normalizeDraftGroupRenameValue,
 } from "./DraftGroupHeader";
 
+function getClassOf(markup: string, pattern: RegExp): string | undefined {
+  return markup.match(pattern)?.[1];
+}
+
 describe("DraftGroupHeader", () => {
-  it("renders a focus target with accessible group metadata and actions", () => {
+  it("shows the plain group title with its draft count and no create-group button", () => {
     const markup = renderToStaticMarkup(
       <DraftGroupHeader
         groupId="group-dark"
         name="Dark theme"
         description="Blog-post variations"
         draftCount={2}
-        isFocused
         onFocusGroup={vi.fn()}
         onRenameGroup={vi.fn()}
-        onCreateGroup={vi.fn()}
+        onRenamingChange={vi.fn()}
         onDeleteGroup={vi.fn()}
         onMoveGroup={vi.fn()}
       />,
     );
 
-    expect(markup).toContain('data-draft-group-header="true"');
-    expect(markup).toContain('data-action="focus-group"');
-    expect(markup).toContain('aria-label="Focus group Dark theme"');
-    expect(markup).toContain('aria-current="true"');
-    expect(markup).toContain("Blog-post variations");
+    expect(markup).toContain(">Dark theme</span>");
     expect(markup).toContain("2 drafts");
-    expect(markup).toContain('aria-label="Rename group Dark theme"');
-    expect(markup).toContain('aria-label="Create new group"');
-    expect(markup).toContain('aria-label="Delete group Dark theme"');
-    expect(markup).toContain('aria-label="Move Dark theme up"');
-    expect(markup).toContain('aria-label="Move Dark theme down"');
-    expect(markup).toContain('data-action="rename-group-from-name"');
-    expect(markup).toContain('title="Click to rename Dark theme"');
+    expect(markup).toContain("Blog-post variations");
+    expect(markup).toContain('aria-label="Options for Dark theme"');
+    expect(markup).not.toContain("Create new group");
   });
 
-  it("never outlines a focused group, so only the selected draft frame shows a ring", () => {
+  it("never draws a card, border or ring on the group, focused or not", () => {
     const focusedMarkup = renderToStaticMarkup(
       <DraftGroupHeader groupId="group-dark" name="Dark theme" isFocused onFocusGroup={vi.fn()} />,
     );
     const unfocusedMarkup = renderToStaticMarkup(
       <DraftGroupHeader groupId="group-dark" name="Dark theme" onFocusGroup={vi.fn()} />,
     );
+    const headerClass = /<header[^>]*class="([^"]*)"/;
 
-    expect(focusedMarkup).not.toContain("border-primary");
-    expect(focusedMarkup).not.toContain("bg-primary/5");
-    const getHeaderClass = (markup: string) => markup.match(/<header[^>]*class="([^"]*)"/)?.[1];
-    expect(getHeaderClass(focusedMarkup)).toBe(getHeaderClass(unfocusedMarkup));
+    expect(focusedMarkup).toContain('aria-current="true"');
+    expect(getClassOf(focusedMarkup, headerClass)).toBe(getClassOf(unfocusedMarkup, headerClass));
+    expect(getClassOf(focusedMarkup, headerClass)).not.toMatch(/\b(?:border|ring|shadow|bg-card)/);
   });
 
-  it("treats Enter and Space as group activation keys but not other keys", () => {
-    expect(isDraftGroupActivationKey({ key: "Enter" })).toBe(true);
-    expect(isDraftGroupActivationKey({ key: " " })).toBe(true);
-    expect(isDraftGroupActivationKey({ key: "ArrowRight" })).toBe(false);
-    expect(isDraftGroupActivationKey({ key: "Escape" })).toBe(false);
+  it("renames in place with an input at the title's own type size", () => {
+    const labelMarkup = renderToStaticMarkup(
+      <DraftGroupHeader
+        groupId="group-dark"
+        name="Dark theme"
+        onFocusGroup={vi.fn()}
+        onRenameGroup={vi.fn()}
+        onRenamingChange={vi.fn()}
+      />,
+    );
+    const editingMarkup = renderToStaticMarkup(
+      <DraftGroupHeader
+        groupId="group-dark"
+        name="Dark theme"
+        isRenaming
+        onFocusGroup={vi.fn()}
+        onRenameGroup={vi.fn()}
+        onRenamingChange={vi.fn()}
+      />,
+    );
+    const labelClass = getClassOf(labelMarkup, /<button[^>]*class="([^"]*)"[^>]*data-action="focus-group"/);
+    const inputClass = getClassOf(editingMarkup, /<input[^>]*aria-label="Group name"[^>]*class="([^"]*)"/);
+
+    expect(editingMarkup).toContain('value="Dark theme"');
+    for (const typeClass of ["text-sm", "font-semibold"]) {
+      expect(labelClass).toContain(typeClass);
+      expect(inputClass).toContain(typeClass);
+    }
+    expect(inputClass).not.toMatch(/\btext-xs\b/);
   });
 
-  it("supports conventional keyboard rename and edit exit keys without stealing navigation", () => {
+  it("ignores a rename request for a group that cannot be renamed", () => {
+    const markup = renderToStaticMarkup(
+      <DraftGroupHeader groupId="ungrouped" name="Ungrouped" isRenaming onFocusGroup={vi.fn()} />,
+    );
+
+    expect(markup).not.toContain("Group name");
+    expect(markup).toContain(">Ungrouped</span>");
+  });
+
+  it("supports F2 to rename and Enter or Escape to leave the editor", () => {
     expect(isDraftGroupRenameActivationKey({ key: "F2" })).toBe(true);
     expect(isDraftGroupRenameActivationKey({ key: "Enter" })).toBe(false);
     expect(getDraftGroupEditExitAction({ key: "Enter" })).toBe("commit");
@@ -71,38 +97,9 @@ describe("DraftGroupHeader", () => {
     expect(getDraftGroupEditExitAction({ key: "ArrowRight" })).toBeNull();
   });
 
-  it("routes a group title click to rename while preserving background focus", () => {
-    expect(
-      getDraftGroupClickAction({
-        isNameTarget: true,
-        isInteractiveControl: true,
-      }),
-    ).toBe("rename");
-    expect(
-      getDraftGroupClickAction({
-        isNameTarget: false,
-        isInteractiveControl: false,
-      }),
-    ).toBe("focus");
-    expect(
-      getDraftGroupClickAction({
-        isNameTarget: false,
-        isInteractiveControl: true,
-      }),
-    ).toBe("ignore");
-  });
-
   it("commits only when focus leaves the complete group editor", () => {
-    expect(
-      getShouldCommitDraftGroupEditOnBlur({
-        isFocusWithinEditor: false,
-      }),
-    ).toBe(true);
-    expect(
-      getShouldCommitDraftGroupEditOnBlur({
-        isFocusWithinEditor: true,
-      }),
-    ).toBe(false);
+    expect(getShouldCommitDraftGroupEditOnBlur({ isFocusWithinEditor: false })).toBe(true);
+    expect(getShouldCommitDraftGroupEditOnBlur({ isFocusWithinEditor: true })).toBe(false);
   });
 
   it("trims editable values and rejects an empty group name", () => {

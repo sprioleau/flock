@@ -40,14 +40,17 @@ export const PREVIEW_FRAME_WIDTH_PX = EDITOR_FRAME_DESKTOP_WIDTH_PX;
 /*
   The selected frame needs to read at a glance from across the canvas. Keep
   this shared so editor and preview shells cannot drift into ambiguous states.
-  The active ring is NEUTRAL (the canvas active-draft token, i.e. the
-  foreground): a coloured ring sat next to block selection and agent
-  outlines and read as a second selection.
+  Only the selected draft gets an outline, and it stands 8px off the email
+  (divided by the scene zoom, so it is 8 screen pixels at every zoom) so it
+  never sits on the email's own edge. The outline is NEUTRAL (the canvas
+  active-draft token, i.e. the foreground): a coloured one sat next to block
+  selection and agent outlines and read as a second selection. Unselected
+  drafts keep only their hairline edge and shadow, never a ring.
 */
 export function getDraftFrameSelectionClassName(isActive: boolean): string {
   return isActive
-    ? "border-canvas-active-draft ring-1 ring-canvas-active-draft shadow-lg"
-    : "border-border ring-1 ring-black/5 shadow-sm dark:ring-white/10";
+    ? "border-border shadow-lg outline-solid outline-[length:calc(2px/var(--canvas-zoom,1))] outline-offset-[calc(8px/var(--canvas-zoom,1))] outline-canvas-active-draft"
+    : "border-border shadow-sm";
 }
 
 /*

@@ -1,25 +1,29 @@
 "use client";
 
 import {
+  useEffect,
+  useRef,
   useState,
   type ComponentPropsWithoutRef,
+  type FocusEvent,
   type FormEvent,
   type KeyboardEvent,
-  type MouseEvent,
 } from "react";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
-  CheckIcon,
-  PencilIcon,
-  PlusIcon,
+  EllipsisIcon,
+  PencilLineIcon,
   Trash2Icon,
-  XIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  MenuRow,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
 export type DraftGroupRenameValue = {
@@ -36,9 +40,14 @@ export type DraftGroupHeaderProps = Omit<
   description?: string;
   draftCount?: number;
   isFocused?: boolean;
+  /*
+    Whether the name is being edited in place. Controlled, so a "Rename
+    group" picked from a menu elsewhere can open the editor here.
+  */
+  isRenaming?: boolean;
+  onRenamingChange?: (isRenaming: boolean) => void;
   onFocusGroup: (groupId: string) => void;
   onRenameGroup?: (groupId: string, value: DraftGroupRenameValue) => void;
-  onCreateGroup?: () => void;
   onDeleteGroup?: (groupId: string) => void;
   onMoveGroup?: (groupId: string, direction: "up" | "down") => void;
   isMoveUpDisabled?: boolean;
@@ -57,10 +66,6 @@ export function normalizeDraftGroupRenameValue(
   return description === undefined || description.length === 0
     ? { name }
     : { name, description };
-}
-
-export function isDraftGroupActivationKey(event: Pick<KeyboardEvent, "key">): boolean {
-  return event.key === "Enter" || event.key === " ";
 }
 
 export function isDraftGroupRenameActivationKey(event: Pick<KeyboardEvent, "key">): boolean {
@@ -87,31 +92,123 @@ export function getShouldCommitDraftGroupEditOnBlur({
   return !isFocusWithinEditor;
 }
 
-export function getDraftGroupClickAction({
-  isNameTarget,
-  isInteractiveControl,
-}: {
-  isNameTarget: boolean;
-  isInteractiveControl: boolean;
-}): "rename" | "focus" | "ignore" {
-  if (isNameTarget) {
-    return "rename";
-  }
-  if (isInteractiveControl) {
-    return "ignore";
-  }
-  return "focus";
+/*
+  How long a click on the group name waits for a second click before it
+  frames the group. Framing re-zooms the canvas and moves the title, which
+  would otherwise swallow the second click of a double-click rename.
+*/
+export const DRAFT_GROUP_DOUBLE_CLICK_WINDOW_MS = 220;
+
+export function getDraftCountLabel(draftCount: number): string {
+  return `${draftCount} draft${draftCount === 1 ? "" : "s"}`;
 }
 
+/*
+  The name and description editor. Mounted only while renaming, so its
+  inputs start from the current values every time it opens. The name input
+  keeps the label's own type size: renaming edits the title where it sits.
+*/
+function DraftGroupNameEditor({
+  groupId,
+  name,
+  description,
+  onCommit,
+  onCancel,
+}: {
+  groupId: string;
+  name: string;
+  description?: string;
+  onCommit: (value: DraftGroupRenameValue) => void;
+  onCancel: () => void;
+}) {
+  const [nameInput, setNameInput] = useState(name);
+  const [descriptionInput, setDescriptionInput] = useState(description ?? "");
+
+  function commit(event?: FormEvent<HTMLFormElement>): void {
+    event?.preventDefault();
+    const value = normalizeDraftGroupRenameValue({
+      name: nameInput,
+      description: descriptionInput,
+    });
+    if (value === null) {
+      onCancel();
+      return;
+    }
+    onCommit(value);
+  }
+
+  function handleBlur(event: FocusEvent<HTMLFormElement>): void {
+    const isFocusWithinEditor =
+      event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget);
+    if (getShouldCommitDraftGroupEditOnBlur({ isFocusWithinEditor })) {
+      commit();
+    }
+  }
+
+  return (
+    <form
+      className="flex min-w-0 flex-col gap-0.5"
+      onSubmit={commit}
+      onBlur={handleBlur}
+      onKeyDown={(event) => {
+        const action = getDraftGroupEditExitAction(event);
+        if (action === null) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        if (action === "cancel") {
+          onCancel();
+        } else {
+          commit();
+        }
+      }}
+      data-draft-group-edit-form
+    >
+      <input
+        id={`draft-group-${groupId}-label`}
+        value={nameInput}
+        onChange={(event) => setNameInput(event.target.value)}
+        maxLength={80}
+        autoFocus
+        onFocus={(event) => event.target.select()}
+        aria-label="Group name"
+        className="field-sizing-content -mx-1.5 h-8 min-w-[8ch] rounded-md bg-background px-1.5 text-sm font-semibold text-foreground outline-none ring-2 ring-ring/60"
+        data-testid="draft-group-name-input"
+      />
+      <input
+        value={descriptionInput}
+        onChange={(event) => setDescriptionInput(event.target.value)}
+        maxLength={160}
+        placeholder="Add a description"
+        aria-label="Group description"
+        className="field-sizing-content -mx-1.5 h-7 min-w-[16ch] rounded-md bg-transparent px-1.5 type-caption text-muted-foreground outline-none placeholder:text-muted-foreground/70 focus:bg-background focus:ring-2 focus:ring-ring/60"
+        data-testid="draft-group-description-input"
+      />
+    </form>
+  );
+}
+
+/*
+  The group's plain title, sitting at the top-left inside its tinted
+  region: the name, a muted draft count, and an options menu that shows on
+  hover or keyboard focus. Clicking the name frames every draft in the
+  group; double-clicking it (or F2) renames it in place.
+
+  No card, border or ring of its own, and nothing changes when the group is
+  focused: only the selected draft carries an outline. Focus stays exposed
+  to assistive tech through aria-current.
+*/
 export function DraftGroupHeader({
   groupId,
   name,
   description,
   draftCount,
   isFocused = false,
+  isRenaming = false,
+  onRenamingChange,
   onFocusGroup,
   onRenameGroup,
-  onCreateGroup,
   onDeleteGroup,
   onMoveGroup,
   isMoveUpDisabled = false,
@@ -119,314 +216,204 @@ export function DraftGroupHeader({
   className,
   ...props
 }: DraftGroupHeaderProps) {
-  const [isEditing, setIsEditing] = useState(false);
-  const [nameInput, setNameInput] = useState(name);
-  const [descriptionInput, setDescriptionInput] = useState(description ?? "");
-  const headerLabelId = `draft-group-${groupId}-label`;
-  const headerDescriptionId = `draft-group-${groupId}-description`;
-  const draftCountLabel =
-    draftCount === undefined
-      ? undefined
-      : `${draftCount} draft${draftCount === 1 ? "" : "s"}`;
+  const labelId = `draft-group-${groupId}-label`;
+  const descriptionId = `draft-group-${groupId}-description`;
+  const isRenameAvailable = onRenameGroup !== undefined && onRenamingChange !== undefined;
+  const hasOptions = isRenameAvailable || onMoveGroup !== undefined || onDeleteGroup !== undefined;
 
-  function beginEditing(): void {
-    setNameInput(name);
-    setDescriptionInput(description ?? "");
-    setIsEditing(true);
+  const pendingFocusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function cancelPendingFocus(): void {
+    if (pendingFocusTimeoutRef.current !== null) {
+      clearTimeout(pendingFocusTimeoutRef.current);
+      pendingFocusTimeoutRef.current = null;
+    }
   }
 
-  function cancelEditing(): void {
-    setNameInput(name);
-    setDescriptionInput(description ?? "");
-    setIsEditing(false);
+  useEffect(() => cancelPendingFocus, []);
+
+  function beginRenaming(): void {
+    cancelPendingFocus();
+    if (isRenameAvailable) {
+      onRenamingChange?.(true);
+    }
   }
 
-  function commitEditing(event?: FormEvent<HTMLFormElement>): void {
-    event?.preventDefault();
-    const value = normalizeDraftGroupRenameValue({
-      name: nameInput,
-      description: descriptionInput,
-    });
-    if (value === null) {
-      cancelEditing();
-      return;
-    }
-    onRenameGroup?.(groupId, value);
-    setIsEditing(false);
-  }
-
-  function handleFocusKeyDown(event: KeyboardEvent<HTMLElement>): void {
-    if (
-      event.target instanceof Element &&
-      event.target !== event.currentTarget &&
-      event.target.closest("button, a, input, textarea, select") !== null
-    ) {
-      return;
-    }
-    if (isDraftGroupRenameActivationKey(event) && onRenameGroup !== undefined) {
-      event.preventDefault();
-      beginEditing();
-      return;
-    }
-    if (!isDraftGroupActivationKey(event)) {
-      return;
-    }
-    event.preventDefault();
-    onFocusGroup(groupId);
-  }
-
-  function handleGroupHeaderClick(event: MouseEvent<HTMLElement>): void {
-    const isNameTarget =
-      event.target instanceof Element &&
-      event.target.closest("[data-action='rename-group-from-name']") !== null;
-    const isInteractiveControl =
-      event.target instanceof Element &&
-      event.target.closest("button, a, input, textarea, select") !== null;
-    const action = getDraftGroupClickAction({ isNameTarget, isInteractiveControl });
-    if (action === "rename") {
-      if (onRenameGroup !== undefined) {
-        beginEditing();
-      } else {
-        onFocusGroup(groupId);
-      }
-    } else if (action === "focus") {
+  function handleNameClick(clickCount: number): void {
+    cancelPendingFocus();
+    if (!isRenameAvailable || clickCount === 0) {
+      /*
+        Nothing to wait for without rename, and a keyboard activation
+        (detail 0) is never the start of a double-click.
+      */
       onFocusGroup(groupId);
+      return;
     }
+    if (clickCount > 1) {
+      return;
+    }
+    pendingFocusTimeoutRef.current = setTimeout(() => {
+      pendingFocusTimeoutRef.current = null;
+      onFocusGroup(groupId);
+    }, DRAFT_GROUP_DOUBLE_CLICK_WINDOW_MS);
   }
 
   return (
     <header
-      className={cn(
-        /*
-          No focused treatment on the group itself: when a draft inside is
-          selected, only that draft's frame carries the selection ring. A
-          second purple outline on the group read as two selections at once.
-          Focus stays exposed to assistive tech through aria-current.
-        */
-        "flex min-h-14 items-center gap-2 rounded-xl border border-border bg-card/80 px-2 py-1.5 shadow-sm",
-        className,
-      )}
+      className={cn("group/group-header flex min-w-0 flex-col items-start gap-0.5", className)}
       data-draft-group-header
       data-draft-group-id={groupId}
-      data-action="focus-group"
-      aria-label={`Focus group ${name}`}
-      tabIndex={0}
-      onClick={handleGroupHeaderClick}
-      onKeyDown={handleFocusKeyDown}
       {...props}
     >
-      {isEditing ? (
-        <form
-          className="flex min-w-0 flex-1 items-center gap-2"
-          onSubmit={commitEditing}
-          onBlur={(event) => {
-            const isFocusWithinEditor =
-              event.relatedTarget instanceof Node &&
-              event.currentTarget.contains(event.relatedTarget);
-            if (getShouldCommitDraftGroupEditOnBlur({ isFocusWithinEditor })) {
-              commitEditing();
-            }
+      {isRenaming && isRenameAvailable ? (
+        <DraftGroupNameEditor
+          groupId={groupId}
+          name={name}
+          description={description}
+          onCommit={(value) => {
+            onRenameGroup?.(groupId, value);
+            onRenamingChange?.(false);
           }}
-          onKeyDown={(event) => {
-            const action = getDraftGroupEditExitAction(event);
-            if (action === null) {
-              return;
-            }
-            event.preventDefault();
-            if (action === "cancel") {
-              cancelEditing();
-            } else {
-              commitEditing();
-            }
-          }}
-          data-draft-group-edit-form
-        >
-          <div className="min-w-0 flex-1 space-y-1">
-            <Input
-              id={headerLabelId}
-              value={nameInput}
-              onChange={(event) => setNameInput(event.target.value)}
-              maxLength={80}
-              autoFocus
-              onFocus={(event) => event.target.select()}
-              aria-label="Group name"
-              data-testid="draft-group-name-input"
-            />
-            <Textarea
-              value={descriptionInput}
-              onChange={(event) => setDescriptionInput(event.target.value)}
-              maxLength={160}
-              rows={1}
-              placeholder="Optional description"
-              aria-label="Group description"
-              data-testid="draft-group-description-input"
-            />
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
-            <IconButtonTooltip label={`Save changes to ${name}`}>
-              <Button
-                type="submit"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Save changes to ${name}`}
-                data-testid="draft-group-save"
-              >
-                <CheckIcon />
-              </Button>
-            </IconButtonTooltip>
-            <IconButtonTooltip label={`Cancel editing ${name}`}>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                onClick={cancelEditing}
-                aria-label={`Cancel editing ${name}`}
-                data-testid="draft-group-cancel"
-              >
-                <XIcon />
-              </Button>
-            </IconButtonTooltip>
-          </div>
-        </form>
+          onCancel={() => onRenamingChange?.(false)}
+        />
       ) : (
-        <button
-          type="button"
-          id={headerLabelId}
-          className={cn(
-            "min-w-0 flex-1 rounded-lg px-2 py-1 text-left outline-none transition-colors",
-            "hover:bg-muted/70 focus-visible:ring-3 focus-visible:ring-ring/50",
-          )}
-          onClick={(event) => {
-            event.stopPropagation();
-            if (onRenameGroup !== undefined) {
-              beginEditing();
-            } else {
-              onFocusGroup(groupId);
-            }
-          }}
-          onKeyDown={(event) => {
-            if (isDraftGroupActivationKey(event)) {
-              event.stopPropagation();
-              return;
-            }
-            if (isDraftGroupRenameActivationKey(event) && onRenameGroup !== undefined) {
-              event.preventDefault();
-              event.stopPropagation();
-              beginEditing();
-            }
-          }}
-          aria-label={
-            onRenameGroup === undefined ? `Focus group ${name}` : `Rename group ${name}`
-          }
-          aria-current={isFocused ? "true" : undefined}
-          aria-describedby={description ? headerDescriptionId : undefined}
-          data-action={
-            onRenameGroup === undefined ? "focus-group" : "rename-group-from-name"
-          }
-          data-testid="draft-group-focus-target"
-        >
-          <span className="flex min-w-0 items-center gap-2">
-            <span
+        <>
+          <div className="flex h-8 min-w-0 items-center gap-2">
+            <button
+              type="button"
               className={cn(
-                "truncate text-sm font-semibold",
-                onRenameGroup !== undefined && "cursor-text",
+                "-mx-1.5 flex h-8 min-w-0 items-center rounded-md px-1.5 text-left text-sm font-semibold text-foreground outline-none transition-colors",
+                "hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring",
               )}
+              onClick={(event) => handleNameClick(event.detail)}
+              onDoubleClick={beginRenaming}
+              onKeyDown={(event) => {
+                if (isDraftGroupRenameActivationKey(event) && isRenameAvailable) {
+                  event.preventDefault();
+                  beginRenaming();
+                }
+              }}
               title={
-                onRenameGroup === undefined ? undefined : `Click to rename ${name}`
+                isRenameAvailable
+                  ? "Click to show all its drafts. Double-click to rename."
+                  : "Click to show all its drafts."
               }
-              data-draft-group-name
+              aria-current={isFocused ? "true" : undefined}
+              aria-describedby={description ? descriptionId : undefined}
+              data-action="focus-group"
+              data-testid="draft-group-focus-target"
             >
-              {name}
-            </span>
-            {draftCountLabel ? (
-              <span className="shrink-0 text-xs text-muted-foreground" data-draft-group-count>
-                {draftCountLabel}
+              <span id={labelId} className="truncate" data-draft-group-name>
+                {name}
               </span>
+            </button>
+            {draftCount === undefined ? null : (
+              <span className="shrink-0 text-sm text-muted-foreground" data-draft-group-count>
+                {getDraftCountLabel(draftCount)}
+              </span>
+            )}
+            {hasOptions ? (
+              <DraftGroupOptionsMenu
+                name={name}
+                onRename={isRenameAvailable ? beginRenaming : undefined}
+                onMoveUp={onMoveGroup === undefined ? undefined : () => onMoveGroup(groupId, "up")}
+                onMoveDown={
+                  onMoveGroup === undefined ? undefined : () => onMoveGroup(groupId, "down")
+                }
+                onDelete={onDeleteGroup === undefined ? undefined : () => onDeleteGroup(groupId)}
+                isMoveUpDisabled={isMoveUpDisabled}
+                isMoveDownDisabled={isMoveDownDisabled}
+              />
             ) : null}
-          </span>
+          </div>
           {description ? (
-            <span
-              className="mt-0.5 block truncate text-xs text-muted-foreground"
-              id={headerDescriptionId}
+            <p
+              className="max-w-[60ch] truncate type-caption text-muted-foreground"
+              id={descriptionId}
               data-draft-group-description
             >
               {description}
-            </span>
+            </p>
           ) : null}
-        </button>
-      )}
-      {!isEditing && onRenameGroup ? (
-        <IconButtonTooltip label="Rename group">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            onClick={beginEditing}
-            aria-label={`Rename group ${name}`}
-            data-testid="draft-group-edit"
-          >
-            <PencilIcon />
-          </Button>
-        </IconButtonTooltip>
-      ) : null}
-      {!isEditing && onMoveGroup ? (
-        <>
-          <IconButtonTooltip label={`Move ${name} up`}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              disabled={isMoveUpDisabled}
-              onClick={() => onMoveGroup(groupId, "up")}
-              aria-label={`Move ${name} up`}
-              data-testid="draft-group-move-up"
-            >
-              <ArrowUpIcon />
-            </Button>
-          </IconButtonTooltip>
-          <IconButtonTooltip label={`Move ${name} down`}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              disabled={isMoveDownDisabled}
-              onClick={() => onMoveGroup(groupId, "down")}
-              aria-label={`Move ${name} down`}
-              data-testid="draft-group-move-down"
-            >
-              <ArrowDownIcon />
-            </Button>
-          </IconButtonTooltip>
         </>
-      ) : null}
-      {!isEditing && onCreateGroup ? (
-        <IconButtonTooltip label="Create new group">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            onClick={onCreateGroup}
-            aria-label="Create new group"
-            data-testid="draft-group-create-group"
-          >
-            <PlusIcon />
-          </Button>
-        </IconButtonTooltip>
-      ) : null}
-      {!isEditing && onDeleteGroup ? (
-        <IconButtonTooltip label={`Delete group ${name}`}>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => onDeleteGroup(groupId)}
-            aria-label={`Delete group ${name}`}
-            data-testid="draft-group-delete"
-          >
-            <Trash2Icon />
-          </Button>
-        </IconButtonTooltip>
-      ) : null}
+      )}
     </header>
+  );
+}
+
+/*
+  Rename, reorder and delete, kept out of sight until the title is hovered
+  or the menu button takes keyboard focus, so the region reads as a plain
+  title.
+*/
+function DraftGroupOptionsMenu({
+  name,
+  onRename,
+  onMoveUp,
+  onMoveDown,
+  onDelete,
+  isMoveUpDisabled,
+  isMoveDownDisabled,
+}: {
+  name: string;
+  onRename?: () => void;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
+  onDelete?: () => void;
+  isMoveUpDisabled: boolean;
+  isMoveDownDisabled: boolean;
+}) {
+  const hasRowsAboveDelete = onRename !== undefined || onMoveUp !== undefined || onMoveDown !== undefined;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="opacity-0 transition-opacity group-hover/group-header:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100"
+            aria-label={`Options for ${name}`}
+            data-testid="draft-group-options"
+          />
+        }
+      >
+        <EllipsisIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-48">
+        {onRename !== undefined ? (
+          <MenuRow
+            icon={<PencilLineIcon />}
+            onClick={() => {
+              /*
+                Deferred past the menu's close and focus return, so the
+                name input keeps focus once it opens.
+              */
+              setTimeout(onRename, 0);
+            }}
+          >
+            Rename group
+          </MenuRow>
+        ) : null}
+        {onMoveUp !== undefined ? (
+          <MenuRow icon={<ArrowUpIcon />} disabled={isMoveUpDisabled} onClick={onMoveUp}>
+            Move up
+          </MenuRow>
+        ) : null}
+        {onMoveDown !== undefined ? (
+          <MenuRow icon={<ArrowDownIcon />} disabled={isMoveDownDisabled} onClick={onMoveDown}>
+            Move down
+          </MenuRow>
+        ) : null}
+        {onDelete !== undefined ? (
+          <>
+            {hasRowsAboveDelete ? <DropdownMenuSeparator /> : null}
+            <MenuRow icon={<Trash2Icon />} variant="destructive" onClick={onDelete}>
+              Delete group
+            </MenuRow>
+          </>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

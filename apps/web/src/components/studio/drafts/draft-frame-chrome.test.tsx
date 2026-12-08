@@ -58,22 +58,24 @@ describe("draft frame selection chrome", () => {
     expect(selectedDraftWidth).toBe(previouslySelectedDraftWidth);
   });
 
-  it("uses one selected region for the title and email body", () => {
+  it("outlines only the selected draft, standing off the email edge", () => {
     const selected = renderSelectionRegion(true);
 
     expect(selected.match(/data-draft-selection-region/g)).toHaveLength(1);
     expect(selected.match(/data-draft-selected="true"/g)).toHaveLength(1);
     expect(selected).toContain("Launch note");
     expect(selected).toContain("Email body");
-    expect(selected.match(/border-canvas-active-draft/g)).toHaveLength(1);
+    expect(selected).toContain("outline-canvas-active-draft");
+    expect(selected).toContain("outline-offset-[calc(8px/var(--canvas-zoom,1))]");
     expect(selected).not.toMatch(/(?:border|ring|outline)-primary/);
   });
 
-  it("does not outline an inactive draft region", () => {
+  it("leaves an unselected draft with no outline or ring at all", () => {
     const unselected = renderSelectionRegion(false);
 
     expect(unselected).toContain('data-draft-selected="false"');
     expect(unselected).not.toContain("canvas-active-draft");
+    expect(unselected).not.toMatch(/\b(?:ring|outline)-/);
   });
 
   it("does not put subject, preview, or comma-separated audience inputs above a draft", () => {
