@@ -1,4 +1,8 @@
-import { addSectionOperationSchema } from "@flock/email-sdk";
+import {
+  addSectionOperationSchema,
+  scaffoldSectionInputSchema,
+  SECTION_TEMPLATE_IDS,
+} from "@flock/email-sdk";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { toModelInputSchema, unwrapStringifiedToolInput } from "./model-schema";
@@ -158,5 +162,57 @@ describe("toModelInputSchema validate — tool-input normalization", () => {
       children: [{ id: "btn_h101", type: "button", parentId: "sec_h101", label: "Buy now" }],
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe("toModelInputSchema — scaffoldSection's flattened declaration", () => {
+  const schema = toModelInputSchema(scaffoldSectionInputSchema, { toolName: "scaffoldSection" });
+  const declaration = schema.jsonSchema as {
+    properties: Record<string, { description?: string; anyOf?: unknown }>;
+  };
+
+  it("declares one flat object instead of the template union Gemini fails on", () => {
+    /*
+      The nested union made Gemini return 400 INVALID_ARGUMENT while
+      generating calls (see model-schema.ts). The flat form stays small and
+      has no union at its root.
+    */
+    expect(JSON.stringify(declaration).length).toBeLessThan(8_000);
+    expect(declaration).not.toHaveProperty("anyOf");
+    expect(Object.keys(declaration.properties).sort()).toEqual(
+      ["name", "params", "position", "templateId"].sort(),
+    );
+  });
+
+  it("still tells the model every template's param fields", () => {
+    const paramsDescription = declaration.properties.params?.description ?? "";
+    for (const templateId of SECTION_TEMPLATE_IDS) {
+      expect(paramsDescription).toContain(`- ${templateId}: `);
+    }
+    expect(paramsDescription).toMatch(/- header: \{brandName\?, navLinks\?: \[\{label, href\}\]\}/);
+  });
+
+  it("keeps the saved-section option in the templateId description", () => {
+    expect(declaration.properties.templateId?.description).toContain("saved:<id>");
+  });
+
+  it("still validates calls against the full template union", async () => {
+    const valid = await schema.validate?.({
+      name: "scaffoldSection",
+      templateId: "hero",
+      params: { headline: "Spring is here" },
+    });
+    expect(valid?.success).toBe(true);
+    const invented = await schema.validate?.({
+      name: "scaffoldSection",
+      templateId: "hero",
+      params: { subheadline: "nope" },
+    });
+    expect(invented?.success).toBe(false);
+  });
+
+  it("leaves other tools' declarations untouched", () => {
+    const plain = toModelInputSchema(scaffoldSectionInputSchema);
+    expect(plain.jsonSchema).toHaveProperty("anyOf");
   });
 });
