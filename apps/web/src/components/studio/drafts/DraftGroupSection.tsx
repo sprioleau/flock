@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  Children,
-  type ComponentPropsWithoutRef,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { Children, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import {
   DraftGroupHeader,
@@ -13,20 +8,13 @@ import {
 } from "./DraftGroupHeader";
 
 /*
-  One hue per group, in canvas order, so neighbouring groups never share a
-  tint. The region paints the hue at a very low alpha over the canvas, with
-  a lighter mix for dark mode, so it reads as a soft area in both themes
-  and never competes with the emails inside it.
+  Every group gets the same neutral region (owner review, 2026-12): a
+  translucent gray fill and a 1px outline in the same gray, no per-group
+  hues. The outline is an inset shadow divided by the canvas zoom so it
+  stays one screen pixel at any zoom.
 */
-const DRAFT_GROUP_TINT_HUES = [285, 215, 160, 75, 25, 330] as const;
-
-export function getDraftGroupTintHue(tintIndex: number): number {
-  const count = DRAFT_GROUP_TINT_HUES.length;
-  return DRAFT_GROUP_TINT_HUES[((tintIndex % count) + count) % count]!;
-}
-
-const TINTED_REGION_CLASS_NAME =
-  "bg-[oklch(0.62_0.14_var(--draft-group-hue)/0.09)] dark:bg-[oklch(0.72_0.12_var(--draft-group-hue)/0.12)]";
+export const DRAFT_GROUP_REGION_CLASS_NAME =
+  "bg-neutral-500/[0.08] shadow-[inset_0_0_0_calc(1px/var(--canvas-zoom,1))_rgb(115_115_115/0.28)] dark:bg-neutral-400/[0.08] dark:shadow-[inset_0_0_0_calc(1px/var(--canvas-zoom,1))_rgb(163_163_163/0.24)]";
 
 export type DraftGroupSectionProps = Omit<
   ComponentPropsWithoutRef<"section">,
@@ -49,10 +37,10 @@ export type DraftGroupSectionProps = Omit<
   > & {
     draftCount?: number;
     /*
-      Which tint the region takes (its position among the canvas's groups).
-      Null draws no region at all: the quiet treatment for ungrouped drafts.
+      Whether the group draws its region. Off for ungrouped drafts, which
+      sit on the bare canvas.
     */
-    tintIndex?: number | null;
+    isRegion?: boolean;
     /*
       Whether the title row shows. Ungrouped drafts on a canvas with no
       groups need no title: there is nothing to tell them apart from.
@@ -76,7 +64,7 @@ export function DraftGroupSection({
   isMoveUpDisabled,
   isMoveDownDisabled,
   draftCount,
-  tintIndex = null,
+  isRegion = false,
   isTitleVisible = true,
   children,
   emptyMessage = "No drafts in this group yet.",
@@ -86,7 +74,6 @@ export function DraftGroupSection({
 }: DraftGroupSectionProps) {
   const isEmpty = draftCount === 0 || Children.count(children) === 0;
   const headerId = `draft-group-${groupId}-label`;
-  const isTinted = tintIndex !== null;
 
   return (
     <section
@@ -97,19 +84,15 @@ export function DraftGroupSection({
           tint even when the canvas is zoomed far out.
         */
         "flex min-w-max shrink-0 flex-col gap-5 rounded-[max(2rem,calc(20px/var(--canvas-zoom,1)))] p-[max(2rem,calc(24px/var(--canvas-zoom,1)))]",
-        isTinted && TINTED_REGION_CLASS_NAME,
+        isRegion && DRAFT_GROUP_REGION_CLASS_NAME,
         className,
       )}
-      style={
-        isTinted
-          ? ({ ...style, "--draft-group-hue": getDraftGroupTintHue(tintIndex) } as CSSProperties)
-          : style
-      }
+      style={style}
       aria-labelledby={isTitleVisible ? headerId : undefined}
       aria-label={isTitleVisible ? undefined : name}
       data-draft-group-section
       data-draft-group-id={groupId}
-      data-draft-group-tinted={isTinted}
+      data-draft-group-region={isRegion}
       {...props}
     >
       {isTitleVisible ? (
@@ -133,6 +116,13 @@ export function DraftGroupSection({
             canvas zoom.
           */
           style={{ zoom: "calc(1 / var(--canvas-zoom, 1))" }}
+          /*
+            The title row is 32px tall for its hover menu button, which
+            leaves 6px of air above the 20px name. Pull the row up by that
+            much so the name sits at the same inset as the sides and the
+            bottom.
+          */
+          className="-mt-1.5"
         />
       ) : null}
       <div

@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { DraftGroupSection, getDraftGroupTintHue } from "./DraftGroupSection";
+import { DraftGroupSection } from "./DraftGroupSection";
 
 function getSectionTag(markup: string): string {
   return markup.match(/<section[^>]*>/)?.[0] ?? "";
@@ -23,24 +23,23 @@ describe("DraftGroupSection", () => {
     expect(markup).not.toContain("No drafts in this group yet.");
   });
 
-  it("paints a group as a soft tinted region with no outline", () => {
-    const section = getSectionTag(
+  it("paints every group as the same neutral gray region with a 1px outline", () => {
+    const first = getSectionTag(
       renderToStaticMarkup(
-        <DraftGroupSection groupId="group-light" name="Light theme" tintIndex={1} onFocusGroup={vi.fn()} />,
+        <DraftGroupSection groupId="group-light" name="Light theme" isRegion onFocusGroup={vi.fn()} />,
       ),
     );
+    const second = getSectionTag(
+      renderToStaticMarkup(
+        <DraftGroupSection groupId="group-dark" name="Dark theme" isRegion onFocusGroup={vi.fn()} />,
+      ),
+    );
+    const classOf = (tag: string) => tag.match(/class="([^"]*)"/)?.[1];
 
-    expect(section).toContain(`--draft-group-hue:${getDraftGroupTintHue(1)}`);
-    expect(section).toContain("var(--draft-group-hue)");
-    expect(section).toContain("dark:bg-");
-    expect(section).not.toMatch(/\b(?:border|ring|outline)\b|\bborder-|\bring-/);
-  });
-
-  it("gives neighbouring groups different tints", () => {
-    const hues = [0, 1, 2, 3, 4, 5].map(getDraftGroupTintHue);
-
-    expect(new Set(hues).size).toBe(hues.length);
-    expect(getDraftGroupTintHue(6)).toBe(getDraftGroupTintHue(0));
+    expect(classOf(first)).toBe(classOf(second));
+    expect(first).toContain("bg-neutral-500/");
+    expect(first).toContain("inset_0_0_0_calc(1px/var(--canvas-zoom,1))");
+    expect(first).not.toContain("oklch");
   });
 
   it("leaves ungrouped drafts on the bare canvas, untitled when asked", () => {
@@ -48,7 +47,7 @@ describe("DraftGroupSection", () => {
       <DraftGroupSection
         groupId="__ungrouped__"
         name="Ungrouped"
-        tintIndex={null}
+        isRegion={false}
         isTitleVisible={false}
         onFocusGroup={vi.fn()}
       >
@@ -56,7 +55,6 @@ describe("DraftGroupSection", () => {
       </DraftGroupSection>,
     );
 
-    expect(getSectionTag(markup)).not.toContain("--draft-group-hue");
     expect(getSectionTag(markup)).not.toContain("bg-[");
     expect(markup).not.toContain("data-draft-group-header");
     expect(getSectionTag(markup)).toContain('aria-label="Ungrouped"');

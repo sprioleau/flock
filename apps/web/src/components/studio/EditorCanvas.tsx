@@ -80,15 +80,13 @@ export function EditorCanvas() {
           {
             backgroundColor: rootStyles.emailBackgroundColor,
             /*
-              Headroom for the selected block's screen-size name tag (about
-              36px on screen with its gap): 48 screen pixels at any
-              zoom, never less than the old 40px, so the frame's clip never
-              cuts the header off the first block.
-            */
-            paddingTop: "max(40px, calc(48px / var(--canvas-zoom, 1)))",
-            /*
-              The same footroom for the action toolbar, which sits below the
-              selected block, so the last block's toolbar is not clipped.
+              No headroom above the email (owner review, 2026-12): it starts
+              right under the draft's title bar. The first block's name tag
+              flips below it when there is no room above
+              (getSelectionChromePlacement).
+
+              Footroom for the action toolbar, which sits below the selected
+              block, so the last block's toolbar is not clipped.
             */
             paddingBottom: "max(40px, calc(48px / var(--canvas-zoom, 1)))",
             /*

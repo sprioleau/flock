@@ -822,11 +822,11 @@ export function DraftFramesCanvas({
                     description={row.group?.description}
                     draftCount={row.drafts.length}
                     /*
-                      Ungrouped drafts sit on the bare canvas: no tint, and
+                      Ungrouped drafts sit on the bare canvas: no region, and
                       no title at all until some group exists to tell them
                       apart from.
                     */
-                    tintIndex={row.group === null ? null : groupIndex}
+                    isRegion={row.group !== null}
                     isTitleVisible={row.group !== null || (draftGroups?.length ?? 0) > 0}
                     isFocused={visibleFocusedGroupKey === row.key}
                     isRenaming={renamingGroupKey === row.key}

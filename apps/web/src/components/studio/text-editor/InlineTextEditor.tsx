@@ -496,7 +496,16 @@ function SyncedTextEditor({
           },
         }}
       >
-        <BubbleMenu.Root>
+        {/*
+          Screen size at any canvas zoom (owner review, 2026-12): the menu
+          lives inside the zoomed scene, so it is scaled back up by the
+          inverse zoom. Placed below the selection and grown from its top
+          centre, so the anchor point floating-ui computed stays put.
+        */}
+        <BubbleMenu.Root
+          placement="bottom"
+          className="origin-top scale-[calc(1/var(--canvas-zoom,1))]"
+        >
           {/*
             Exactly the SDK's block vocabulary: P + H1-H3.
           */}

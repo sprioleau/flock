@@ -298,6 +298,13 @@ function measureRoom(shell: HTMLElement): { roomAbove: number; roomBelow: number
   const isFlushWithEmailEdge =
     shellRect.left - rootRect.left < 4 || rootRect.right - shellRect.right < 4;
   shell.toggleAttribute("data-outline-flush", isFlushWithEmailEdge);
+  /*
+    The same for the top and bottom: the email now starts right under the
+    draft's title bar, so the first block's stroke comes in too.
+  */
+  const isFlushWithEmailEnd =
+    shellRect.top - rootRect.top < 4 || rootRect.bottom - shellRect.bottom < 4;
+  shell.toggleAttribute("data-outline-flush-y", isFlushWithEmailEnd);
   return { roomAbove: shellRect.top - rootRect.top, roomBelow: rootRect.bottom - shellRect.bottom };
 }
 
@@ -373,7 +380,11 @@ function BlockSelectionHeader({ block, children }: { block: Block; children: Rea
     <div
       key="toolbar"
       ref={toolbarRef}
-      className="pointer-events-auto shrink-0 self-center"
+      /*
+        Hidden while the block's text is being edited: the formatting
+        bubble takes that spot below the text.
+      */
+      className="pointer-events-auto shrink-0 self-center in-data-editing:hidden"
       data-testid={`block-toolbar-${block.id}`}
       data-side={placement.toolbar}
     >
