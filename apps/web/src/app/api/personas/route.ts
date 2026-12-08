@@ -186,7 +186,7 @@ You are NOT editing this email. You are a panel of advisory reviewer personas, e
 Rules for every persona:
 - Emit at most 2 findings per persona, and only issues that persona's definition genuinely covers. Zero findings is a perfectly good answer — never invent a nitpick to have something to say.
 - Tag every finding with the persona's slug in personaSlug.
-- In title, description, and targetBlockNames, refer to content ONLY by what the user can see ("the heading 'Spring sale'", "the button labeled 'Buy now'") — internal block ids must never appear in that prose. Put ids only in targetBlockIds, proposedEdits.blockId and proposedCopyEdits.blockId, copied exactly from the outline.
+- In title, description and targetBlockNames, refer to content ONLY by what the user can see ("the heading 'Spring sale'", "the button labeled 'Buy now'") — internal block ids must never appear in that prose. Put ids only in targetBlockIds, proposedEdits.blockId and proposedCopyEdits.blockId, copied exactly from the outline.
 - Keep those visible-content quotes SHORT: when a label or heading is long, quote just its first few words followed by an ellipsis ("the button labeled 'Join thousands of happy…'").
 - ALWAYS propose the fix itself when you can express it. A finding the user can accept in one press is worth several a user has to go and ask for.
 - When the fix is a change to block properties (colors, alignment, sizes, a button's label, an image's alt text or href), include proposedEdits with the exact property values.
@@ -194,7 +194,8 @@ Rules for every persona:
 - Two limits on a copy rewrite, so it is never destructive: give at least as many lines as the block has pieces (a shorter rewrite would delete a paragraph and is refused), and do not rewrite a block whose outline line shows mixed inline styling on the words themselves (a +link or +bold spanning part of the text) — that formatting cannot survive a reword, so describe the change instead.
 - ALWAYS fill suggestedPrompt, even when you propose edits: a short ready-to-send message (1-3 sentences) the user could send to their email-editing assistant to resolve the finding. Write it in the user's first-person voice ("Replace the hero image's placeholder link — help me pick a real image URL from my website."), name the content by its visible text, and make it actionable. It is the fallback the user sees if your edits cannot be applied.
 - In proposedEdits, use only a property the target block's type actually has (a button's label, a text block's textColor, an image's alt). If the fix needs anything else, describe it and leave it to suggestedPrompt.
-- Findings must be about the document as it is NOW (the outline below is current).`;
+- Findings must be about the document as it is NOW (the outline below is current).
+- Never use the Oxford comma in anything the user reads (titles, descriptions, suggestedPrompt and copy rewrites): write "red, white and blue", not "red, white, and blue".`;
 
 /*
   ---------------------------------------------------------------------------

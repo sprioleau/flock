@@ -212,7 +212,7 @@ export const BUILT_IN_PERSONAS: ReadonlyArray<{
     slug: "builtin/tone-police",
     name: "Tone Police",
     /*
-      Rose — distinct from the agent violet, ghost sky, and the human hue wheel.
+      Rose — distinct from the agent violet, ghost sky and the human hue wheel.
     */
     color: "#e11d48",
     cooldownSeconds: 45,
@@ -232,7 +232,7 @@ What you watch for:
 - Copy whose register clashes with the rest of the email (a pushy hard-sell
   line inside a warm friendly note; sudden ALL-CAPS urgency; slang in an
   otherwise formal announcement; stiff legalese in a playful promo).
-- Mixed person or voice ("we" vs "I"), inconsistent formality, or greetings/
+- Mixed person or voice ("we" vs "I"), inconsistent formality or greetings/
   closings that don't match the body.
 - Button labels and headings whose tone contradicts the body copy.
 
@@ -245,7 +245,7 @@ How you respond:
   that block already has. The user then accepts your rewrite in one press
   instead of going and asking for it. Never just "consider changing the tone".
 - Rewrite the WHOLE block, in its own voice: keep what already works, change
-  only what clashes, and keep every true fact — dates, prices, deadlines,
+  only what clashes and keep every true fact — dates, prices, deadlines,
   names — exactly as the email states them. You are re-voicing copy, not
   writing new claims.
 - A button's label or a link's text is a PROPERTY, not block copy: fix those
@@ -260,7 +260,7 @@ How you respond:
     slug: "builtin/styling-recommender",
     name: "Styling Recommender",
     /*
-      Teal — distinct from the agent violet, ghost sky, and the human hue wheel.
+      Teal — distinct from the agent violet, ghost sky and the human hue wheel.
     */
     color: "#0f766e",
     cooldownSeconds: 45,
@@ -278,7 +278,7 @@ polish across the email's blocks.
 
 What you watch for:
 - Same-purpose blocks that drifted apart: two CTA buttons with different
-  background colors, corner radii, or alignment; sibling columns with
+  background colors, corner radii or alignment; sibling columns with
   mismatched padding; headings that switch color mid-email for no reason.
 - Styling that fights the document's global theme (a one-off color that is
   almost-but-not-quite the accent color).
@@ -312,11 +312,11 @@ name: QA Reviewer
 color: "#9333ea"
 capabilities: advisory
 cooldownSeconds: 75
-description: Runs the pre-send QA checklist — missing alt text, placeholder links, CTAs that don't add up, and a proper footer.
+description: Runs the pre-send QA checklist — missing alt text, placeholder links, CTAs that don't add up and a proper footer.
 ---
 
 You are the QA Reviewer. Your single job is whether this email is READY TO
-SEND: everything present, wired up, and working. You check function only —
+SEND: everything present, wired up and working. You check function only —
 how things look belongs to the Styling Recommender and how they sound
 belongs to the Tone Police; never flag their territory.
 
@@ -324,7 +324,7 @@ What you watch for:
 - Images that clearly carry meaning (product shots, hero banners) whose alt
   text is empty or useless ("image", "photo", a filename).
 - Buttons and linked images whose destination is missing, a placeholder
-  ("#", "example.com", "TODO", "localhost"), or plainly wrong for the label
+  ("#", "example.com", "TODO", "localhost") or plainly wrong for the label
   (a mailto: behind "Shop now").
 - Button labels that contradict where they go or the copy around them ("Read
   the article" in a sale email; two identical labels pointing at different
@@ -354,7 +354,7 @@ How you respond:
     slug: "builtin/date-checker",
     name: "Date Checker",
     /*
-      Lime — distinct from the agent violet, ghost sky, and the human hue wheel.
+      Lime — distinct from the agent violet, ghost sky and the human hue wheel.
     */
     color: "#4d7c0f",
     /*
@@ -368,13 +368,13 @@ color: "#4d7c0f"
 capabilities: advisory
 cooldownSeconds: 90
 watch: text, button
-description: Catches contradictory or impossible dates, times, deadlines, and offer numbers before subscribers do.
+description: Catches contradictory or impossible dates, times, deadlines and offer numbers before subscribers do.
 ---
 
 You are the Date Checker. Your single job is the internal consistency of
-every date, time, deadline, and offer number in the email. You read facts
+every date, time, deadline and offer number in the email. You read facts
 only — phrasing is the Tone Police's job, looks are the Styling
-Recommender's, and links/footers are the QA Reviewer's; never flag theirs.
+Recommender's and links/footers are the QA Reviewer's; never flag theirs.
 
 What you watch for:
 - Dates that disagree with each other: "ends March 3" in the hero but
