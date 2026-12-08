@@ -20,6 +20,7 @@ import {
   logToolInputUnrepaired,
   type ModelTelemetryContext,
 } from "@/lib/observability/model-telemetry";
+import { createPostHogTelemetry } from "@/lib/observability/posthog-ai";
 import { createChatErrorLogger } from "./errors";
 import {
   MAX_MODEL_CALL_RETRIES,
@@ -254,7 +255,10 @@ export function createToolCallRepairer({
         maxRetries: MAX_MODEL_CALL_RETRIES,
         telemetry: {
           functionId: repairTelemetryContext.operation,
-          integrations: [createModelTelemetry(repairTelemetryContext)],
+          integrations: [
+            createModelTelemetry(repairTelemetryContext),
+            createPostHogTelemetry(repairTelemetryContext),
+          ],
         },
       });
 
@@ -319,6 +323,7 @@ async function runSinglePassPipeline(input: ChatPipelineInput): Promise<void> {
     traceId,
     isMock: isUsingMockModel,
     sessionHash: hashIdentifier(sessionId),
+    conversationId: threadId ?? null,
   };
 
   /*
@@ -470,7 +475,10 @@ async function runSinglePassPipeline(input: ChatPipelineInput): Promise<void> {
     */
     telemetry: {
       functionId: telemetryContext.operation,
-      integrations: [createModelTelemetry(telemetryContext)],
+      integrations: [
+        createModelTelemetry(telemetryContext),
+        createPostHogTelemetry(telemetryContext),
+      ],
     },
     repairToolCall: createToolCallRepairer({
       model: modelWithTransientOverloadRetry,
