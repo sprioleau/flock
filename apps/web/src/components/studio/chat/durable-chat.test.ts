@@ -127,6 +127,19 @@ describe("durable canvas chat mapping", () => {
     expect(getChatMessageText(messages[1]!)).toBe("Done");
   });
 
+  it("keeps each step's prose as its own paragraph when saving a turn", () => {
+    const text = getChatMessageText({
+      parts: [
+        { type: "text", text: "Updating the selected block." },
+        { type: "step-start" },
+        { type: "text", text: "" },
+        { type: "text", text: "Done." },
+      ],
+    } as Pick<FlockChatMessage, "parts">);
+
+    expect(text).toBe("Updating the selected block.\n\nDone.");
+  });
+
   it("merges server hydration without duplicating live messages", () => {
     const persisted = [
       message({ id: "user-1", role: "user", text: "Hello" }),

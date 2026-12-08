@@ -108,10 +108,16 @@ export function toPersistedChatMessages(turns: readonly PersistedChatTurn[]): Fl
 }
 
 export function getChatMessageText(message: Pick<FlockChatMessage, "parts">): string {
+  /*
+    Each text part is its own block of prose (one per agent step), so they
+    are kept as separate paragraphs. Joining them bare glued the steps
+    together as "Updating the selected block.Done." once the turn was saved.
+  */
   return message.parts
     .filter((part) => part.type === "text")
     .map((part) => part.text)
-    .join("");
+    .filter((text) => text.length > 0)
+    .join("\n\n");
 }
 
 export function mergePersistedChatMessages(
