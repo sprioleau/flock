@@ -44,8 +44,8 @@
 }
 
 /*
- * Agent presence (approved direction, 2026-12): a 56px pointer in the
- * agent's color, a borderless label pill below-right of the tip and a 2px
+ * Agent presence (approved direction, 2026-12): a 34px pointer in the
+ * agent's color, a borderless label pill tucked into its notch and a 2px
  * outline on the block the agent is working on. All of it is client-derived
  * (presence status + open findings) and glides between sparse logical
  * anchors, never server-rate positions.
@@ -74,23 +74,25 @@
   zoom: var(--presence-unzoom, 1);
 }
 
-/* The tip sits at (8, 7) in the 56px box; shift so it lands on the point. */
+/* The tip sits at (8, 7) of the 56 viewBox drawn at 34px, about (5, 4);
+ * shift so it lands on the point. */
 .flock-persona-cursor__pointer {
   position: absolute;
-  top: -6px;
-  left: -6px;
+  top: -4px;
+  left: -5px;
   display: block;
   overflow: visible;
-  filter: drop-shadow(0 3px 6px rgb(0 0 0 / 0.28));
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.28));
 }
 
-/* Pill below-right of the tip: round(56 * 0.52), round(56 * 0.72). The
+/* Pill tucked into the pointer's notch, (26, 31) of the 56 viewBox at
+ * 34px less the tip shift, so its 6px corner sits in the notch. The
  * restack pass shifts it by --pill-offset-x to stay inside the overlay and
  * by --pill-offset-y so clustered pills never cover each other. */
 .flock-persona-cursor__pill {
   position: absolute;
-  top: 40px;
-  left: 29px;
+  top: 16px;
+  left: 12px;
   display: block;
   transform: translate(var(--pill-offset-x, 0px), var(--pill-offset-y, 0px));
   transition: transform 300ms cubic-bezier(0.45, 0, 0.2, 1);
@@ -99,22 +101,22 @@
 .flock-agent-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 40px;
-  max-width: 420px;
-  padding: 0 16px 0 5px;
+  gap: 5px;
+  height: 24px;
+  max-width: 260px;
+  padding: 0 10px 0 3px;
   /* Round everywhere except the corner the pointer tip touches, which keeps
    * a small playful curve instead of a hard square. The round corners are
-   * half the 40px height, not 999px: with 999px the browser scales every
+   * half the 24px height, not 999px: with 999px the browser scales every
    * radius down to fit and the 6px corner collapses to a square. */
-  border-radius: 6px 20px 20px 20px;
+  border-radius: 6px 12px 12px 12px;
   color: white;
-  font-size: 15px;
-  line-height: 20px;
+  font-size: 11px;
+  line-height: 14px;
   white-space: nowrap;
   box-shadow:
-    0 2px 4px rgb(0 0 0 / 0.14),
-    0 6px 16px rgb(0 0 0 / 0.14);
+    0 1px 2px rgb(0 0 0 / 0.14),
+    0 4px 10px rgb(0 0 0 / 0.14);
 }
 
 .flock-agent-pill__avatar {
@@ -122,8 +124,8 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 18px;
+  height: 18px;
   border-radius: 999px;
   background: white;
 }
@@ -143,8 +145,8 @@
 
 .flock-agent-pill__dot {
   flex-shrink: 0;
-  width: 7px;
-  height: 7px;
+  width: 5px;
+  height: 5px;
   border-radius: 999px;
   background: white;
   animation: flock-agent-pill-pulse 1.2s ease-in-out infinite;

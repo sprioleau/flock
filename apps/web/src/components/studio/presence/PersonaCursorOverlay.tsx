@@ -130,20 +130,20 @@ const PHASE_BY_ACTIVITY: Record<Exclude<PersonaCursorActivity, "hidden">, AgentP
 
 /*
   Pill geometry in screen pixels (pointer-presence.css keeps the same
-  numbers): below-right of the tip, a gap between stacked pills and the
+  numbers): tucked into the pointer's notch, a gap between stacked pills and the
   margin kept from the overlay's right edge before a pill flips left.
 */
-const PILL_OFFSET_LEFT_PX = 29;
-const PILL_OFFSET_TOP_PX = 40;
-const PILL_STACK_GAP_PX = 6;
+const PILL_OFFSET_LEFT_PX = 12;
+const PILL_OFFSET_TOP_PX = 16;
+const PILL_STACK_GAP_PX = 4;
 const PILL_EDGE_MARGIN_PX = 8;
-const PILL_FLIPPED_GAP_PX = 10;
+const PILL_FLIPPED_GAP_PX = 6;
 
 /*
-  The solid part of a 56px pointer, measured from its tip: what another
+  The solid part of a 34px pointer, measured from its tip: what another
   agent's pill must not cover.
 */
-const POINTER_HIT_SIZE_PX = 42;
+const POINTER_HIT_SIZE_PX = 26;
 
 /*
   How far the outline sits outside the block, in screen pixels.

@@ -11,7 +11,7 @@ import { AgentAvatar, type AgentAvatarValue } from "@/components/studio/personas
   motion rule can switch the pulse off in one place.
 */
 
-const AVATAR_SIZE_PX = 22;
+const AVATAR_SIZE_PX = 14;
 
 export function AgentPresencePill({
   name,
