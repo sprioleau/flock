@@ -44,8 +44,9 @@ export interface BlockActionRowProps {
 /*
   Floating action bar on the selected block: grab handle (pointer drag),
   move up / move down / duplicate / save (sections) / delete. No block-type
-  badge here — the left-edge BlockBreadcrumb chip stack is the "what's
-  selected" cue (owner decision). Move = a reorderChildren op on the parent
+  badge here: the block tag beside it (BlockShell's selection header) is the
+  "what's selected" cue. The header positions this row top-right above the
+  block and draws it at screen size, so it carries no positioning itself. Move = a reorderChildren op on the parent
   (adjacent swap); duplicate = a restoreBlocks op carrying a fresh-id clone
   of the subtree (see lib/duplicate-block.ts); delete = a removeBlock op.
   All flow through the store's dispatch (§7 invariant); drops dispatch
@@ -162,7 +163,7 @@ export function BlockActionRow({
 
   return (
     <div
-      className="absolute -top-9 right-0 z-30 flex items-center gap-0.5 rounded-md border bg-background p-0.5 shadow-md"
+      className="flex items-center gap-0.5 rounded-lg border bg-background p-0.5 shadow-md"
       data-testid={`block-actions-${blockId}`}
     >
       {dragHandleRef !== null && (

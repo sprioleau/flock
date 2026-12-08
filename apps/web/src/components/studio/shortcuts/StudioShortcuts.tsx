@@ -10,6 +10,7 @@ import { getPanelPreferences, updatePanelPreferences } from "../panel-preference
 import { QuickAddLayer } from "./QuickAddLayer";
 import { QuickPromptOverlay } from "./QuickPromptOverlay";
 import { STUDIO_SHORTCUTS } from "./shortcut-keys";
+import { useBlockTreeKeyboard } from "./use-block-tree-keyboard";
 import { useHoldToQuickAdd } from "./use-hold-to-quick-add";
 import { useQuickPromptAnchor, type QuickPromptAnchor } from "./use-quick-prompt-anchor";
 
@@ -43,6 +44,12 @@ export function StudioShortcuts() {
   const { theme, setTheme } = useTheme();
   const quickAdd = useHoldToQuickAdd();
   const resolveQuickPromptAnchor = useQuickPromptAnchor();
+  /*
+    Enter / Shift+Enter / arrows walk the block tree (child, parent,
+    siblings). Hand-rolled like hold-A: its guard only fires when focus is
+    on the canvas itself, never in a field, menu, dialog or the text editor.
+  */
+  useBlockTreeKeyboard();
 
   useHotkeys(
     STUDIO_SHORTCUTS.toggleChatPanel.combo,

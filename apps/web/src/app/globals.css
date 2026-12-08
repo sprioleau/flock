@@ -55,6 +55,14 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-canvas-selection: var(--canvas-selection);
+  --color-canvas-selection-foreground: var(--canvas-selection-foreground);
+  --color-canvas-guide: var(--canvas-guide);
+  --color-canvas-drop: var(--canvas-drop);
+  --color-canvas-drop-tint: var(--canvas-drop-tint);
+  --color-canvas-comment: var(--canvas-comment);
+  --color-canvas-comment-foreground: var(--canvas-comment-foreground);
+  --color-canvas-active-draft: var(--canvas-active-draft);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -89,6 +97,23 @@
   --muted: oklch(0.97 0 0);
   --muted-foreground: oklch(0.556 0 0);
   --canvas-dot: rgb(115 115 115 / 28%);
+  /*
+    Canvas chrome tokens. Each state owns one colour so selection, drop
+    targets, comments and agents never read as each other. Outline colours
+    sit on email pixels (which ignore the app theme), so they are the same
+    in both themes. Selection is sky-600 (4.1:1 on white, above the 3:1
+    non-text floor); pointer guides are sky-400; drop targets use the
+    primary indigo plus a tint; comments are amber. The active draft ring is
+    neutral so it never doubles a block selection.
+  */
+  --canvas-selection: oklch(0.588 0.158 241.966);
+  --canvas-selection-foreground: oklch(1 0 0);
+  --canvas-guide: oklch(0.746 0.16 232.661);
+  --canvas-drop: var(--primary);
+  --canvas-drop-tint: color-mix(in oklab, var(--primary) 10%, transparent);
+  --canvas-comment: oklch(0.769 0.188 70.08);
+  --canvas-comment-foreground: oklch(0.279 0.077 45.635);
+  --canvas-active-draft: var(--foreground);
   --accent: oklch(0.93 0.034 272.788);
   --accent-foreground: oklch(0.257 0.09 281.288);
   --destructive: oklch(0.577 0.245 27.325);

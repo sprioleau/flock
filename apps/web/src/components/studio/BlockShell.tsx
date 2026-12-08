@@ -1,13 +1,21 @@
 "use client";
 
-import type { MouseEvent, ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { useDraggable } from "@dnd-kit/core";
 import { LEAF_BLOCK_TYPES, type Block, type BlockType } from "@flock/email-sdk";
-import { getBlockLevelAccent } from "@/lib/block-level-accent";
+import { getBlockPathLabel } from "@/lib/block-display-label";
+import { getBlockOutlineClassName, type BlockOutlineState } from "@/lib/block-level-accent";
 import { useEditorStore } from "@/lib/editor-store";
 import { cn } from "@/lib/utils";
 import { BlockActionRow } from "./BlockActionRow";
-import { BlockBreadcrumb } from "./BlockBreadcrumb";
+import { BLOCK_CHROME_ATTRIBUTE } from "./shortcuts/use-block-tree-keyboard";
 import { BlockSuggestionPill } from "./BlockSuggestionPill";
 import { buildCanvasDraggableId, useCanvasDragStore } from "./dnd/drag-drop-store";
 import { BlockPresenceIndicator } from "./presence/BlockPresenceIndicator";
@@ -53,6 +61,14 @@ export function BlockShell({ block, children, className }: BlockShellProps) {
   const isHoverPreviewed = useEditorStore(
     (state) => state.hoverPreviewBlockId === block.id && state.selectedBlockId !== block.id,
   );
+  /*
+    The selected block's direct parent wears a faint dashed outline, so the
+    container Shift+Enter would climb to is always visible.
+  */
+  const isParentOfSelection = useEditorStore(
+    (state) =>
+      state.selectedBlockId !== null && state.doc[state.selectedBlockId]?.parentId === block.id,
+  );
   const selectBlock = useEditorStore((state) => state.selectBlock);
   const startTextEditing = useEditorStore((state) => state.startTextEditing);
   const documentId = useEditorStore((state) => state.documentId);
@@ -93,10 +109,19 @@ export function BlockShell({ block, children, className }: BlockShellProps) {
   const isInlineEditableBlock = block.type === "text" || block.type === "button";
 
   /*
-    One hue per nesting level (content / column / row / section), shared with
-    the breadcrumb chips so a chip and the outline it points at always match.
+    One outline state at a time, in priority order: a drop landing zone
+    (during a drag the drop target must win), the selection, a breadcrumb
+    hover-preview, the selection's parent, then the pointer guide.
   */
-  const accent = getBlockLevelAccent({ block });
+  const outlineState: BlockOutlineState = isValidDropContainer
+    ? "drop"
+    : isSelected
+      ? "selected"
+      : isHoverPreviewed
+        ? "preview"
+        : isParentOfSelection
+          ? "parent"
+          : "pointer";
 
   const handleClick = (event: MouseEvent) => {
     /*
@@ -145,92 +170,40 @@ export function BlockShell({ block, children, className }: BlockShellProps) {
         "relative",
         isEditingText ? "cursor-auto" : "cursor-pointer",
         /*
-          Selection/hover indicator as an INSIDE-the-bounds ::after overlay
-          (item 25): the active draft frame clips its content
-          (overflow-hidden for the rounded email corners), so an OUTSIDE
-          ring vanished wherever a block touched the email's edges —
-          full-width sections lost their left/right/bottom borders. An inset
-          box-shadow doesn't work either (it paints beneath the block's own
-          opaque background). The pseudo-element draws the border within the
-          block bounds, ABOVE the content, unclippable — all four sides
-          visible for every block type, zero layout shift.
+          The outline is an ::after overlay drawn ABOVE the content (an
+          inset box-shadow would paint under the block's own opaque
+          background) and never shifts layout. Stacking ladder: presence
+          border z-[5] < outline z-[6] < selected shell z-10 (carrying the
+          tag and action row) < cursors z-20 < bubble menu and dnd chrome
+          z-50. Geometry, stroke and colour come from block-level-accent.
         */
-        //
-        /*
-          Outline chrome layering (canvas stacking ladder): presence border
-          z-[5] < OUTLINE ::after z-[6] < selected shell z-10 (carrying the
-          action row + breadcrumb) < cursors z-20 < bubble menu / dnd chrome
-          z-50. The outline must stay BELOW 10: a shell without a z-index
-          creates no stacking context, so its ::after competes canvas-wide —
-          at the old z-20 a hovered section's (or neighboring block's)
-          outline painted straight across the selected block's action row
-          and breadcrumb, which are trapped inside the selected shell's z-10
-          context. Any value in (5, 10) keeps outlines above block content
-          and the presence border while every interactive control on the
-          selected block wins over ALL outline chrome; dialogs/popovers
-          (z-50, portaled to body) still cover everything here.
-        */
-        "after:pointer-events-none after:absolute after:inset-0 after:z-[6] after:transition-colors",
-        /*
-          Outline states, all in THIS block's level colour
-          (block-level-accent). One rule: a SOLID stroke means this block IS
-          the selection, and nothing else on the canvas may wear one — so at
-          most one solid outline exists at a time. Everything merely being
-          looked at is dashed. That covers the chip-hover preview (clicking
-          the chip selects the block, and the same line just goes solid) and
-          the faint pointer hairline, which is NOT one block: `:hover`
-          matches every ancestor containing the pointer, so hovering a leaf
-          dashes its column, its row and its section too.
-
-          Each accent names its own stroke style, so no treatment falls back
-          to the CSS default of `solid`; the only thing added here is the
-          hover WIDTH, kept at 1px so the ancestor chain stays subordinate to
-          the 2px of preview and selection.
-        */
-        isSelected
-          ? cn("z-10", accent.selectedOutlineClassName)
-          : isHoverPreviewed
-            ? accent.hoverPreviewOutlineClassName
-            : cn(accent.pointerOutlineClassName, "hover:after:border"),
+        "after:pointer-events-none after:absolute after:z-[6] after:transition-colors",
+        getBlockOutlineClassName({ block, state: outlineState }),
+        isSelected && "z-10",
         /*
           The source block ghosts while its lifted copy rides the overlay.
         */
         isDragging && "opacity-40",
-        /*
-          Subtle highlight on the container a valid drop would land in. Its
-          identity is the tint — nothing else on the canvas fills — and it
-          declares `dashed` for the same reason everything above does: a
-          drop container is not the selection, and during a drag the
-          selected block is still outlined, so a solid stroke here would put
-          two solid outlines on the canvas at once. Declared LAST so it wins
-          the merge over whichever level treatment ran above it, which also
-          means it must name its own stroke style: without it the container
-          would inherit `solid` from a selected block and `dashed` from any
-          other, i.e. the same state drawn two ways.
-        */
-        isValidDropContainer && "bg-sky-400/10 after:border-2 after:border-dashed after:border-sky-300",
         className,
       )}
     >
       {isSelected && (
         /*
-          Selection chrome in three non-colliding zones: the ancestor chip
-          stack outside the block's left edge (grows downward from its top),
-          the action row floating above the block's top-right, and — only
-          when the live suggestion is about THIS block — the suggestion pill
-          below it. The pill takes the bottom zone precisely because the
-          other two are taken and a narrow block (a button) is narrower than
-          the action row; see BlockSuggestionPill for the full reasoning.
-          It renders itself as null on every other block.
+          Selection chrome in two non-colliding zones: one header row above
+          the block (name tag top-left, action row top-right) and, only when
+          the live suggestion is about THIS block, the suggestion pill below
+          it (see BlockSuggestionPill). The full path lives in the canvas
+          breadcrumb bar, not on the block.
         */
         <>
-          <BlockBreadcrumb blockId={block.id} />
-          <BlockActionRow
-            blockId={block.id}
-            dragHandleRef={isDraggableType && !isEditingText ? setActivatorNodeRef : null}
-            dragListeners={listeners}
-            dragAttributes={attributes}
-          />
+          <BlockSelectionHeader block={block}>
+            <BlockActionRow
+              blockId={block.id}
+              dragHandleRef={isDraggableType && !isEditingText ? setActivatorNodeRef : null}
+              dragListeners={listeners}
+              dragAttributes={attributes}
+            />
+          </BlockSelectionHeader>
           <BlockSuggestionPill blockId={block.id} />
         </>
       )}
@@ -239,6 +212,128 @@ export function BlockShell({ block, children, className }: BlockShellProps) {
       */}
       <BlockPresenceIndicator blockId={block.id} isLocallySelected={isSelected} />
       {children}
+    </div>
+  );
+}
+
+/*
+  Fired on window by DraftFramesCanvas when the canvas zoom changes, so
+  screen-size chrome can re-measure (a zoom change resizes nothing in CSS
+  pixels, so no ResizeObserver sees it).
+*/
+export const CANVAS_ZOOM_CHANGE_EVENT = "flock:canvas-zoom-change";
+
+/*
+  Counter-scales canvas chrome to SCREEN size: the canvas scene is zoomed
+  with CSS zoom (--canvas-zoom), so content inside this transform renders at
+  1 CSS pixel = 1 screen pixel at every zoom level. Width is exactly the
+  block's on-screen width, so the tag lands on the block's left edge and the
+  actions on its right edge.
+*/
+function getScreenSizeStyle(isInside: boolean): CSSProperties {
+  return {
+    transform: "scale(calc(1 / var(--canvas-zoom, 1)))",
+    transformOrigin: isInside ? "top left" : "bottom left",
+    width: "calc(100% * var(--canvas-zoom, 1))",
+  };
+}
+
+/*
+  Whether the header has room ABOVE the block inside the frame (the frame
+  clips its email at the canvas root's top edge). Compared in screen pixels.
+*/
+function getHasRoomAbove({ shell, header }: { shell: HTMLElement; header: HTMLElement }): boolean {
+  const canvasRoot = shell.closest<HTMLElement>("[data-dnd-canvas-root]");
+  if (canvasRoot === null) {
+    return true;
+  }
+  const roomAbove = shell.getBoundingClientRect().top - canvasRoot.getBoundingClientRect().top;
+  return header.getBoundingClientRect().height <= roomAbove;
+}
+
+/*
+  The header row on the selected block: the block-name tag (sentence case,
+  12px semibold, selection fill) on the left and the action row on the
+  right, both at screen size. It sits 8px above the block's top edge, which
+  clears the selection stroke on leaves (drawn 4px outside the block). On a
+  block too narrow for both, the action row moves to its own line above the
+  tag (still right-aligned). When the frame's top edge would clip it (the
+  first block, or a narrow block at low zoom), it moves inside the block's
+  top edge instead.
+*/
+function BlockSelectionHeader({ block, children }: { block: Block; children: ReactNode }) {
+  const label = useEditorStore((state) => getBlockPathLabel({ block, doc: state.doc }));
+  const anchorRef = useRef<HTMLDivElement | null>(null);
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const [isInside, setIsInside] = useState(false);
+
+  useLayoutEffect(() => {
+    const anchor = anchorRef.current;
+    const row = rowRef.current;
+    const shell = anchor?.parentElement ?? null;
+    if (anchor === null || row === null || shell === null) {
+      return;
+    }
+    function measure(): void {
+      if (row !== null && shell !== null) {
+        setIsInside(!getHasRoomAbove({ shell, header: row }));
+      }
+    }
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    observer.observe(shell);
+    window.addEventListener(CANVAS_ZOOM_CHANGE_EVENT, measure);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener(CANVAS_ZOOM_CHANGE_EVENT, measure);
+      window.removeEventListener("resize", measure);
+    };
+  }, [label]);
+
+  return (
+    <div
+      ref={anchorRef}
+      className={cn(
+        "pointer-events-none absolute z-30 h-0",
+        /*
+          A section's header spans the email content width, like its
+          outline, not the full-bleed band.
+        */
+        block.type === "section"
+          ? "inset-x-[max(0px,calc(50%-var(--email-content-width,600px)/2))]"
+          : "inset-x-0",
+        isInside ? "top-0" : "bottom-full",
+      )}
+      data-testid={`block-selection-header-${block.id}`}
+      data-placement={isInside ? "inside" : "above"}
+      {...{ [BLOCK_CHROME_ATTRIBUTE]: "" }}
+      /*
+        A fast double-click on the chrome must not reach the shell's
+        double-click-to-edit handler.
+      */
+      onDoubleClick={(event) => event.stopPropagation()}
+    >
+      <div
+        ref={rowRef}
+        className={cn(
+          "absolute left-0 flex items-end justify-end gap-x-2 gap-y-1",
+          isInside ? "top-0 flex-wrap px-2 pt-2" : "bottom-0 flex-wrap-reverse pb-2",
+        )}
+        style={getScreenSizeStyle(isInside)}
+      >
+        <span
+          className={cn(
+            "mr-auto inline-flex h-[26px] shrink-0 select-none items-center rounded-[7px] bg-canvas-selection px-2 text-xs font-semibold text-canvas-selection-foreground shadow-sm",
+            !isInside && "-ml-1",
+          )}
+          data-testid={`block-tag-${block.id}`}
+        >
+          {label}
+        </span>
+        <div className="pointer-events-auto shrink-0">{children}</div>
+      </div>
     </div>
   );
 }

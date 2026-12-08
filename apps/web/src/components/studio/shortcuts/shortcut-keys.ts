@@ -19,6 +19,14 @@ export const STUDIO_SHORTCUTS = {
   cycleTheme: { combo: "mod+shift+l", label: "Switch theme" },
   quickAddBlock: { combo: "a", label: "Quick-add a block (hold + hover the draft)" },
   toggleCommentsMode: { combo: "c", label: "Toggle comment mode" },
+  /*
+    Block tree navigation (Figma style). Bound by useBlockTreeKeyboard, not
+    react-hotkeys-hook: it needs a stricter guard than the library offers.
+  */
+  selectChildBlock: { combo: "enter", label: "Select the first block inside" },
+  selectParentBlock: { combo: "shift+enter", label: "Select the block around it" },
+  selectNextBlock: { combo: "arrowdown", label: "Select the next block" },
+  selectPreviousBlock: { combo: "arrowup", label: "Select the previous block" },
 } as const satisfies Record<string, { combo: string; label: string }>;
 
 export type StudioShortcutId = keyof typeof STUDIO_SHORTCUTS;
@@ -56,8 +64,12 @@ const APPLE_KEY_GLYPHS: Record<string, string> = {
   shift: "⇧",
   backslash: "\\",
   slash: "/",
-  enter: "↵",
+  enter: "⏎",
   escape: "esc",
+  arrowup: "↑",
+  arrowdown: "↓",
+  arrowleft: "←",
+  arrowright: "→",
 };
 
 const NON_APPLE_KEY_NAMES: Record<string, string> = {
@@ -72,6 +84,10 @@ const NON_APPLE_KEY_NAMES: Record<string, string> = {
   slash: "/",
   enter: "Enter",
   escape: "Esc",
+  arrowup: "↑",
+  arrowdown: "↓",
+  arrowleft: "←",
+  arrowright: "→",
 };
 
 /*

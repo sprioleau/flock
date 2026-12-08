@@ -75,6 +75,12 @@ export function DraftGroupSection({
         onMoveGroup={onMoveGroup}
         isMoveUpDisabled={isMoveUpDisabled}
         isMoveDownDisabled={isMoveDownDisabled}
+        /*
+          Group headers are UI, not email content: CSS zoom divided by the
+          scene's --canvas-zoom keeps them at their 12px and 14px roles at
+          every canvas zoom.
+        */
+        style={{ zoom: "calc(1 / var(--canvas-zoom, 1))" }}
       />
       <div
         className="flex min-h-32 w-max min-w-full flex-row items-start gap-16"

@@ -40,12 +40,22 @@ export const PREVIEW_FRAME_WIDTH_PX = EDITOR_FRAME_DESKTOP_WIDTH_PX;
 /*
   The selected frame needs to read at a glance from across the canvas. Keep
   this shared so editor and preview shells cannot drift into ambiguous states.
+  The active ring is NEUTRAL (the canvas active-draft token, i.e. the
+  foreground): a coloured ring sat next to block selection and agent
+  outlines and read as a second selection.
 */
 export function getDraftFrameSelectionClassName(isActive: boolean): string {
   return isActive
-    ? "border-primary ring-2 ring-primary/90 shadow-lg shadow-primary/15"
+    ? "border-canvas-active-draft ring-1 ring-canvas-active-draft shadow-lg"
     : "border-border ring-1 ring-black/5 shadow-sm dark:ring-white/10";
 }
+
+/*
+  Canvas chrome that must read at UI size at every zoom (frame labels, group
+  headers): CSS zoom divided by the scene's --canvas-zoom cancels the scene
+  zoom for this subtree while still reserving the right amount of layout.
+*/
+export const CANVAS_SCREEN_SIZE_STYLE = { zoom: "calc(1 / var(--canvas-zoom, 1))" } as const;
 
 /*
   The single selection region for a draft. Keeping the label and email body
@@ -189,9 +199,17 @@ export function DraftFrameLabel({
       });
   }
 
+  /*
+    The label row is the frame card's header: frame surface colour (so the
+    dot grid never shows through between name and menu) and screen-size
+    type at every zoom.
+  */
   if (isRenaming) {
     return (
-      <div className="flex h-8 shrink-0 items-center px-2 py-1">
+      <div
+        className="flex h-8 shrink-0 items-center rounded-t-lg bg-background px-2 py-1"
+        style={CANVAS_SCREEN_SIZE_STYLE}
+      >
         <input
           value={nameInput}
           onChange={(event) => setNameInput(event.target.value)}
@@ -216,8 +234,11 @@ export function DraftFrameLabel({
   }
 
   return (
-    <div className="shrink-0 px-2 py-1">
-      <div className="flex h-6 items-center">
+    <div
+      className="shrink-0 rounded-t-lg border-b bg-background px-2 py-1"
+      style={CANVAS_SCREEN_SIZE_STYLE}
+    >
+      <div className="flex h-6 items-center gap-1.5">
         <button
           type="button"
           onClick={onActivate}

@@ -4,6 +4,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
@@ -30,6 +31,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { getActiveEditorStore } from "@/lib/editor-store";
+import { CANVAS_ZOOM_CHANGE_EVENT } from "../BlockShell";
 import { cn } from "@/lib/utils";
 import { useGenerationTargetDocumentId } from "../chat/agent-status";
 import { useCanvasDragStore } from "../dnd/drag-drop-store";
@@ -473,6 +475,13 @@ export function DraftFramesCanvas({
       cancelCanvasPan(event.currentTarget);
       return;
     }
+    /*
+      With a block selected the arrows walk its siblings instead
+      (useBlockTreeKeyboard), so they must not also pan the canvas.
+    */
+    if (event.key.startsWith("Arrow") && getActiveEditorStore().getState().selectedBlockId !== null) {
+      return;
+    }
     const delta = event.shiftKey ? CANVAS_KEYBOARD_PAN_PX * 2 : CANVAS_KEYBOARD_PAN_PX;
     const scrollTargetByKey: Record<string, { left: number; top: number }> = {
       ArrowLeft: { left: -delta, top: 0 },
@@ -493,6 +502,14 @@ export function DraftFramesCanvas({
       isSpacePressedRef.current = false;
     }
   }
+
+  /*
+    Screen-size canvas chrome (the selected block's header) re-measures
+    whether it fits above its block when the zoom changes.
+  */
+  useEffect(() => {
+    window.dispatchEvent(new Event(CANVAS_ZOOM_CHANGE_EVENT));
+  }, [zoomPercent]);
 
   /*
     Bring the newly activated frame into view. Depends on `drafts` too: on a
@@ -635,7 +652,17 @@ export function DraftFramesCanvas({
           <div
             ref={canvasSceneRef}
             className="flex w-max min-w-max flex-col gap-16 p-16"
-            style={{ zoom: zoomPercent / 100 }}
+            style={
+              {
+                zoom: zoomPercent / 100,
+                /*
+                  Read by canvas chrome that must stay at screen size
+                  (block tag, outlines, frame labels, group headers, pins):
+                  they divide by it to undo the scene zoom.
+                */
+                "--canvas-zoom": zoomPercent / 100,
+              } as CSSProperties
+            }
             data-canvas-scene
             data-canvas-pan-region
           >

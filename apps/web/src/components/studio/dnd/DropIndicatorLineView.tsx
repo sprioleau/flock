@@ -19,7 +19,7 @@ export function DropIndicatorLineView({ line }: { line: DropIndicatorLine }) {
           The 1px halo separates the line from busy content beneath; the
           background token keeps it chrome-colored in both themes.
         */
-        "pointer-events-none fixed z-50 rounded-full bg-sky-500 shadow-[0_0_0_1px_var(--background)]",
+        "pointer-events-none fixed z-50 rounded-full bg-canvas-drop shadow-[0_0_0_1px_var(--background)]",
         isVertical ? "w-1 -translate-x-1/2" : "h-1 -translate-y-1/2",
       )}
       style={{

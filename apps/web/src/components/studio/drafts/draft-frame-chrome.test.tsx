@@ -65,15 +65,15 @@ describe("draft frame selection chrome", () => {
     expect(selected.match(/data-draft-selected="true"/g)).toHaveLength(1);
     expect(selected).toContain("Launch note");
     expect(selected).toContain("Email body");
-    expect(selected.match(/border-primary/g)).toHaveLength(1);
-    expect(selected).not.toContain("outline-primary");
+    expect(selected.match(/border-canvas-active-draft/g)).toHaveLength(1);
+    expect(selected).not.toMatch(/(?:border|ring|outline)-primary/);
   });
 
   it("does not outline an inactive draft region", () => {
     const unselected = renderSelectionRegion(false);
 
     expect(unselected).toContain('data-draft-selected="false"');
-    expect(unselected).not.toContain("border-primary");
+    expect(unselected).not.toContain("canvas-active-draft");
   });
 
   it("does not put subject, preview, or comma-separated audience inputs above a draft", () => {
@@ -88,8 +88,15 @@ describe("draft frame selection chrome", () => {
   it("keeps the title inset from the shared selection outline", () => {
     const markup = renderLabel(true);
 
-    expect(markup).toMatch(/^<div class="shrink-0 px-2 py-1">/);
+    expect(markup).toMatch(/^<div class="shrink-0 [^"]*px-2 py-1"/);
     expect(markup).not.toMatch(/class="[^"]*(?:border|outline|ring)-primary[^"]*"/);
+  });
+
+  it("draws the title row at screen size on the frame surface", () => {
+    const markup = renderLabel(false);
+
+    expect(markup).toContain("bg-background");
+    expect(markup).toContain("zoom:calc(1 / var(--canvas-zoom, 1))");
   });
 
   it("keeps draft actions in the same inset title row without adding selection chrome", () => {

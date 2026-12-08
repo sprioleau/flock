@@ -1,4 +1,4 @@
-import type { Block, BlockType } from "@flock/email-sdk";
+import type { Block, BlockId, BlockType, EmailDocument } from "@flock/email-sdk";
 
 /*
   Display labels per block type — always full words, never abbreviated or truncated.
@@ -29,4 +29,23 @@ export function getBlockDisplayLabel({ block }: { block: Block }): string {
     return "Logo";
   }
   return BLOCK_TYPE_LABELS[block.type];
+}
+
+/*
+  Label for a block as one step in a path (the canvas breadcrumb bar and the
+  block tag), where position matters: a row holding several columns reads
+  "Columns", and each of its columns reads "Column 2" style by position.
+  A single-column row and its column keep the plain "Row" and "Column".
+*/
+export function getBlockPathLabel({ block, doc }: { block: Block; doc: EmailDocument }): string {
+  if (block.type === "row" && block.childrenIds.length > 1) {
+    return "Columns";
+  }
+  if (block.type === "column" && block.parentId !== null) {
+    const siblingIds: readonly BlockId[] = doc[block.parentId]?.childrenIds ?? [];
+    if (siblingIds.length > 1) {
+      return `Column ${siblingIds.indexOf(block.id) + 1}`;
+    }
+  }
+  return getBlockDisplayLabel({ block });
 }

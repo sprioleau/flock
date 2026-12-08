@@ -6,7 +6,6 @@ import {
   type BlockId,
   type BlockType,
 } from "@flock/email-sdk";
-import { getBlockLevelAccent } from "@/lib/block-level-accent";
 import { createDefaultColumnsPreset, createDefaultSection } from "./block-defaults";
 
 /*
@@ -17,11 +16,11 @@ import { createDefaultColumnsPreset, createDefaultSection } from "./block-defaul
   is where the real bugs live, because `cn` is tailwind-merge and a later
   conflicting class silently deletes an earlier one.
 
-  Three things are load-bearing here:
-  - each block outlines itself in ITS OWN level's colour;
-  - selected is SOLID, a chip-hover preview is DASHED, and selection wins;
-  - the drag-and-drop container highlight is a SEPARATE feature and still
-    survives the merge intact on top of any level colour.
+  Load-bearing here:
+  - exactly one outline state per block, in priority order (drop target,
+    selection, breadcrumb preview, the selection's parent, pointer guide);
+  - only the selection is SOLID, and each state has its own token;
+  - the pointer guide shows on the innermost hovered block only.
 */
 
 interface EditorStubState {
@@ -44,6 +43,7 @@ vi.mock("@/lib/editor-store", () => ({
   useEditorStore: (selector: (state: unknown) => unknown) =>
     selector({
       ...editorState,
+      doc: stubDoc,
       documentId: "doc_aaaa",
       selectBlock: vi.fn(),
       startTextEditing: vi.fn(),
@@ -85,7 +85,6 @@ vi.mock("@dnd-kit/core", () => ({
   Selection chrome and presence chrome are their own components' business.
 */
 vi.mock("./BlockActionRow", () => ({ BlockActionRow: () => null }));
-vi.mock("./BlockBreadcrumb", () => ({ BlockBreadcrumb: () => null }));
 vi.mock("./BlockSuggestionPill", () => ({ BlockSuggestionPill: () => null }));
 vi.mock("./presence/BlockPresenceIndicator", () => ({ BlockPresenceIndicator: () => null }));
 
@@ -115,6 +114,15 @@ const column = requireBlock("column");
 const leaf = requireBlock("spacer");
 const everyLevel = [leaf, column, row, section];
 
+/*
+  The shell reads the document only to know whether it is the selection's
+  parent, so the stub carries the preset's tree.
+*/
+const stubDoc: Record<string, Block> = vi.hoisted(() => ({}));
+for (const block of [section, ...preset.blocks]) {
+  stubDoc[block.id] = block;
+}
+
 interface ElementWithProps extends ReactElement {
   props: Record<string, unknown>;
 }
@@ -132,28 +140,26 @@ beforeEach(() => {
 });
 
 describe("the selected block", () => {
-  it("outlines itself SOLID in its own level's colour", () => {
+  it("is the only block with a SOLID stroke, in the selection token", () => {
     for (const block of everyLevel) {
       editorState.selectedBlockId = block.id;
-      const accent = getBlockLevelAccent({ block });
       const className = shellClassName(block);
-      expect(className).toContain(`after:border-${accent.hue}-500`);
       expect(className).toContain("after:border-solid");
-      expect(className).not.toContain("after:border-dashed");
+      expect(className).toContain("after:border-canvas-selection");
+      for (const other of everyLevel.filter((candidate) => candidate !== block)) {
+        expect(shellClassName(other)).not.toContain("after:border-solid");
+      }
     }
   });
 
-  it("gives the four levels four different outlines", () => {
-    const outlines = everyLevel.map((block) => {
-      editorState.selectedBlockId = block.id;
-      return shellClassName(block);
-    });
-    expect(new Set(outlines).size).toBe(4);
+  it("draws a leaf's outline outside its bounds so the stroke clears the glyphs", () => {
+    editorState.selectedBlockId = leaf.id;
+    expect(shellClassName(leaf)).toContain("after:inset-[calc(-4px/var(--canvas-zoom,1))]");
   });
 
-  it("keeps the content block on the sky blue it has always used", () => {
-    editorState.selectedBlockId = leaf.id;
-    expect(shellClassName(leaf)).toContain("after:border-sky-500");
+  it("clips a section's outline to the email content width", () => {
+    editorState.selectedBlockId = section.id;
+    expect(shellClassName(section)).toContain("var(--email-content-width");
   });
 
   it("raises itself to z-10 so its chrome sits above every outline", () => {
@@ -162,93 +168,65 @@ describe("the selected block", () => {
   });
 });
 
-describe("the chip-hover preview", () => {
-  it("outlines the previewed ancestor DASHED, in that ancestor's colour", () => {
-    for (const block of [column, row, section]) {
-      editorState.selectedBlockId = leaf.id;
-      editorState.hoverPreviewBlockId = block.id;
-      const accent = getBlockLevelAccent({ block });
-      const className = shellClassName(block);
-      expect(className).toContain("after:border-dashed");
-      expect(className).toContain(`after:border-${accent.hue}-500`);
-    }
-  });
-
-  it("differs from the selected outline ONLY in stroke style", () => {
-    /*
-      Clicking the chip must not make the outline move, resize, or recolour.
-    */
+describe("the selection's parent", () => {
+  it("wears a faint dashed outline in the selection colour", () => {
     editorState.selectedBlockId = leaf.id;
-    editorState.hoverPreviewBlockId = section.id;
-    const previewed = shellClassName(section);
-
-    editorState.hoverPreviewBlockId = null;
-    editorState.selectedBlockId = section.id;
-    const selected = shellClassName(section);
-
-    expect(previewed.replace("dashed", "solid")).toBe(selected.replace(" z-10", ""));
+    const parent = stubDoc[leaf.parentId ?? ""]!;
+    const className = shellClassName(parent);
+    expect(className).toContain("after:border-dashed");
+    expect(className).toContain("after:border-canvas-selection/55");
   });
 
-  it("never dashes the block that is ALSO the selection", () => {
-    /*
-      A stale preview id must not downgrade the real selection's outline.
-    */
-    editorState.selectedBlockId = section.id;
-    editorState.hoverPreviewBlockId = section.id;
-    const className = shellClassName(section);
-    expect(className).toContain("after:border-solid");
-    expect(className).not.toContain("after:border-dashed");
-  });
-
-  it("leaves every OTHER block on the faint pointer hairline", () => {
+  it("is not drawn on grandparents", () => {
     editorState.selectedBlockId = leaf.id;
-    editorState.hoverPreviewBlockId = section.id;
-    const className = shellClassName(row);
-    expect(className).toContain("hover:after:border");
-    expect(className).toContain(`after:border-${getBlockLevelAccent({ block: row }).hue}-300`);
-    expect(className).not.toContain("after:border-2");
+    expect(shellClassName(row)).not.toContain("after:border-canvas-selection");
   });
 });
 
-describe("the drag-and-drop container highlight", () => {
-  it("still paints its own sky tint and stroke on a valid drop container", () => {
+describe("the breadcrumb hover-preview", () => {
+  it("dashes the previewed ancestor in the selection colour", () => {
+    editorState.selectedBlockId = leaf.id;
+    editorState.hoverPreviewBlockId = section.id;
+    const className = shellClassName(section);
+    expect(className).toContain("after:border-dashed");
+    expect(className).toContain("after:border-canvas-selection");
+  });
+
+  it("never downgrades the block that is ALSO the selection", () => {
+    editorState.selectedBlockId = section.id;
+    editorState.hoverPreviewBlockId = section.id;
+    expect(shellClassName(section)).toContain("after:border-solid");
+  });
+});
+
+describe("the pointer guide", () => {
+  it("shows only on the innermost hovered block", () => {
+    const className = shellClassName(row);
+    expect(className).toContain("after:border-canvas-guide");
+    expect(className).toContain("[&:hover:not(:has([data-block-id]:hover))]:after:border-");
+    expect(className).not.toContain("hover:after:border ");
+  });
+});
+
+describe("the drop target", () => {
+  it("gets its own token and tint, distinct from hover and selection", () => {
     dragState.dropContainerId = column.id;
     const className = shellClassName(column);
-    expect(className).toContain("bg-sky-400/10");
-    expect(className).toContain("after:border-sky-300");
+    expect(className).toContain("bg-canvas-drop-tint");
+    expect(className).toContain("after:border-canvas-drop");
+    expect(className).not.toContain("after:border-canvas-guide");
   });
 
-  it("survives tailwind-merge on an ORANGE row — the level colour must not eat it", () => {
-    /*
-      Rows are a likely drop target and are now orange, so this is the pair
-      most at risk: `cn` drops earlier conflicting classes, and the drop
-      highlight is declared LAST precisely so it wins during a drag.
-    */
-    dragState.dropContainerId = row.id;
-    const className = shellClassName(row);
-    expect(className).toContain("bg-sky-400/10");
-    expect(className).toContain("after:border-sky-300");
-    expect(className).not.toContain("after:border-orange-300");
-    expect(className).not.toContain("after:border-orange-500");
-  });
-
-  it("wins over a SELECTED block's outline, exactly as it did before", () => {
+  it("wins over a selected container during a drag", () => {
     dragState.dropContainerId = section.id;
     editorState.selectedBlockId = section.id;
     const className = shellClassName(section);
-    expect(className).toContain("after:border-sky-300");
-    expect(className).not.toContain("after:border-fuchsia-500");
+    expect(className).toContain("after:border-canvas-drop");
+    expect(className).not.toContain("after:border-solid");
   });
 
   it("stays off every block that is not the drop target", () => {
     dragState.dropContainerId = column.id;
-    expect(shellClassName(row)).not.toContain("bg-sky-400/10");
-  });
-
-  it("stays off entirely when nothing is being dragged", () => {
-    dragState.dropContainerId = null;
-    for (const block of everyLevel) {
-      expect(shellClassName(block)).not.toContain("bg-sky-400/10");
-    }
+    expect(shellClassName(row)).not.toContain("bg-canvas-drop-tint");
   });
 });

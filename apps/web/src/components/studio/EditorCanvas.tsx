@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import { PlusIcon } from "lucide-react";
 import { inflate, resolveRootBlockStyles, ROOT_BLOCK_ID } from "@flock/email-sdk";
 import { Button } from "@/components/ui/button";
@@ -73,10 +73,26 @@ export function EditorCanvas() {
     >
       <div
         className={cn(
-          "relative mx-auto flex min-h-full flex-col pt-10 transition-[width] duration-200",
+          "relative mx-auto flex min-h-full flex-col transition-[width] duration-200",
           viewport === "mobile" ? "w-[375px] shadow-lg" : "w-full",
         )}
-        style={{ backgroundColor: rootStyles.emailBackgroundColor }}
+        style={
+          {
+            backgroundColor: rootStyles.emailBackgroundColor,
+            /*
+              Headroom for the selected block's screen-size header (name tag
+              and action row, about 36px on screen): 48 screen pixels at any
+              zoom, never less than the old 40px, so the frame's clip never
+              cuts the header off the first block.
+            */
+            paddingTop: "max(40px, calc(48px / var(--canvas-zoom, 1)))",
+            /*
+              Section outlines clip to the email content width, not the
+              full-bleed band (block-level-accent).
+            */
+            "--email-content-width": `${rootStyles.contentWidth}px`,
+          } as CSSProperties
+        }
         data-viewport={viewport}
         data-dnd-canvas-root
         /*

@@ -355,7 +355,7 @@ function ExistingBlockDragGhost({
   }
   return (
     <div
-      className="email-canvas cursor-grabbing overflow-hidden rounded-sm bg-background/95 opacity-90 shadow-2xl ring-2 ring-sky-400"
+      className="email-canvas cursor-grabbing overflow-hidden rounded-sm bg-background/95 opacity-90 shadow-2xl ring-2 ring-canvas-drop"
       data-testid="drag-overlay-ghost"
     >
       <DragGhost blockId={dragSource.blockId} doc={doc} globals={globals} />

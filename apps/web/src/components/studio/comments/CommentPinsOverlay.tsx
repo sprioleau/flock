@@ -70,7 +70,7 @@ export function CommentPinsOverlay() {
     }
     const nextPositions = new Map<string, { left: number; top: number }>();
     for (const comment of comments) {
-      const position = resolvePointerPosition({ pointer: comment.anchor, overlayElement });
+      const position = resolvePinPosition({ anchor: comment.anchor, overlayElement });
       if (position !== null) {
         nextPositions.set(comment.commentId, position);
       }
@@ -118,6 +118,53 @@ export function CommentPinsOverlay() {
 }
 
 /*
+  On-screen width reserved for a pin when clamping it inside the frame.
+*/
+const PIN_SCREEN_WIDTH_PX = 32;
+
+/*
+  Where a pin's tail sits, in the overlay's OWN (unzoomed) pixels: the
+  overlay lives inside the zoomed canvas scene, so screen-space rect deltas
+  are divided by the measured scale before they become left/top.
+
+  Block-anchored pins sit on the block's top-right corner, outside its text
+  (a pin at the click point covered the copy it was about), clamped so the
+  frame's clip never cuts the pin off. Draft-level pins keep their
+  resolved canvas position.
+*/
+function resolvePinPosition({
+  anchor,
+  overlayElement,
+}: {
+  anchor: CommentThread["anchor"];
+  overlayElement: HTMLElement;
+}): { left: number; top: number } | null {
+  const overlayRect = overlayElement.getBoundingClientRect();
+  const scale =
+    overlayElement.offsetWidth > 0 ? overlayRect.width / overlayElement.offsetWidth : 1;
+  if (anchor.blockId !== null) {
+    const canvasRoot = overlayElement.closest<HTMLElement>("[data-dnd-canvas-root]");
+    const blockElement = (canvasRoot ?? document).querySelector<HTMLElement>(
+      `[data-block-id="${CSS.escape(anchor.blockId)}"]`,
+    );
+    if (blockElement === null) {
+      return null;
+    }
+    const blockRect = blockElement.getBoundingClientRect();
+    if (blockRect.width <= 0 || blockRect.height <= 0) {
+      return null;
+    }
+    const maxLeft = overlayElement.offsetWidth - PIN_SCREEN_WIDTH_PX / scale;
+    return {
+      left: Math.min((blockRect.right - overlayRect.left) / scale, maxLeft),
+      top: (blockRect.top - overlayRect.top) / scale,
+    };
+  }
+  const position = resolvePointerPosition({ pointer: anchor, overlayElement });
+  return position === null ? null : { left: position.left / scale, top: position.top / scale };
+}
+
+/*
   One pin + its thread popover.
 */
 function CommentPin({
@@ -141,22 +188,36 @@ function CommentPin({
 
   return (
     <Popover open={isThreadOpen} onOpenChange={onThreadOpenChange}>
-      <PopoverTrigger
-        aria-label={`Open comment thread${
-          comment.context.blockType !== undefined ? ` on ${comment.context.blockType}` : ""
-        }`}
-        className={
-          "pointer-events-auto absolute flex h-6 min-w-6 -translate-y-full cursor-pointer items-center " +
-          "justify-center gap-0.5 rounded-full rounded-bl-none border border-background bg-sky-500 px-1 " +
-          "text-[10px] font-semibold text-white shadow-md transition-transform hover:scale-110 " +
-          "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        }
-        style={{ left: position.left, top: position.top }}
-        data-testid={`comment-pin-${comment.commentId}`}
-      >
-        <MessageCircleIcon className="size-3.5" aria-hidden />
-        {replyCount > 0 && <span>{replyCount + 1}</span>}
-      </PopoverTrigger>
+      {/*
+        Zero-size anchor at the pin's tail point; the pin hangs up and to the
+        right of it at SCREEN size (scale undoes the canvas zoom around the
+        tail, so the tail never drifts off its corner).
+      */}
+      <div className="absolute size-0" style={{ left: position.left, top: position.top }}>
+        <div
+          className="absolute bottom-0 left-0"
+          style={{
+            transform: "scale(calc(1 / var(--canvas-zoom, 1)))",
+            transformOrigin: "bottom left",
+          }}
+        >
+          <PopoverTrigger
+            aria-label={`Open comment thread${
+              comment.context.blockType !== undefined ? ` on ${comment.context.blockType}` : ""
+            }`}
+            className={
+              "pointer-events-auto flex h-6 min-w-6 cursor-pointer items-center justify-center gap-0.5 " +
+              "rounded-full rounded-bl-none border border-background bg-canvas-comment px-1 text-xs " +
+              "font-semibold text-canvas-comment-foreground shadow-md transition-transform hover:scale-110 " +
+              "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            }
+            data-testid={`comment-pin-${comment.commentId}`}
+          >
+            <MessageCircleIcon className="size-3.5" aria-hidden />
+            {replyCount > 0 && <span>{replyCount + 1}</span>}
+          </PopoverTrigger>
+        </div>
+      </div>
       <PopoverContent className="w-80" data-testid="comment-thread-popover">
         <CommentThreadView
           comment={comment}

@@ -19,6 +19,7 @@ import { PresenceProvider } from "@/lib/presence";
 import { getOrCreateSessionId } from "@/lib/session";
 import { BrandOnboardingGate } from "./brand-kit/BrandOnboardingGate";
 import { ChatPanel } from "./chat/ChatPanel";
+import { CanvasBreadcrumbBar } from "./canvas-breadcrumb/CanvasBreadcrumbBar";
 import { CanvasCornerDock } from "./CanvasCornerDock";
 import { AgentReviewPrompt } from "./demo-brands/AgentReviewPrompt";
 import { DemoRunPanel } from "./demo/DemoRunPanel";
@@ -262,6 +263,13 @@ export function StudioShell() {
             <HistoryPanel />
           </StudioToolbar>
           <DraftFramesCanvas onActivateDraft={switchToDraft} />
+          {/*
+            TEMPORARY mount of the canvas breadcrumb bar; to be folded into
+            one bottom lane with the floating canvas pills.
+          */}
+          <div className="shrink-0" data-testid="canvas-bottom-lane-breadcrumb">
+            <CanvasBreadcrumbBar />
+          </div>
           {/*
             The /demo narration, docked over the canvas. Inside <main> on
             purpose: a viewport-fixed bar would cover either the chat panel
