@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useConvex } from "convex/react";
+import posthog from "posthog-js";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -486,6 +487,10 @@ export function DraftSelector({
         : computeNextDraftName({ existingNames });
     const sessionId = getOrCreateSessionId();
     setIsGenerationPending(true);
+    posthog.capture("ai_draft_generation_started", {
+      mode,
+      has_direction: direction.trim().length > 0,
+    });
 
     const run = async (): Promise<void> => {
       const { documentId } = await convexClient.mutation(api.documents.createDocument, {
@@ -629,6 +634,7 @@ export function DraftSelector({
         ...(activeDraft?.groupId === undefined ? {} : { groupId: activeDraft.groupId }),
       })
       .then(({ documentId }) => {
+        posthog.capture("draft_created");
         onActivateDraft(documentId);
       })
       .catch((error: unknown) => {

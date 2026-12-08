@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import posthog from "posthog-js";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -77,6 +78,7 @@ export function LoginPanel() {
         });
         return;
       }
+      posthog.capture("magic_link_requested");
       setState({ status: "sent" });
     } catch {
       setState({
@@ -98,6 +100,7 @@ export function LoginPanel() {
         });
         return;
       }
+      posthog.capture("anonymous_session_started");
       router.push(STUDIO_PATH);
     } catch {
       setState({

@@ -12,6 +12,7 @@ import { chargeCreditForRequest } from "@/lib/auth/credits";
 import { hasOwnerOverride } from "@/lib/auth/owner-override";
 import { selectIsMockForced } from "@/lib/demo/mock-authority";
 import { createTraceId } from "@/lib/observability/log";
+import { logToPostHog } from "@/lib/observability/posthog-logs";
 import { resolveIsDemoDocument } from "./demo-document";
 import { createChatErrorLogger } from "./errors";
 import { createMockChatModel, readMockIntentText } from "./mock-model";
@@ -165,11 +166,22 @@ export async function POST(request: Request) {
   */
   const charge = await chargeCreditForRequest({ request, isMockRun: isUsingMockModel });
   if (!charge.isAllowed) {
+    logToPostHog("warn", {
+      body: "chat_turn_rejected_out_of_credits",
+      attributes: { trace_id: traceId, model_id: modelId },
+      flush: true,
+    });
     return Response.json(
       { error: "out_of_credits", message: charge.message },
       { status: 429 },
     );
   }
+
+  logToPostHog("info", {
+    body: "chat_turn_started",
+    attributes: { trace_id: traceId, model_id: modelId, is_mock: isUsingMockModel },
+    flush: true,
+  });
 
   const stream = createUIMessageStream<FlockChatMessage>({
     /*

@@ -2,6 +2,7 @@
 
 import { api } from "@convex/_generated/api";
 import { useQuery } from "convex/react";
+import posthog from "posthog-js";
 import { useCallback, useState } from "react";
 import { getOrCreateSessionId } from "@/lib/session";
 import { authClient } from "./auth-client";
@@ -148,6 +149,9 @@ export function useFlockAuth(): {
   */
   const signOut = useCallback(async () => {
     await authClient.signOut();
+    if (posthog.__loaded) {
+      posthog.reset();
+    }
     window.location.assign("/");
   }, []);
 

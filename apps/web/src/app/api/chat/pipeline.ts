@@ -15,11 +15,15 @@ import {
 import type { FlockChatMessage } from "@/lib/chat-contract";
 import { extractValidationIssues, hashIdentifier, logRecord } from "@/lib/observability/log";
 import {
-  createModelTelemetry,
   logToolInputRejected,
   logToolInputUnrepaired,
+  telemetryIntegrationsFor,
   type ModelTelemetryContext,
 } from "@/lib/observability/model-telemetry";
+import {
+  POSTHOG_INCLUDED_RUNTIME_CONTEXT,
+  toPostHogSessionId,
+} from "@/lib/observability/posthog-ai";
 import { createChatErrorLogger } from "./errors";
 import {
   MAX_MODEL_CALL_RETRIES,
@@ -254,7 +258,7 @@ export function createToolCallRepairer({
         maxRetries: MAX_MODEL_CALL_RETRIES,
         telemetry: {
           functionId: repairTelemetryContext.operation,
-          integrations: [createModelTelemetry(repairTelemetryContext)],
+          integrations: telemetryIntegrationsFor(repairTelemetryContext),
         },
       });
 
@@ -464,13 +468,23 @@ async function runSinglePassPipeline(input: ChatPipelineInput): Promise<void> {
     maxRetries: MAX_MODEL_CALL_RETRIES,
     stopWhen: stepCountIs(MAX_STEP_COUNT),
     /*
+      PostHog AI Observability: the signed-in person (the same Better Auth id the
+      browser identifies with; absent for anonymous callers) and the chat thread
+      as the session, so one conversation's turns group together.
+    */
+    runtimeContext: {
+      distinctId: verifiedCaller.isVerified ? verifiedCaller.ownerId : undefined,
+      sessionId: toPostHogSessionId(threadId),
+    },
+    /*
       Every provider round-trip inside this streamText — including the ones
       the tool loop makes on later steps — emits flock.model.call /
       flock.model.failed through here.
     */
     telemetry: {
       functionId: telemetryContext.operation,
-      integrations: [createModelTelemetry(telemetryContext)],
+      integrations: telemetryIntegrationsFor(telemetryContext),
+      includeRuntimeContext: POSTHOG_INCLUDED_RUNTIME_CONTEXT,
     },
     repairToolCall: createToolCallRepairer({
       model: modelWithTransientOverloadRetry,

@@ -4,8 +4,10 @@ import {
   ConvexBetterAuthProvider,
   type AuthClient,
 } from "@convex-dev/better-auth/react";
-import { ConvexProvider, type ConvexReactClient } from "convex/react";
+import { api } from "@convex/_generated/api";
+import { ConvexProvider, useQuery, type ConvexReactClient } from "convex/react";
 import { usePathname } from "next/navigation";
+import posthog from "posthog-js";
 import { useEffect, type ReactNode } from "react";
 import { authClient } from "./auth-client";
 import { isAuthEnabled, STUDIO_PATH } from "./config";
@@ -44,9 +46,39 @@ export function FlockAuthProvider({
   return (
     <ConvexBetterAuthProvider client={client} authClient={providerAuthClient}>
       <EditorEntrySignIn />
+      <PostHogIdentify />
       {children}
     </ConvexBetterAuthProvider>
   );
+}
+
+/*
+  Tells PostHog who the user is, once per identity.
+
+  Reads the same server-verified identity as useFlockAuth (api.auth.getCurrentUser),
+  so every sign-in path — anonymous entry, magic-link callback, a claim that
+  upgrades an anonymous user — is covered at this one seam instead of at each
+  login handler. The distinct id is the Better Auth user's id (stable across
+  claiming an anonymous account); email and name are person properties only,
+  and an anonymous user's placeholder email is never sent. Logout calls
+  posthog.reset() in useFlockAuth.signOut.
+*/
+function PostHogIdentify() {
+  const user = useQuery(api.auth.getCurrentUser, {});
+  const userId = user?.id;
+  const isAnonymous = user?.isAnonymous === true;
+  const email = user?.email;
+  const name = user?.name;
+  useEffect(() => {
+    if (!userId || !posthog.__loaded) {
+      return;
+    }
+    posthog.identify(userId, {
+      is_anonymous: isAnonymous,
+      ...(isAnonymous ? {} : { email, name }),
+    });
+  }, [userId, isAnonymous, email, name]);
+  return null;
 }
 
 /*

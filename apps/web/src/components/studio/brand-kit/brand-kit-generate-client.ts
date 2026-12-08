@@ -1,4 +1,5 @@
 import type { Id } from "@convex/_generated/dataModel";
+import posthog from "posthog-js";
 
 /*
   The ONE client-side call to POST /api/brand-kit/generate (the website
@@ -33,8 +34,11 @@ export async function generateBrandKitFromUrl({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ url, sessionId }),
     });
-    return (await response.json()) as BrandKitGenerationStartResult;
+    const result = (await response.json()) as BrandKitGenerationStartResult;
+    posthog.capture("brand_kit_generation_requested", { is_ok: result.isOk });
+    return result;
   } catch {
+    posthog.capture("brand_kit_generation_requested", { is_ok: false });
     return { isOk: false, message: UNREACHABLE_MESSAGE };
   }
 }

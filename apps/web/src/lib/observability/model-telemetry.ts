@@ -6,6 +6,7 @@ import {
   summarizeError,
   truncateJson,
 } from "./log";
+import { posthogTelemetryIntegrations } from "./posthog-ai";
 
 /**
  * ONE record per LLM provider call, everywhere, without hand-instrumenting
@@ -204,12 +205,25 @@ export function createModelTelemetry(context: ModelTelemetryContext): Telemetry 
 */
 export function modelTelemetryFor(context: ModelTelemetryContext): {
   functionId: string;
-  integrations: [Telemetry];
+  integrations: Telemetry[];
 } {
   return {
     functionId: context.operation,
-    integrations: [createModelTelemetry(context)],
+    integrations: telemetryIntegrationsFor(context),
   };
+}
+
+/*
+  This app's own log integration plus PostHog AI Observability. Per-call
+  `integrations` REPLACE the globally registered ones (see posthog-ai.ts), so
+  PostHog has to be listed here for these calls to reach it. Mock runs never
+  call a provider and are not sent to PostHog.
+*/
+export function telemetryIntegrationsFor(context: ModelTelemetryContext): Telemetry[] {
+  return [
+    createModelTelemetry(context),
+    ...(context.isMock ? [] : posthogTelemetryIntegrations()),
+  ];
 }
 
 /*

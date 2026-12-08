@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chat, useChat } from "@ai-sdk/react";
+import posthog from "posthog-js";
 import {
   DefaultChatTransport,
   isStaticToolUIPart,
@@ -1754,6 +1755,10 @@ export function useFlockChat(): FlockChat {
       typed message is unchanged.
     */
     const generationRequest = takeGenerationRequest();
+    posthog.capture("chat_message_sent", {
+      is_brand_kit_request: brandKitIntent !== null && generationRequest === null,
+      is_ai_draft_request: generationRequest !== null,
+    });
     if (brandKitIntent !== null && generationRequest === null && sessionId !== null) {
       /*
         An explicit brand-kit request is a product workflow, not an ordinary
