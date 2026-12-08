@@ -36,8 +36,7 @@ describe("BrandKitChatArtifact", () => {
     expect(markup).toContain("group-hover/artifact");
     expect(markup.match(/bg-white object-cover/g)).toHaveLength(5);
     expect(markup).toContain("left-1/2 top-9");
-    expect(markup).toContain("flex h-4 overflow-hidden rounded-b-lg");
-    expect(markup).not.toContain("flex h-8 overflow-hidden rounded-b-lg");
+    expect(markup).toContain('class="flex h-4 overflow-hidden"');
     expect(markup).toContain('aria-label="Brand kit scan progress"');
     expect(markup).toContain("Opened the website");
     expect(markup).toContain("Found the visual identity");
@@ -60,5 +59,29 @@ describe("BrandKitChatArtifact", () => {
     expect(markup).toContain("Add a brand kit based on acme.test");
     expect(markup).toContain("Found the visual identity");
     expect(markup).toContain('aria-label="Brand kit scan progress"');
+  });
+
+  it("points to the brand with an icon rather than a text arrow", () => {
+    const markup = renderToStaticMarkup(
+      <BrandKitChatArtifact
+        job={{ sourceUrl: "https://acme.test/", status: "succeeded", step: "complete" }}
+        brandKit={{ ...MOCK_BRAND_KIT, name: "Acme" }}
+      />,
+    );
+
+    expect(markup).toMatch(/View your brand<svg[^>]*lucide-arrow-up-right/);
+    expect(markup).not.toContain("\u2197");
+  });
+
+  it("leaves out the brand image area when the scan found no images", () => {
+    const markup = renderToStaticMarkup(
+      <BrandKitChatArtifact
+        job={{ sourceUrl: "https://acme.test/", status: "succeeded", step: "complete" }}
+        brandKit={{ ...MOCK_BRAND_KIT, name: "Acme", sourceImages: [] }}
+      />,
+    );
+
+    expect(markup).toContain('aria-label="Brand color palette"');
+    expect(markup).not.toContain('aria-label="Representative brand images"');
   });
 });

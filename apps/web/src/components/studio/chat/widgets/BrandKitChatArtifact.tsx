@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- verified external brand assets have arbitrary hosts */
 
-import { PaletteIcon, TriangleAlertIcon } from "lucide-react";
+import { ArrowUpRightIcon, PaletteIcon, TriangleAlertIcon } from "lucide-react";
 import type { BrandKit } from "@/lib/brand-kit";
 import { getBrandKitPalette } from "@/lib/brand-kit";
 import { requestUiSurfaceOpen } from "@/lib/ui-surfaces";
@@ -107,34 +107,41 @@ export function BrandKitChatArtifact({
           onClick={() => requestUiSurfaceOpen("brand-kit")}
           aria-label={`Open ${brandKit.name} brand kit`}
         >
-          <div className="flex items-center gap-2 px-3 pt-3">
-            {brandKit.logoUrl !== undefined && (
-              <img src={brandKit.logoUrl} alt="" className="size-8 rounded-md object-contain" />
-            )}
-            <span className="truncate text-sm font-semibold">{brandKit.name}</span>
-          </div>
-          <div className="grid grid-cols-3 gap-1.5 px-3 pt-2">
-            <IdentityImage label="Logo" url={brandKit.logoUrl} />
-            <IdentityImage label="Favicon" url={brandKit.faviconUrl} />
-            <IdentityImage label="Social card" url={brandKit.socialImageUrl} />
-          </div>
-          {sourceImages.length > 0 && (
-            <div className="relative h-36 overflow-hidden" aria-label="Representative brand images">
-              {sourceImages.map((image, index) => (
-                <img
-                  key={image.url}
-                  src={image.url}
-                  alt={image.alt ?? `Brand image ${index + 1}`}
-                  className={cn(
-                    "absolute size-[74px] rounded-xl border-2 border-background bg-white object-cover shadow-md",
-                    "transition-all duration-300 ease-out hover:-translate-y-1.5 hover:scale-105 hover:z-50",
-                    IMAGE_POSITIONS[index],
-                  )}
-                />
-              ))}
+          {/*
+            One spacing step (12px) between every row and around the edges,
+            so the name, the identity images, any brand images and the color
+            bar never crowd each other.
+          */}
+          <div className="flex flex-col gap-3 p-3">
+            <div className="flex items-center gap-2">
+              {brandKit.logoUrl !== undefined && (
+                <img src={brandKit.logoUrl} alt="" className="size-8 rounded-md object-contain" />
+              )}
+              <span className="truncate text-sm font-semibold">{brandKit.name}</span>
             </div>
-          )}
-          <div className="flex h-4 overflow-hidden rounded-b-lg" aria-label="Brand color palette">
+            <div className="grid grid-cols-3 gap-1.5">
+              <IdentityImage label="Logo" url={brandKit.logoUrl} />
+              <IdentityImage label="Favicon" url={brandKit.faviconUrl} />
+              <IdentityImage label="Social card" url={brandKit.socialImageUrl} />
+            </div>
+            {sourceImages.length > 0 && (
+              <div className="relative h-36 overflow-hidden" aria-label="Representative brand images">
+                {sourceImages.map((image, index) => (
+                  <img
+                    key={image.url}
+                    src={image.url}
+                    alt={image.alt ?? `Brand image ${index + 1}`}
+                    className={cn(
+                      "absolute size-[74px] rounded-xl border-2 border-background bg-white object-cover shadow-md",
+                      "transition-all duration-300 ease-out hover:-translate-y-1.5 hover:scale-105 hover:z-50",
+                      IMAGE_POSITIONS[index],
+                    )}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="flex h-4 overflow-hidden" aria-label="Brand color palette">
             {palette.map((swatch) => (
               <span
                 key={swatch.color}
@@ -144,8 +151,9 @@ export function BrandKitChatArtifact({
               />
             ))}
           </div>
-          <p className="px-3 py-2 text-xs font-medium text-muted-foreground group-hover/artifact:text-foreground">
-            View your brand ↗
+          <p className="flex items-center gap-1 p-3 text-xs font-medium text-muted-foreground group-hover/artifact:text-foreground">
+            View your brand
+            <ArrowUpRightIcon aria-hidden="true" className="size-3.5" />
           </p>
         </button>
       ) : null}
