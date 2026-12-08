@@ -34,7 +34,7 @@ describe("agent picker list", () => {
   });
 
   it("falls back to capability and review cadence when an agent has no description", () => {
-    expect(getPersonaListMetadata(PERSONA, null)).toBe("advisory · checks every 60s");
+    expect(getPersonaListMetadata(PERSONA, null)).toBe("advisory · checks about once a minute");
   });
 
   it("marks the selected list item while keeping selection and enablement controls accessible", () => {

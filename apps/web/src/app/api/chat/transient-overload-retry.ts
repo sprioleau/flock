@@ -32,10 +32,18 @@ export function isTransientOverloadError(error: unknown): boolean {
   }
 
   const statusCode = error.statusCode;
+  /*
+    A rate limit is NEVER transient here. 429 means the shared quota ran out
+    (or our budget guessed wrong about it), and retrying it only spends more
+    of what ran out. Checked before the capacity-message test because a
+    quota error's text often says "try again later" too.
+  */
+  if (statusCode === 429 || /quota|rate.?limit|resource.?exhausted/i.test(readErrorMessage(error))) {
+    return false;
+  }
   const hasTransientStatus =
     statusCode === 408 ||
     statusCode === 425 ||
-    statusCode === 429 ||
     statusCode === 500 ||
     statusCode === 502 ||
     statusCode === 503 ||

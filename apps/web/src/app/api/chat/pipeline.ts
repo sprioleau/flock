@@ -37,6 +37,7 @@ import { resolveVerifiedCaller } from "./verified-caller";
 import { buildSystemContext } from "./system-context";
 import { buildChatTools } from "./tools";
 import { wrapModelWithTransientOverloadRetry } from "./transient-overload-retry";
+import { wrapModelWithBudget } from "@/lib/model-budget";
 
 /**
  * The chat pipeline (Phase 3.2) — natural language in, streamed validated
@@ -451,9 +452,16 @@ async function runSinglePassPipeline(input: ChatPipelineInput): Promise<void> {
     ? convertedMessages
     : [...convertedMessages, { role: "user", content: documentContext }];
 
+  /*
+    Real models go through the shared model budget (lib/model-budget.ts) on
+    EVERY provider round trip: each tool-loop step and each repair re-ask
+    reserves one token at chat priority. The budget sits INSIDE the overload
+    retry, so a retried 503 pays for its second attempt too. A denied call
+    throws a rate-limit error that is never retried.
+  */
   const modelWithTransientOverloadRetry = isUsingMockModel
     ? model
-    : wrapModelWithTransientOverloadRetry(model);
+    : wrapModelWithTransientOverloadRetry(wrapModelWithBudget(model, { priority: "chat" }));
 
   const result = streamText({
     model: modelWithTransientOverloadRetry,

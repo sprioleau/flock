@@ -25,6 +25,7 @@ function buildFinding(overrides: Record<string, unknown> = {}) {
     description: "The long hard-sell label clashes with the email's warm voice.",
     targetBlockNames: [LONG_LABEL],
     targetBlockIds: ["btn_t9u0"],
+    suggestedPrompt: "Make the button label match the friendly tone of the rest of the email.",
     ...overrides,
   };
 }
@@ -48,11 +49,24 @@ describe("runnerOutputSchema (long-label reliability)", () => {
     expect(result.success).toBe(true);
   });
 
-  it("still enforces the structural counts (empty targetBlockNames rejected)", () => {
-    const result = runnerOutputSchema.safeParse({
-      findings: [buildFinding({ targetBlockNames: [] })],
+  it("accepts more findings than one run used to allow, so an obedient model never fails the run", () => {
+    /*
+      Regression: findings.max(4) beside "two per agent" across eight agents
+      turned a valid answer into a 502. Counts are capped after parsing now.
+    */
+    const findings = Array.from({ length: 16 }, (_, index) =>
+      buildFinding({ title: `Finding ${index}`, targetBlockIds: ["a", "b", "c", "d", "e", "f", "g"] }),
+    );
+    expect(runnerOutputSchema.safeParse({ findings }).success).toBe(true);
+  });
+
+  it("only lets an edit name a real editable property", () => {
+    const withInventedProperty = runnerOutputSchema.safeParse({
+      findings: [
+        buildFinding({ proposedEdits: [{ blockId: "btn_t9u0", property: "fontWeight", value: "700" }] }),
+      ],
     });
-    expect(result.success).toBe(false);
+    expect(withInventedProperty.success).toBe(false);
   });
 });
 
@@ -69,9 +83,20 @@ describe("runnerOutputSchema (suggestedPrompt — main-agent handoff)", () => {
     expect(result.success).toBe(true);
   });
 
-  it("accepts a finding without the field (older/edit-carrying findings)", () => {
-    const parsed = runnerOutputSchema.parse({ findings: [buildFinding()] });
-    expect(parsed.findings[0]!.suggestedPrompt).toBeUndefined();
+  it("requires the handoff prompt even on findings that carry edits", () => {
+    /*
+      An edit can still fail its dry-run; the prompt is what keeps the
+      downgraded finding actionable.
+    */
+    const result = runnerOutputSchema.safeParse({
+      findings: [
+        buildFinding({
+          suggestedPrompt: undefined,
+          proposedEdits: [{ blockId: "btn_t9u0", property: "align", value: "center" }],
+        }),
+      ],
+    });
+    expect(result.success).toBe(false);
   });
 
   it("accepts an over-long suggestedPrompt (same no-hard-cap reliability rule)", () => {
@@ -205,11 +230,5 @@ describe("truncateFindingProse", () => {
     });
     const truncated = truncateFindingProse(parsed.findings[0]!);
     expect(truncated.proposedCopyEdits).toEqual([{ blockId: "txt_a1b2", text: longRewrite }]);
-  });
-
-  it("leaves suggestedPrompt absent when the model omitted it (no undefined key)", () => {
-    const parsed = runnerOutputSchema.parse({ findings: [buildFinding()] });
-    const truncated = truncateFindingProse(parsed.findings[0]!);
-    expect("suggestedPrompt" in truncated).toBe(false);
   });
 });

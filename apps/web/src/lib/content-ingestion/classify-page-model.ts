@@ -1,6 +1,7 @@
 import { google } from "@ai-sdk/google";
 import { generateObject } from "ai";
 import { createTraceId } from "@/lib/observability/log";
+import { wrapModelWithBudget } from "@/lib/model-budget";
 import { modelTelemetryFor } from "@/lib/observability/model-telemetry";
 import { pageClassificationSchema, type ClassifyFn } from "./classify-page";
 
@@ -31,11 +32,8 @@ const CLASSIFICATION_MODEL_ID = "gemini-3.5-flash-lite";
   latency is wildly variable and not driven by prompt size — the page that
   failed twice at 30s and 60s answered in 5.1s on a third attempt.
 
-  The budget has to cover a retry, and that is the part worth writing down:
-  `AbortSignal.timeout()` is created ONCE and shared by both attempts, so it is
-  a budget for the whole operation rather than per try. At 30s, a first attempt
-  that takes 25 seconds leaves the retry five, which is not a retry. 60s leaves
-  room for one slow attempt and a second go.
+  There is one attempt and no retry (see maxRetries below), so this budget is
+  all for that attempt: 60s covers the slow tail measured above.
 
   Overrunning even this is not a failure: the caller's deterministic floor
   returns a real answer built from what the scrape already knows.
@@ -60,7 +58,11 @@ export function createPageClassifier({ isMockRun }: { isMockRun: boolean }): Cla
   }
   return async ({ prompt }) => {
     const { object } = await generateObject({
-      model: google(CLASSIFICATION_MODEL_ID),
+      /*
+        Chat priority: the classifier runs inside a person's chat turn, so it
+        draws from the same shared budget as the turn that asked for it.
+      */
+      model: wrapModelWithBudget(google(CLASSIFICATION_MODEL_ID), { priority: "chat" }),
       schema: pageClassificationSchema,
       prompt,
       abortSignal: AbortSignal.timeout(CLASSIFICATION_TIMEOUT_MS),
@@ -70,10 +72,12 @@ export function createPageClassifier({ isMockRun }: { isMockRun: boolean }): Cla
         isMock: false,
       }),
       /*
-        One retry only — the free-tier quota is small and shared with the chat
-        agent, so a quota failure would otherwise be retried into the ground.
+        No retries. The free-tier quota is small and shared with the chat
+        agent, and the SDK counts a 429 as retryable, so any retry here would
+        spend more of exactly what ran out. A failed call falls back to the
+        caller's deterministic floor.
       */
-      maxRetries: 1,
+      maxRetries: 0,
       providerOptions: {
         google: { thinkingConfig: { thinkingLevel: "minimal" } },
       },

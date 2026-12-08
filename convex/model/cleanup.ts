@@ -470,6 +470,27 @@ export async function deleteDocumentCascade({
   }
 
   /*
+    5a. Failed-check notes (one per agent at most) and the email's agent
+    budget stamp. Small and bounded, deleted with the findings for the same
+    reason: nothing else would ever remove them.
+  */
+  const runFailureRows = await ctx.db
+    .query("personaRunFailures")
+    .withIndex("by_documentId", (q) => q.eq("documentId", documentId))
+    .collect();
+  const agentBudgetRow = await ctx.db
+    .query("modelBudget")
+    .withIndex("by_key", (q) => q.eq("key", `agent-email:${documentId}`))
+    .unique();
+  for (const row of [...runFailureRows, ...(agentBudgetRow !== null ? [agentBudgetRow] : [])]) {
+    if (budget.remaining <= 0) {
+      return { isComplete: false };
+    }
+    await ctx.db.delete(row._id);
+    budget.remaining -= 1;
+  }
+
+  /*
     5b. Comment threads placed on this document (comments mode) — bounded
     like findings (a canvas holds at most a couple hundred), and deleted
     BEFORE the document row for the same resumability reason.

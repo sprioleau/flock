@@ -81,7 +81,7 @@ describe("selectSeededFinding", () => {
     expect(selectSeededFinding({ doc: edited, personaSlug: STYLING_RECOMMENDER })).not.toBeNull();
   });
 
-  it("every seeded finding composes into an applyable op and offers no chat handoff", () => {
+  it("every seeded finding composes into an applyable op, with a chat handoff only as fallback", () => {
     /*
       Ops-first is the whole point (convex/schema.ts personaFindings: ops
       carry the fix, suggestedPrompt is the fallback when they cannot). A
@@ -97,7 +97,11 @@ describe("selectSeededFinding", () => {
         proposedCopyEdits: finding?.proposedCopyEdits,
       });
       expect(ops?.length).toBeGreaterThan(0);
-      expect(finding?.suggestedPrompt).toBeUndefined();
+      /*
+        Always present in the model's shape; the route shows it only when
+        the edits cannot be applied (normalize-findings.ts).
+      */
+      expect(finding?.suggestedPrompt).toEqual(expect.any(String));
     }
   });
 

@@ -34,6 +34,7 @@ import {
   validatePersonaMarkdown,
   type PersonaFormModel,
 } from "@/lib/personas/parse-persona-markdown";
+import { formatCheckFrequency } from "@/lib/personas/check-frequency";
 import { getOrCreateSessionId } from "@/lib/session";
 import { AgentAvatar, type AgentAvatarValue } from "./AgentAvatar";
 import {
@@ -129,7 +130,7 @@ export function PersonaPickerDialog({ isOpen, onOpenChange }: PersonaPickerDialo
           <aside className="flex min-h-0 min-w-0 flex-col border-b sm:border-b-0 sm:border-r">
             <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
               <p className="text-xs font-medium text-muted-foreground">Your agents</p>
-              <span className="text-[10px] tabular-nums text-muted-foreground">
+              <span className="text-xs tabular-nums text-muted-foreground">
                 {personas?.length ?? 0}
               </span>
             </div>
@@ -165,9 +166,14 @@ export function PersonaPickerDialog({ isOpen, onOpenChange }: PersonaPickerDialo
               <div className="border-t p-3">
                 <Button
                   type="button"
-                  variant={isCreateFormOpen ? "secondary" : "outline"}
+                  variant="outline"
                   size="sm"
                   className="w-full gap-1.5"
+                  /*
+                    No pressed fill (a style no other button uses): the open
+                    form is shown by the right pane's own heading instead.
+                  */
+                  aria-expanded={isCreateFormOpen}
                   onClick={() => setIsCreateFormOpen((current) => !current)}
                   data-testid="persona-create-button"
                 >
@@ -183,7 +189,7 @@ export function PersonaPickerDialog({ isOpen, onOpenChange }: PersonaPickerDialo
               <p className="mt-1 text-sm text-muted-foreground">
                 {isCreateFormOpen
                   ? "Create a teammate with a focused job and clear review guidelines."
-                  : "Choose an agent to review its behavior, properties, and enablement."}
+                  : "Choose an agent to see what it checks and how often."}
               </p>
               {!isCreateFormOpen && selectedPersona !== null && (
                 <div
@@ -199,7 +205,7 @@ export function PersonaPickerDialog({ isOpen, onOpenChange }: PersonaPickerDialo
                   <h3 className="min-w-0 truncate text-base font-medium">
                     {selectedPersona.name}
                   </h3>
-                  <span className="rounded-full border px-1.5 py-px text-[10px] text-muted-foreground">
+                  <span className="rounded-full border px-1.5 py-px text-xs text-muted-foreground">
                     {selectedPersona.capabilityMode}
                   </span>
                   {editingPersonaSlug !== selectedPersona.slug && (
@@ -271,10 +277,10 @@ function PersonasPausedToggle() {
         <p className="text-xs font-medium">
           {arePersonasPaused ? "Recommendations paused" : "Recommendations active"}
         </p>
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {arePersonasPaused
-            ? "Agents stay enabled but make no API calls until you resume."
-            : "Pause to conserve API credits — agents stay enabled, nothing runs."}
+            ? "Agents stay on but stop checking until you resume."
+            : "Pause all agents. They stay on but stop checking until you resume."}
         </p>
       </div>
       <Button
@@ -323,7 +329,7 @@ export function getPersonaListMetadata(
   persona: Pick<PersonaPayload, "capabilityMode" | "cooldownSeconds">,
   description: string | null,
 ): string {
-  return description ?? `${persona.capabilityMode} · checks every ${persona.cooldownSeconds}s`;
+  return description ?? `${persona.capabilityMode} · ${formatCheckFrequency(persona.cooldownSeconds).toLowerCase()}`;
 }
 
 export function PersonaRow({ persona, isEnabled, isSelected, onSelect }: PersonaRowProps) {
@@ -350,14 +356,21 @@ export function PersonaRow({ persona, isEnabled, isSelected, onSelect }: Persona
           aria-label={`Edit ${persona.name}`}
           aria-current={isSelected ? "true" : undefined}
         >
-          <div className="flex items-center gap-2">
-            <p className="min-w-0 truncate text-sm font-medium">{persona.name}</p>
-            <span className="rounded-full border px-1.5 py-px text-[10px] text-muted-foreground">
+          {/*
+            The name gets the whole first line; the pills sit on the line
+            below beside the description, and the DESCRIPTION is what
+            truncates. Pills beside the name used to cut it to "Tone P…".
+          */}
+          <p className="truncate text-sm font-medium" title={persona.name}>
+            {persona.name}
+          </p>
+          <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+            <span className="shrink-0 rounded-full border px-1.5 py-px text-xs text-muted-foreground">
               {persona.capabilityMode}
             </span>
             {isCustomized && (
               <span
-                className="rounded-full border border-primary/30 bg-primary/10 px-1.5 py-px text-[10px] text-primary"
+                className="shrink-0 rounded-full border border-primary/30 bg-primary/10 px-1.5 py-px text-xs text-primary"
                 data-testid={`persona-customized-badge-${persona.slug}`}
               >
                 customized
@@ -365,16 +378,16 @@ export function PersonaRow({ persona, isEnabled, isSelected, onSelect }: Persona
             )}
             {isUserCreated && (
               <span
-                className="rounded-full border border-primary/30 bg-primary/10 px-1.5 py-px text-[10px] text-primary"
+                className="shrink-0 rounded-full border border-primary/30 bg-primary/10 px-1.5 py-px text-xs text-primary"
                 data-testid={`persona-created-badge-${persona.slug}`}
               >
                 created by you
               </span>
             )}
+            <p className="min-w-0 truncate text-xs text-muted-foreground" title={metadata}>
+              {metadata}
+            </p>
           </div>
-          <p className="mt-0.5 truncate text-xs text-muted-foreground" title={metadata}>
-            {metadata}
-          </p>
         </button>
         <PersonaToggle slug={persona.slug} name={persona.name} isEnabled={isEnabled} />
       </div>
@@ -517,9 +530,9 @@ const PERSONA_MARKDOWN_COMPONENTS: Components = {
       {children}
     </code>
   ),
-  p: ({ children }) => <p className="text-[11px] leading-relaxed text-muted-foreground">{children}</p>,
-  ul: ({ children }) => <ul className="ml-4 list-disc space-y-0.5 text-[11px] text-muted-foreground">{children}</ul>,
-  ol: ({ children }) => <ol className="ml-4 list-decimal space-y-0.5 text-[11px] text-muted-foreground">{children}</ol>,
+  p: ({ children }) => <p className="text-xs leading-relaxed text-muted-foreground">{children}</p>,
+  ul: ({ children }) => <ul className="ml-4 list-disc space-y-0.5 text-xs text-muted-foreground">{children}</ul>,
+  ol: ({ children }) => <ol className="ml-4 list-decimal space-y-0.5 text-xs text-muted-foreground">{children}</ol>,
 };
 
 export function PersonaMarkdown({ text }: { text: string }) {
@@ -577,15 +590,15 @@ export function PersonaDefinitionView({
       )}
       {model.sections.map((section) => (
         <div key={section.heading}>
-          <p className="text-[11px] font-medium text-foreground/80">{section.heading}</p>
+          <p className="text-xs font-medium text-foreground">{section.heading}</p>
           <div className="mt-0.5">
             <PersonaMarkdown text={section.content} />
           </div>
         </div>
       ))}
-      <p className="text-[10px] text-muted-foreground/70">
-        {getEagernessLabel(persona.cooldownSeconds)} reviewer — checks in about every{" "}
-        {persona.cooldownSeconds}s.
+      <p className="text-xs text-muted-foreground">
+        {getEagernessLabel(persona.cooldownSeconds)} reviewer.{" "}
+        {formatCheckFrequency(persona.cooldownSeconds)}.
       </p>
     </div>
   );
@@ -789,7 +802,7 @@ function PersonaEditForm({
           <Label htmlFor={`${fieldIdBase}-raw`} className="text-xs">
             Advanced
           </Label>
-          <p className="text-[10px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             This definition has a custom format the form can&apos;t display — edit it directly.
           </p>
           <Textarea
@@ -805,7 +818,7 @@ function PersonaEditForm({
       )}
       <p
         className={cn(
-          "text-right text-[10px] tabular-nums",
+          "text-right text-xs tabular-nums",
           serialized.length > MAX_PERSONA_MARKDOWN_LENGTH
             ? "text-destructive"
             : "text-muted-foreground",
@@ -843,7 +856,7 @@ function PersonaEditForm({
         </p>
       )}
       {!isCustomized && (
-        <p className="text-[10px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Built-in agents stay pristine — saving creates your own copy that replaces it here.
         </p>
       )}
@@ -913,9 +926,11 @@ function StructuredPersonaFields({
           />
         </div>
         <div className="space-y-1">
-          <Label className="text-xs">Eagerness</Label>
+          <Label id={`${fieldIdBase}-eagerness-label`} className="text-xs">
+            Eagerness
+          </Label>
           <div className="flex h-8 items-center gap-2">
-            <span className="text-[10px] text-muted-foreground select-none">Relaxed</span>
+            <span className="text-xs text-muted-foreground select-none">Relaxed</span>
             <Slider
               value={getEagernessPosition(effectiveCooldownSeconds)}
               onValueChange={(position) =>
@@ -928,13 +943,13 @@ function StructuredPersonaFields({
               min={0}
               max={EAGERNESS_COOLDOWN_STOPS_SECONDS.length - 1}
               step={1}
-              aria-label="Eagerness"
+              aria-labelledby={`${fieldIdBase}-eagerness-label`}
               data-testid={`persona-form-eagerness-${testIdSuffix}`}
             />
-            <span className="text-[10px] text-muted-foreground select-none">Eager</span>
+            <span className="text-xs text-muted-foreground select-none">Eager</span>
           </div>
-          <p className="text-[10px] text-muted-foreground/70">
-            checks every ~{effectiveCooldownSeconds}s
+          <p className="text-xs text-muted-foreground">
+            {formatCheckFrequency(effectiveCooldownSeconds)}
           </p>
         </div>
       </div>
@@ -1177,7 +1192,7 @@ function PersonaCreateForm({ sessionId, onClose }: PersonaCreateFormProps) {
       />
       <p
         className={cn(
-          "text-right text-[10px] tabular-nums",
+          "text-right text-xs tabular-nums",
           serialized.length > MAX_PERSONA_MARKDOWN_LENGTH
             ? "text-destructive"
             : "text-muted-foreground",

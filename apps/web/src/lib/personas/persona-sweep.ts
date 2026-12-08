@@ -19,8 +19,10 @@ import { recordPersonaRunStart } from "./persona-run-clock";
   - Single-flight across every "Check now" button (module-level flag exposed
     via useIsPersonaSweepInFlight) — one batched Gemini call at most; the
     route's per-document in-flight guard is the server backstop.
-  - Stamps the run clock for the swept personas so the facepile popover's
-    "checks again" countdown reflects the manual run too.
+  - Stamps the run clock for the swept personas, ON SUCCESS ONLY, so the
+    facepile popover's "checks again" countdown reflects the manual run. A
+    failed sweep stamps nothing: the route records the failure and the
+    agent's card offers Try again (retryPersonaCheck below).
 
   Findings land in Convex exactly like an ambient run's (the route persists
   them; reactive queries deliver them to every tab), and the status
@@ -105,9 +107,6 @@ export async function requestPersonaSweep({
   notifyListeners();
   try {
     const nowMs = Date.now();
-    for (const slug of personaSlugs) {
-      recordPersonaRunStart({ documentId, slug, atMs: nowMs });
-    }
     const response = await fetch("/api/personas", {
       method: "POST",
       headers: {
@@ -128,6 +127,11 @@ export async function requestPersonaSweep({
       console.warn("[personas] manual sweep failed:", payload.message);
       return { isOk: false };
     }
+    if (payload.skippedReason === undefined) {
+      for (const slug of personaSlugs) {
+        recordPersonaRunStart({ documentId, slug, atMs: nowMs });
+      }
+    }
     return { isOk: true, ...(payload.skippedReason !== undefined ? { skippedReason: payload.skippedReason } : {}) };
   } catch (error) {
     console.warn("[personas] manual sweep failed:", error);
@@ -136,4 +140,20 @@ export async function requestPersonaSweep({
     isSweepInFlight = false;
     notifyListeners();
   }
+}
+
+/*
+  "Try again" on a failed check: re-run that one agent now. The same request
+  as its "Check now" button (a manual sweep), named for what the person
+  pressed. A success clears the failure note in every tab; another failure
+  replaces it with the new reason.
+*/
+export function retryPersonaCheck({
+  documentId,
+  personaSlug,
+}: {
+  documentId: string;
+  personaSlug: string;
+}): Promise<SweepResult> {
+  return requestPersonaSweep({ documentId, personaSlugs: [personaSlug] });
 }

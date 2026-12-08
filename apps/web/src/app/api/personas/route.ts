@@ -1,15 +1,13 @@
 import { google } from "@ai-sdk/google";
-import {
-  generateDocumentOutline,
-  SYSTEM_STATIC,
-} from "@flock/agent";
-import { ROOT_BLOCK_ID, type EmailDocument, type Operation } from "@flock/email-sdk";
+import { generateDocumentOutline } from "@flock/agent";
+import type { EmailDocument } from "@flock/email-sdk";
 import { generateObject } from "ai";
 import { ConvexHttpClient } from "convex/browser";
 import type { FunctionReturnType } from "convex/server";
 import { z } from "zod";
 import { api } from "@convex/_generated/api";
 import { chargeCreditForRequest } from "@/lib/auth/credits";
+import { reserveModelBudget } from "@/lib/model-budget";
 import { MOCK_MODEL_HEADER, MODEL_RESPONSE_HEADER } from "@/lib/chat-contract";
 import { selectIsMockForced } from "@/lib/demo/mock-authority";
 import { createTraceId, logFailure, logRecord, summarizeError } from "@/lib/observability/log";
@@ -20,8 +18,9 @@ import {
 import { stableStringify } from "@/lib/suggestions/serialize-block";
 import { MOCK_MODEL_ID } from "../chat/constants";
 import { selectSeededFinding } from "./demo-findings";
-import { composeFindingOps } from "./finding-ops";
-import { runnerOutputSchema, truncateFindingProse, type RunnerOutputFinding } from "./finding-schema";
+import { runnerOutputSchema, type RunnerOutputFinding } from "./finding-schema";
+import { logFindingOutcomes, normalizeRunnerFindings } from "./normalize-findings";
+import { describePersonaRunFailure } from "./run-failure";
 
 /*
   POST /api/personas — the multi-agent canvas v0 ADVISORY RUNNER
@@ -47,7 +46,16 @@ import { runnerOutputSchema, truncateFindingProse, type RunnerOutputFinding } fr
   Budget discipline (§5.1): per-persona cooldowns gate client-side; this
   route adds a per-document minimum interval and an outline-unchanged skip
   as server backstops, plus a `flock.personas.request` JSON log line so
-  tokens-per-run stay observable. Requests carrying `x-flock-mock: 1` (or any
+  tokens-per-run stay observable. Above all of those sits the SHARED MODEL
+  BUDGET (lib/model-budget.ts, convex/modelBudget.ts): a real run reserves
+  one token at agent priority before calling, and is skipped when the
+  bucket is down to the reserve kept for chat, or when this email already
+  ran an agent call in the last minute. One attempt, never retried: the SDK
+  would otherwise retry a 429 twice, three calls for one run.
+
+  FAILURES ARE VISIBLE (personaRunFailures). A failed run records a plain
+  reason per agent so every tab can show "Couldn't finish this check" with
+  Try again; a later successful run for those agents clears it. Requests carrying `x-flock-mock: 1` (or any
   request when GOOGLE_GENERATIVE_AI_API_KEY is absent — the chat route's exact
   convention) skip the Gemini call for a deterministic mock findings set;
   everything else in the pipeline stays real.
@@ -162,7 +170,16 @@ const requestBodySchema = z.object({
   ---------------------------------------------------------------------------
 */
 
+/*
+  The reviewer prompt is self-contained on purpose. It used to be prefixed
+  with SYSTEM_STATIC, the chat EDITOR's instructions (call tools, add
+  sections, use globals), which told a reviewer how to edit an email it was
+  told not to edit. All a reviewer needs is how to read the outline, which
+  is the first paragraph below.
+*/
 const PERSONA_CONDUCT_STATIC = `## Advisory persona review
+
+The email is shown as an outline: one line per block, indented under its parent, each starting with the block's id (a type prefix and 4 characters, e.g. btn_x9k3 for a button, txt_e5f6 for text) followed by its visible content and its set properties as key=value. A text block lists its paragraphs and headings separated by " | ".
 
 You are NOT editing this email. You are a panel of advisory reviewer personas, each defined below. The user just made an edit; review the CURRENT document as each persona and report findings.
 
@@ -175,7 +192,8 @@ Rules for every persona:
 - When the fix is a change to block properties (colors, alignment, sizes, a button's label, an image's alt text or href), include proposedEdits with the exact property values.
 - When the fix is a change to the WORDS of a text block, include proposedCopyEdits: the block's id and its complete new wording as PLAIN TEXT. Write out every word the block should say afterwards, not just the part you changed, with ONE LINE per paragraph or heading the block already has, in the same order — the outline shows those pieces separated by " | ", so a block listed as \`h2|p\` takes two lines. Never write JSON or markup; the heading levels, alignment and styling are kept for you.
 - Two limits on a copy rewrite, so it is never destructive: give at least as many lines as the block has pieces (a shorter rewrite would delete a paragraph and is refused), and do not rewrite a block whose outline line shows mixed inline styling on the words themselves (a +link or +bold spanning part of the text) — that formatting cannot survive a reword, so describe the change instead.
-- Whenever you propose NO edits of either kind, ALSO fill suggestedPrompt: a short ready-to-send message (1-3 sentences) the user could send to their email-editing assistant to resolve the finding. Write it in the user's first-person voice ("Replace the hero image's placeholder link — help me pick a real image URL from my website."), name the content by its visible text, and make it actionable. Omit suggestedPrompt whenever you proposed any edit.
+- ALWAYS fill suggestedPrompt, even when you propose edits: a short ready-to-send message (1-3 sentences) the user could send to their email-editing assistant to resolve the finding. Write it in the user's first-person voice ("Replace the hero image's placeholder link — help me pick a real image URL from my website."), name the content by its visible text, and make it actionable. It is the fallback the user sees if your edits cannot be applied.
+- In proposedEdits, use only a property the target block's type actually has (a button's label, a text block's textColor, an image's alt). If the fix needs anything else, describe it and leave it to suggestedPrompt.
 - Findings must be about the document as it is NOW (the outline below is current).`;
 
 /*
@@ -219,27 +237,6 @@ type PersonaRow = {
   cooldownSeconds: number;
 };
 
-interface RunnerFinding {
-  personaSlug: string;
-  personaName: string;
-  personaColor: string;
-  title: string;
-  description: string;
-  targetBlockNames: string[];
-  targetBlockIds: string[];
-  /*
-    Dry-run-validated updateBlockProperties ops; empty = informational.
-  */
-  ops: Operation[];
-  /*
-    Main-agent handoff (op-less findings only): a ready-to-send chat prompt,
-    in the user's voice, that asks the chat agent to resolve the finding. The
-    card/modal "Ask in chat" button inserts it into the composer — never
-    auto-sent. Absent on findings that carry ops (Apply covers those).
-  */
-  suggestedPrompt?: string;
-}
-
 function failureResponse({ message, status }: { message: string; status: number }): Response {
   return Response.json({ isOk: false, message }, { status });
 }
@@ -257,22 +254,17 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
   validation, Convex persistence, cross-tab delivery, the whole presence
   choreography.
 
-  TWO SOURCES, in priority order, and the order is the point:
+  ONE SOURCE: the seeded fixture (demo-findings.ts), served while the
+  document still IS the demo seed email. Two recommendations written to pair
+  with the two problems planted in that email, each carrying an op the
+  visitor can apply in one press.
 
-  1. THE SEEDED FIXTURE (demo-findings.ts) when the document still IS the demo
-     seed email. Two recommendations written to pair with the two problems
-     planted in that email, each carrying an op the visitor can apply in one
-     press. This is what a stranger on /demo sees, and it has to read as
-     product output rather than as scaffolding — the honesty about the run
-     being scripted is delivered once, at the exit, not stamped on every card
-     (see demo-findings.ts for the full argument).
-
-  2. THE GENERIC FALLBACK for every other mocked run: one placeholder note per
-     persona, each on a DIFFERENT leaf block, which exercises the choreography
-     end-to-end in CI and on a fresh clone. It also covers a demo document the
-     visitor has since edited out from under the fixture — better a visibly
-     generic note than a confident recommendation about a paragraph that no
-     longer says what the recommendation quotes.
+  NO FINDING when the fixture does not match. There used to be a generic
+  fallback ("Mock note from <agent>", citing the mock header and the missing
+  model key) for every other mocked run, and a public /demo visitor who
+  edited the seeded blocks got that developer note as a real suggestion. An
+  agent with nothing true to say says nothing; the developer explanation
+  lives only in the run's log line (`findingSource`, `mockNote`).
 
   Real model runs never reach this function.
 */
@@ -283,45 +275,17 @@ function buildMockRunnerOutput({
   doc: EmailDocument;
   personas: PersonaRow[];
 }): { findings: RunnerOutputFinding[]; findingSource: string } {
-  const leafBlockIds = Object.entries(
-    doc as Record<string, { childrenIds?: string[] } | undefined>,
-  )
-    .filter(
-      ([blockId, block]) =>
-        blockId !== ROOT_BLOCK_ID && (block?.childrenIds === undefined || block.childrenIds.length === 0),
-    )
-    .map(([blockId]) => blockId);
-  if (leafBlockIds.length === 0) {
-    return { findings: [], findingSource: "generic-mock" };
-  }
-  const stride = Math.max(1, Math.floor(leafBlockIds.length / personas.length));
-  /*
-    Which of the two sources actually served this run is decided here, where
-    it is known for certain, and carried out on the return. It rides the run's
-    log line so that "the demo showed a placeholder" stays diagnosable from
-    the ledger without guessing at what the visitor's document looked like at
-    the time — developer-facing only.
-  */
-  let isSeedServed = false;
-  const findings = personas.map((persona, personaIndex) => {
-    const seeded = selectSeededFinding({ doc, personaSlug: persona.slug });
-    if (seeded !== null) {
-      isSeedServed = true;
-      return seeded;
-    }
-    return {
-      personaSlug: persona.slug,
-      title: `Mock note from ${persona.name}`,
-      description:
-        "Deterministic mock finding (x-flock-mock / no model key) — exercises the persona presence choreography without a Gemini call.",
-      targetBlockNames: [`mock target ${personaIndex + 1}`],
-      targetBlockIds: [
-        leafBlockIds[(personaIndex * stride + 1) % leafBlockIds.length] ?? leafBlockIds[0]!,
-      ],
-    };
-  });
-  return { findings, findingSource: isSeedServed ? "demo-seed" : "generic-mock" };
+  const findings = personas
+    .map((persona) => selectSeededFinding({ doc, personaSlug: persona.slug }))
+    .filter((finding): finding is RunnerOutputFinding => finding !== null);
+  return { findings, findingSource: findings.length > 0 ? "demo-seed" : "mock-no-seed-match" };
 }
+
+/*
+  Developer-facing note for the run's log line on mocked runs (never shown to people).
+*/
+const MOCK_RUN_LOG_NOTE =
+  "Deterministic mock run (x-flock-mock, demo document or no model key): no Gemini call. Only the demo seed fixture produces findings.";
 
 type OpenFindingRow = FunctionReturnType<typeof api.personaFindings.listOpenFindings>[number];
 
@@ -540,12 +504,63 @@ export async function POST(request: Request) {
     }
   }
   runState.isRunInFlight = true;
+  /*
+    Remembered so a FAILED run can hand its cooldown back: the server
+    cooldown is stamped here, at the start, so a burst cannot double-spend,
+    and undone in the catch below so a failure retries on the next edit
+    instead of waiting out a window it never used.
+  */
+  const previousRunStartedAtMs = runState.lastRunStartedAtMs;
   runState.lastRunStartedAtMs = now;
   /*
     One id for this sweep — shared by the model-call record, any failure
     record, and the budget ledger line below.
   */
   const traceId = createTraceId();
+
+  /*
+    THE SHARED MODEL BUDGET (lib/model-budget.ts). Real runs only: a mock
+    spends nothing. Reserved BEFORE any presence write so a skipped run
+    never flickers the avatars. Agents are lower priority than chat: the
+    bucket refuses them while it is down to chat's reserve, and refuses a
+    second ambient run on the same email inside a minute.
+  */
+  if (!isMockRun) {
+    const budget = await reserveModelBudget({
+      priority: "agent",
+      documentId: document.documentId,
+      isManual: isManualSweep,
+    });
+    if (!budget.isAllowed) {
+      runState.isRunInFlight = false;
+      runState.lastRunStartedAtMs = previousRunStartedAtMs;
+      logRecord({
+        tag: "flock.personas.skipped",
+        traceId,
+        reason: budget.reason,
+        retryAfterMs: budget.retryAfterMs,
+        isManualSweep,
+        personaSlugs: personas.map((persona) => persona.slug),
+      });
+      if (!isManualSweep) {
+        return skippedResponse(budget.reason);
+      }
+      /*
+        A person clicked and nothing will happen: that is a failure they
+        should see, with Try again, not a silent skip.
+      */
+      const failure = describePersonaRunFailure({ kind: "budget" });
+      await convexClient
+        .mutation(api.personaRuns.recordPersonaRunFailures, {
+          documentId: document.documentId,
+          personaSlugs: personas.map((persona) => persona.slug),
+          reason: failure.reason,
+          message: failure.message,
+        })
+        .catch(() => undefined);
+      return failureResponse({ status: 503, message: failure.message });
+    }
+  }
 
   const setStatusForAll = async (
     status: "idle" | "reading" | "thinking",
@@ -610,7 +625,7 @@ export async function POST(request: Request) {
     const personaLayer = personas
       .map((persona) => `## Persona: ${persona.name} (slug: ${persona.slug})\n\n${persona.personaMarkdown}`)
       .join("\n\n");
-    const system = [SYSTEM_STATIC, PERSONA_CONDUCT_STATIC, personaLayer].join("\n\n");
+    const system = [PERSONA_CONDUCT_STATIC, personaLayer].join("\n\n");
     const prompt = [
       "Current document outline:",
       "```",
@@ -651,69 +666,39 @@ export async function POST(request: Request) {
         prompt,
         abortSignal: AbortSignal.timeout(GENERATION_TIMEOUT_MS),
         telemetry: modelTelemetryFor(telemetryContext),
+        /*
+          ONE attempt. The SDK default retries twice and counts a 429 as
+          retryable, which made one agent run cost up to three calls of the
+          shared quota exactly when it had run out. A failed run is recorded
+          and retried by the next edit or by Try again.
+        */
+        maxRetries: 0,
       });
       object = generated.object;
       usage = generated.usage;
     }
 
-    const personasBySlug = new Map(personas.map((persona) => [persona.slug, persona]));
-    const findings: RunnerFinding[] = [];
     /*
-      Truncation backstop (finding-schema.ts): one wordy label must never
-      cost the run, and stored findings must stay card-sized.
+      Drop, downgrade and cap in one pure pass (normalize-findings.ts); every
+      finding that does not survive intact is logged with its reason. The
+      demo fixture goes through the identical path and gets no special trust.
     */
-    for (const finding of object.findings.map(truncateFindingProse)) {
-      const persona = personasBySlug.get(finding.personaSlug);
-      if (persona === undefined) {
-        continue; /* hallucinated slug — drop */
-      }
-      const knownTargetBlockIds = finding.targetBlockIds.filter(
-        (blockId) => doc[blockId as keyof EmailDocument] !== undefined,
-      );
-      if (knownTargetBlockIds.length === 0) {
-        continue; /* finding points at nothing real — drop */
-      }
-      /*
-        The fix, whichever shape the persona expressed it in: scalar property
-        values, plain-text copy rewrites, or both at once. finding-ops.ts
-        translates them into real operations and dry-runs the whole batch
-        against THIS run's doc, so a fix that would not apply becomes an
-        informational finding rather than a broken Apply button. The demo
-        fixture goes through the identical path — it is written in the same
-        model-facing shape and gets no special trust.
-      */
-      const ops = composeFindingOps({
-        doc,
-        proposedEdits: finding.proposedEdits,
-        proposedCopyEdits: finding.proposedCopyEdits,
-      });
-      /*
-        The handoff prompt rides along ONLY while the finding is op-less
-        (informational — including the dry-run-failed degradation): a finding
-        with live ops is served by Apply, and the two CTAs never coexist.
-      */
-      const validatedOps = ops ?? [];
-      const suggestedPrompt =
-        validatedOps.length === 0 && finding.suggestedPrompt !== undefined
-          ? finding.suggestedPrompt
-          : undefined;
-      findings.push({
-        personaSlug: persona.slug,
-        personaName: persona.name,
-        personaColor: persona.color,
-        title: finding.title,
-        description: finding.description,
-        targetBlockNames: finding.targetBlockNames,
-        targetBlockIds: knownTargetBlockIds,
-        /*
-          ops === null → the dry-run failed → informational fallback.
-        */
-        ops: validatedOps,
-        ...(suggestedPrompt !== undefined ? { suggestedPrompt } : {}),
-      });
-    }
+    const normalized = normalizeRunnerFindings({ findings: object.findings, doc, personas });
+    const findings = normalized.findings;
+    logFindingOutcomes({ outcomes: normalized.outcomes, traceId });
 
     runState.lastRunKey = runKey;
+
+    /*
+      Success: any earlier failure note for these agents on this email is
+      no longer true.
+    */
+    await convexClient
+      .mutation(api.personaRuns.clearPersonaRunFailures, {
+        documentId: document.documentId,
+        personaSlugs: personas.map((persona) => persona.slug),
+      })
+      .catch(() => undefined);
 
     /*
       PERSIST the surviving findings (cross-tab/collab visibility — the
@@ -791,7 +776,9 @@ export async function POST(request: Request) {
       model: PERSONA_MODEL_ID,
       isMock: isMockRun,
       isDemoDocument,
-      ...(mockFindingSource !== null ? { findingSource: mockFindingSource } : {}),
+      ...(mockFindingSource !== null ? { findingSource: mockFindingSource, mockNote: MOCK_RUN_LOG_NOTE } : {}),
+      droppedFindingCount: normalized.outcomes.filter((outcome) => outcome.kind === "dropped").length,
+      downgradedFindingCount: normalized.outcomes.filter((outcome) => outcome.kind === "downgraded").length,
       personaSlugs: personas.map((persona) => persona.slug),
       findingCount: findings.length,
       usage,
@@ -817,11 +804,24 @@ export async function POST(request: Request) {
       statusCode: summary.statusCode,
       message: summary.message,
     });
-    await setStatusForAll("idle").catch(() => undefined);
-    return failureResponse({
-      status: 502,
-      message: "The persona review call failed — the next settled edit will retry.",
-    });
+    /*
+      Hand back the server cooldown (see previousRunStartedAtMs) so the next
+      edit can retry, then record the failure where every tab can see it.
+    */
+    runState.lastRunStartedAtMs = previousRunStartedAtMs;
+    const failure = describePersonaRunFailure({ kind: "error", errorCode: summary.code });
+    await Promise.all([
+      setStatusForAll("idle").catch(() => undefined),
+      convexClient
+        .mutation(api.personaRuns.recordPersonaRunFailures, {
+          documentId: document.documentId,
+          personaSlugs: personas.map((persona) => persona.slug),
+          reason: failure.reason,
+          message: failure.message,
+        })
+        .catch(() => undefined),
+    ]);
+    return failureResponse({ status: 502, message: failure.message });
   } finally {
     runState.isRunInFlight = false;
   }

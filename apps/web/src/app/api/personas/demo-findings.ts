@@ -100,6 +100,8 @@ const SEEDED_FINDINGS_BY_SLUG: Readonly<Record<string, SeededFinding>> = {
       targetBlockNames: ['the paragraph beginning "Let\'s be honest…"'],
       targetBlockIds: ["txt_push"],
       proposedCopyEdits: [{ blockId: "txt_push", text: REWRITTEN_URGENCY_PARAGRAPH }],
+      suggestedPrompt:
+        'Rewrite the paragraph beginning "Let\'s be honest" in the same warm voice as the opening, and keep the Sunday deadline.',
     },
   },
   "builtin/styling-recommender": {
@@ -130,6 +132,8 @@ const SEEDED_FINDINGS_BY_SLUG: Readonly<Record<string, SeededFinding>> = {
         { blockId: "btn_scnd", property: "borderRadius", value: "6" },
         { blockId: "btn_scnd", property: "align", value: "center" },
       ],
+      suggestedPrompt:
+        'Make the "Shop the spring lineup" button match "Reserve your bag": same green, same corner radius and centred.',
     },
   },
 };

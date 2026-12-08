@@ -1,21 +1,26 @@
 import { z } from "zod";
 
-/**
- * The persona runner's structured-output contract + the defensive length
- * handling around it (reliability fix): the schema previously hard-capped
- * prose fields (`z.string().max(60)` on targetBlockNames), and Gemini does
- * not reliably honor maxLength — one long visible label (a wordy button)
- * made generateObject fail validation and cost the WHOLE run. Twice, live.
- *
- * The contract now has three layers:
- * 1. PROMPT: the conduct rules ask for short quotes (long labels quoted
- *    partially with an ellipsis) — see PERSONA_CONDUCT_STATIC in route.ts.
- * 2. SCHEMA: prose fields validate as plain strings (array COUNTS stay
- *    capped) — an over-long string can never fail the run.
- * 3. BACKSTOP: the route truncates every prose field with
- *    {@link truncateFindingText} before recording, so stored findings stay
- *    card-sized no matter what the model returned.
- */
+/*
+  The persona runner's structured-output contract and the defensive length
+  handling around it (reliability fix): the schema once hard-capped prose
+  fields (`z.string().max(60)` on targetBlockNames), and Gemini does not
+  reliably honor maxLength, so one long visible label (a wordy button) made
+  generateObject fail validation and cost the WHOLE run. Twice, live.
+
+  ARRAY COUNTS ARE NOT CAPPED EITHER, for the same reason. `findings.max(4)`
+  sat beside a prompt that allows two findings per agent across up to eight
+  agents, so an obedient model could fail the whole run with a 502. Counts
+  are now enforced after parsing (normalize-findings.ts keeps the first two
+  per agent) where an excess costs one logged finding, never the run.
+
+  The contract has three layers:
+  1. PROMPT: the conduct rules ask for short quotes and at most two findings
+     per agent (PERSONA_CONDUCT_STATIC in route.ts).
+  2. SCHEMA: prose fields are plain strings and arrays are uncapped, so
+     nothing the model can over-produce fails the run.
+  3. BACKSTOP: normalize-findings.ts truncates prose, caps counts and drops
+     or downgrades bad findings, logging every one with its reason.
+*/
 
 /*
   PROSE VS CONTENT. Everything the truncation backstop touches is prose ABOUT
@@ -26,6 +31,55 @@ import { z } from "zod";
   REFUSES the edit instead (the finding degrades to informational), which is
   the same shape as every other way a proposed edit can fail to compose.
 */
+
+/*
+  Most findings one agent may surface per run (enforced after parsing).
+*/
+export const MAX_FINDINGS_PER_PERSONA = 2;
+
+/*
+  The block properties a persona may propose a value for: every scalar,
+  directly editable property across the email-sdk block schemas
+  (packages/email-sdk/src/schema/blocks.ts). An enum instead of free text,
+  because a made-up property name ("fontWeight", "padding") used to fail the
+  dry-run and silently downgrade the finding, losing its Apply button. With
+  an enum the provider can only emit names that exist; whether a name fits
+  the target block's TYPE is still checked by the dry-run.
+
+  Deliberately absent: rich text (a text block's `text` doc goes through
+  proposedCopyEdits), image `src` (never invent image URLs) and the code
+  block's fields.
+*/
+export const EDITABLE_PROPERTY_NAMES = [
+  "align",
+  "alt",
+  "backgroundColor",
+  "borderColor",
+  "borderRadius",
+  "borderSize",
+  "borderStyle",
+  "borderWidth",
+  "color",
+  "fontFamily",
+  "fontSize",
+  "height",
+  "horizontalPadding",
+  "href",
+  "innerBackgroundColor",
+  "isUnderlined",
+  "label",
+  "outerBackgroundColor",
+  "text",
+  "textAlign",
+  "textColor",
+  "thickness",
+  "verticalAlign",
+  "verticalPadding",
+  "width",
+  "widthPercent",
+] as const;
+
+export type EditablePropertyName = (typeof EDITABLE_PROPERTY_NAMES)[number];
 
 /*
   Generous per-field caps applied by truncation (never by hard validation).
@@ -76,8 +130,10 @@ export const proposedEditSchema = z.object({
     .string()
     .describe("The target block's id exactly as it appears in the document outline."),
   property: z
-    .string()
-    .describe('The block property to change, e.g. "backgroundColor", "align", "label".'),
+    .enum(EDITABLE_PROPERTY_NAMES)
+    .describe(
+      'The block property to change. Must exist on the target block\'s type: buttons take label, href, backgroundColor, textColor, borderRadius, align and padding; text blocks take textColor, textAlign and backgroundColor; images take alt, href, width and align; links take text, href and textColor; dividers take color and thickness; spacers take height.',
+    ),
   value: z
     .string()
     .describe(
@@ -124,42 +180,41 @@ export const findingSchema = z.object({
     ),
   targetBlockNames: z
     .array(z.string())
-    .min(1)
-    .max(4)
     .describe(
       'Visible content references, e.g. "the button labeled \\"Buy now\\"". Never ids. Keep each short — quote only the first few words of a long label, with an ellipsis.',
     ),
   targetBlockIds: z
     .array(z.string())
-    .min(1)
-    .max(6)
     .describe("The outline ids of every block this finding is about (internal use only)."),
   proposedEdits: z
     .array(proposedEditSchema)
-    .max(6)
     .optional()
     .describe(
       "Concrete block-property edits that implement the fix, when the fix IS a property change (a color, an alignment, a size, a button's label, an image's alt text or href). Use proposedCopyEdits instead to reword a text block; omit both for anything neither can express.",
     ),
   proposedCopyEdits: z
     .array(proposedCopyEditSchema)
-    .max(4)
     .optional()
     .describe(
       "Concrete COPY rewrites that implement the fix, when the fix is a change to the WORDS of a text block. Plain text only — it is converted into the block's rich text for you. Omit for property changes (a button's label is a property edit) and whenever you have no rewrite worth applying.",
     ),
+  /*
+    ALWAYS required. An edit can still fail its dry-run (a property that does
+    not fit the block's type, a rewrite that would drop a paragraph), and
+    the finding then downgrades to informational. Without a prompt in hand
+    it lost its only action; with one it keeps "Ask in chat". The route only
+    shows it when the finding ends up with no applyable edits.
+  */
   suggestedPrompt: z
     .string()
-    .optional()
     .describe(
-      "ONLY when you propose no edits at all: a short ready-to-send message, written in the user's first-person voice, asking their email-editing assistant to resolve this finding. Refer to content by its visible text, never by block ids. Omit whenever proposedEdits or proposedCopyEdits is present.",
+      "Always fill this: a short ready-to-send message (1-3 sentences), written in the user's first-person voice, asking their email-editing assistant to resolve this finding. Refer to content by its visible text, never by block ids. It is shown only when your proposed edits cannot be applied, so write it as if they were not there.",
     ),
 });
 
 export const runnerOutputSchema = z.object({
   findings: z
     .array(findingSchema)
-    .max(4)
     .describe("All findings across all personas. An empty array is a valid, good answer."),
 });
 
@@ -183,13 +238,9 @@ export function truncateFindingProse(finding: RunnerOutputFinding): RunnerOutput
     targetBlockNames: finding.targetBlockNames.map((name) =>
       truncateFindingText({ text: name, cap: FINDING_TEXT_CAPS.targetBlockName }),
     ),
-    ...(finding.suggestedPrompt !== undefined
-      ? {
-          suggestedPrompt: truncateFindingText({
-            text: finding.suggestedPrompt,
-            cap: FINDING_TEXT_CAPS.suggestedPrompt,
-          }),
-        }
-      : {}),
+    suggestedPrompt: truncateFindingText({
+      text: finding.suggestedPrompt,
+      cap: FINDING_TEXT_CAPS.suggestedPrompt,
+    }),
   };
 }

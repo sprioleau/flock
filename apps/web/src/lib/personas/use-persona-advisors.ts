@@ -464,19 +464,28 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
         return;
       }
 
-      runner.isRunInFlight = true;
       /*
-        Stamp cooldowns + checked-scope hashes at run START so a burst can't
-        double-spend. The run-clock twin feeds the facepile popover's
-        "checks again in ~Ns" (localStorage — shared across this browser's
-        tabs, zero presence writes).
+        The single-flight flag is what stops a burst from double-spending
+        while this run is out; the cooldown and checked-scope stamps wait
+        for SUCCESS (stampCompletedCheck below). Stamping them at the start
+        meant a failed check sat out a full cooldown and then skipped the
+        unchanged scope, so it never retried until the next real edit.
       */
-      for (const slug of dueSlugs) {
-        runner.lastRunAtMsBySlug.set(slug, now);
-        recordPersonaRunStart({ documentId, slug, atMs: now });
-        const scopeHash = scopeHashBySlug.get(slug);
-        if (scopeHash !== undefined) {
-          recordPersonaCheckedHash({ documentId, slug, hash: scopeHash, atMs: now });
+      runner.isRunInFlight = true;
+      const runDocumentId = documentId;
+      function stampCompletedCheck(): void {
+        /*
+          The run-clock twin feeds the facepile popover's "checks again in
+          about Ns" (localStorage, shared across this browser's tabs, zero
+          presence writes).
+        */
+        for (const slug of dueSlugs) {
+          runner.lastRunAtMsBySlug.set(slug, now);
+          recordPersonaRunStart({ documentId: runDocumentId, slug, atMs: now });
+          const scopeHash = scopeHashBySlug.get(slug);
+          if (scopeHash !== undefined) {
+            recordPersonaCheckedHash({ documentId: runDocumentId, slug, hash: scopeHash, atMs: now });
+          }
         }
       }
       tracePersonas({ step: "run-start", eligibleSlugs: dueSlugs });
@@ -492,14 +501,28 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
         });
         const payload = (await response.json()) as RunnerResponse;
         if (!payload.isOk) {
+          /*
+            Nothing stamped: the route recorded the failure (shown on the
+            agent's card with Try again) and the next edit retries.
+          */
           tracePersonas({ step: "run-failed", message: payload.message });
           return;
         }
-        runner.lastRunKey = runKey;
         if (payload.skippedReason !== undefined) {
+          /*
+            "outline-unchanged" means the server already checked exactly
+            this; every other skip (in flight, server cooldown, the shared
+            model budget) did not check anything, so it stamps nothing.
+          */
+          if (payload.skippedReason === "outline-unchanged") {
+            runner.lastRunKey = runKey;
+            stampCompletedCheck();
+          }
           tracePersonas({ step: "run-skipped-server", reason: payload.skippedReason });
           return;
         }
+        runner.lastRunKey = runKey;
+        stampCompletedCheck();
         /*
           The route persisted the findings; the reactive listOpenFindings
           query delivers them to this tab AND every other one.

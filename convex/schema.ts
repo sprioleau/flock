@@ -119,6 +119,22 @@ export default defineSchema({
       Absent on every ordinary canvas.
     */
     demoBrandSlug: v.optional(v.string()),
+    /*
+      The picture on this email's card in Your emails. An image from the
+      library, or a crop of one draft (offsetY is the crop's top edge as a
+      fraction of that draft's rendered height, 0 to 1). Absent means the
+      card shows the first draft from the top.
+    */
+    thumbnail: v.optional(
+      v.union(
+        v.object({ kind: v.literal("asset"), assetId: v.id("assets") }),
+        v.object({
+          kind: v.literal("draftCrop"),
+          documentId: v.id("documents"),
+          offsetY: v.number(),
+        }),
+      ),
+    ),
     createdAtMs: v.number(),
     updatedAtMs: v.number(),
   }).index("by_sessionId", ["sessionId"]),
@@ -811,6 +827,15 @@ export default defineSchema({
         deletedAtMs: v.optional(v.number()),
       }),
     ),
+    /*
+      ADDITIVE + OPTIONAL (brand kits list). An owner may keep several kits;
+      the one with the latest `activatedAtMs` (falling back to `createdAtMs`)
+      is the ACTIVE kit, the one the brand page and the kit panel edit.
+      Absent on every row written before multi-kit landed, which reads as
+      "activated when created", so a single legacy kit stays active with no
+      backfill. Which kit a canvas USES is `canvases.brandKitId`, not this.
+    */
+    activatedAtMs: v.optional(v.number()),
     createdAtMs: v.number(),
     updatedAtMs: v.number(),
   }).index("by_sessionId", ["sessionId"]),
@@ -1361,4 +1386,44 @@ export default defineSchema({
     creditCost: v.number(),
     createdAtMs: v.number(),
   }).index("by_flowId_nodeId", ["flowId", "nodeId"]),
+
+  /*
+    The shared model budget (convex/modelBudget.ts, logic in
+    convex/model/modelBudget.ts): one token bucket every model call reserves
+    from. Two kinds of row share this table, told apart by `key`:
+    - "bucket:gemini" (exactly one row): minuteTokens, dayTokens and
+      refilledAtMs, the live bucket.
+    - "agent-email:<documentId>" (one per email that ever ran an agent):
+      lastAgentRunAtMs, the per-email once-a-minute stamp for agent runs.
+    Fields are optional because each kind uses only its own.
+  */
+  modelBudget: defineTable({
+    key: v.string(),
+    minuteTokens: v.optional(v.number()),
+    dayTokens: v.optional(v.number()),
+    refilledAtMs: v.optional(v.number()),
+    lastAgentRunAtMs: v.optional(v.number()),
+  }).index("by_key", ["key"]),
+
+  /*
+    The last FAILED agent check per (email, agent), so every tab can show
+    "Couldn't finish this check" with a Try again button instead of looking
+    like a clean pass. Written by /api/personas when a run fails; deleted
+    for those agents when a later run on the same email succeeds.
+    `message` is plain user language; developer detail stays in the logs.
+  */
+  personaRunFailures: defineTable({
+    documentId: v.id("documents"),
+    personaSlug: v.string(),
+    reason: v.union(
+      v.literal("busy"),
+      v.literal("timeout"),
+      v.literal("unreadable"),
+      v.literal("unknown"),
+    ),
+    message: v.string(),
+    failedAtMs: v.number(),
+  })
+    .index("by_documentId", ["documentId"])
+    .index("by_documentId_and_personaSlug", ["documentId", "personaSlug"]),
 });

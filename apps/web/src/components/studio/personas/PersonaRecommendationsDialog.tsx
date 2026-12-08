@@ -16,10 +16,15 @@ import {
 } from "@/components/ui/dialog";
 import { useEditorStore } from "@/lib/editor-store";
 import { useEnabledPersonaSlugs } from "@/lib/personas/enabled-personas";
+import {
+  selectPersonaCheckState,
+  usePersonaRunFailures,
+} from "@/lib/personas/use-persona-check-state";
 import { getOrCreateSessionId } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { AgentAvatar, type AgentAvatarValue } from "./AgentAvatar";
 import { PersonaCheckNowButton } from "./PersonaCheckNowButton";
+import { PersonaCheckStatus } from "./PersonaCheckStatus";
 import { getRecommendationOutcome } from "./recommendation-outcome";
 
 /*
@@ -98,6 +103,14 @@ export function PersonaRecommendationsDialog({
   const visibleRows = (findingRows ?? []).filter(
     (row) => selectedSlug === null || row.personaSlug === selectedSlug,
   );
+  /*
+    Agents whose last check on this email failed, filtered like the list:
+    a failed check must not read as "no recommendations here yet".
+  */
+  const runFailures = usePersonaRunFailures(isOpen ? documentId : null);
+  const visibleFailures = [...runFailures.values()].filter(
+    (failure) => selectedSlug === null || failure.personaSlug === selectedSlug,
+  );
 
   /*
     "Ask in chat" handoff staged across the close: the click stores the
@@ -173,6 +186,23 @@ export function PersonaRecommendationsDialog({
           scroll takes over beyond that, and no dead area with one row.
         */}
         <div className="flex h-[400px] flex-col gap-2 overflow-y-auto">
+          {visibleFailures.map((failure) => {
+            const persona = personas?.find((row) => row.slug === failure.personaSlug);
+            const name = persona?.name ?? "This agent";
+            return (
+              <div key={failure.personaSlug} className="flex flex-col gap-1">
+                {selectedSlug === null && (
+                  <p className="text-xs font-medium text-muted-foreground">{name}</p>
+                )}
+                <PersonaCheckStatus
+                  documentId={documentId}
+                  slug={failure.personaSlug}
+                  name={name}
+                  state={selectPersonaCheckState({ personaStatus: undefined, failure })}
+                />
+              </div>
+            );
+          })}
           {findingRows === undefined ? (
             <p className="py-6 text-center text-xs text-muted-foreground">
               Loading recommendations…
@@ -227,7 +257,11 @@ function RecommendationsTab({
         isSelected
           ? "border-foreground/20 bg-foreground text-background"
           : "text-muted-foreground hover:text-foreground",
-        isInactive && !isSelected && "opacity-60",
+        /*
+          Inactive agents keep full-opacity muted text (whole-element opacity
+          failed contrast) and read as set aside through a dashed border.
+        */
+        isInactive && !isSelected && "border-dashed",
       )}
       data-testid={testId}
       data-inactive={isInactive || undefined}
@@ -297,14 +331,14 @@ function RecommendationRow({
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <p className="text-sm font-medium">{row.title}</p>
             <span
-              className={cn("rounded-full border px-1.5 py-px text-[10px]", outcome.className)}
+              className={cn("rounded-full border px-1.5 py-px text-xs", outcome.className)}
               data-testid="recommendation-status"
             >
               {outcome.label}
             </span>
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">{row.description}</p>
-          <p className="mt-1 text-[11px] text-muted-foreground/80">
+          <p className="mt-1 text-xs text-muted-foreground">
             {row.personaName}
             {row.targetBlockNames.length > 0 && <> · {row.targetBlockNames.join(", ")}</>}
             {" · "}

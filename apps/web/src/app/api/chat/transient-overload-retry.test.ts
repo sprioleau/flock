@@ -46,6 +46,17 @@ describe("transient provider overload recovery", () => {
     expect(isTransientOverloadError(createTransientOverloadError())).toBe(true);
   });
 
+  it("never treats a rate limit as transient, so a 429 is not retried", () => {
+    const rateLimited = new APICallError({
+      message: "Resource has been exhausted (e.g. check quota). Please try again later.",
+      url: "https://generativelanguage.googleapis.com/v1beta/models/test:streamGenerateContent",
+      requestBodyValues: {},
+      statusCode: 429,
+      isRetryable: true,
+    });
+    expect(isTransientOverloadError(rateLimited)).toBe(false);
+  });
+
   it("does not retry a permanent provider rejection", async () => {
     const model = new MockLanguageModelV4({
       doStream: async () => {
