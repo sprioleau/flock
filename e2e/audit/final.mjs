@@ -573,6 +573,7 @@ const ITEMS = [
         page.getByTestId("draft-selector-trigger"),
       ]);
       const item = page.getByRole("menuitem", { name: /^new draft$/i });
+      await item.first().waitFor({ timeout: 5_000 }).catch(() => {});
       if (await item.first().isVisible().catch(() => false)) {
         await item.first().click();
       }
