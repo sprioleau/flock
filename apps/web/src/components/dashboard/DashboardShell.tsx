@@ -50,7 +50,7 @@ import {
   because they have made nothing. See ./dashboard-attribution.ts.
 */
 export function DashboardShell() {
-  const { credits, identity, isEnabled, isSessionPending } = useFlockAuth();
+  const { credits, identity, isEnabled, isSessionPending, isUnclaimed } = useFlockAuth();
   const attribution = resolveDashboardAttribution({
     isAuthEnabled: isEnabled,
     isAuthSessionPending: isSessionPending,
@@ -209,6 +209,7 @@ export function DashboardShell() {
               key={entry.canvasId}
               entry={entry}
               nowMs={nowMs}
+              isUnclaimed={isUnclaimed}
               onRename={handleRenameRequested}
               onDelete={handleDeleteRequested}
               sessionId={sessionId}

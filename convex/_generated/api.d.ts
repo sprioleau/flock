@@ -27,6 +27,7 @@ import type * as crons from "../crons.js";
 import type * as demoBrands from "../demoBrands.js";
 import type * as documents from "../documents.js";
 import type * as draftGroups from "../draftGroups.js";
+import type * as expiredLinks from "../expiredLinks.js";
 import type * as files from "../files.js";
 import type * as flows from "../flows.js";
 import type * as healthcheck from "../healthcheck.js";
@@ -73,6 +74,7 @@ declare const fullApi: ApiFromModules<{
   demoBrands: typeof demoBrands;
   documents: typeof documents;
   draftGroups: typeof draftGroups;
+  expiredLinks: typeof expiredLinks;
   files: typeof files;
   flows: typeof flows;
   healthcheck: typeof healthcheck;

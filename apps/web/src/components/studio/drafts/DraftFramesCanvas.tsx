@@ -152,8 +152,13 @@ function getIsCanvasPanRegion(target: EventTarget | null): boolean {
 
 export function DraftFramesCanvas({
   onActivateDraft,
+  lastEditedAtMs,
 }: {
   onActivateDraft: (documentId: Id<"documents">) => void;
+  /*
+    For the Save your work card's expiry countdown.
+  */
+  lastEditedAtMs?: number;
 }) {
   const convexClient = useConvex();
   const { drafts, draftGroups, activeDocumentId, activeIndex } = useCanvasDrafts();
@@ -944,6 +949,7 @@ export function DraftFramesCanvas({
         the canvas knows: the draft arrows and the zoom pill.
       */}
       <CanvasCornerDock
+        lastEditedAtMs={lastEditedAtMs}
         onReservedHeightChange={setDockReservedPx}
         trailing={
           <>

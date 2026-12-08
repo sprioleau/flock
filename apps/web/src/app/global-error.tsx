@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import posthog from "posthog-js";
 import "./globals.css";
 import { PageStatus } from "@/components/app-shell/PageStatus";
 
@@ -18,6 +19,11 @@ export default function GlobalError({
 }) {
   useEffect(() => {
     console.error("[app] Flock failed to load", error);
+    /*
+      React catches a root layout error before PostHog's exception
+      autocapture can, so it is reported here.
+    */
+    posthog.captureException(error, { digest: error.digest, boundary: "global-error" });
   }, [error]);
 
   return (

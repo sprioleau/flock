@@ -150,7 +150,8 @@ describe("modelTelemetryFor", () => {
   it("keeps functionId identical to the operation so the two cannot drift", () => {
     const options = modelTelemetryFor(context);
     expect(options.functionId).toBe("chat.main");
-    expect(options.integrations).toHaveLength(1);
+    /* The logging integration plus the PostHog AI Observability one. */
+    expect(options.integrations).toHaveLength(2);
   });
 });
 

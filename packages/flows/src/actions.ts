@@ -1,11 +1,13 @@
 import { z } from "zod";
-import { findNode, isRunnableNode, resolveNodeInputs, validateConnection } from "./graph";
+import { findNode, isRunnableNode, validateConnection } from "./graph";
+import { resolveNodeRuns } from "./runs";
 import {
   FLOW_NODE_DATA_SCHEMAS,
   createDefaultNodeData,
   flowNodeKindSchema,
   flowPositionSchema,
   flowSizeSchema,
+  isRunnableKind,
   type FlowEdge,
   type FlowGraph,
   type FlowNode,
@@ -87,7 +89,8 @@ const nodeIdSchema = z.string().min(1).max(100);
 
 const addNodeAction = defineFlowAction({
   name: "addNode",
-  description: "Add a Text, Image or Brand node at a canvas position.",
+  description:
+    "Add a node at a canvas position: text (typed copy), prompt (writes copy with a model), image (a picture from a link or library), generate (makes an image), brand, router (gathers wires into one list), resize (crops an image to a preset), compose (puts the logo and a line of copy on an image), output (a named result), note (a sticky note) or group (a labelled frame around nodes).",
   inputSchema: z.object({
     id: nodeIdSchema.optional(),
     kind: flowNodeKindSchema,
@@ -143,7 +146,8 @@ const resizeNodeAction = defineFlowAction({
 
 const updateNodeDataAction = defineFlowAction({
   name: "updateNodeData",
-  description: "Replace a node's editable fields (a Text node's text or an Image node's source).",
+  description:
+    "Replace a node's editable fields: a Text node's text and variables, a Prompt's instruction, variables, list count and wire switches, an Image node's source, Generate image's variations and wire switches, a Router's wire order, Resize and crop's preset and focus, Compose's logo corner, text position and text color, an Output's name, a Note's text or a Group's label.",
   inputSchema: z.object({ id: nodeIdSchema, data: z.unknown() }),
   apply: ({ graph, input }) => {
     const node = findNode({ graph, nodeId: input.id });
@@ -155,6 +159,41 @@ const updateNodeDataAction = defineFlowAction({
       return { refusal: `That ${node.kind} node data isn't valid.` };
     }
     return { ...emptyPatch(), upsertNodes: [{ ...node, data: parsedData.data } as FlowNode] };
+  },
+});
+
+const MAX_TITLE_LENGTH = 60;
+
+const renameNodeAction = defineFlowAction({
+  name: "renameNode",
+  description: "Give a node a name shown in place of its kind. An empty name goes back to the kind's name.",
+  inputSchema: z.object({ id: nodeIdSchema, title: z.string().max(200) }),
+  apply: ({ graph, input }) => {
+    const node = findNode({ graph, nodeId: input.id });
+    if (node === undefined) {
+      return { refusal: "That node isn't on the canvas." };
+    }
+    const title = input.title.trim().slice(0, MAX_TITLE_LENGTH);
+    const { title: _previousTitle, ...rest } = node;
+    return { ...emptyPatch(), upsertNodes: [(title.length === 0 ? rest : { ...rest, title }) as FlowNode] };
+  },
+});
+
+const setBypassAction = defineFlowAction({
+  name: "setBypass",
+  description:
+    "Bypass a step (prompt, generate, resize or compose) so its input passes straight through without running, or turn the step back on.",
+  inputSchema: z.object({ id: nodeIdSchema, isBypassed: z.boolean() }),
+  apply: ({ graph, input }) => {
+    const node = findNode({ graph, nodeId: input.id });
+    if (node === undefined) {
+      return { refusal: "That node isn't on the canvas." };
+    }
+    if (!isRunnableKind(node.kind)) {
+      return { refusal: "Only steps that run can be bypassed." };
+    }
+    const { isBypassed: _previous, ...rest } = node;
+    return { ...emptyPatch(), upsertNodes: [(input.isBypassed ? { ...rest, isBypassed: true } : rest) as FlowNode] };
   },
 });
 
@@ -226,9 +265,9 @@ const runNodeAction = defineFlowAction({
     if (!isRunnableNode({ graph, nodeId: input.nodeId })) {
       return { refusal: "That node has nothing to run. Wire an input into it first." };
     }
-    const inputs = resolveNodeInputs({ graph, nodeId: input.nodeId });
-    if (inputs.missingNodeIds.length > 0) {
-      return { refusal: "An upstream node has no output yet. Run it first." };
+    const runs = resolveNodeRuns({ graph, nodeId: input.nodeId });
+    if (!runs.isReady) {
+      return { refusal: runs.message };
     }
     return emptyPatch();
   },
@@ -239,6 +278,8 @@ export const FLOW_ACTIONS = {
   moveNodes: moveNodesAction,
   resizeNode: resizeNodeAction,
   updateNodeData: updateNodeDataAction,
+  renameNode: renameNodeAction,
+  setBypass: setBypassAction,
   removeNodes: removeNodesAction,
   connect: connectAction,
   disconnect: disconnectAction,

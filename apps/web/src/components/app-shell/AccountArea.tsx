@@ -30,8 +30,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SAVE_WORK_TITLE } from "@/lib/auth/magic-link-copy";
+import { useSidebar } from "@/components/ui/sidebar";
 import { useFlockAuth } from "@/lib/auth/use-flock-auth";
 import { useProfile } from "@/lib/profile";
+import { cn } from "@/lib/utils";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { SettingsDialog, type SettingsSection } from "./SettingsDialog";
 
@@ -54,6 +56,12 @@ export function AccountArea() {
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
   const [isSaveOpen, setIsSaveOpen] = useState(false);
   const saveAnchorRef = useRef<HTMLDivElement>(null);
+  /*
+    In a collapsed sidebar only the avatar shows; the guest card waits
+    until the sidebar opens again.
+  */
+  const { state } = useSidebar();
+  const isCollapsed = state === "collapsed";
 
   const isGuest = auth.isEnabled && auth.isUnclaimed;
   const isSignedIn = auth.identity !== null && auth.identity !== undefined && !auth.identity.isAnonymous;
@@ -65,10 +73,11 @@ export function AccountArea() {
 
   return (
     <div className="flex flex-col gap-2">
-      {isGuest && (
+      {isGuest && !isCollapsed && (
         <div ref={saveAnchorRef} className="flex flex-col gap-3 rounded-[1.25rem] border bg-muted/40 p-3">
           <p className="text-xs text-muted-foreground">
-            Your work lives in this browser only. Add an email to keep it on every device.
+            Your work lives in this browser and is deleted 7 days after your last edit. Add an
+            email to keep it for good.
           </p>
           <AccountPopover
             open={isSaveOpen}
@@ -88,7 +97,11 @@ export function AccountArea() {
 
       <DropdownMenu>
         <DropdownMenuTrigger
-          className="flex w-full items-center gap-2.5 rounded-md p-1.5 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-muted"
+          className={cn(
+            "flex w-full items-center gap-2.5 overflow-hidden rounded-md p-1.5 text-left outline-none transition-[padding] hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-muted",
+            isCollapsed && "rounded-full p-0",
+          )}
+          aria-label="Account menu"
           data-testid="account-menu-trigger"
         >
           <span className="relative shrink-0">
@@ -100,11 +113,11 @@ export function AccountArea() {
               />
             )}
           </span>
-          <span className="flex min-w-0 flex-1 flex-col">
+          <span className={cn("flex min-w-0 flex-1 flex-col", isCollapsed && "hidden")}>
             <span className="truncate text-sm font-medium">{profile?.name ?? " "}</span>
             <span className="truncate text-xs text-muted-foreground">{subtitle}</span>
           </span>
-          <ChevronsUpDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <ChevronsUpDownIcon className={cn("size-4 shrink-0 text-muted-foreground", isCollapsed && "hidden")} aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="start" sideOffset={6} className="w-64">
           <DropdownMenuGroup>

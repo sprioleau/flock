@@ -5,7 +5,8 @@
   deeper versions of the same hues so they keep their contrast on white.
 */
 .flows-canvas,
-.flows-intro {
+.flows-intro,
+.flow-recipes {
   --flow-text: oklch(0.58 0.12 215);
   --flow-image: oklch(0.55 0.2 295);
   --flow-brand: oklch(0.62 0.17 50);
@@ -20,7 +21,8 @@
 }
 
 .dark .flows-canvas,
-.dark .flows-intro {
+.dark .flows-intro,
+.dark .flow-recipes {
   --flow-text: #2cc4d9;
   --flow-image: #a678f0;
   --flow-brand: #f08a3c;
@@ -37,6 +39,7 @@
 
 .flows-canvas .react-flow__node {
   /* Our node component draws its own card. */
+  text-align: start;
   border: 0;
   padding: 0;
   background: transparent;
@@ -350,4 +353,64 @@
     opacity: 0;
     transform: translateX(0);
   }
+}
+
+/*
+  Lists: a wire carrying several items is a double line (a thick stroke
+  with a background-colored gap down its middle) with a count on each end.
+*/
+.flows-canvas {
+  --flow-count: oklch(0.6 0.19 10);
+}
+
+.dark .flows-canvas {
+  --flow-count: #ff8fa3;
+}
+
+.flows-canvas .flow-edge-gap {
+  stroke: var(--background);
+}
+
+.flows-canvas .flow-count-badge {
+  background: var(--flow-count);
+  color: var(--background);
+  box-shadow: 0 0 0 2px var(--background);
+}
+
+/*
+  A bypassed step is faded with a dashed edge: still wired, but its input
+  passes straight through.
+*/
+.flow-node-bypassed {
+  border-style: dashed;
+}
+
+/*
+  Only the contents fade, so the card stays opaque and wires behind it
+  don't show through.
+*/
+.flow-node-bypassed > :not(header) {
+  opacity: 0.5;
+}
+
+.flow-node-bypassed:hover > :not(header),
+.flow-node-bypassed:focus-within > :not(header) {
+  opacity: 0.8;
+}
+
+/*
+  Notes are warm paper; groups a faint tinted frame behind the nodes.
+*/
+.flow-note {
+  --node-accent: oklch(0.75 0.14 85);
+  width: 100%;
+  min-height: 100%;
+  background: color-mix(in oklch, oklch(0.9 0.12 90) 35%, var(--card));
+  border-color: color-mix(in oklch, oklch(0.75 0.14 85) 45%, var(--border));
+}
+
+.flow-group {
+  --node-accent: var(--muted-foreground);
+  background: color-mix(in oklch, var(--foreground) 3%, transparent);
+  border-color: color-mix(in oklch, var(--foreground) 22%, transparent);
 }

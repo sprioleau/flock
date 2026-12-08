@@ -3,7 +3,7 @@ import { internal } from "./_generated/api";
 
 /*
   Phase 6.1 (plan §6.1d) — daily cleanup of unclaimed-session demo data:
-  documents with no activity for 30 days are deleted along with their
+  documents with no activity for 7 days are deleted along with their
   blocks, operations, snapshots, per-text-block ProseMirror sync docs,
   uploaded storage files, and (when emptied) their canvases and the owning
   session's brand kit / asset library / saved sections / persona copies. The
@@ -24,6 +24,20 @@ crons.daily(
   */
   { hourUTC: 8, minuteUTC: 47 },
   internal.cleanup.cleanupStaleDocuments,
+  {},
+);
+
+crons.daily(
+  "cleanup stale unclaimed flows",
+  { hourUTC: 9, minuteUTC: 17 },
+  internal.cleanup.cleanupStaleFlows,
+  {},
+);
+
+crons.daily(
+  "forget expired links after 90 days",
+  { hourUTC: 9, minuteUTC: 41 },
+  internal.cleanup.purgeExpiredLinks,
   {},
 );
 

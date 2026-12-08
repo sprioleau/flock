@@ -1,9 +1,32 @@
 "use client";
 
 import { Handle, NodeResizeControl, Position } from "@xyflow/react";
-import { ImageIcon, LoaderCircleIcon, PaletteIcon, PlayIcon, Trash2Icon, TypeIcon } from "lucide-react";
+import { RouterMergeIcon } from "./router-icon";
+import {
+  CropIcon,
+  FlagIcon,
+  ImageIcon,
+  ImagePlusIcon,
+  LayoutTemplateIcon,
+  LoaderCircleIcon,
+  MessageSquareTextIcon,
+  PaletteIcon,
+  PlayIcon,
+  SquareDashedIcon,
+  StickyNoteIcon,
+  Trash2Icon,
+  TypeIcon,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { FLOW_NODE_SPECS, type FlowNode, type FlowPortType } from "@flock/flows";
+import {
+  FLOW_NODE_SPECS,
+  getNodePorts,
+  isRunnableKind,
+  type FlowNode,
+  type FlowNodeKind,
+  type FlowPortType,
+} from "@flock/flows";
 import { Button } from "@/components/ui/button";
 import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
 import { cn } from "@/lib/utils";
@@ -25,11 +48,19 @@ export const PORT_COLOR_VARIABLE: Record<FlowPortType, string> = {
   brand: "var(--flow-brand)",
 };
 
-const NODE_ICONS = {
+export const NODE_ICONS: Record<FlowNodeKind, LucideIcon> = {
   text: TypeIcon,
+  prompt: MessageSquareTextIcon,
   image: ImageIcon,
+  generate: ImagePlusIcon,
   brand: PaletteIcon,
-} as const;
+  router: RouterMergeIcon,
+  resize: CropIcon,
+  compose: LayoutTemplateIcon,
+  output: FlagIcon,
+  note: StickyNoteIcon,
+  group: SquareDashedIcon,
+};
 
 export function FlowNodeCard({
   node,
@@ -42,13 +73,15 @@ export function FlowNodeCard({
   isRunnable: boolean;
   children: ReactNode;
 }) {
-  const { dispatch, runNode, runningNodeIds, queuedNodeIds, isRunInProgress } = useFlowEditor();
-  const spec = FLOW_NODE_SPECS[node.kind];
+  const { graph, dispatch, runNode, runningNodeIds, queuedNodeIds, isRunInProgress } = useFlowEditor();
+  const inputs = getNodePorts({ graph, node, direction: "input" });
+  const outputs = getNodePorts({ graph, node, direction: "output" });
   const Icon = NODE_ICONS[node.kind];
   const isRunning = runningNodeIds.has(node.id);
   const isQueued = queuedNodeIds.has(node.id);
-  const accent = PORT_COLOR_VARIABLE[spec.outputs[0]?.type ?? "text"];
-  const portRowCount = Math.max(spec.inputs.length, spec.outputs.length);
+  const isBypassed = node.isBypassed === true;
+  const accent = PORT_COLOR_VARIABLE[outputs[0]?.type ?? inputs[0]?.type ?? "text"];
+  const portRowCount = Math.max(inputs.length, outputs.length);
   const portsHeight = portRowCount * PORT_ROW_HEIGHT + 8;
   const [contentRef, contentHeight] = useContentHeight();
   /*
@@ -68,6 +101,7 @@ export function FlowNodeCard({
         isRunning && "flow-node-running",
         isQueued && "flow-node-queued",
         isSelected && !isRunning && "flow-node-selected",
+        isBypassed && "flow-node-bypassed",
       )}
       style={{
         ["--node-accent" as string]: accent,
@@ -85,6 +119,12 @@ export function FlowNodeCard({
         minWidth={220}
         minHeight={minHeight}
         position="bottom-right"
+        /*
+          React Flow enlarges handles when zoomed out (autoScale), which
+          grew the arc away from the card's corner. The arc is drawn in the
+          card's own coordinates, so it zooms with the card instead.
+        */
+        autoScale={false}
         /*
           The grip is one arc inside the card's corner, halfway between the
           card's edge and the corner of the content panel, so it reads as
@@ -122,8 +162,23 @@ export function FlowNodeCard({
           background: `color-mix(in oklch, ${accent} 12%, var(--card))`,
         }}
       >
-        <Icon className="size-4 shrink-0" style={{ color: accent }} aria-hidden="true" />
-        <span className="flex-1 truncate text-sm font-medium">{spec.label}</span>
+        <Icon
+          className="size-4 shrink-0"
+          style={{ color: accent }}
+          aria-hidden="true"
+        />
+        <NodeTitle node={node} />
+        {isBypassed && (
+          <IconButtonTooltip label="Turn this step back on">
+            <button
+              type="button"
+              className="nodrag rounded-full border px-2 py-0.5 font-mono text-[10px] text-muted-foreground hover:bg-muted"
+              onClick={() => void dispatch({ name: "setBypass", input: { id: node.id, isBypassed: false } })}
+            >
+              bypassed
+            </button>
+          </IconButtonTooltip>
+        )}
         {isQueued && (
           <span className="rounded-full border px-2 py-0.5 font-mono type-badge text-muted-foreground">queued</span>
         )}
@@ -155,14 +210,14 @@ export function FlowNodeCard({
         </IconButtonTooltip>
       </header>
       <div className="relative" style={{ height: portsHeight }}>
-        {spec.inputs.map((port, index) => (
+        {inputs.map((port, index) => (
           <PortLabel key={`in-${port.id}`} label={port.label} type={port.type} index={index} side="left" />
         ))}
-        {spec.outputs.map((port, index) => (
+        {outputs.map((port, index) => (
           <PortLabel key={`out-${port.id}`} label={port.label} type={port.type} index={index} side="right" />
         ))}
       </div>
-      {spec.inputs.map((port, index) => (
+      {inputs.map((port, index) => (
         <Handle
           key={`handle-in-${port.id}`}
           id={port.id}
@@ -172,7 +227,7 @@ export function FlowNodeCard({
           aria-label={`${port.label} input`}
         />
       ))}
-      {spec.outputs.map((port, index) => (
+      {outputs.map((port, index) => (
         <Handle
           key={`handle-out-${port.id}`}
           id={port.id}
@@ -189,6 +244,56 @@ export function FlowNodeCard({
       </div>
     </div>
   );
+}
+
+/*
+  The node's name: the one the person gave it, else its kind. Double-click
+  to rename; an empty name goes back to the kind.
+*/
+function NodeTitle({ node }: { node: FlowNode }) {
+  const { dispatch } = useFlowEditor();
+  const kindLabel = FLOW_NODE_SPECS[node.kind].label;
+  const [draft, setDraft] = useState<string | null>(null);
+  if (draft === null) {
+    return (
+      <span
+        className="flex-1 truncate text-sm font-medium"
+        title={node.title === undefined ? "Double-click to rename" : `${kindLabel}. Double-click to rename`}
+        onDoubleClick={() => setDraft(node.title ?? kindLabel)}
+      >
+        {node.title ?? kindLabel}
+      </span>
+    );
+  }
+  function commit() {
+    const title = (draft ?? "").trim();
+    setDraft(null);
+    if (title !== (node.title ?? kindLabel)) {
+      void dispatch({ name: "renameNode", input: { id: node.id, title: title === kindLabel ? "" : title } });
+    }
+  }
+  return (
+    <input
+      autoFocus
+      className="nodrag h-7 min-w-0 flex-1 rounded-md border bg-background px-1.5 text-sm font-medium outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+      aria-label="Node name"
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          commit();
+        }
+        if (event.key === "Escape") {
+          setDraft(null);
+        }
+      }}
+    />
+  );
+}
+
+export function isBypassableNode(node: FlowNode): boolean {
+  return isRunnableKind(node.kind);
 }
 
 function PortLabel({

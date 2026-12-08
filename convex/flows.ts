@@ -2,8 +2,10 @@ import { ConvexError, v } from "convex/values";
 import {
   createStarterFlowGraph,
   dispatchFlowAction,
+  findFlowRecipe,
   FLOW_ACTIONS,
   isFlowActionName,
+  normalizeLegacyFlowGraph,
   type FlowEdge,
   type FlowGraph,
   type FlowNode,
@@ -27,13 +29,31 @@ const MAX_NODES_PER_FLOW = 200;
 const MAX_EDGES_PER_FLOW = 400;
 const MAX_FLOWS_LISTED = 100;
 
+const flowItemValidator = v.object({ value: v.string(), label: v.optional(v.string()) });
+
 const flowNodeValidator = v.object({
   id: v.string(),
-  kind: v.union(v.literal("text"), v.literal("image"), v.literal("brand")),
+  kind: v.union(
+    v.literal("text"),
+    v.literal("prompt"),
+    v.literal("image"),
+    v.literal("generate"),
+    v.literal("brand"),
+    v.literal("router"),
+    v.literal("resize"),
+    v.literal("compose"),
+    v.literal("output"),
+    v.literal("note"),
+    v.literal("group"),
+  ),
   position: v.object({ x: v.number(), y: v.number() }),
   size: v.optional(v.object({ width: v.number(), height: v.number() })),
+  title: v.optional(v.string()),
+  isBypassed: v.optional(v.boolean()),
   data: v.any(),
-  output: v.optional(v.object({ text: v.optional(v.string()), imageUrl: v.optional(v.string()) })),
+  output: v.optional(
+    v.object({ text: v.optional(v.string()), imageUrl: v.optional(v.string()), items: v.optional(v.array(flowItemValidator)) }),
+  ),
 });
 
 const flowEdgeValidator = v.object({
@@ -58,6 +78,8 @@ function toFlowNode(row: Doc<"flowNodes">): FlowNode {
     position: row.position,
     data: row.data,
     ...(row.size === undefined ? {} : { size: row.size }),
+    ...(row.title === undefined ? {} : { title: row.title }),
+    ...(row.isBypassed === undefined ? {} : { isBypassed: row.isBypassed }),
     ...(row.output === undefined ? {} : { output: row.output }),
   } as FlowNode;
 }
@@ -84,7 +106,11 @@ async function loadGraph({ ctx, flowId }: { ctx: QueryCtx; flowId: Id<"flows"> }
     .take(MAX_EDGES_PER_FLOW + 1);
   const nodes = [...nodeRows].sort((left, right) => left._creationTime - right._creationTime).map(toFlowNode);
   const edges = [...edgeRows].sort((left, right) => left._creationTime - right._creationTime).map(toFlowEdge);
-  return { nodes, edges };
+  /*
+    Flows saved before the Text and Prompt split open as the nodes they
+    behaved like; see normalizeLegacyFlowGraph.
+  */
+  return normalizeLegacyFlowGraph({ nodes, edges });
 }
 
 async function findNodeRow({
@@ -109,6 +135,8 @@ async function writePatch({ ctx, flowId, patch }: { ctx: MutationCtx; flowId: Id
       position: node.position,
       data: node.data,
       size: node.size,
+      title: node.title,
+      isBypassed: node.isBypassed,
       output: node.output,
     };
     const existing = await findNodeRow({ ctx, flowId, nodeId: node.id });
@@ -148,18 +176,26 @@ async function writePatch({ ctx, flowId, patch }: { ctx: MutationCtx; flowId: Id
 }
 
 export const createFlow = mutation({
-  args: { sessionId: v.string(), title: v.optional(v.string()) },
+  /*
+    With a recipeId the flow opens as that gallery recipe (see
+    packages/flows/src/recipes.ts), named after it.
+  */
+  args: { sessionId: v.string(), title: v.optional(v.string()), recipeId: v.optional(v.string()) },
   returns: v.id("flows"),
   handler: async (ctx, args) => {
     const ownerId = await resolveOwnerId(ctx, { claimedSessionId: args.sessionId });
+    const recipe = args.recipeId === undefined ? undefined : findFlowRecipe(args.recipeId);
+    if (args.recipeId !== undefined && recipe === undefined) {
+      throw new ConvexError("That recipe doesn't exist.");
+    }
     const nowMs = Date.now();
     const flowId = await ctx.db.insert("flows", {
       sessionId: ownerId,
-      title: args.title?.trim().slice(0, 120) || "Untitled flow",
+      title: args.title?.trim().slice(0, 120) || recipe?.title || "Untitled flow",
       createdAtMs: nowMs,
       updatedAtMs: nowMs,
     });
-    const starter = createStarterFlowGraph();
+    const starter = recipe === undefined ? createStarterFlowGraph() : recipe.createGraph();
     await writePatch({
       ctx,
       flowId,
@@ -269,6 +305,7 @@ export const recordRun = mutation({
     resolvedPrompt: v.string(),
     outputText: v.optional(v.string()),
     outputImageUrl: v.optional(v.string()),
+    outputItems: v.optional(v.array(flowItemValidator)),
     errorMessage: v.optional(v.string()),
     modelId: v.string(),
     isMockRun: v.boolean(),
@@ -282,11 +319,16 @@ export const recordRun = mutation({
     }
     const nowMs = Date.now();
     await ctx.db.insert("flowRuns", { ...args, createdAtMs: nowMs });
-    if (args.status === "succeeded" && args.outputText !== undefined) {
-      await ctx.db.patch(nodeRow._id, { output: { ...nodeRow.output, text: args.outputText } });
-    }
-    if (args.status === "succeeded" && args.outputImageUrl !== undefined) {
-      await ctx.db.patch(nodeRow._id, { output: { ...nodeRow.output, imageUrl: args.outputImageUrl } });
+    /*
+      A new result replaces the whole output, so a shorter list never keeps
+      stale items from a longer one.
+    */
+    if (args.status === "succeeded" && args.outputItems !== undefined && args.outputItems.length > 0) {
+      await ctx.db.patch(nodeRow._id, { output: { items: args.outputItems } });
+    } else if (args.status === "succeeded" && args.outputText !== undefined) {
+      await ctx.db.patch(nodeRow._id, { output: { items: [{ value: args.outputText }] } });
+    } else if (args.status === "succeeded" && args.outputImageUrl !== undefined) {
+      await ctx.db.patch(nodeRow._id, { output: { items: [{ value: args.outputImageUrl }] } });
     }
     await ctx.db.patch(args.flowId, { updatedAtMs: nowMs });
     return null;

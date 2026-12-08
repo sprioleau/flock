@@ -88,6 +88,117 @@ export function unwrapStringifiedToolInput(value: unknown): unknown {
 }
 
 /*
+  ---------------------------------------------------------------------------
+  Flattened declarations for union-heavy tools
+  ---------------------------------------------------------------------------
+
+  Gemini returns a bare `400 INVALID_ARGUMENT` ("Request contains an invalid
+  argument.") while GENERATING a function call when one declaration is a large
+  nested union. Measured 2026-12-08 on gemini-3.5-flash-lite with a captured
+  failing request: scaffoldSection's declaration (a union of 18 catalog
+  template branches plus the saved-section branch: about 44K characters, 20
+  nested anyOf, depth 11) failed 6 of 6 times. Forcing any other tool passed,
+  and function calling NONE passed. The same request with only that one
+  declaration flattened (below) passed 6 of 6. Whether it fails depends on the
+  conversation content, which is why it looked random: ordinary headline
+  edits after a getBlockDetails call hit it.
+
+  The flat declaration keeps every piece of information the model needs:
+  templateId is one string, and each template's param fields are listed in
+  the params description in a compact form. Validation is unchanged: the
+  original Zod union still checks every call, and its errors name the valid
+  fields when the model gets one wrong.
+*/
+const FLATTENED_UNION_TOOL_NAMES: ReadonlySet<string> = new Set(["scaffoldSection"]);
+
+function summarizeJsonSchemaShape(node: unknown): string {
+  if (!isJsonObject(node)) return "any";
+  if (node.type === "object" && isJsonObject(node.properties)) {
+    const required = Array.isArray(node.required) ? node.required : [];
+    const fields = Object.entries(node.properties).map(([key, value]) => {
+      const optionalMark = required.includes(key) ? "" : "?";
+      const isNested = isJsonObject(value) && (value.type === "object" || value.type === "array");
+      return `${key}${optionalMark}${isNested ? `: ${summarizeJsonSchemaShape(value)}` : ""}`;
+    });
+    return `{${fields.join(", ")}}`;
+  }
+  if (node.type === "array") return `[${summarizeJsonSchemaShape(node.items)}]`;
+  return typeof node.type === "string" ? node.type : "any";
+}
+
+function collectObjectBranches(node: unknown): Record<string, unknown>[] {
+  if (!isJsonObject(node)) return [];
+  const unionMembers = [node.anyOf, node.oneOf].flatMap((members) =>
+    Array.isArray(members) ? members : [],
+  );
+  if (unionMembers.length > 0) return unionMembers.flatMap(collectObjectBranches);
+  return node.type === "object" && isJsonObject(node.properties) ? [node] : [];
+}
+
+/*
+  scaffoldSection's union → one object: name, templateId, position and a
+  params object whose description lists each template's fields. Exported for
+  its tests.
+*/
+export function flattenTemplateUnionSchema(rawJsonSchema: unknown): JSONSchema7 {
+  const branches = collectObjectBranches(rawJsonSchema);
+  const catalogLines: string[] = [];
+  let positionSchema: unknown;
+  let nameSchema: unknown;
+  let templateIdDescriptions: string[] = [];
+  for (const branch of branches) {
+    const properties = branch.properties as Record<string, unknown>;
+    positionSchema ??= properties.position;
+    nameSchema ??= properties.name;
+    const templateId = properties.templateId;
+    /*
+      z.toJSONSchema writes a single-value literal as `const`; the provider
+      later rewrites it as a one-entry `enum`. Accept both.
+    */
+    const templateIds = !isJsonObject(templateId)
+      ? []
+      : Array.isArray(templateId.enum)
+        ? templateId.enum
+        : templateId.const === undefined
+          ? []
+          : [templateId.const];
+    if (templateIds.length === 0) {
+      if (isJsonObject(templateId) && typeof templateId.description === "string") {
+        templateIdDescriptions = [...templateIdDescriptions, templateId.description];
+      }
+      continue;
+    }
+    const paramsSummary =
+      properties.params === undefined ? "no params" : summarizeJsonSchemaShape(properties.params);
+    catalogLines.push(`- ${templateIds.join(" | ")}: ${paramsSummary}`);
+  }
+  const rootDescription =
+    isJsonObject(rawJsonSchema) && typeof rawJsonSchema.description === "string"
+      ? rawJsonSchema.description
+      : undefined;
+  return {
+    type: "object",
+    ...(rootDescription === undefined ? {} : { description: rootDescription }),
+    required: ["templateId"],
+    properties: {
+      ...(nameSchema === undefined ? {} : { name: nameSchema as JSONSchema7 }),
+      templateId: {
+        type: "string",
+        description: [
+          "A section catalog templateId (see the Section catalog listing).",
+          ...templateIdDescriptions,
+        ].join(" Or: "),
+      },
+      ...(positionSchema === undefined ? {} : { position: positionSchema as JSONSchema7 }),
+      params: {
+        type: "object",
+        description: `Content for the chosen catalog template. Every field is optional and has a sensible default: pass only what the user specified. Saved sections take no params. Fields by templateId ("?" marks optional, nested shapes in braces and brackets):\n${catalogLines.join("\n")}`,
+      },
+    },
+  };
+}
+
+/*
   Build the model-facing input schema for one tool: Gemini-compatible JSON
   Schema declaration, original Zod schema for validation (with the
   stringified-args unwrap above, then the near-miss tool-input normalization
@@ -95,12 +206,19 @@ export function unwrapStringifiedToolInput(value: unknown): unknown {
   pre-validation coercions for known model quirks; the Zod schema stays the
   authority, and anything neither coercion can close fails exactly as before.
 */
-export function toModelInputSchema(zodInputSchema: z.ZodType): Schema<unknown> {
+export function toModelInputSchema(
+  zodInputSchema: z.ZodType,
+  { toolName }: { toolName?: string } = {},
+): Schema<unknown> {
   const rawJsonSchema = z.toJSONSchema(zodInputSchema, {
     io: "input",
     unrepresentable: "any",
   });
-  const compatibleJsonSchema = rewriteNumericLiterals(rawJsonSchema) as JSONSchema7;
+  const numericSafeJsonSchema = rewriteNumericLiterals(rawJsonSchema);
+  const compatibleJsonSchema =
+    toolName !== undefined && FLATTENED_UNION_TOOL_NAMES.has(toolName)
+      ? flattenTemplateUnionSchema(numericSafeJsonSchema)
+      : (numericSafeJsonSchema as JSONSchema7);
 
   return jsonSchema(compatibleJsonSchema, {
     validate: (value) => {

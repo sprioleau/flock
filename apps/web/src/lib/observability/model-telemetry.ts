@@ -6,6 +6,7 @@ import {
   summarizeError,
   truncateJson,
 } from "./log";
+import { createPostHogTelemetry } from "./posthog-ai";
 
 /**
  * ONE record per LLM provider call, everywhere, without hand-instrumenting
@@ -62,6 +63,11 @@ export interface ModelTelemetryContext {
     verbatim — no diagnostic question needs the raw id.
   */
   sessionHash?: string | null;
+  /*
+    The conversation this call belongs to (the chat thread id), when there is
+    one. PostHog groups the turns of one conversation into one session with it.
+  */
+  conversationId?: string | null;
 }
 
 /*
@@ -204,11 +210,11 @@ export function createModelTelemetry(context: ModelTelemetryContext): Telemetry 
 */
 export function modelTelemetryFor(context: ModelTelemetryContext): {
   functionId: string;
-  integrations: [Telemetry];
+  integrations: [Telemetry, Telemetry];
 } {
   return {
     functionId: context.operation,
-    integrations: [createModelTelemetry(context)],
+    integrations: [createModelTelemetry(context), createPostHogTelemetry(context)],
   };
 }
 

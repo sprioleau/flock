@@ -76,11 +76,13 @@ export const MOCK_MODEL_ID = "flock-mock-chat-model";
     types / actions, then an execute call receives only those schemas
     (NOT built yet — `runTriageExecutePipeline` in pipeline.ts throws; drop
     the implementation in there and flip this env var to compare).
+  - "skills"         — single-pass with progressive disclosure: a small core
+    toolset plus skills that turn more tools on (see skills.ts). IMPLEMENTED.
 
   Select with the FLOCK_PIPELINE_VARIANT env var; unknown values fall back
   to "single-pass".
 */
-export const PIPELINE_VARIANTS = ["single-pass", "triage-execute"] as const;
+export const PIPELINE_VARIANTS = ["single-pass", "triage-execute", "skills"] as const;
 
 export type PipelineVariant = (typeof PIPELINE_VARIANTS)[number];
 

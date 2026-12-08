@@ -9,6 +9,7 @@ import {
   PanelLeftCloseIcon,
   ArrowUpIcon,
   XIcon,
+  LayersIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@convex/_generated/api";
@@ -23,9 +24,11 @@ import { useSuggestions } from "@/lib/suggestions/use-suggestions";
 import { cn } from "@/lib/utils";
 import { ActiveDraftIndicator } from "../drafts/ActiveDraftIndicator";
 import { updatePanelPreferences, usePanelPreferences } from "../panel-preferences";
+import { RightRailTabButton } from "../PropertyPanelSlot";
 import { ShortcutKbd } from "../shortcuts/ShortcutKbd";
 import { publishAgentBusyState } from "./agent-status";
 import { ChatMessageList } from "./ChatMessageList";
+import { LayersPanel } from "./LayersPanel";
 import { getPromptDispatchAction } from "./chat-submit";
 import { registerComposerHandoffHandlers } from "./composer-handoff";
 import { QueuedMessageList } from "./QueuedMessageList";
@@ -67,6 +70,11 @@ export function ChatPanel() {
   const setIsExpanded = useCallback((nextIsExpanded: boolean): void => {
     updatePanelPreferences({ isChatPanelExpanded: nextIsExpanded });
   }, []);
+  /*
+    The panel holds the chat and the draft's layers as two tabs. Anything
+    that hands the composer a prompt switches back to Chat first.
+  */
+  const [activeView, setActiveView] = useState<"chat" | "layers">("chat");
   const [draftText, setDraftText] = useState("");
   const sessionId = useEditorStore((state) => state.authorId);
   const latestBrandKitJob = useQuery(
@@ -103,6 +111,7 @@ export function ChatPanel() {
     return registerComposerHandoffHandlers({
       insertPrompt: (prompt) => {
         setIsExpanded(true);
+        setActiveView("chat");
         setDraftText(prompt);
         /*
           Focus after React commits the value (and the panel un-hides).
@@ -117,14 +126,17 @@ export function ChatPanel() {
       },
       sendPrompt: (prompt) => {
         setIsExpanded(true);
+        setActiveView("chat");
         submitPromptTextRef.current(prompt);
       },
       focusComposer: () => {
         setIsExpanded(true);
+        setActiveView("chat");
         requestAnimationFrame(() => composerTextareaRef.current?.focus());
       },
       sendPromptWithSettlement: ({ prompt, onTurnSettled }) => {
         setIsExpanded(true);
+        setActiveView("chat");
         settlementCallbacksRef.current.push(onTurnSettled);
         submitPromptTextRef.current(prompt);
       },
@@ -375,6 +387,21 @@ export function ChatPanel() {
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
+        <IconButtonTooltip label="Open layers" side="right">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Open layers"
+            tabIndex={isExpanded ? -1 : 0}
+            className="mt-1"
+            onClick={() => {
+              setActiveView("layers");
+              setIsExpanded(true);
+            }}
+          >
+            <LayersIcon />
+          </Button>
+        </IconButtonTooltip>
       </div>
 
       {/*
@@ -389,8 +416,23 @@ export function ChatPanel() {
         aria-hidden={!isExpanded}
         inert={!isExpanded}
       >
-        <div className="flex h-12 shrink-0 items-center justify-between border-b px-4">
-          <h1 className="font-heading text-sm font-semibold">Flock</h1>
+        <div className="flex h-12 shrink-0 items-stretch gap-1 border-b px-2 pt-2">
+          <div role="tablist" aria-label="Chat panel" className="flex flex-1 items-stretch gap-1">
+            <RightRailTabButton
+              label="Chat"
+              testId="chat-panel-tab-chat"
+              isActive={activeView === "chat"}
+              isReachable={isExpanded}
+              onSelect={() => setActiveView("chat")}
+            />
+            <RightRailTabButton
+              label="Layers"
+              testId="chat-panel-tab-layers"
+              isActive={activeView === "layers"}
+              isReachable={isExpanded}
+              onSelect={() => setActiveView("layers")}
+            />
+          </div>
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger
@@ -401,6 +443,7 @@ export function ChatPanel() {
                     aria-label="Collapse chat panel"
                     tabIndex={isExpanded ? 0 : -1}
                     onClick={() => setIsExpanded(false)}
+                    className="self-center"
                   />
                 }
               >
@@ -413,192 +456,195 @@ export function ChatPanel() {
           </TooltipProvider>
         </div>
 
-        <ChatMessageList
-          messages={messages}
-          error={
-            error ??
-            (threadProvisioningError === undefined
-              ? persistenceError === undefined
-                ? undefined
-                : new Error(persistenceError)
-              : new Error(threadProvisioningError))
-          }
-          isRetryAvailable={
-            threadProvisioningError !== undefined ||
-            persistenceError !== undefined ||
-            isRetryAvailable
-          }
-          retryNotice={retryNotice}
-          onRetry={
-            threadProvisioningError !== undefined
-              ? retryThreadProvisioning
-              : persistenceError !== undefined
-                ? retryPersistence
-                : retryLastTurn
-          }
-          isAwaitingResponse={status === "submitted"}
-          isTurnInProgress={status === "submitted" || status === "streaming"}
-          onApprovalResponse={respondToApproval}
-          brandKitArtifact={
-            latestBrandKitJob === undefined || latestBrandKitJob === null ? undefined : (
-              <BrandKitChatArtifact
-                job={latestBrandKitJob}
-                brandKit={
-                  latestBrandKitJob.status === "succeeded" && hasSavedSessionBrandKit
-                    ? sessionBrandKit
-                    : undefined
-                }
-              />
-            )
-          }
-          brandKitArtifactCreatedAtMs={latestBrandKitJob?.createdAtMs}
-        />
+        {activeView === "layers" && <LayersPanel isVisible={isExpanded} />}
+        <div className={cn("flex min-h-0 flex-1 flex-col", activeView !== "chat" && "hidden")} role="tabpanel">
+          <ChatMessageList
+            messages={messages}
+            error={
+              error ??
+              (threadProvisioningError === undefined
+                ? persistenceError === undefined
+                  ? undefined
+                  : new Error(persistenceError)
+                : new Error(threadProvisioningError))
+            }
+            isRetryAvailable={
+              threadProvisioningError !== undefined ||
+              persistenceError !== undefined ||
+              isRetryAvailable
+            }
+            retryNotice={retryNotice}
+            onRetry={
+              threadProvisioningError !== undefined
+                ? retryThreadProvisioning
+                : persistenceError !== undefined
+                  ? retryPersistence
+                  : retryLastTurn
+            }
+            isAwaitingResponse={status === "submitted"}
+            isTurnInProgress={status === "submitted" || status === "streaming"}
+            onApprovalResponse={respondToApproval}
+            brandKitArtifact={
+              latestBrandKitJob === undefined || latestBrandKitJob === null ? undefined : (
+                <BrandKitChatArtifact
+                  job={latestBrandKitJob}
+                  brandKit={
+                    latestBrandKitJob.status === "succeeded" && hasSavedSessionBrandKit
+                      ? sessionBrandKit
+                      : undefined
+                  }
+                />
+              )
+            }
+            brandKitArtifactCreatedAtMs={latestBrandKitJob?.createdAtMs}
+          />
 
-        <QueuedMessageList
-          queue={queue}
-          hasPendingApproval={hasPendingApproval}
-          isErrorPaused={isErrorPaused}
-        />
+          <QueuedMessageList
+            queue={queue}
+            hasPendingApproval={hasPendingApproval}
+            isErrorPaused={isErrorPaused}
+          />
 
-        {/*
-          Phase 7.3 proactive suggestions: quiet, dismissible cards above
-          the composer (controllers owned above — see the hooks note);
-          renders null when nothing is suggested.
-        */}
-        <SuggestionCard
-          isPanelExpanded={isExpanded}
-          suggestions={suggestions}
-          personaAdvisors={personaAdvisors}
-        />
+          {/*
+            Phase 7.3 proactive suggestions: quiet, dismissible cards above
+            the composer (controllers owned above — see the hooks note);
+            renders null when nothing is suggested.
+          */}
+          <SuggestionCard
+            isPanelExpanded={isExpanded}
+            suggestions={suggestions}
+            personaAdvisors={personaAdvisors}
+          />
 
-        {/*
-          §10.2 frames UX: which draft the agent will edit — activation IS
-          retargeting (ops go to the store-connected document); this makes
-          it visible right above the composer.
-        */}
-        <ActiveDraftIndicator />
+          {/*
+            §10.2 frames UX: which draft the agent will edit — activation IS
+            retargeting (ops go to the store-connected document); this makes
+            it visible right above the composer.
+          */}
+          <ActiveDraftIndicator />
 
-        {/*
-          Composer: a single bordered box holding the selection-context chip
-          (when a block is selected) above a borderless textarea; the send
-          button sits beside it, bottom-aligned. Without a chip the box is
-          exactly 36px (size-9) single-line — py-1.75 + one text-sm line +
-          1px borders — matching the size-9 send button.
-        */}
-        {/*
-          data-testid is also the onboarding tour's anchor for its chat stop
-          (lib/tour/tour-stops.ts) — the card hangs off this box. Note the
-          tour has to expand this panel first: while collapsed everything
-          below is still mounted, just clipped inside the 48px rail.
-        */}
-        <div className="shrink-0 border-t p-3" data-testid="chat-composer">
-          {!isChatReady && (
-            <p className="pb-2 text-xs text-muted-foreground" data-testid="chat-hydrating">
-              Loading this canvas&apos;s conversation…
-            </p>
-          )}
-          {speechErrorMessage !== null && (
-            <p className="pb-2 text-xs text-destructive" data-testid="composer-speech-error">
-              {speechErrorMessage}
-            </p>
-          )}
-          <div className="flex items-end gap-2">
-            <div
-              className={cn(
-                "flex min-w-0 flex-1 flex-col rounded-lg border border-input transition-colors",
-                "focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
-              )}
-            >
-              {(selectedBlockType !== undefined || isListening) && (
-                <div className="flex items-center gap-1.5 px-1.5 pt-1.5">
-                  {selectedBlockType !== undefined && (
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5",
-                        "type-badge text-muted-foreground",
-                      )}
-                      data-testid="composer-selection-chip"
-                    >
-                      <MousePointerClickIcon className="size-3" />
-                      <span className="capitalize">{selectedBlockType}</span>
-                      <IconButtonTooltip label="Clear selected block context">
-                        <button
-                          type="button"
-                          aria-label="Clear selected block context"
-                          tabIndex={isExpanded ? 0 : -1}
-                          onClick={() => selectBlock(null)}
-                          className="cursor-pointer rounded-sm hover:text-foreground"
-                        >
-                          <XIcon className="size-3" />
-                        </button>
-                      </IconButtonTooltip>
-                    </span>
-                  )}
-                  {isListening && (
-                    <span
-                      className="inline-flex items-center gap-1 type-badge text-destructive"
-                      data-testid="composer-listening-indicator"
-                      role="status"
-                    >
-                      <span className="size-1.5 animate-pulse rounded-full bg-destructive" />
-                      Listening…
-                    </span>
-                  )}
-                </div>
-              )}
-              <Textarea
-                ref={composerTextareaRef}
-                value={draftText}
-                disabled={!isChatReady}
-                onChange={(event) => setDraftText(event.target.value)}
-                onKeyDown={handleComposerKeyDown}
-                placeholder={
-                  isListening
-                    ? "Listening…"
-                    : isAgentBusy || hasQueuedMessages
-                      ? "Queue a message…"
-                      : selectedBlockType !== undefined
-                        ? `Describe a change to this ${selectedBlockType}…`
-                        : "Describe your email…"
-                }
+          {/*
+            Composer: a single bordered box holding the selection-context chip
+            (when a block is selected) above a borderless textarea; the send
+            button sits beside it, bottom-aligned. Without a chip the box is
+            exactly 36px (size-9) single-line — py-1.75 + one text-sm line +
+            1px borders — matching the size-9 send button.
+          */}
+          {/*
+            data-testid is also the onboarding tour's anchor for its chat stop
+            (lib/tour/tour-stops.ts) — the card hangs off this box. Note the
+            tour has to expand this panel first: while collapsed everything
+            below is still mounted, just clipped inside the 48px rail.
+          */}
+          <div className="shrink-0 border-t p-3" data-testid="chat-composer">
+            {!isChatReady && (
+              <p className="pb-2 text-xs text-muted-foreground" data-testid="chat-hydrating">
+                Loading this canvas&apos;s conversation…
+              </p>
+            )}
+            {speechErrorMessage !== null && (
+              <p className="pb-2 text-xs text-destructive" data-testid="composer-speech-error">
+                {speechErrorMessage}
+              </p>
+            )}
+            <div className="flex items-end gap-2">
+              <div
                 className={cn(
-                  "min-h-9 resize-none border-0 bg-transparent py-1.75",
-                  "focus-visible:ring-0 dark:bg-transparent",
+                  "flex min-w-0 flex-1 flex-col rounded-lg border border-input transition-colors",
+                  "focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
                 )}
-                aria-label="Chat message"
-                tabIndex={isExpanded ? 0 : -1}
-              />
-            </div>
-            {isSpeechSupported && (
-              <IconButtonTooltip label={isListening ? "Stop voice input" : "Start voice input"}>
-                <Button
-                  variant="ghost"
-                  size="icon-lg"
-                  aria-label={isListening ? "Stop voice input" : "Start voice input"}
-                  aria-pressed={isListening}
-                  data-testid="composer-mic-button"
+              >
+                {(selectedBlockType !== undefined || isListening) && (
+                  <div className="flex items-center gap-1.5 px-1.5 pt-1.5">
+                    {selectedBlockType !== undefined && (
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5",
+                          "type-badge text-muted-foreground",
+                        )}
+                        data-testid="composer-selection-chip"
+                      >
+                        <MousePointerClickIcon className="size-3" />
+                        <span className="capitalize">{selectedBlockType}</span>
+                        <IconButtonTooltip label="Clear selected block context">
+                          <button
+                            type="button"
+                            aria-label="Clear selected block context"
+                            tabIndex={isExpanded ? 0 : -1}
+                            onClick={() => selectBlock(null)}
+                            className="cursor-pointer rounded-sm hover:text-foreground"
+                          >
+                            <XIcon className="size-3" />
+                          </button>
+                        </IconButtonTooltip>
+                      </span>
+                    )}
+                    {isListening && (
+                      <span
+                        className="inline-flex items-center gap-1 type-badge text-destructive"
+                        data-testid="composer-listening-indicator"
+                        role="status"
+                      >
+                        <span className="size-1.5 animate-pulse rounded-full bg-destructive" />
+                        Listening…
+                      </span>
+                    )}
+                  </div>
+                )}
+                <Textarea
+                  ref={composerTextareaRef}
+                  value={draftText}
+                  disabled={!isChatReady}
+                  onChange={(event) => setDraftText(event.target.value)}
+                  onKeyDown={handleComposerKeyDown}
+                  placeholder={
+                    isListening
+                      ? "Listening…"
+                      : isAgentBusy || hasQueuedMessages
+                        ? "Queue a message…"
+                        : selectedBlockType !== undefined
+                          ? `Describe a change to this ${selectedBlockType}…`
+                          : "Describe your email…"
+                  }
+                  className={cn(
+                    "min-h-9 resize-none border-0 bg-transparent py-1.75",
+                    "focus-visible:ring-0 dark:bg-transparent",
+                  )}
+                  aria-label="Chat message"
                   tabIndex={isExpanded ? 0 : -1}
-                  onClick={() => toggleListening(draftText)}
-                  className={cn(isListening && "text-destructive hover:text-destructive")}
+                />
+              </div>
+              {isSpeechSupported && (
+                <IconButtonTooltip label={isListening ? "Stop voice input" : "Start voice input"}>
+                  <Button
+                    variant="ghost"
+                    size="icon-lg"
+                    aria-label={isListening ? "Stop voice input" : "Start voice input"}
+                    aria-pressed={isListening}
+                    data-testid="composer-mic-button"
+                    tabIndex={isExpanded ? 0 : -1}
+                    onClick={() => toggleListening(draftText)}
+                    className={cn(isListening && "text-destructive hover:text-destructive")}
+                  >
+                    <MicIcon className={cn(isListening && "animate-pulse")} />
+                  </Button>
+                </IconButtonTooltip>
+              )}
+              <IconButtonTooltip
+                label={isAgentBusy || hasQueuedMessages ? "Add message to queue" : "Send message"}
+              >
+                <Button
+                  disabled={!isChatReady || draftText.trim().length === 0}
+                  size="icon-lg"
+                  aria-label={isAgentBusy || hasQueuedMessages ? "Queue message" : "Send message"}
+                  tabIndex={isExpanded ? 0 : -1}
+                  data-testid="chat-composer-send"
+                  onClick={submitDraft}
                 >
-                  <MicIcon className={cn(isListening && "animate-pulse")} />
+                  <ArrowUpIcon />
                 </Button>
               </IconButtonTooltip>
-            )}
-            <IconButtonTooltip
-              label={isAgentBusy || hasQueuedMessages ? "Add message to queue" : "Send message"}
-            >
-              <Button
-                disabled={!isChatReady || draftText.trim().length === 0}
-                size="icon-lg"
-                aria-label={isAgentBusy || hasQueuedMessages ? "Queue message" : "Send message"}
-                tabIndex={isExpanded ? 0 : -1}
-                data-testid="chat-composer-send"
-                onClick={submitDraft}
-              >
-                <ArrowUpIcon />
-              </Button>
-            </IconButtonTooltip>
+            </div>
           </div>
         </div>
       </div>

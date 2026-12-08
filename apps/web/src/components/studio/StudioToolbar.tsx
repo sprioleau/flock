@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef } from "react";
-import { AppMenu } from "@/components/app-shell/AppMenu";
 import { BrandKitPanel } from "./brand-kit/BrandKitPanel";
 import { CommentsControl } from "./comments/CommentsControl";
 import { useDebugMode, useDebugModeControls } from "@/lib/debug/debug-mode";
@@ -75,11 +74,6 @@ export function StudioToolbar({
       className="flex h-12 shrink-0 items-center justify-between gap-2 border-b bg-background px-3"
     >
       <div className="flex min-w-0 shrink items-center gap-2">
-        {/*
-          The way back out of the full-screen editor: Home, Emails, Flows
-          and Brand behind the Flock logo.
-        */}
-        <AppMenu />
         {leading}
         {/*
           ONE Brand menu (owner, toolbar option A): the theme list, then

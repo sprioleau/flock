@@ -17,9 +17,9 @@ export function createStarterFlowGraph(): FlowGraph {
       { id: "brand", kind: "brand", position: { x: 0, y: 320 }, data: {} },
       {
         id: "headline",
-        kind: "text",
+        kind: "prompt",
         position: { x: 400, y: 60 },
-        data: { text: "Write a short email headline and one line of supporting copy." },
+        data: { instruction: "Write a short email headline and one line of supporting copy." },
       },
       { id: "product", kind: "image", position: { x: 820, y: 60 }, data: { source: { kind: "none" } } },
     ],

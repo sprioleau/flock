@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { api } from "@convex/_generated/api";
+import { AppShell } from "@/components/app-shell/AppShell";
 import { StudioShell } from "@/components/studio/StudioShell";
 
 export const metadata: Metadata = {
@@ -26,16 +27,21 @@ export default async function StudioPage({ searchParams }: PageProps<"/studio">)
   */
   if (rawDocumentKey === undefined && canvasKey !== undefined && canvasKey.length > 0) {
     const documentId = await resolveCanvasEntryDocument(canvasKey);
-    redirect(documentId !== null ? `/studio?doc=${documentId}` : "/studio");
+    if (documentId !== null) {
+      redirect(`/studio?doc=${documentId}`);
+    }
+    redirect((await isExpiredLink(canvasKey)) ? "/studio?expired=1" : "/studio");
   }
 
   /*
     Suspense boundary: StudioShell reads useSearchParams (?doc=<id>).
   */
   return (
-    <Suspense>
-      <StudioShell />
-    </Suspense>
+    <AppShell isOverlay>
+      <Suspense>
+        <StudioShell />
+      </Suspense>
+    </AppShell>
   );
 }
 
@@ -52,5 +58,21 @@ async function resolveCanvasEntryDocument(canvasKey: string): Promise<string | n
     return await convexClient.query(api.documents.getCanvasEntryDocument, { canvasKey });
   } catch {
     return null;
+  }
+}
+
+/*
+  Did the cleanup cron sweep this canvas? false (never a throw) on failure.
+*/
+async function isExpiredLink(linkId: string): Promise<boolean> {
+  const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
+  if (convexUrl === undefined) {
+    return false;
+  }
+  try {
+    const convexClient = new ConvexHttpClient(convexUrl);
+    return (await convexClient.query(api.expiredLinks.getExpiredLink, { linkId })) !== null;
+  } catch {
+    return false;
   }
 }

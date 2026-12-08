@@ -12,11 +12,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/toast";
-import { SAVE_WORK_SUBTITLE, SAVE_WORK_TITLE } from "@/lib/auth/magic-link-copy";
+import { SAVE_WORK_TITLE } from "@/lib/auth/magic-link-copy";
 import { useFlockAuth } from "@/lib/auth/use-flock-auth";
 import { CanvasPill, CanvasPillText, CanvasPillTile } from "./canvas-pill/CanvasPill";
 import { useClearContent } from "./ClearContentAction";
 import { CLEAR_CONTENT_BLURB, CLEAR_CONTENT_UNDO_ACTION } from "./clear-content-client";
+import { cn } from "@/lib/utils";
+import { RETENTION_LINE, getExpiryWarning } from "@/lib/unclaimed-work";
 
 /*
   The save card: the quiet offer to keep what an anonymous visitor made.
@@ -45,7 +47,7 @@ import { CLEAR_CONTENT_BLURB, CLEAR_CONTENT_UNDO_ACTION } from "./clear-content-
 */
 const DISMISSED_KEY = "flock:claim-cta-dismissed";
 
-export function ClaimCanvasCta() {
+export function ClaimCanvasCta({ lastEditedAtMs }: { lastEditedAtMs?: number }) {
   const auth = useFlockAuth();
   const clear = useClearContent({
     onOutcome: ({ isCleared, message }) => {
@@ -66,9 +68,17 @@ export function ClaimCanvasCta() {
     () => typeof window !== "undefined" && window.sessionStorage.getItem(DISMISSED_KEY) === "true",
   );
 
+  /*
+    Read once per mount: the countdown moves in days, not seconds.
+  */
+  const [nowMs] = useState(() => Date.now());
+
   if (!auth.isUnclaimed || isDismissed) {
     return null;
   }
+
+  const expiryWarning =
+    lastEditedAtMs !== undefined ? getExpiryWarning(lastEditedAtMs, nowMs) : null;
 
   function handleDismiss() {
     window.sessionStorage.setItem(DISMISSED_KEY, "true");
@@ -96,15 +106,30 @@ export function ClaimCanvasCta() {
           children: (
             <>
               {/*
-                The warning token is the studio's one "not saved yet" colour.
+                The warning token is the studio's one "not saved yet" colour,
+                turning destructive in the last days before the work expires.
               */}
-              <CanvasPillTile className="bg-warning/10">
-                <span className="size-2 rounded-full bg-warning" />
+              <CanvasPillTile
+                className={expiryWarning !== null ? "bg-destructive/10" : "bg-warning/10"}
+              >
+                <span
+                  className={cn(
+                    "size-2 rounded-full",
+                    expiryWarning !== null ? "bg-destructive" : "bg-warning",
+                  )}
+                />
               </CanvasPillTile>
               <CanvasPillText
                 className="@max-[52rem]/dock:sr-only"
                 title={SAVE_WORK_TITLE}
-                detail={SAVE_WORK_SUBTITLE}
+                detail={
+                  <span
+                    className={expiryWarning !== null ? "text-destructive" : undefined}
+                    data-testid="claim-canvas-countdown"
+                  >
+                    {expiryWarning ?? RETENTION_LINE}
+                  </span>
+                }
               />
             </>
           ),
@@ -113,7 +138,7 @@ export function ClaimCanvasCta() {
           idPrefix: "claim-canvas",
           returnTo: currentReturnTo(),
           helper:
-            "This email only lives in this browser right now. Already have an account? Use the same email and it joins the rest of your work.",
+            "This email only lives in this browser and is deleted 7 days after your last edit. Already have an account? Use the same email and it joins the rest of your work.",
           sentDescription: "Open it and you'll land back here, saved to your account.",
         }}
       />

@@ -1,8 +1,8 @@
 // @vitest-environment edge-runtime
 import { convexTest } from "convex-test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { register as registerBetterAuth } from "@convex-dev/better-auth/test";
-import { components, internal } from "@convex/_generated/api";
+import { api, components, internal } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import schema from "@convex/schema";
 
@@ -41,7 +41,7 @@ const modules = import.meta.glob([
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 /*
-  Comfortably past the 30-day retention cutoff.
+  Comfortably past the 7-day retention cutoff.
 */
 const LONG_IDLE_MS = 60 * MS_PER_DAY;
 
@@ -509,5 +509,161 @@ describe("the session-keyed library is swept once a session owns nothing", () =>
       savedSections: 1,
       personaCopies: 1,
     });
+  });
+});
+
+/*
+  The 7-day promise a guest sees ("Save your work, expires in N days") is only
+  honest if the cron agrees on both sides of the line, and if an old link can
+  say why it stopped working instead of reading as a bug.
+*/
+describe("unclaimed work is kept for 7 days after its last edit", () => {
+  it("sweeps an 8-day-idle guest canvas and keeps a 6-day-idle one", async () => {
+    const t = createBackend();
+    const stale = await seedIdleCanvas(t, { sessionId: "guest-stale", idleMs: 8 * MS_PER_DAY });
+    const fresh = await seedIdleCanvas(t, { sessionId: "guest-fresh", idleMs: 6 * MS_PER_DAY });
+
+    await runSweep(t);
+
+    expect(await readDocument(t, stale.documentId)).toBeNull();
+    expect(await readDocument(t, fresh.documentId)).not.toBeNull();
+  });
+
+  it("remembers a swept canvas and draft so their old links can say why", async () => {
+    const t = createBackend();
+    const { canvasId, documentId } = await seedIdleCanvas(t, {});
+
+    await runSweep(t);
+
+    expect(await t.query(api.expiredLinks.getExpiredLink, { linkId: documentId })).not.toBeNull();
+    expect(await t.query(api.expiredLinks.getExpiredLink, { linkId: canvasId })).not.toBeNull();
+  });
+
+  /*
+    A user deleting their own draft is not "wasn't claimed in time", so a
+    targeted run must leave no expiry record behind.
+  */
+  it("leaves no expiry record when a person deletes their own draft", async () => {
+    const t = createBackend();
+    const { documentId } = await seedIdleCanvas(t, {});
+
+    await t.mutation(internal.cleanup.cleanupStaleDocuments, { onlyDocumentId: documentId });
+
+    expect(await readDocument(t, documentId)).toBeNull();
+    expect(await t.query(api.expiredLinks.getExpiredLink, { linkId: documentId })).toBeNull();
+  });
+
+  /*
+    The old scan read the oldest rows first and stopped at its batch size, so
+    a backlog of claimed docs could hide every guest doc behind them forever.
+  */
+  it("reaches a guest draft that sits behind a page of claimed ones", async () => {
+    const t = createBackend();
+    const claimedUserId = await createAuthUser(t, { email: "kept@example.com", isAnonymous: false });
+    for (let index = 0; index < 60; index += 1) {
+      await seedIdleCanvas(t, { ownerId: claimedUserId, idleMs: 30 * MS_PER_DAY });
+    }
+    const guest = await seedIdleCanvas(t, { sessionId: "guest-late", idleMs: 9 * MS_PER_DAY });
+
+    vi.useFakeTimers();
+    try {
+      await runSweep(t);
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(await readDocument(t, guest.documentId)).toBeNull();
+  });
+
+  it("forgets expiry records after 90 days", async () => {
+    const t = createBackend();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("expiredLinks", {
+        kind: "document",
+        linkId: "old-link",
+        expiredAtMs: Date.now() - 91 * MS_PER_DAY,
+      });
+      await ctx.db.insert("expiredLinks", {
+        kind: "document",
+        linkId: "recent-link",
+        expiredAtMs: Date.now() - 10 * MS_PER_DAY,
+      });
+    });
+
+    await t.mutation(internal.cleanup.purgeExpiredLinks, {});
+
+    expect(await t.query(api.expiredLinks.getExpiredLink, { linkId: "old-link" })).toBeNull();
+    expect(await t.query(api.expiredLinks.getExpiredLink, { linkId: "recent-link" })).not.toBeNull();
+  });
+});
+
+describe("unclaimed flows follow the same 7-day rule", () => {
+  async function seedIdleFlow(t: Backend, args: { ownerKey: string; idleMs: number }) {
+    const timestampMs = Date.now() - args.idleMs;
+    return await t.run(async (ctx) =>
+      ctx.db.insert("flows", {
+        sessionId: args.ownerKey,
+        title: "Flow",
+        createdAtMs: timestampMs,
+        updatedAtMs: timestampMs,
+      }),
+    );
+  }
+
+  async function runFlowSweep(t: Backend) {
+    return await t.mutation(internal.cleanup.cleanupStaleFlows, {});
+  }
+
+  it("sweeps a guest's idle flow and remembers it", async () => {
+    const t = createBackend();
+    const guestId = await createAuthUser(t, { email: "anon@example.com", isAnonymous: true });
+    const flowId = await seedIdleFlow(t, { ownerKey: guestId, idleMs: 8 * MS_PER_DAY });
+
+    const stats = await runFlowSweep(t);
+
+    expect(stats.deletedFlows).toBe(1);
+    expect(await t.run(async (ctx) => ctx.db.get(flowId))).toBeNull();
+    expect(await t.query(api.expiredLinks.getExpiredLink, { linkId: flowId })).not.toBeNull();
+  });
+
+  it("keeps a guest flow edited within the last 7 days", async () => {
+    const t = createBackend();
+    const guestId = await createAuthUser(t, { email: "anon@example.com", isAnonymous: true });
+    const flowId = await seedIdleFlow(t, { ownerKey: guestId, idleMs: 6 * MS_PER_DAY });
+
+    await runFlowSweep(t);
+
+    expect(await t.run(async (ctx) => ctx.db.get(flowId))).not.toBeNull();
+  });
+
+  /*
+    Flows are not re-keyed when a guest signs up, so the anonymous user is
+    deleted and its id stops resolving. Unknown must read as claimed.
+  */
+  it("keeps idle flows of a claimed account and of an owner that no longer resolves", async () => {
+    const t = createBackend();
+    const claimedId = await createAuthUser(t, { email: "real@example.com", isAnonymous: false });
+    const linkedAwayId = await createThenDeleteAuthUser(t, "linked@example.com");
+    const claimedFlowId = await seedIdleFlow(t, { ownerKey: claimedId, idleMs: 60 * MS_PER_DAY });
+    const linkedFlowId = await seedIdleFlow(t, { ownerKey: linkedAwayId, idleMs: 60 * MS_PER_DAY });
+
+    const stats = await runFlowSweep(t);
+
+    expect(stats.deletedFlows).toBe(0);
+    expect(await t.run(async (ctx) => ctx.db.get(claimedFlowId))).not.toBeNull();
+    expect(await t.run(async (ctx) => ctx.db.get(linkedFlowId))).not.toBeNull();
+  });
+
+  it("keeps a guest's library while that guest still owns a flow", async () => {
+    const t = createBackend();
+    const guestId = await createAuthUser(t, { email: "anon@example.com", isAnonymous: true });
+    await seedIdleCanvas(t, { sessionId: guestId, idleMs: 8 * MS_PER_DAY });
+    await seedIdleFlow(t, { ownerKey: guestId, idleMs: 1 * MS_PER_DAY });
+    await seedSessionLibrary(t, { ownerKey: guestId });
+
+    await runSweep(t);
+
+    expect((await countLibraryRows(t, guestId)).brandKits).toBe(1);
   });
 });

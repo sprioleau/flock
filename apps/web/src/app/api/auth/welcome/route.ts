@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAuthenticated } from "@/lib/auth/auth-server";
-import { resolveWelcomeDestination } from "@/lib/auth/welcome-destination";
+import { readWelcomeReturnPath, resolveWelcomeDestination } from "@/lib/auth/welcome-destination";
 
 /*
   GET /api/auth/welcome — where a magic link lands after it verifies.
@@ -18,8 +18,9 @@ import { resolveWelcomeDestination } from "@/lib/auth/welcome-destination";
   draft — the one destination that shows them none of it. Starting something
   new is one click from here; finding an old draft was not.
 
-  A link sent from "Claim this canvas" carries `?next=/studio?doc=…` and
-  returns to that draft instead (lib/auth/welcome-destination.ts).
+  A link sent from "Claim this canvas" carries the draft's path, base64url
+  encoded in `?return=`, and returns to that draft instead
+  (lib/auth/welcome-destination.ts explains the encoding).
 
   Lives under /api on purpose — it is a redirect endpoint, not a page. The
   static `welcome` segment takes precedence over the sibling `[...all]`
@@ -33,7 +34,7 @@ export async function GET(request: Request): Promise<Response> {
     isVerified = false;
   }
 
-  const next = new URL(request.url).searchParams.get("next");
+  const next = readWelcomeReturnPath(new URL(request.url).searchParams);
   return NextResponse.redirect(
     new URL(resolveWelcomeDestination({ isVerified, next }), request.url),
     303,

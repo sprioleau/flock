@@ -33,9 +33,11 @@ import { DemoBrandSwitcher } from "./demo-brands/DemoBrandSwitcher";
 */
 export function CanvasCornerDock({
   trailing,
+  lastEditedAtMs,
   onReservedHeightChange,
 }: {
   trailing?: ReactNode;
+  lastEditedAtMs?: number;
   onReservedHeightChange?: (heightPx: number) => void;
 }) {
   const areaRef = useRef<HTMLDivElement>(null);
@@ -64,15 +66,11 @@ export function CanvasCornerDock({
         leading={
           <>
             <DemoBrandSwitcher />
-            <ClaimCanvasCta />
+            <ClaimCanvasCta lastEditedAtMs={lastEditedAtMs} />
           </>
         }
         above={<AgentReviewPrompt />}
-        trailing={
-          <>
-            {trailing}
-          </>
-        }
+        trailing={trailing}
       />
     </div>
   );

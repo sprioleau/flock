@@ -5,12 +5,13 @@ import { useQuery } from "convex/react";
 import { useCallback, useState } from "react";
 import { getOrCreateSessionId } from "@/lib/session";
 import { authClient } from "./auth-client";
-import { AUTH_CALLBACK_PATH, isAuthEnabled } from "./config";
+import { isAuthEnabled } from "./config";
 import {
   describeMagicLinkError,
   OFFLINE_FAILURE_MESSAGE,
   SAVE_WORK_EMPTY_EMAIL,
 } from "./magic-link-copy";
+import { buildWelcomeCallbackURL } from "./welcome-destination";
 
 /*
   The one seam any UI needs to offer "keep my work".
@@ -177,10 +178,7 @@ async function requestMagicLink({
   try {
     const { error } = await authClient.signIn.magicLink({
       email: trimmedEmail,
-      callbackURL:
-        returnTo === undefined
-          ? AUTH_CALLBACK_PATH
-          : `${AUTH_CALLBACK_PATH}?${new URLSearchParams({ next: returnTo }).toString()}`,
+      callbackURL: buildWelcomeCallbackURL(returnTo),
     });
     if (error) {
       return { status: "failed", message: describeMagicLinkError(error) };

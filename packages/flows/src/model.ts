@@ -9,13 +9,33 @@ import { z } from "zod";
 
 /*
   The value types that travel along edges. An edge always carries exactly
-  one of these, decided by the source port.
+  one of these, decided by the source port. A wire may carry several values
+  of its type at once (a list); see FlowItem.
 */
 export const FLOW_PORT_TYPES = ["text", "image", "brand"] as const;
 
 export type FlowPortType = (typeof FLOW_PORT_TYPES)[number];
 
-export const FLOW_NODE_KINDS = ["text", "image", "brand"] as const;
+/*
+  Text holds copy you type and is free. Prompt writes copy with a model.
+  Image brings a picture in and is free. Generate image makes one with a
+  model. Resize and crop and Compose edit an image without a model, for
+  free. Router gathers several like-typed wires into one list. Output names
+  a finished result. Note and Group are for the reader: no ports, never run.
+*/
+export const FLOW_NODE_KINDS = [
+  "text",
+  "prompt",
+  "image",
+  "generate",
+  "brand",
+  "router",
+  "resize",
+  "compose",
+  "output",
+  "note",
+  "group",
+] as const;
 
 export type FlowNodeKind = (typeof FLOW_NODE_KINDS)[number];
 
@@ -37,19 +57,51 @@ export type FlowPortSpec = {
   isMulti: boolean;
 };
 
+export type FlowNodeGroup = "inputs" | "generate" | "edit" | "finish" | "helpers";
+
 export type FlowNodeSpec = {
   kind: FlowNodeKind;
   label: string;
+  group: FlowNodeGroup;
   description: string;
   inputs: FlowPortSpec[];
   outputs: FlowPortSpec[];
 };
 
+/*
+  Router and Output ports take the type of whatever is wired to them first;
+  the spec's "text" type is only a placeholder. See getNodePorts.
+*/
+export const ROUTER_PORT_ID = "items";
+
+export const ADAPTIVE_PORT_KINDS: readonly FlowNodeKind[] = ["router", "output"];
+
+/*
+  Nodes that make something when Run reaches them. Only Prompt and
+  Generate image call a model and cost credits; the edits are free.
+*/
+export const RUNNABLE_NODE_KINDS = ["prompt", "generate", "resize", "compose"] as const;
+
+export type RunnableNodeKind = (typeof RUNNABLE_NODE_KINDS)[number];
+
+export function isRunnableKind(kind: FlowNodeKind): kind is RunnableNodeKind {
+  return (RUNNABLE_NODE_KINDS as readonly FlowNodeKind[]).includes(kind);
+}
+
 export const FLOW_NODE_SPECS: Record<FlowNodeKind, FlowNodeSpec> = {
   text: {
     kind: "text",
     label: "Text",
-    description: "Write copy, or wire inputs in and generate copy in the brand voice.",
+    group: "inputs",
+    description: "Copy you type: a brief, a product name or a line to reuse. Free.",
+    inputs: [],
+    outputs: [{ id: "text", type: "text", label: "Text", isMulti: true }],
+  },
+  prompt: {
+    kind: "prompt",
+    label: "Prompt",
+    group: "generate",
+    description: "Writes copy with a model from your instruction and anything wired in.",
     inputs: [
       { id: "text", type: "text", label: "Text", isMulti: true },
       { id: "brand", type: "brand", label: "Brand", isMulti: false },
@@ -59,10 +111,19 @@ export const FLOW_NODE_SPECS: Record<FlowNodeKind, FlowNodeSpec> = {
   image: {
     kind: "image",
     label: "Image",
-    description: "Bring in an image from a link or your library, or wire a prompt in to generate one.",
+    group: "inputs",
+    description: "Bring in an image from a link or your library. Free.",
+    inputs: [],
+    outputs: [{ id: "image", type: "image", label: "Image", isMulti: true }],
+  },
+  generate: {
+    kind: "generate",
+    label: "Generate image",
+    group: "generate",
+    description: "Makes an image from the wired prompt. Wired images become references.",
     inputs: [
-      { id: "image", type: "image", label: "Image", isMulti: true },
       { id: "text", type: "text", label: "Prompt", isMulti: false },
+      { id: "image", type: "image", label: "References", isMulti: true },
       { id: "brand", type: "brand", label: "Brand", isMulti: false },
     ],
     outputs: [{ id: "image", type: "image", label: "Image", isMulti: true }],
@@ -70,11 +131,111 @@ export const FLOW_NODE_SPECS: Record<FlowNodeKind, FlowNodeSpec> = {
   brand: {
     kind: "brand",
     label: "Brand",
+    group: "inputs",
     description: "Your brand kit: logo, colors and voice.",
     inputs: [],
     outputs: [{ id: "brand", type: "brand", label: "Brand", isMulti: true }],
   },
+  router: {
+    kind: "router",
+    label: "Router",
+    group: "helpers",
+    description: "Gathers several wires of one type into one list, in wire order. No model, no credits.",
+    inputs: [{ id: ROUTER_PORT_ID, type: "text", label: "In", isMulti: true }],
+    outputs: [{ id: ROUTER_PORT_ID, type: "text", label: "List", isMulti: true }],
+  },
+  resize: {
+    kind: "resize",
+    label: "Resize and crop",
+    group: "edit",
+    description: "Crops an image to an email size around the part that matters. Free.",
+    inputs: [{ id: "image", type: "image", label: "Image", isMulti: false }],
+    outputs: [{ id: "image", type: "image", label: "Image", isMulti: true }],
+  },
+  compose: {
+    kind: "compose",
+    label: "Compose",
+    group: "edit",
+    description: "Puts your logo in a corner and one line of text on an image. Free.",
+    inputs: [
+      { id: "image", type: "image", label: "Image", isMulti: false },
+      { id: "brand", type: "brand", label: "Brand", isMulti: false },
+      { id: "text", type: "text", label: "Text", isMulti: false },
+    ],
+    outputs: [{ id: "image", type: "image", label: "Image", isMulti: true }],
+  },
+  output: {
+    kind: "output",
+    label: "Output",
+    group: "finish",
+    description: "Names a finished result so it's easy to find, copy or download.",
+    inputs: [{ id: ROUTER_PORT_ID, type: "text", label: "In", isMulti: false }],
+    outputs: [],
+  },
+  note: {
+    kind: "note",
+    label: "Note",
+    group: "helpers",
+    description: "A sticky note for whoever reads this flow. Never runs.",
+    inputs: [],
+    outputs: [],
+  },
+  group: {
+    kind: "group",
+    label: "Group",
+    group: "helpers",
+    description: "A labelled box. Nodes inside move with it.",
+    inputs: [],
+    outputs: [],
+  },
 };
+
+/*
+  Limits that keep one press of Run affordable and readable.
+*/
+export const MAX_RUNS_PER_NODE = 16;
+export const MAX_LIST_COUNT = 8;
+export const MAX_VARIATIONS = 4;
+export const MAX_VARIABLE_VALUES = 8;
+export const MAX_ITEMS_PER_LIST = 64;
+
+/*
+  How a receiving node treats a list arriving on one wire:
+  - each: one run per item (the default for lists from Prompt, Text with
+    variables and Generate image)
+  - together: every item in a single run (the default for a Router, whose
+    whole point is gathering)
+  A single input such as Generate image's Prompt always runs once per item.
+*/
+export const LIST_MODES = ["each", "together"] as const;
+
+export type ListMode = (typeof LIST_MODES)[number];
+
+/*
+  Per wire settings a receiving node keeps, keyed by edge id. `off` lists
+  the item positions switched off, so a list that grows later arrives
+  switched on.
+*/
+const wireSettingsSchema = z.record(
+  z.string().max(100),
+  z.object({
+    off: z.array(z.number().int().min(0).max(MAX_ITEMS_PER_LIST)).max(MAX_ITEMS_PER_LIST).optional(),
+    mode: z.enum(LIST_MODES).optional(),
+  }),
+);
+
+export type FlowWireSettings = z.infer<typeof wireSettingsSchema>;
+
+/*
+  Variables: `{setting}` in a Text or Prompt node, with values typed as
+  chips. Keyed by name.
+*/
+const variablesSchema = z.record(
+  z.string().max(40),
+  z.array(z.string().max(200)).max(MAX_VARIABLE_VALUES),
+);
+
+export type FlowVariables = z.infer<typeof variablesSchema>;
 
 /*
   Node payloads, one schema per kind. Kept small on purpose: anything a run
@@ -83,6 +244,17 @@ export const FLOW_NODE_SPECS: Record<FlowNodeKind, FlowNodeSpec> = {
 */
 export const textNodeDataSchema = z.object({
   text: z.string().max(20_000),
+  variables: variablesSchema.optional(),
+});
+
+export const promptNodeDataSchema = z.object({
+  instruction: z.string().max(20_000),
+  variables: variablesSchema.optional(),
+  /*
+    1 writes one piece of copy; more asks for a list of that many items.
+  */
+  listCount: z.number().int().min(1).max(MAX_LIST_COUNT).optional(),
+  wires: wireSettingsSchema.optional(),
 });
 
 export const imageSourceSchema = z.discriminatedUnion("kind", [
@@ -100,30 +272,127 @@ export const imageNodeDataSchema = z.object({
   source: imageSourceSchema,
 });
 
+export const generateNodeDataSchema = z.object({
+  /*
+    Images made per prompt, each a separate model call.
+  */
+  variations: z.number().int().min(1).max(MAX_VARIATIONS).optional(),
+  wires: wireSettingsSchema.optional(),
+});
+
 export const brandNodeDataSchema = z.object({});
 
+/*
+  Email sizes, wide first. Hero and banner fill a 600px email column at
+  2x; square suits a two-up grid.
+*/
+export const RESIZE_PRESETS = {
+  hero: { label: "Hero 1200 × 600", width: 1200, height: 600 },
+  banner: { label: "Banner 1200 × 300", width: 1200, height: 300 },
+  square: { label: "Square 1080 × 1080", width: 1080, height: 1080 },
+  tall: { label: "Tall 1080 × 1350", width: 1080, height: 1350 },
+} as const;
+
+export type ResizePreset = keyof typeof RESIZE_PRESETS;
+
+export const RESIZE_FOCUS = ["center", "top", "bottom", "left", "right"] as const;
+
+export type ResizeFocus = (typeof RESIZE_FOCUS)[number];
+
+export const resizeNodeDataSchema = z.object({
+  preset: z.enum(Object.keys(RESIZE_PRESETS) as [ResizePreset, ...ResizePreset[]]).optional(),
+  /*
+    The part of the picture the crop keeps.
+  */
+  focus: z.enum(RESIZE_FOCUS).optional(),
+  wires: wireSettingsSchema.optional(),
+});
+
+export const LOGO_CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right", "none"] as const;
+export const TEXT_POSITIONS = ["top", "center", "bottom"] as const;
+export const TEXT_COLORS = ["white", "black", "brand"] as const;
+
+export const composeNodeDataSchema = z.object({
+  logoCorner: z.enum(LOGO_CORNERS).optional(),
+  textPosition: z.enum(TEXT_POSITIONS).optional(),
+  textColor: z.enum(TEXT_COLORS).optional(),
+  wires: wireSettingsSchema.optional(),
+});
+
+export const outputNodeDataSchema = z.object({
+  name: z.string().max(120).optional(),
+});
+
+export const noteNodeDataSchema = z.object({
+  text: z.string().max(4_000),
+});
+
+export const groupNodeDataSchema = z.object({
+  label: z.string().max(120),
+});
+
+export const routerNodeDataSchema = z.object({
+  /*
+    Edge ids top to bottom. Wires missing from it follow in the order they
+    were made.
+  */
+  order: z.array(z.string().max(100)).max(200).optional(),
+});
+
 export type TextNodeData = z.infer<typeof textNodeDataSchema>;
+export type PromptNodeData = z.infer<typeof promptNodeDataSchema>;
 export type ImageNodeData = z.infer<typeof imageNodeDataSchema>;
+export type GenerateNodeData = z.infer<typeof generateNodeDataSchema>;
 export type BrandNodeData = z.infer<typeof brandNodeDataSchema>;
+export type RouterNodeData = z.infer<typeof routerNodeDataSchema>;
+export type ResizeNodeData = z.infer<typeof resizeNodeDataSchema>;
+export type ComposeNodeData = z.infer<typeof composeNodeDataSchema>;
+export type OutputNodeData = z.infer<typeof outputNodeDataSchema>;
+export type NoteNodeData = z.infer<typeof noteNodeDataSchema>;
+export type GroupNodeData = z.infer<typeof groupNodeDataSchema>;
 export type ImageSource = z.infer<typeof imageSourceSchema>;
 
 export type FlowNodeDataByKind = {
   text: TextNodeData;
+  prompt: PromptNodeData;
   image: ImageNodeData;
+  generate: GenerateNodeData;
   brand: BrandNodeData;
+  router: RouterNodeData;
+  resize: ResizeNodeData;
+  compose: ComposeNodeData;
+  output: OutputNodeData;
+  note: NoteNodeData;
+  group: GroupNodeData;
 };
 
 export const FLOW_NODE_DATA_SCHEMAS = {
   text: textNodeDataSchema,
+  prompt: promptNodeDataSchema,
   image: imageNodeDataSchema,
+  generate: generateNodeDataSchema,
   brand: brandNodeDataSchema,
+  router: routerNodeDataSchema,
+  resize: resizeNodeDataSchema,
+  compose: composeNodeDataSchema,
+  output: outputNodeDataSchema,
+  note: noteNodeDataSchema,
+  group: groupNodeDataSchema,
 } as const;
 
 export function createDefaultNodeData<Kind extends FlowNodeKind>(kind: Kind): FlowNodeDataByKind[Kind] {
   const defaults: FlowNodeDataByKind = {
     text: { text: "" },
+    prompt: { instruction: "" },
     image: { source: { kind: "none" } },
+    generate: {},
     brand: {},
+    router: {},
+    resize: { preset: "hero", focus: "center" },
+    compose: { logoCorner: "top-left", textPosition: "bottom", textColor: "white" },
+    output: {},
+    note: { text: "" },
+    group: { label: "Group" },
   };
   return defaults[kind];
 }
@@ -142,10 +411,22 @@ export type FlowPosition = z.infer<typeof flowPositionSchema>;
 export type FlowSize = z.infer<typeof flowSizeSchema>;
 
 /*
-  What the last successful run produced. Text nodes fill `text`, image nodes
-  fill `imageUrl` (a stored asset URL, never base64).
+  One value on a wire: copy for text, a stored asset URL for an image (never
+  base64). `label` names what made it, such as the variable value or list
+  item ("café", "café · Rooftop"), so a grid of results can say which is
+  which.
+*/
+export type FlowItem = {
+  value: string;
+  label?: string;
+};
+
+/*
+  What the last successful run produced. `items` is the list; `text` and
+  `imageUrl` are the single result older flows stored and are still read.
 */
 export type FlowNodeOutput = {
+  items?: FlowItem[];
   text?: string;
   imageUrl?: string;
 };
@@ -158,6 +439,14 @@ export type FlowNode = {
     size?: FlowSize;
     data: FlowNodeDataByKind[Kind];
     output?: FlowNodeOutput;
+    /*
+      A name the person gave this node, shown instead of its kind.
+    */
+    title?: string;
+    /*
+      Skipped: the node passes what's wired into it straight through.
+    */
+    isBypassed?: boolean;
   };
 }[FlowNodeKind];
 
@@ -180,11 +469,21 @@ export type FlowGraph = {
 };
 
 /*
-  Credits one ▶ costs, by node kind. Mock runs (no provider key, or the
-  test header) cost nothing; see apps/web/src/lib/auth/credits.ts.
+  Credits one model call costs, by node kind. A node that runs several
+  times (a list, variables, variations) costs this once per run. Mock runs
+  (no provider key, or the test header) cost nothing; see
+  apps/web/src/lib/auth/credits.ts.
 */
 export const FLOW_RUN_CREDIT_COST: Record<FlowNodeKind, number> = {
-  text: 1,
-  image: 3,
+  text: 0,
+  prompt: 1,
+  image: 0,
+  generate: 3,
   brand: 0,
+  router: 0,
+  resize: 0,
+  compose: 0,
+  output: 0,
+  note: 0,
+  group: 0,
 };

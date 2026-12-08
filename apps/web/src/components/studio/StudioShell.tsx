@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useConvex, useQuery } from "convex/react";
-import { Loader2Icon, TriangleAlertIcon } from "lucide-react";
+import { HourglassIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
 import type { EmailDocument } from "@flock/email-sdk";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -17,6 +17,7 @@ import {
 } from "@/lib/editor-store";
 import { PresenceProvider } from "@/lib/presence";
 import { getOrCreateSessionId } from "@/lib/session";
+import { EXPIRED_DESCRIPTION, getExpiredTitle } from "@/lib/unclaimed-work";
 import { BrandOnboardingGate } from "./brand-kit/BrandOnboardingGate";
 import { ChatPanel } from "./chat/ChatPanel";
 import { CanvasBreadcrumbBar } from "./canvas-breadcrumb/CanvasBreadcrumbBar";
@@ -70,6 +71,12 @@ export function StudioShell() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedDocumentKey = searchParams.get("doc");
+  /*
+    Set by the studio page when a `?canvas=` link points at a canvas the
+    cleanup cron swept. Hold the page on the expired notice instead of
+    quietly creating a fresh draft.
+  */
+  const isExpiredCanvasLink = searchParams.get("expired") === "1";
   const convexClient = useConvex();
 
   const [createdDocumentKey, setCreatedDocumentKey] = useState<string | null>(null);
@@ -82,7 +89,7 @@ export function StudioShell() {
     No ?doc= param → create a fresh seeded draft once, then adopt its id.
   */
   useEffect(() => {
-    if (documentKey !== null || isCreateRequestedRef.current) {
+    if (documentKey !== null || isExpiredCanvasLink || isCreateRequestedRef.current) {
       return;
     }
     isCreateRequestedRef.current = true;
@@ -99,7 +106,7 @@ export function StudioShell() {
         console.error("createDocument failed", error);
         setHasCreateFailed(true);
       });
-  }, [documentKey, convexClient, createAttempt]);
+  }, [documentKey, isExpiredCanvasLink, convexClient, createAttempt]);
 
   /*
     The gate's "create new" escape hatch: detach and start a fresh draft.
@@ -119,6 +126,14 @@ export function StudioShell() {
   const snapshot = useQuery(
     api.documents.getDocumentByKey,
     documentKey !== null ? { documentKey } : "skip",
+  );
+
+  /*
+    Only asked once the draft is known to be missing.
+  */
+  const expiredLink = useQuery(
+    api.expiredLinks.getExpiredLink,
+    documentKey !== null && snapshot === null ? { linkId: documentKey } : "skip",
   );
 
   /*
@@ -217,6 +232,33 @@ export function StudioShell() {
     }
   }, [historyAvailability]);
 
+  if (isExpiredCanvasLink || (snapshot === null && expiredLink !== undefined && expiredLink !== null)) {
+    return (
+      <StudioGateScreen>
+        <HourglassIcon className="size-8 text-muted-foreground" />
+        <div>
+          <p className="text-sm font-medium">{getExpiredTitle("canvas")}</p>
+          <p className="mt-1 max-w-sm text-xs text-muted-foreground">{EXPIRED_DESCRIPTION}</p>
+        </div>
+        <Button size="sm" onClick={startNewDraft}>
+          Start a new draft
+        </Button>
+      </StudioGateScreen>
+    );
+  }
+
+  /*
+    While a missing draft's expiry lookup is in flight, keep the loader up
+    rather than flashing "doesn't exist" first.
+  */
+  if (snapshot === null && expiredLink === undefined) {
+    return (
+      <StudioGateScreen>
+        <Loader2Icon className="size-6 animate-spin text-muted-foreground" />
+      </StudioGateScreen>
+    );
+  }
+
   if (hasCreateFailed || snapshot === null) {
     return (
       <StudioGateScreen>
@@ -254,7 +296,7 @@ export function StudioShell() {
   */
   const studioLayout = (
     <CanvasDndContext>
-      <div className="flex h-dvh w-full overflow-hidden">
+      <div className="flex h-full w-full overflow-hidden">
         <ChatPanel />
         <main className="relative flex min-w-0 flex-1 flex-col">
           <StudioToolbar leading={<DraftSelector onActivateDraft={switchToDraft} />}>
@@ -267,7 +309,10 @@ export function StudioShell() {
             breadcrumb bar.
           */}
           <div className="relative flex min-h-0 flex-1 flex-col" data-testid="canvas-overlay-area">
-            <DraftFramesCanvas onActivateDraft={switchToDraft} />
+            <DraftFramesCanvas
+              onActivateDraft={switchToDraft}
+              lastEditedAtMs={snapshot?.updatedAtMs}
+            />
             {/*
               The /demo narration, docked over the canvas. Inside <main> on
               purpose: a viewport-fixed bar would cover either the chat panel
@@ -331,7 +376,7 @@ export function StudioShell() {
 */
 function StudioGateScreen({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex h-dvh w-full flex-col items-center justify-center gap-3 text-center">
+    <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-center">
       {children}
     </div>
   );

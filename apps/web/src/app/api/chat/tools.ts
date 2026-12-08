@@ -379,7 +379,9 @@ export function buildChatTools({
       Gemini-compatible JSON Schema declaration; validation still runs the
       registry's Zod schema (see model-schema.ts).
     */
-    const modelInputSchema = toModelInputSchema(definition.inputSchema);
+    const modelInputSchema = toModelInputSchema(definition.inputSchema, {
+      toolName: definition.name,
+    });
 
     const schemaOnlyTool = tool({
       description: definition.description,

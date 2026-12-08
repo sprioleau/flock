@@ -21,6 +21,20 @@ const nextConfig: NextConfig = {
   devIndicators: {
     position: "bottom-right",
   },
+  /*
+    PostHog reverse proxy (src/instrumentation-client.ts sends to `/ph`).
+    First-party requests survive ad blockers that drop *.posthog.com, which
+    would otherwise leave web analytics and replays quietly empty.
+  */
+  async rewrites() {
+    return [
+      { source: "/ph/static/:path*", destination: "https://us-assets.i.posthog.com/static/:path*" },
+      { source: "/ph/array/:path*", destination: "https://us-assets.i.posthog.com/array/:path*" },
+      { source: "/ph/:path*", destination: "https://us.i.posthog.com/:path*" },
+    ];
+  },
+  // PostHog's API paths end in a slash; redirecting them would drop the body.
+  skipTrailingSlashRedirect: true,
 };
 
 export default nextConfig;

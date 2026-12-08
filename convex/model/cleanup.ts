@@ -72,7 +72,16 @@ import { deleteBlockSyncDoc } from "./textBlockSync";
   files the asset rows own.
 */
 
-export const DEFAULT_RETENTION_DAYS = 30;
+/*
+  Unclaimed work is kept 7 days after its last edit (owner decision,
+  2026-12-08). Claimed accounts are never swept.
+*/
+export const DEFAULT_RETENTION_DAYS = 7;
+
+/*
+  How long an expired link keeps saying "not claimed in time".
+*/
+export const EXPIRED_LINK_RETENTION_DAYS = 90;
 export const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 /*
@@ -136,6 +145,7 @@ export interface DeletionBudget {
 
 export interface CleanupStats {
   deletedDocuments: number;
+  deletedFlows: number;
   deletedCanvases: number;
   deletedBlocks: number;
   deletedOperations: number;
@@ -154,6 +164,7 @@ export interface CleanupStats {
 export function createEmptyCleanupStats(): CleanupStats {
   return {
     deletedDocuments: 0,
+    deletedFlows: 0,
     deletedCanvases: 0,
     deletedBlocks: 0,
     deletedOperations: 0,
@@ -353,11 +364,17 @@ export async function deleteDocumentCascade({
   document,
   budget,
   stats,
+  shouldRecordExpiry = false,
 }: {
   ctx: MutationCtx;
   document: Doc<"documents">;
   budget: DeletionBudget;
   stats: CleanupStats;
+  /*
+    The cron sets this so old links can say the work expired. A person's own
+    delete leaves it off.
+  */
+  shouldRecordExpiry?: boolean;
 }): Promise<{ isComplete: boolean }> {
   const documentId = document._id;
   const canvasDocuments = await ctx.db
@@ -532,6 +549,9 @@ export async function deleteDocumentCascade({
   }
   await ctx.db.delete(documentId);
   stats.deletedDocuments += 1;
+  if (shouldRecordExpiry) {
+    await recordExpiredLink({ ctx, kind: "document", linkId: documentId });
+  }
   budget.remaining -= 1;
 
   /*
@@ -553,6 +573,9 @@ export async function deleteDocumentCascade({
       }
       await ctx.db.delete(canvas._id);
       stats.deletedCanvases += 1;
+      if (shouldRecordExpiry) {
+        await recordExpiredLink({ ctx, kind: "canvas", linkId: canvas._id });
+      }
     }
   }
 
@@ -639,7 +662,16 @@ export async function sweepDeadSessionRows({
       .query("documents")
       .withIndex("by_sessionId", (q) => q.eq("sessionId", ownerKey))
       .first()) !== null;
-  if (isOwningAnyCanvas || isOwningAnyDocument) {
+  /*
+    Flows use the session's library too (their images are registered
+    assets), so a session that still has a flow is still using it.
+  */
+  const isOwningAnyFlow =
+    (await ctx.db
+      .query("flows")
+      .withIndex("by_sessionId", (q) => q.eq("sessionId", ownerKey))
+      .first()) !== null;
+  if (isOwningAnyCanvas || isOwningAnyDocument || isOwningAnyFlow) {
     return;
   }
 
@@ -887,4 +919,73 @@ async function resolveStorageIdsByUrl({
     }
   }
   return storageIdsByUrl;
+}
+
+export async function recordExpiredLink({
+  ctx,
+  kind,
+  linkId,
+}: {
+  ctx: MutationCtx;
+  kind: Doc<"expiredLinks">["kind"];
+  linkId: string;
+}): Promise<void> {
+  await ctx.db.insert("expiredLinks", { kind, linkId, expiredAtMs: Date.now() });
+}
+
+/*
+  Whether a stale flow can be swept. Flows are keyed to the owner id the
+  caller resolved to, which for a guest is their anonymous Better Auth user.
+  Only an owner the index KNOWS is still anonymous is unclaimed; a claimed
+  user, a deleted anonymous user (linked away) or any key the index has
+  never seen is retained, for the same reason classifyDocumentOwner retains
+  on doubt.
+*/
+export function isUnclaimedFlowOwner(authUsers: AuthUserIndex, ownerKey: string): boolean {
+  return ownerKey.length > 0 && authUsers.isAnonymousById.get(ownerKey) === true;
+}
+
+/*
+  Delete one flow with its nodes, edges and run history. Images a flow made
+  live in the session's asset library and go with it (sweepDeadSessionRows),
+  not here. Returns isComplete=false when the budget ran out; the flow row
+  goes last so the next run resumes it.
+*/
+export async function deleteFlowCascade({
+  ctx,
+  flow,
+  budget,
+  stats,
+}: {
+  ctx: MutationCtx;
+  flow: Doc<"flows">;
+  budget: DeletionBudget;
+  stats: CleanupStats;
+}): Promise<{ isComplete: boolean }> {
+  const nodeRows = await ctx.db
+    .query("flowNodes")
+    .withIndex("by_flowId_nodeId", (q) => q.eq("flowId", flow._id))
+    .take(budget.remaining + 1);
+  const edgeRows = await ctx.db
+    .query("flowEdges")
+    .withIndex("by_flowId_edgeId", (q) => q.eq("flowId", flow._id))
+    .take(budget.remaining + 1);
+  const runRows = await ctx.db
+    .query("flowRuns")
+    .withIndex("by_flowId_nodeId", (q) => q.eq("flowId", flow._id))
+    .take(budget.remaining + 1);
+  const rows = [...nodeRows, ...edgeRows, ...runRows];
+  const deletableRows = rows.slice(0, budget.remaining);
+  for (const row of deletableRows) {
+    await ctx.db.delete(row._id);
+  }
+  budget.remaining -= deletableRows.length;
+  if (deletableRows.length < rows.length || budget.remaining < 1) {
+    return { isComplete: false };
+  }
+  await ctx.db.delete(flow._id);
+  budget.remaining -= 1;
+  stats.deletedFlows += 1;
+  await recordExpiredLink({ ctx, kind: "flow", linkId: flow._id });
+  return { isComplete: true };
 }

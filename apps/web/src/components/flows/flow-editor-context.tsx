@@ -13,6 +13,12 @@ export type FlowEditorContextValue = {
   sessionId: string | null;
   graph: FlowGraph;
   dispatch: (args: { name: FlowActionName; input: unknown }) => Promise<boolean>;
+  /*
+    Merge a change into one node's data and save it. Reads the node's
+    latest data so two quick edits to different fields don't undo each
+    other.
+  */
+  updateNodeData: (args: { nodeId: string; patch: Record<string, unknown> }) => Promise<boolean>;
   runNode: (nodeId: string) => Promise<void>;
   runningNodeIds: ReadonlySet<string>;
   queuedNodeIds: ReadonlySet<string>;

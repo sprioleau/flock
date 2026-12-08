@@ -6,7 +6,13 @@ import { z } from "zod";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { MOCK_MODEL_HEADER } from "@/lib/chat-contract";
-import { createTraceId, logFailure, logRecord, summarizeError } from "@/lib/observability/log";
+import {
+  createTraceId,
+  hashIdentifier,
+  logFailure,
+  logRecord,
+  summarizeError,
+} from "@/lib/observability/log";
 import { modelTelemetryFor } from "@/lib/observability/model-telemetry";
 import { buildStandaloneSectionDoc } from "@/lib/saved-sections";
 import { getSessionIdFromCookieHeader } from "@/lib/session-cookie";
@@ -48,11 +54,13 @@ async function generateEnrichment({
   blocks,
   isDeterministicForced,
   traceId,
+  sessionId,
 }: {
   name: string;
   blocks: Block[];
   isDeterministicForced: boolean;
   traceId: string;
+  sessionId: string;
 }): Promise<EnrichmentOutcome> {
   const hasGoogleApiKey = Boolean(process.env.GOOGLE_GENERATIVE_AI_API_KEY);
   if (!isDeterministicForced && hasGoogleApiKey) {
@@ -74,6 +82,7 @@ async function generateEnrichment({
             operation: "savedSections.enrich",
             traceId,
             isMock: false,
+            sessionHash: hashIdentifier(sessionId),
           }),
         });
         return { enrichment: object, source: "model" };
@@ -136,6 +145,7 @@ export async function POST(request: Request): Promise<Response> {
       blocks: row.blocks as Block[],
       isDeterministicForced,
       traceId,
+      sessionId,
     });
     await fetchAuthMutation(api.savedSections.applyEnrichment, {
       sessionId,

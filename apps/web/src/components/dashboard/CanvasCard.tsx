@@ -14,6 +14,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { getExpiryWarning } from "@/lib/unclaimed-work";
 import {
   buildCanvasHref,
   formatDraftCount,
@@ -55,12 +56,18 @@ export interface CanvasCardEntry {
 export function CanvasCard({
   entry,
   nowMs,
+  isUnclaimed = false,
   onRename,
   onDelete,
   sessionId,
 }: {
   entry: CanvasCardEntry;
   nowMs: number;
+  /*
+    A guest's work is swept 7 days after its last edit; warn on the card
+    once 3 or fewer are left.
+  */
+  isUnclaimed?: boolean;
   onRename: (entry: CanvasCardEntry) => void;
   onDelete: (entry: CanvasCardEntry) => void;
   sessionId: string;
@@ -73,6 +80,7 @@ export function CanvasCard({
     draftCount: entry.draftCount,
     shownCount: entry.draftPreviews.length,
   });
+  const expiryWarning = isUnclaimed ? getExpiryWarning(entry.updatedAtMs, nowMs) : null;
   const thumbnailDocuments = useQuery(api.canvases.getCanvasThumbnailDocuments, {
     canvasId: entry.canvasId,
     sessionId,
@@ -109,6 +117,12 @@ export function CanvasCard({
             {formatDraftCount(entry.draftCount)}
             {" · "}
             {formatRelativeTime({ timestampMs: entry.updatedAtMs, nowMs })}
+            {expiryWarning !== null ? (
+              <>
+                {" · "}
+                <span className="font-medium text-destructive">{expiryWarning}</span>
+              </>
+            ) : null}
           </p>
         </div>
 
