@@ -39,6 +39,7 @@ import {
 import { AgentPointer } from "./AgentPointer";
 import { AgentPresencePill } from "./AgentPresencePill";
 import { usePersonaAvatars, type AgentAvatarValue } from "@/components/studio/personas/AgentAvatar";
+import { getClampedOutlineRect } from "./outline-geometry";
 import { resolvePointerPosition } from "./PointerPresenceOverlay";
 import "./pointer-presence.css";
 
@@ -803,11 +804,18 @@ function PersonaCursor({
     const isOutlined = position !== null && blockElement !== null;
     if (blockElement !== null && position !== null) {
       const overlayRect = overlayElement.getBoundingClientRect();
-      const blockRect = blockElement.getBoundingClientRect();
-      const outsetPx = OUTLINE_OUTSET_PX / zoom;
-      const outlineTransform = `translate(${(blockRect.left - overlayRect.left) / zoom - outsetPx}px, ${(blockRect.top - overlayRect.top) / zoom - outsetPx}px)`;
-      const width = `${blockRect.width / zoom + outsetPx * 2}px`;
-      const height = `${blockRect.height / zoom + outsetPx * 2}px`;
+      /*
+        Clamped to the email itself, so a full-width block keeps all four
+        strokes inside the frame.
+      */
+      const outlineRect = getClampedOutlineRect({
+        block: blockElement.getBoundingClientRect(),
+        bounds: overlayRect,
+        outset: OUTLINE_OUTSET_PX,
+      });
+      const outlineTransform = `translate(${(outlineRect.left - overlayRect.left) / zoom}px, ${(outlineRect.top - overlayRect.top) / zoom}px)`;
+      const width = `${(outlineRect.right - outlineRect.left) / zoom}px`;
+      const height = `${(outlineRect.bottom - outlineRect.top) / zoom}px`;
       if (outlineElement.dataset.hasPosition !== "true") {
         outlineElement.dataset.hasPosition = "true";
         outlineElement.style.transition = "none";

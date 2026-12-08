@@ -55,7 +55,13 @@ export function getBlockLevel({ block }: { block: BlockLike }): BlockLevel {
   Tailwind cannot see assembled names.
 */
 const LEVEL_GEOMETRY_CLASS_NAMES: Record<BlockLevel, string> = {
-  content: "after:inset-[calc(-4px/var(--canvas-zoom,1))]",
+  /*
+    Leaves draw 4px outside their bounds so the stroke clears the glyphs,
+    except a leaf flush with the email's side, whose outline comes in so the
+    frame cannot clip it (BlockShell marks it data-outline-flush).
+  */
+  content:
+    "after:inset-[calc(-4px/var(--canvas-zoom,1))] data-[outline-flush]:after:inset-x-0",
   column: "after:inset-0",
   row: "after:inset-0",
   section:

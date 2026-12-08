@@ -123,9 +123,15 @@ function useRevealedPersonaSelections({
 export function BlockPresenceIndicator({
   blockId,
   isLocallySelected,
+  isSection = false,
 }: {
   blockId: string;
   isLocallySelected: boolean;
+  /*
+    A section's border spans the email content width, like its selection
+    outline, rather than the full-bleed band the frame clips.
+  */
+  isSection?: boolean;
 }) {
   const roster = useOptionalPresenceRoster();
 
@@ -183,7 +189,15 @@ export function BlockPresenceIndicator({
   const primary = visitors.find((visitor) => visitor.isEditingHere) ?? visitors[0];
   return (
     <div
-      className="pointer-events-none absolute -inset-px z-[5]"
+      className={cn(
+        "pointer-events-none absolute z-[5]",
+        /*
+          Drawn inside the block so the frame edge never clips a stroke.
+        */
+        isSection
+          ? "inset-y-0 inset-x-[max(0px,calc(50%-var(--email-content-width,600px)/2))]"
+          : "inset-0",
+      )}
       aria-hidden
       data-testid="block-presence-indicator"
     >

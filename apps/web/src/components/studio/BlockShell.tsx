@@ -210,7 +210,11 @@ export function BlockShell({ block, children, className }: BlockShellProps) {
       {/*
         Presence chrome (merge-notify): who ELSE is editing this block.
       */}
-      <BlockPresenceIndicator blockId={block.id} isLocallySelected={isSelected} />
+      <BlockPresenceIndicator
+        blockId={block.id}
+        isLocallySelected={isSelected}
+        isSection={block.type === "section"}
+      />
       {children}
     </div>
   );
@@ -285,6 +289,15 @@ function measureRoom(shell: HTMLElement): { roomAbove: number; roomBelow: number
   }
   const shellRect = shell.getBoundingClientRect();
   const rootRect = canvasRoot.getBoundingClientRect();
+  /*
+    A leaf's outline is drawn 4px outside it. On a block that touches the
+    email's left or right edge that stroke would be clipped by the frame, so
+    the shell is marked and its outline comes in to the block's own edges
+    (block-level-accent reads data-outline-flush).
+  */
+  const isFlushWithEmailEdge =
+    shellRect.left - rootRect.left < 4 || rootRect.right - shellRect.right < 4;
+  shell.toggleAttribute("data-outline-flush", isFlushWithEmailEdge);
   return { roomAbove: shellRect.top - rootRect.top, roomBelow: rootRect.bottom - shellRect.bottom };
 }
 
