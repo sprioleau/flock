@@ -724,12 +724,12 @@ function LibraryAssetCard({
     <li
       className={cn(
         /*
-          Concentric corners: the kind pill is 18px tall (9px radius) and
-          sits 7px inside the card's outer edge, so the card rounds at 16px.
+          Corners: the card rounds at 22px so its bottom corner reads as
+          the same curve as the fully round kind pill tucked inside it.
           Focus is a solid 2px ring on a 2px gap that follows that radius;
           a selected card keeps its primary ring when focused.
         */
-        "flex flex-col overflow-hidden rounded-2xl border transition-shadow has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-popover",
+        "flex flex-col overflow-hidden rounded-3xl border transition-shadow has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-popover",
         isSelected &&
           "ring-2 ring-primary ring-offset-2 ring-offset-popover has-[:focus-visible]:ring-primary",
       )}
@@ -756,7 +756,10 @@ function LibraryAssetCard({
             className="aspect-video w-full bg-muted object-cover"
           />
         </button>
-        <div className="absolute top-1 right-1 z-10 flex gap-0.5">
+        {/*
+          8px in from the edges so the 22px corner never clips the buttons.
+        */}
+        <div className="absolute top-2 right-2 z-10 flex gap-0.5">
           <Button
             variant="ghost"
             size="icon-sm"
