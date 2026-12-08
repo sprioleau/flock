@@ -24,9 +24,11 @@ import { toast } from "@/components/ui/toast";
 import { useFlockAuth } from "@/lib/auth/use-flock-auth";
 import { useClearContent } from "./ClearContentAction";
 import { CLEAR_CONTENT_UNDO_ACTION } from "./clear-content-client";
+import { cn } from "@/lib/utils";
+import { RETENTION_LINE, getExpiryWarning } from "@/lib/unclaimed-work";
 
 /*
-  "Claim this canvas": the quiet offer to keep what an anonymous visitor made.
+  "Save your work": the quiet offer to keep what an anonymous visitor made.
 
   Visitors now land straight in the editor (app/page.tsx), so nobody has been
   asked for an email by the time they are making things. This card is where
@@ -49,7 +51,7 @@ import { CLEAR_CONTENT_UNDO_ACTION } from "./clear-content-client";
 */
 const DISMISSED_KEY = "flock:claim-cta-dismissed";
 
-export function ClaimCanvasCta() {
+export function ClaimCanvasCta({ lastEditedAtMs }: { lastEditedAtMs?: number }) {
   const auth = useFlockAuth();
   const clear = useClearContent({
     onOutcome: ({ isCleared, message }) => {
@@ -71,12 +73,19 @@ export function ClaimCanvasCta() {
     () => typeof window !== "undefined" && window.sessionStorage.getItem(DISMISSED_KEY) === "true",
   );
 
+  /*
+    Read once per mount: the countdown moves in days, not seconds.
+  */
+  const [nowMs] = useState(() => Date.now());
+
   if (!auth.isUnclaimed || isDismissed) {
     return null;
   }
 
   const { magicLinkRequest, sendMagicLink } = auth;
   const isSending = magicLinkRequest.status === "sending";
+  const expiryWarning =
+    lastEditedAtMs !== undefined ? getExpiryWarning(lastEditedAtMs, nowMs) : null;
 
   function handleDismiss() {
     window.sessionStorage.setItem(DISMISSED_KEY, "true");
@@ -111,14 +120,30 @@ export function ClaimCanvasCta() {
             the two pills' text lines start at the same offset.
           */}
           <span
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-amber-400/10"
+            className={cn(
+              "flex size-8 shrink-0 items-center justify-center rounded-lg border",
+              expiryWarning !== null ? "bg-destructive/10" : "bg-amber-400/10",
+            )}
             aria-hidden
           >
-            <span className="size-2 rounded-full bg-amber-400" />
+            <span
+              className={cn(
+                "size-2 rounded-full",
+                expiryWarning !== null ? "bg-destructive" : "bg-amber-400",
+              )}
+            />
           </span>
           <span className="flex flex-col leading-tight">
-            <span className="text-sm font-medium text-foreground">Claim this canvas</span>
-            <span className="text-xs text-muted-foreground">Log in to save your drafts</span>
+            <span className="text-sm font-medium text-foreground">Save your work</span>
+            <span
+              className={cn(
+                "text-xs",
+                expiryWarning !== null ? "text-destructive" : "text-muted-foreground",
+              )}
+              data-testid="claim-canvas-countdown"
+            >
+              {expiryWarning ?? RETENTION_LINE}
+            </span>
           </span>
         </PopoverTrigger>
         <PopoverContent
@@ -146,8 +171,9 @@ export function ClaimCanvasCta() {
                 <div>
                   <p className="text-sm font-semibold text-foreground">Keep this canvas</p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    It only lives in this browser right now. Enter your email and
-                    we&rsquo;ll send a sign-in link. No password.
+                    It only lives in this browser, and it&rsquo;s deleted 7 days
+                    after your last edit. Enter your email and we&rsquo;ll send a
+                    sign-in link. No password.
                   </p>
                 </div>
               </div>

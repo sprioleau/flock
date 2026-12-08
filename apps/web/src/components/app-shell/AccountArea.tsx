@@ -68,7 +68,8 @@ export function AccountArea() {
       {isGuest && !isCollapsed && (
         <div className="flex flex-col gap-3 rounded-[1.25rem] border bg-muted/40 p-3">
           <p className="text-xs text-muted-foreground">
-            Your work lives in this browser only. Add an email to keep it on every device.
+            Your work lives in this browser and is deleted 7 days after your last edit. Add an
+            email to keep it for good.
           </p>
           <Button size="lg" onClick={() => setSettingsSection("account")}>
             Save your work

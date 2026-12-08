@@ -14,11 +14,11 @@ import { DemoBrandSwitcher } from "./demo-brands/DemoBrandSwitcher";
   The row itself ignores the pointer so the canvas underneath stays
   draggable between and around the two controls.
 */
-export function CanvasCornerDock() {
+export function CanvasCornerDock({ lastEditedAtMs }: { lastEditedAtMs?: number }) {
   return (
     <div className="pointer-events-none absolute bottom-4 left-4 z-30 flex items-center gap-2 *:pointer-events-auto">
       <DemoBrandSwitcher />
-      <ClaimCanvasCta />
+      <ClaimCanvasCta lastEditedAtMs={lastEditedAtMs} />
     </div>
   );
 }

@@ -54,6 +54,7 @@ import { FlowPropertiesPanel } from "./FlowPropertiesPanel";
 import { useFlowsDebugMode } from "./use-flows-debug-mode";
 import { useSessionId } from "./use-session-id";
 import { useSnapToGrid } from "./use-snap-to-grid";
+import { EXPIRED_DESCRIPTION, getExpiredTitle } from "@/lib/unclaimed-work";
 
 /*
   The Flows editor: a full-bleed React Flow canvas over one persisted flow.
@@ -102,14 +103,7 @@ export function FlowEditor({ flowKey }: { flowKey: string }) {
     return <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Loading flow…</div>;
   }
   if (flow === null) {
-    return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 text-sm">
-        <p>This flow was deleted or never existed.</p>
-        <Button variant="outline" size="sm" render={<Link href="/flows" />} nativeButton={false}>
-          Back to your flows
-        </Button>
-      </div>
-    );
+    return <MissingFlow flowKey={flowKey} />;
   }
   return (
     <ReactFlowProvider>
@@ -808,5 +802,31 @@ function FlowTitle({ title, onRename }: { title: string; onRename: (title: strin
         }
       }}
     />
+  );
+}
+
+/*
+  A flow link that resolves to nothing: either the cleanup cron swept it
+  because nobody claimed it in time, or it never existed.
+*/
+function MissingFlow({ flowKey }: { flowKey: string }) {
+  const expiredLink = useQuery(api.expiredLinks.getExpiredLink, { linkId: flowKey });
+  if (expiredLink === undefined) {
+    return <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Loading flow…</div>;
+  }
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-sm">
+      {expiredLink !== null ? (
+        <div className="max-w-sm">
+          <p className="font-medium">{getExpiredTitle("flow")}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{EXPIRED_DESCRIPTION}</p>
+        </div>
+      ) : (
+        <p>This flow was deleted or never existed.</p>
+      )}
+      <Button variant="outline" size="sm" render={<Link href="/flows" />} nativeButton={false}>
+        Back to your flows
+      </Button>
+    </div>
   );
 }

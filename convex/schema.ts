@@ -1292,7 +1292,12 @@ export default defineSchema({
     title: v.string(),
     createdAtMs: v.number(),
     updatedAtMs: v.number(),
-  }).index("by_sessionId", ["sessionId"]),
+  })
+    .index("by_sessionId", ["sessionId"])
+    /*
+      The cleanup cron's stale scan for unclaimed flows.
+    */
+    .index("by_updatedAtMs", ["updatedAtMs"]),
 
   flowNodes: defineTable({
     flowId: v.id("flows"),
@@ -1355,6 +1360,20 @@ export default defineSchema({
     One row per ▶. The resolved prompt is kept for debug mode and for the
     staleness check milestone 2 adds.
   */
+  /*
+    Links to work the cleanup cron deleted because nobody claimed it in time:
+    a document id, canvas id or flow id. Kept 90 days so an old link can say
+    "this wasn't claimed in time" instead of "this never existed". Written
+    only by the cron, never by a person's own delete.
+  */
+  expiredLinks: defineTable({
+    kind: v.union(v.literal("document"), v.literal("canvas"), v.literal("flow")),
+    linkId: v.string(),
+    expiredAtMs: v.number(),
+  })
+    .index("by_linkId", ["linkId"])
+    .index("by_expiredAtMs", ["expiredAtMs"]),
+
   flowRuns: defineTable({
     flowId: v.id("flows"),
     nodeId: v.string(),
