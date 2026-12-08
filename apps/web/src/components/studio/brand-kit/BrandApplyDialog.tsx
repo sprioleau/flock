@@ -15,6 +15,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { InlineError } from "@/components/ui/async-state";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useEditorStore } from "@/lib/editor-store";
 
 /*
@@ -104,32 +111,29 @@ export function BrandApplyDialog({
           </DialogTitle>
           <DialogDescription>
             {isScoped
-              ? `This draft switches to the “${scopedDraft.targetVariation.name}” theme and its logo images are re-sourced. That's one history entry — you can undo it anytime.`
-              : `Choosing a brand doesn't change your drafts by itself. Each draft you update now keeps its current theme where ${binding.name} offers it — otherwise it switches to the first theme, “${binding.firstVariation.name}” — and its logo images are re-sourced.`}
+              ? `Updating switches this draft to the “${scopedDraft.targetVariation.name}” theme and swaps in the ${binding.name} logo.`
+              : `Updating restyles each draft in ${binding.name}, keeping its theme where it can, and swaps in the brand logo.`}
           </DialogDescription>
         </DialogHeader>
-        {!isScoped && (
-          <p className="text-sm text-muted-foreground">
-            This creates one history entry per draft. You can undo any draft individually.
-          </p>
-        )}
         {errorMessage !== null && (
-          <p className="text-xs text-destructive" data-testid="brand-apply-error">
-            {errorMessage}
-          </p>
+          <InlineError>
+            <span data-testid="brand-apply-error">{errorMessage}</span>
+          </InlineError>
         )}
         <DialogFooter className="flex-wrap gap-1.5 sm:justify-start">
           {isScoped ? (
             <>
-              <Button
-                size="sm"
-                onClick={() => void applyToDrafts([scopedDraft.documentId], "one")}
-                disabled={busyScope !== null}
-                data-testid="brand-apply-this-draft"
-              >
-                {busyScope === "one" && <Loader2Icon className="animate-spin" />}
-                Update this draft
-              </Button>
+              <UndoHint>
+                <Button
+                  size="sm"
+                  onClick={() => void applyToDrafts([scopedDraft.documentId], "one")}
+                  disabled={busyScope !== null}
+                  data-testid="brand-apply-this-draft"
+                >
+                  {busyScope === "one" && <Loader2Icon className="animate-spin" />}
+                  Update this draft
+                </Button>
+              </UndoHint>
               {allDocumentIds.length > 1 && (
                 <Button
                   variant="outline"
@@ -157,15 +161,17 @@ export function BrandApplyDialog({
             </>
           ) : (
             <>
-              <Button
-                size="sm"
-                onClick={() => void applyToDrafts(allDocumentIds, "all")}
-                disabled={busyScope !== null}
-                data-testid="brand-apply-all-drafts"
-              >
-                {busyScope === "all" && <Loader2Icon className="animate-spin" />}
-                {`Update all ${allDocumentIds.length} ${allDocumentIds.length === 1 ? "draft" : "drafts"}`}
-              </Button>
+              <UndoHint>
+                <Button
+                  size="sm"
+                  onClick={() => void applyToDrafts(allDocumentIds, "all")}
+                  disabled={busyScope !== null}
+                  data-testid="brand-apply-all-drafts"
+                >
+                  {busyScope === "all" && <Loader2Icon className="animate-spin" />}
+                  {`Update all ${allDocumentIds.length} ${allDocumentIds.length === 1 ? "draft" : "drafts"}`}
+                </Button>
+              </UndoHint>
               {activeDraft !== null && allDocumentIds.length > 1 && (
                 <Button
                   variant="outline"
@@ -190,13 +196,24 @@ export function BrandApplyDialog({
             </>
           )}
         </DialogFooter>
-        {!isScoped && (
-          <p className="text-xs text-muted-foreground">
-            Drafts you skip keep their current look and show an &ldquo;Updated brand
-            available&rdquo; pill until someone updates them.
-          </p>
-        )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/*
+  The undo note lives here rather than in the body copy (brand-workspace-23):
+  the dialog says what updating does, the hover says how to take it back.
+*/
+function UndoHint({ children }: { children: React.ReactElement }) {
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger render={children} />
+        <TooltipContent side="top">
+          Each draft is one history entry, so you can undo any of them on its own.
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }

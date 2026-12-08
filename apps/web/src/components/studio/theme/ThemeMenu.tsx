@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { ChevronDownIcon, ImagesIcon, PaletteIcon, UploadIcon } from "lucide-react";
-import { resolveGlobalStyles, ROOT_BLOCK_ID } from "@flock/email-sdk";
+import { resolveGlobalStyles, ROOT_BLOCK_ID, type GlobalStyles } from "@flock/email-sdk";
 import { api } from "@convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +13,8 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -29,8 +31,10 @@ import {
   requestUiSurfaceOpen,
   useUiSurfaceOpenRequest,
 } from "@/lib/ui-surfaces";
+import { toast } from "@/components/ui/toast";
 import { DraftBrandPill } from "../brand-kit/DraftBrandPill";
-import { useActiveBrandKit } from "../brand-kit/useActiveBrandKit";
+import { getBrandKitListLabel } from "../brand-kit/brand-kit-list";
+import { useActiveBrandKit, useSyncActiveKitForCanvas } from "../brand-kit/useActiveBrandKit";
 import { ThemeOverrideDot } from "./ThemeOverrideDot";
 import { ThemeSwatch } from "./ThemeSwatch";
 
@@ -51,8 +55,26 @@ import { ThemeSwatch } from "./ThemeSwatch";
   brand kit panel restyles this dropdown in every open tab live.
 */
 export function ThemeMenu() {
-  const { brandKit, isBoundToCanvas } = useActiveBrandKit();
+  const { brandKit, isBoundToCanvas, hasSavedKit, kitId } = useActiveBrandKit();
+  useSyncActiveKitForCanvas();
   const dispatch = useEditorStore((state) => state.dispatch);
+  const canvasId = useEditorStore((state) => state.canvasId);
+  const sessionId = useEditorStore((state) => state.authorId);
+  /*
+    Brand kits list: the owner's saved kits, offered at the top of the menu
+    so an agency can pick which client's kit THIS canvas uses. Visitors on a
+    shared canvas don't get the switcher; the kit is the owner's call.
+  */
+  const viewerContext = useQuery(
+    api.canvases.getCanvasViewerContext,
+    canvasId !== null && sessionId !== null ? { canvasId, sessionId } : "skip",
+  );
+  const ownerKits = useQuery(
+    api.brandKits.listBrandKits,
+    sessionId !== null && viewerContext?.isOwner === true ? { sessionId } : "skip",
+  );
+  const bindKitToCanvas = useMutation(api.brandKits.bindKitToCanvas);
+  const hasKitSwitcher = ownerKits !== undefined && ownerKits.length > 1;
   const isDocumentReady = useEditorStore((state) => state.isDocumentReady);
   const documentId = useEditorStore((state) => state.documentId);
   const recordDocumentBrandPointer = useMutation(api.brandKits.recordDocumentBrandPointer);
@@ -103,6 +125,16 @@ export function ThemeMenu() {
     }
   };
 
+  function switchCanvasKit(nextKitId: string): void {
+    const nextKit = ownerKits?.find((kit) => kit.kitId === nextKitId);
+    if (nextKit === undefined || canvasId === null || sessionId === null || nextKit.kitId === kitId) {
+      return;
+    }
+    void bindKitToCanvas({ canvasId, sessionId, kitId: nextKit.kitId }).catch(() => {
+      toast.error("Couldn't switch the brand kit. Try again.");
+    });
+  }
+
   return (
     <>
       <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
@@ -133,7 +165,7 @@ export function ThemeMenu() {
                   to go; "Brand" and the swatch stay.
                 */}
                 <span className="hidden max-w-28 truncate text-muted-foreground xl:inline">
-                  · {activeVariation?.name ?? "Custom"}
+                  · {hasSavedKit ? (activeVariation?.name ?? "Custom") : "No brand"}
                 </span>
                 <ChevronDownIcon className="text-muted-foreground" />
               </DropdownMenuTrigger>
@@ -149,11 +181,42 @@ export function ThemeMenu() {
           system: a real heading, then generous py-2.5 rows.
         */}
         <DropdownMenuContent align="start" sideOffset={6} className="w-64 p-1.5">
+          {hasKitSwitcher && (
+            <>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="px-2 pt-1.5 pb-2 text-sm font-semibold text-foreground">
+                  Brand kit
+                  <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
+                    Used by this canvas only
+                  </span>
+                </DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  value={kitId ?? ""}
+                  onValueChange={(value) => switchCanvasKit(String(value))}
+                >
+                  {ownerKits.map((kit) => (
+                    <DropdownMenuRadioItem
+                      key={kit.kitId}
+                      value={kit.kitId}
+                      className="gap-3 px-2 py-2"
+                      data-testid={`brand-menu-kit-${kit.kitId}`}
+                    >
+                      {kit.previewGlobals !== undefined && (
+                        <ThemeSwatch globals={kit.previewGlobals as Required<GlobalStyles>} />
+                      )}
+                      <span className="truncate">{getBrandKitListLabel(kit)}</span>
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator className="mx-0 my-1.5" />
+            </>
+          )}
           <DropdownMenuGroup>
             <DropdownMenuLabel className="px-2 pt-1.5 pb-2 text-sm font-semibold text-foreground">
               Theme
               <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
-                {brandKit.name}
+                {hasSavedKit ? brandKit.name : "No brand yet"}
               </span>
             </DropdownMenuLabel>
             <DropdownMenuSeparator className="mx-0 mb-1.5" />

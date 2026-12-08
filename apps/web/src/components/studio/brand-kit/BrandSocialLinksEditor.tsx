@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { PlusIcon, XIcon } from "lucide-react";
+import { Link2Icon, PlusIcon, XIcon } from "lucide-react";
+import { EmptyState } from "@/components/ui/async-state";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -85,9 +86,11 @@ export function BrandSocialLinksEditor({
   return (
     <div className="flex flex-col gap-3" data-testid="brand-kit-social-links-editor">
       {draftRows.length === 0 && (
-        <p className="text-xs text-muted-foreground">
-          No social links yet. Add the profiles you want in your footers.
-        </p>
+        <EmptyState
+          icon={Link2Icon}
+          title="No social links yet"
+          description="Add the profiles you want in your email footers."
+        />
       )}
       {/*
         Rows sit further apart (12px) than the controls inside a row (6px),

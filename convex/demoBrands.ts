@@ -2,6 +2,7 @@ import { emailDocumentSchema } from "@flock/email-sdk";
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { resolveOwnerIdOrNull } from "./authIdentity";
+import { loadActiveOwnerBrandKitRow } from "./brandKits";
 import { recordCanvasOwnerFromCaller } from "./canvases";
 import { getEffectiveRevision } from "./model/brandKitAssets";
 import { emailDocumentValidator } from "./schema";
@@ -105,11 +106,7 @@ export const provisionDemoBrandCanvas = mutation({
     const kitRow =
       ownerId === null
         ? null
-        : await ctx.db
-            .query("brandKits")
-            .withIndex("by_sessionId", (q) => q.eq("sessionId", ownerId))
-            .order("desc")
-            .first();
+        : await loadActiveOwnerBrandKitRow(ctx, ownerId);
     const firstVariation = kitRow?.variations.find((variation) => variation.deletedAtMs === undefined);
     if (kitRow !== null && firstVariation !== undefined) {
       const revision = getEffectiveRevision(kitRow);

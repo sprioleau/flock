@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { api } from "@convex/_generated/api";
+import { InlineError } from "@/components/ui/async-state";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
@@ -52,7 +53,7 @@ import { BRAND_PATH } from "@/lib/auth/config";
 import { useEditorStore } from "@/lib/editor-store";
 import { useUiSurfaceOpenRequest } from "@/lib/ui-surfaces";
 import { updatePanelPreferences } from "../panel-preferences";
-import { generateBrandKitFromUrl } from "./brand-kit-generate-client";
+import { describeBrandScanFailure, generateBrandKitFromUrl } from "./brand-kit-generate-client";
 
 /*
   Chip label for a stored platform key (tolerates unknown/legacy keys).
@@ -213,7 +214,7 @@ export function BrandKitPanel({
       setIsOpen(false);
       updatePanelPreferences({ isChatPanelExpanded: true });
     } else {
-      setGenerateErrorMessage(result.message);
+      setGenerateErrorMessage(describeBrandScanFailure(result.message));
     }
     setIsGenerating(false);
   };
@@ -231,7 +232,7 @@ export function BrandKitPanel({
     void acknowledgeGeneration({ sessionId, jobId: latestGenerationJob.jobId });
     if (latestGenerationJob.status === "failed") {
       toast.error("Brand kit scan failed", {
-        description: latestGenerationJob.errorMessage ?? "Try another website address.",
+        description: describeBrandScanFailure(latestGenerationJob.errorMessage),
       });
       return;
     }
@@ -703,8 +704,7 @@ export function BrandKitPanel({
           <div className="flex min-w-0 flex-col gap-1">
             <SheetTitle>Brand kit</SheetTitle>
             <SheetDescription>
-              Your kit is saved per browser. Choose it for a canvas and everyone there shares its
-              themes.
+              Pick this kit for a canvas and everyone on it shares its themes.
             </SheetDescription>
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -798,9 +798,9 @@ export function BrandKitPanel({
               scan in chat.
             </p>
             {generateErrorMessage !== null && (
-              <p className="text-sm text-destructive" data-testid="brand-kit-generate-error">
-                {generateErrorMessage}
-              </p>
+              <InlineError>
+                <span data-testid="brand-kit-generate-error">{generateErrorMessage}</span>
+              </InlineError>
             )}
           </section>
 
@@ -819,9 +819,9 @@ export function BrandKitPanel({
                 kit, then confirm its logo and social card to keep them.
               </p>
               {saveErrorMessage !== null && (
-                <p className="text-sm text-destructive" data-testid="brand-kit-save-error">
-                  {saveErrorMessage}
-                </p>
+                <InlineError>
+                <span data-testid="brand-kit-save-error">{saveErrorMessage}</span>
+              </InlineError>
               )}
               <div className="flex items-center gap-2">
                 <Button
@@ -955,9 +955,9 @@ export function BrandKitPanel({
               </form>
             )}
             {assetErrorMessage !== null && (
-              <p className="text-sm text-destructive" data-testid="brand-kit-asset-error">
-                {assetErrorMessage}
-              </p>
+              <InlineError>
+                <span data-testid="brand-kit-asset-error">{assetErrorMessage}</span>
+              </InlineError>
             )}
             {hasSavedKit && (
               <Button
@@ -1097,9 +1097,9 @@ export function BrandKitPanel({
           )}
 
           {contentErrorMessage !== null && (
-            <p className="text-sm text-destructive" data-testid="brand-kit-content-error">
-              {contentErrorMessage}
-            </p>
+            <InlineError>
+                <span data-testid="brand-kit-content-error">{contentErrorMessage}</span>
+              </InlineError>
           )}
 
           <section
@@ -1176,9 +1176,9 @@ export function BrandKitPanel({
               </>
             )}
             {bindingErrorMessage !== null && (
-              <p className="text-sm text-destructive" data-testid="brand-kit-binding-error">
-                {bindingErrorMessage}
-              </p>
+              <InlineError>
+                <span data-testid="brand-kit-binding-error">{bindingErrorMessage}</span>
+              </InlineError>
             )}
           </section>
         </div>
@@ -1288,11 +1288,11 @@ function BrandKitSummary({
           )}
           {isStarterKit && (
             <span
-              className="shrink-0 rounded-full border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+              className="shrink-0 rounded-full border bg-muted px-2 py-0.5 text-xs font-medium whitespace-nowrap text-muted-foreground"
               title="Flock's own brand, so you have something to work with. Rename it or run a site scan to replace it."
               data-testid="brand-kit-starter-badge"
             >
-              Starter
+              Flock starter
             </span>
           )}
         </div>

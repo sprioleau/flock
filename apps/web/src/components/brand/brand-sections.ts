@@ -36,6 +36,11 @@ export interface BrandSection {
     One-line purpose, shown under the section heading.
   */
   description: string;
+  /*
+    What starting a kit lets you do HERE, shown when there is no kit yet
+    (brand-workspace-08): tailored per section rather than one generic line.
+  */
+  emptyPrompt: string;
 }
 
 /*
@@ -48,48 +53,56 @@ export const BRAND_SECTIONS: readonly BrandSection[] = [
     label: "Email Design",
     description:
       "Standing guidance the agent follows when it builds your emails.",
+    emptyPrompt: "Start a brand kit to write the design guidance your emails follow.",
   },
   {
     id: "identity",
     slug: "identity",
     label: "Identity",
     description: "Your brand's name and where it was scraped from.",
+    emptyPrompt: "Start a brand kit to set your brand's name.",
   },
   {
     id: "colors",
     slug: "colors",
     label: "Colors",
     description: "The palette every email and theme draws from.",
+    emptyPrompt: "Start a brand kit to set your colors.",
   },
   {
     id: "fonts",
     slug: "fonts",
     label: "Fonts",
     description: "The heading and body type your emails are set in.",
+    emptyPrompt: "Start a brand kit to pick your fonts.",
   },
   {
     id: "voice",
     slug: "voice",
     label: "Voice",
     description: "How the brand writes — the tone the agent adopts for copy.",
+    emptyPrompt: "Start a brand kit to set how your brand writes.",
   },
   {
     id: "links",
     slug: "links",
     label: "Links",
     description: "Social profiles surfaced in email footers.",
+    emptyPrompt: "Start a brand kit to add your social links.",
   },
   {
     id: "image-style",
     slug: "image-style",
     label: "Image Style",
     description: "Visual direction for imagery the agent chooses or creates.",
+    emptyPrompt: "Start a brand kit to describe your image style.",
   },
   {
     id: "assets",
     slug: "assets",
     label: "Assets",
     description: "Logos and images captured for this brand.",
+    emptyPrompt: "Start a brand kit to keep your logos and images.",
   },
 ] as const;
 

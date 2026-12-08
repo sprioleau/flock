@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
 import { api } from "@convex/_generated/api";
+import { InlineError } from "@/components/ui/async-state";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -115,13 +116,11 @@ export function EmailDesignDocEditor({
   return (
     <div className="flex flex-col gap-2" data-testid="email-design-doc-editor">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-medium tracking-wide text-muted-foreground">
-          Email design guidance
-        </span>
+        <span className="text-sm font-medium">Email design guidance</span>
         <div className="flex items-center gap-1.5">
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
             size="sm"
             onClick={() => setIsEditing((previous) => !previous)}
           >
@@ -155,10 +154,14 @@ export function EmailDesignDocEditor({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {/*
+        Sticky footer (form-controls audit item): the counter and Save stay in
+        view at the bottom of the scroll area, so Save never clips at 900px.
+      */}
+      <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-between gap-2 border-t bg-background/95 px-1 py-2 backdrop-blur-sm">
         <span
           className={cn(
-            "text-xs",
+            "text-sm",
             isOverBudget ? "text-destructive" : "text-muted-foreground",
           )}
           data-testid="email-design-doc-budget"
@@ -167,7 +170,7 @@ export function EmailDesignDocEditor({
         </span>
         <div className="flex items-center gap-2">
           {hasJustSaved && !isDirty ? (
-            <span className="text-xs text-muted-foreground">Saved</span>
+            <span className="text-sm text-muted-foreground">Saved</span>
           ) : null}
           <Button type="button" size="sm" onClick={handleSave} disabled={!canSave}>
             {isSaving ? "Saving…" : "Save"}
@@ -175,11 +178,7 @@ export function EmailDesignDocEditor({
         </div>
       </div>
 
-      {errorMessage !== null ? (
-        <p className="text-xs text-destructive" role="alert">
-          {errorMessage}
-        </p>
-      ) : null}
+      {errorMessage !== null ? <InlineError>{errorMessage}</InlineError> : null}
     </div>
   );
 }

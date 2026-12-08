@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
+import { EmptyState } from "@/components/ui/async-state";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import {
@@ -110,23 +112,58 @@ export function BrandColorsEditor({
         return (
           <div key={category} className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium tracking-wide text-muted-foreground">
+              <span className="text-sm font-medium">
                 {BRAND_COLOR_CATEGORY_LABELS[category]}
               </span>
-              <Button
-                variant="outline"
-                onClick={() => addColor(category)}
-                disabled={isBusy || isAtCap}
-                data-testid={`brand-kit-color-add-${category}`}
-              >
-                <PlusIcon />
-                Add
-              </Button>
+              {/*
+                At the cap (brand-workspace-21) Add stays put but reads as
+                clearly unavailable, with the reason on hover and the count
+                beside it, instead of a faint inert button.
+              */}
+              {isAtCap ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-muted-foreground">
+                    {draftColors.length} of {MAX_BRAND_COLORS} colors
+                  </span>
+                  <TooltipProvider>
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <Button
+                            variant="outline"
+                            aria-disabled="true"
+                            className="cursor-not-allowed text-muted-foreground hover:bg-background"
+                            data-testid={`brand-kit-color-add-${category}`}
+                          />
+                        }
+                      >
+                        <PlusIcon />
+                        Add
+                      </TooltipTrigger>
+                      <TooltipContent side="top">
+                        A kit holds up to {MAX_BRAND_COLORS} colors. Remove one to add another.
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                </div>
+              ) : (
+                <Button
+                  variant="outline"
+                  onClick={() => addColor(category)}
+                  disabled={isBusy}
+                  data-testid={`brand-kit-color-add-${category}`}
+                >
+                  <PlusIcon />
+                  Add
+                </Button>
+              )}
             </div>
             {groupColors.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                No {BRAND_COLOR_CATEGORY_LABELS[category].toLowerCase()} colors yet.
-              </p>
+              <EmptyState
+                align="start"
+                className="py-3"
+                title={`No ${BRAND_COLOR_CATEGORY_LABELS[category].toLowerCase()} colors yet`}
+              />
             ) : (
               /*
                 Rows sit further apart (12px) than the controls inside a row
@@ -244,15 +281,10 @@ export function BrandColorsEditor({
           </div>
         );
       })}
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         These colors show up in every color picker. Changing one updates your palette — drafts
         already using the old color keep it until you restyle them.
       </p>
-      {isAtCap && (
-        <p className="text-xs text-muted-foreground">
-          That&apos;s the most colors a kit can hold ({MAX_BRAND_COLORS}). Remove one to add another.
-        </p>
-      )}
     </div>
   );
 }

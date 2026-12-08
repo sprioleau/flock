@@ -21,6 +21,8 @@ describe("shouldShowBrandOnboardingGate", () => {
         isBrandKitLoading: true,
         hasSavedKit: false,
         isDismissed: false,
+        isCanvasOwner: true,
+        isDemo: false,
       }),
     ).toBe(false);
   });
@@ -32,6 +34,8 @@ describe("shouldShowBrandOnboardingGate", () => {
         isBrandKitLoading: false,
         hasSavedKit: false,
         isDismissed: false,
+        isCanvasOwner: true,
+        isDemo: false,
       }),
     ).toBe(true);
   });
@@ -43,6 +47,8 @@ describe("shouldShowBrandOnboardingGate", () => {
         isBrandKitLoading: false,
         hasSavedKit: false,
         isDismissed: false,
+        isCanvasOwner: true,
+        isDemo: false,
       }),
     ).toBe(false);
   });
@@ -54,6 +60,8 @@ describe("shouldShowBrandOnboardingGate", () => {
         isBrandKitLoading: false,
         hasSavedKit: true,
         isDismissed: false,
+        isCanvasOwner: true,
+        isDemo: false,
       }),
     ).toBe(false);
   });
@@ -65,6 +73,34 @@ describe("shouldShowBrandOnboardingGate", () => {
         isBrandKitLoading: false,
         hasSavedKit: false,
         isDismissed: true,
+        isCanvasOwner: true,
+        isDemo: false,
+      }),
+    ).toBe(false);
+  });
+
+  it("never shows to a visitor on a shared canvas they don't own", () => {
+    expect(
+      shouldShowBrandOnboardingGate({
+        isDocumentReady: true,
+        isBrandKitLoading: false,
+        hasSavedKit: false,
+        isDismissed: false,
+        isCanvasOwner: false,
+        isDemo: false,
+      }),
+    ).toBe(false);
+  });
+
+  it("never shows in the demo, so the scripted run can play", () => {
+    expect(
+      shouldShowBrandOnboardingGate({
+        isDocumentReady: true,
+        isBrandKitLoading: false,
+        hasSavedKit: false,
+        isDismissed: false,
+        isCanvasOwner: true,
+        isDemo: true,
       }),
     ).toBe(false);
   });

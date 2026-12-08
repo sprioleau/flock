@@ -1,5 +1,6 @@
 "use client";
 
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { BrandColor } from "@/lib/brand-kit";
 import {
@@ -87,11 +88,7 @@ export function ThemeRolePicker({
         value={roles.accent}
         /*
           Every palette color is a safe accent: the button label is derived
-        */
-        /*
           for legibility and the link color repaired against the background,
-        */
-        /*
           exactly as the scrape does for its own variations.
         */
         options={paletteHexes.filter((hex) => hex !== roles.contentBackground)}
@@ -123,9 +120,9 @@ export function ThemeRolePicker({
 }
 
 /*
-  One role's color picker. A native select on purpose (the palette editor's
-  category select sets the precedent): the option list IS the filtered set, so
-  the control that shows the choices is also the control that enforces them.
+  One role's color picker, on the shared themed Select: the option list IS the
+  filtered set, so the control that shows the choices is also the control that
+  enforces them.
 */
 function ColorRoleSelect({
   label,
@@ -146,9 +143,7 @@ function ColorRoleSelect({
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={testId} className="text-xs text-muted-foreground">
-        {label}
-      </label>
+      <Label htmlFor={testId}>{label}</Label>
       <div className="flex min-w-0 items-center gap-1.5">
         <span
           className="size-9 shrink-0 rounded-lg border border-input"

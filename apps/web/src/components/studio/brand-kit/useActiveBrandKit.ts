@@ -1,6 +1,7 @@
 "use client";
 
-import { useQuery } from "convex/react";
+import { useEffect } from "react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { MOCK_BRAND_KIT, type BrandKit } from "@/lib/brand-kit";
@@ -95,4 +96,22 @@ export function useSessionBrandKit(): {
     isLoading: savedKit === undefined,
     kitId: hasSavedKit ? savedKit.kitId : null,
   };
+}
+
+/*
+  Opening a canvas applies its kit (brand kits list): when the owner opens a
+  canvas, the kit that canvas uses becomes their active kit, so the kit panel
+  and the brand page edit the brand on screen. The server no-ops for visitors
+  and for owners with a single kit.
+*/
+export function useSyncActiveKitForCanvas(): void {
+  const canvasId = useEditorStore((state) => state.canvasId);
+  const sessionId = useEditorStore((state) => state.authorId);
+  const syncActiveKitForCanvas = useMutation(api.brandKits.syncActiveKitForCanvas);
+  useEffect(() => {
+    if (canvasId === null || sessionId === null) {
+      return;
+    }
+    void syncActiveKitForCanvas({ canvasId, sessionId }).catch(() => undefined);
+  }, [canvasId, sessionId, syncActiveKitForCanvas]);
 }

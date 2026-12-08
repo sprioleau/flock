@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -172,7 +174,8 @@ export function BrandVoiceEditor({
   return (
     <div className="flex flex-col gap-3" data-testid="brand-kit-voice-editor">
       <div className="flex flex-col gap-1.5">
-        <span className="text-xs font-medium tracking-wide text-muted-foreground">Sounds like</span>
+        <span className="text-sm leading-none font-medium">Sounds like</span>
+        <TooltipProvider>
         <div
           className="flex flex-wrap gap-1.5"
           role="group"
@@ -181,39 +184,60 @@ export function BrandVoiceEditor({
         >
           {descriptorChoices.map((descriptor) => {
             const isSelected = descriptors.includes(descriptor);
-            return (
+            /*
+              At the limit an unpicked word stays readable (no fade): it says
+              why it can't be picked through the cursor, the tooltip and the
+              caption below, rather than looking broken.
+            */
+            const isLimited = !isSelected && isAtDescriptorLimit;
+            const pill = (
               <button
                 key={descriptor}
                 type="button"
                 aria-pressed={isSelected}
-                disabled={isBusy || (!isSelected && isAtDescriptorLimit)}
-                onClick={() => toggleDescriptor(descriptor)}
+                aria-disabled={isLimited || undefined}
+                disabled={isBusy}
+                onClick={() => {
+                  if (!isLimited) {
+                    toggleDescriptor(descriptor);
+                  }
+                }}
                 className={cn(
-                  "rounded-full border px-2.5 py-1 text-xs transition-colors",
+                  "rounded-full border px-3 py-1 text-sm whitespace-nowrap transition-colors",
                   "disabled:cursor-not-allowed disabled:opacity-50",
                   isSelected
                     ? "border-primary bg-primary text-primary-foreground"
-                    : "border-input text-muted-foreground hover:text-foreground",
+                    : "border-input text-foreground",
+                  isLimited ? "cursor-not-allowed" : !isSelected && "hover:bg-muted",
                 )}
                 data-testid={`brand-kit-voice-descriptor-${descriptor}`}
               >
                 {getBrandVoiceDescriptorLabel(descriptor)}
               </button>
             );
+            if (!isLimited) {
+              return pill;
+            }
+            return (
+              <Tooltip key={descriptor}>
+                <TooltipTrigger render={pill} />
+                <TooltipContent side="top">
+                  You&apos;ve picked {MAX_VOICE_DESCRIPTORS}. Unpick one to choose this.
+                </TooltipContent>
+              </Tooltip>
+            );
           })}
         </div>
-        <p className="text-xs text-muted-foreground">
-          Pick up to {MAX_VOICE_DESCRIPTORS}.
+        </TooltipProvider>
+        <p className="text-sm text-muted-foreground" aria-live="polite">
+          {isAtDescriptorLimit
+            ? `${descriptors.length} of ${MAX_VOICE_DESCRIPTORS} picked`
+            : `Pick up to ${MAX_VOICE_DESCRIPTORS}. ${descriptors.length} of ${MAX_VOICE_DESCRIPTORS} picked.`}
         </p>
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor="brand-voice-formality"
-            className="text-xs font-medium tracking-wide text-muted-foreground"
-          >
-            How formal
-          </label>
+          <Label htmlFor="brand-voice-formality">How formal</Label>
           <Select
             value={formality}
             items={FORMALITY_OPTIONS}
@@ -241,12 +265,7 @@ export function BrandVoiceEditor({
           </Select>
         </div>
         <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor="brand-voice-person"
-            className="text-xs font-medium tracking-wide text-muted-foreground"
-          >
-            Talks about itself as
-          </label>
+          <Label htmlFor="brand-voice-person">Talks about itself as</Label>
           <Select
             value={person}
             items={getPersonOptions(brandName)}
@@ -275,18 +294,13 @@ export function BrandVoiceEditor({
         </div>
       </div>
       <div className="flex flex-col gap-1.5">
-        <label
-          htmlFor="brand-voice-guidance"
-          className="text-xs font-medium tracking-wide text-muted-foreground"
-        >
-          Writing notes
-        </label>
+        <Label htmlFor="brand-voice-guidance">Writing notes</Label>
         <Textarea
           id="brand-voice-guidance"
           value={guidance}
           maxLength={MAX_VOICE_GUIDANCE_LENGTH}
           placeholder="Short sentences. Never exclamation marks. Lead with the benefit."
-          className="min-h-16 text-sm"
+          className="min-h-16"
           onChange={(event) => setGuidance(event.target.value)}
           onBlur={() => onCommit(buildDraft())}
           disabled={isBusy}
@@ -294,18 +308,12 @@ export function BrandVoiceEditor({
         />
       </div>
       <div className="flex flex-col gap-1.5">
-        <label
-          htmlFor="brand-voice-avoid"
-          className="text-xs font-medium tracking-wide text-muted-foreground"
-        >
-          Words to avoid
-        </label>
+        <Label htmlFor="brand-voice-avoid">Words to avoid</Label>
         <Input
           id="brand-voice-avoid"
           type="text"
           value={avoidText}
           placeholder="synergy, revolutionary, unlock"
-          className="h-8 text-sm"
           onChange={(event) => setAvoidText(event.target.value)}
           onBlur={() => onCommit(buildDraft())}
           onKeyDown={(event) => {

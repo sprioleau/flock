@@ -17,10 +17,14 @@ function getStorageKey(sessionId: string): string {
 /*
   THE gating decision (advisory-but-prominent, never a hard wall):
 
+  - only for the canvas OWNER — a reviewer on a shared link is looking at
+    someone else's email and has nothing to set up;
+  - never in the demo — the scripted run has to play;
   - never before the document itself is ready — no gate can point at, or
     style, a draft that has not loaded yet;
   - never once a saved kit resolved (the reactive Convex query already
-    answers "does this session have a brand");
+    answers "does this session have a brand"), so only a NEW canvas of an
+    owner with no brand sees it;
   - never once the user has skipped, or picked a placeholder look, for this
     browser — that is the escape hatch, and it must actually stick.
 */
@@ -29,18 +33,30 @@ export function shouldShowBrandOnboardingGate({
   isBrandKitLoading,
   hasSavedKit,
   isDismissed,
+  isCanvasOwner,
+  isDemo,
 }: {
   isDocumentReady: boolean;
   /*
-    The kit lookup has not answered yet. Until it does, "no kit" is unknown,
-    and showing the gate then flashes it at visitors who do have a kit (every
-    demo-brand visitor, whose kit was saved a moment before the studio opened).
+    The kit lookup (or the owner lookup) has not answered yet. Until it does,
+    "no kit" is unknown, and showing the gate then flashes it at visitors who
+    do have a kit (every demo-brand visitor, whose kit was saved a moment
+    before the studio opened).
   */
   isBrandKitLoading: boolean;
   hasSavedKit: boolean;
   isDismissed: boolean;
+  isCanvasOwner: boolean;
+  isDemo: boolean;
 }): boolean {
-  return isDocumentReady && !isBrandKitLoading && !hasSavedKit && !isDismissed;
+  return (
+    isCanvasOwner &&
+    !isDemo &&
+    isDocumentReady &&
+    !isBrandKitLoading &&
+    !hasSavedKit &&
+    !isDismissed
+  );
 }
 
 /*
@@ -114,4 +130,24 @@ export function persistBrandOnboardingDismissed(sessionId: string): void {
     */
   }
   notifyDismissalListeners();
+}
+
+/*
+  "Pick a curated look" from anywhere (a failed scan, the kit panel): opens
+  the gate's curated phase on demand, even for someone who skipped it. Same
+  in-tab listener shape as the dismissal store above.
+*/
+const curatedLooksListeners = new Set<() => void>();
+
+export function requestCuratedLooks(): void {
+  for (const listener of curatedLooksListeners) {
+    listener();
+  }
+}
+
+export function subscribeToCuratedLooksRequest(listener: () => void): () => void {
+  curatedLooksListeners.add(listener);
+  return () => {
+    curatedLooksListeners.delete(listener);
+  };
 }

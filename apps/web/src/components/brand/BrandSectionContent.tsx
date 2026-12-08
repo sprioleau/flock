@@ -4,6 +4,8 @@ import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { useState, useSyncExternalStore } from "react";
 import { api } from "@convex/_generated/api";
+import { PaletteIcon } from "lucide-react";
+import { EmptyState, InlineError, LoadingState } from "@/components/ui/async-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,6 +27,7 @@ import {
 import type { SocialLinkDraft } from "@/lib/brand-social-links";
 import { getOrCreateSessionId } from "@/lib/session";
 import { BrandAssetsView } from "./BrandAssetsView";
+import { BrandKitSwitcher } from "./BrandKitSwitcher";
 import { resolveBrandSection, type BrandSectionId } from "./brand-sections";
 
 /*
@@ -44,7 +47,9 @@ import { resolveBrandSection, type BrandSectionId } from "./brand-sections";
   not a rewrite.
 */
 
-const NOOP_SUBSCRIBE = (): (() => void) => () => {};
+function subscribeToNothing(): () => void {
+  return () => {};
+}
 
 /*
   The anonymous session id is a browser-only value (localStorage), so it must
@@ -56,7 +61,7 @@ const NOOP_SUBSCRIBE = (): (() => void) => () => {};
 */
 function useSessionId(): string | null {
   return useSyncExternalStore(
-    NOOP_SUBSCRIBE,
+    subscribeToNothing,
     () => getOrCreateSessionId(),
     () => null,
   );
@@ -126,38 +131,47 @@ export function BrandSectionContent({ slug }: { slug: string }) {
     offer to seed the Flock starter kit — the same frictionless entry the
     studio modal offers — rather than showing editors that cannot save.
   */
-  if (sessionId !== null && !hasSavedKit && savedKit !== undefined) {
+  if (sessionId === null || savedKit === undefined) {
     return (
-      <SectionFrame section={section}>
-        <div className="max-w-md rounded-lg border bg-muted/30 p-6">
-          <p className="text-sm text-muted-foreground">
-            You don&apos;t have a brand kit yet. Start one to edit its colors,
-            fonts, voice, and email-design guidance here.
-          </p>
-          <Button
-            className="mt-4"
-            disabled={isStartingKit}
-            onClick={() => {
-              setIsStartingKit(true);
-              void runWrite("Couldn't start a brand kit. Try again.", () =>
-                startDefaultBrandKit({ sessionId }),
-              ).finally(() => setIsStartingKit(false));
-            }}
-          >
-            {isStartingKit ? "Starting…" : "Start a brand kit"}
-          </Button>
-          {errorMessage !== null && (
-            <p className="mt-3 text-sm text-destructive">{errorMessage}</p>
-          )}
-        </div>
+      <SectionFrame section={section} sessionId={null}>
+        <LoadingState rows={3} label="Loading your brand kit…" />
+      </SectionFrame>
+    );
+  }
+
+  if (!hasSavedKit) {
+    return (
+      <SectionFrame section={section} sessionId={null}>
+        <EmptyState
+          icon={PaletteIcon}
+          align="start"
+          title="You don't have a brand kit yet"
+          description={section.emptyPrompt}
+          action={
+            <Button
+              disabled={isStartingKit}
+              onClick={() => {
+                setIsStartingKit(true);
+                void runWrite("Couldn't start a brand kit. Try again.", () =>
+                  startDefaultBrandKit({ sessionId }),
+                ).finally(() => setIsStartingKit(false));
+              }}
+            >
+              {isStartingKit ? "Starting…" : "Start from the Flock starter"}
+            </Button>
+          }
+        />
+        {errorMessage !== null && (
+          <InlineError className="mt-3">{errorMessage}</InlineError>
+        )}
       </SectionFrame>
     );
   }
 
   return (
-    <SectionFrame section={section}>
+    <SectionFrame section={section} sessionId={sessionId}>
       {errorMessage !== null && (
-        <p className="mb-4 text-sm text-destructive">{errorMessage}</p>
+        <InlineError className="mb-4">{errorMessage}</InlineError>
       )}
       {renderSection({
         sectionId: section.id,
@@ -197,7 +211,7 @@ export function BrandSectionContent({ slug }: { slug: string }) {
               }),
             ),
           reset: () =>
-            runWrite("Couldn't reset the kit. Try again.", () =>
+            runWrite("Couldn't delete the kit. Try again.", () =>
               clearBrandKit({ sessionId: sessionId as string }),
             ),
         },
@@ -208,13 +222,16 @@ export function BrandSectionContent({ slug }: { slug: string }) {
 
 function SectionFrame({
   section,
+  sessionId,
   children,
 }: {
   section: ReturnType<typeof resolveBrandSection>;
+  sessionId: string | null;
   children: React.ReactNode;
 }) {
   return (
     <div className="mx-auto max-w-3xl px-8 py-8">
+      {sessionId !== null && <BrandKitSwitcher sessionId={sessionId} />}
       <header className="mb-6">
         <h1 className="text-xl font-semibold">{section.label}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -274,7 +291,6 @@ function renderSection({
                 onChange={(event) => setNameDraft(event.target.value)}
               />
               <Button
-                variant="secondary"
                 disabled={!canEdit || nameDraft.trim().length === 0}
                 onClick={() => void commit.rename()}
               >
@@ -296,11 +312,11 @@ function renderSection({
               disabled={!canEdit}
               onClick={() => void commit.reset()}
             >
-              Reset to default
+              Delete this kit
             </Button>
-            <p className="mt-2 text-xs text-muted-foreground">
-              Clears your saved kit and drops every section back to the Flock
-              starter.
+            <p className="mt-2 text-sm text-muted-foreground">
+              Removes this kit. Canvases using it go back to your first kit,
+              or to no brand if it was your only one.
             </p>
           </div>
         </div>

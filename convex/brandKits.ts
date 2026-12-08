@@ -392,13 +392,14 @@ function assertBrandKitIsValid(brandKit: BrandKitInput): void {
 }
 
 /*
-  All kit rows for one OWNER (invariant: 0 or 1; defensive against dupes).
+  All kit rows for one OWNER, oldest first. An owner may keep several kits
+  (brand kits list); exactly one of them is ACTIVE (see pickActiveBrandKitRow).
 
   `ownerId` is always the output of resolveOwnerId — never a raw `sessionId`
   argument. The brand kit is the single most valuable thing a leaked session
   id used to unlock, so this file has exactly one way in.
 */
-async function loadOwnerBrandKitRows(ctx: MutationCtx, ownerId: string) {
+async function loadOwnerBrandKitRows(ctx: QueryCtx | MutationCtx, ownerId: string) {
   return ctx.db
     .query("brandKits")
     .withIndex("by_sessionId", (q) => q.eq("sessionId", ownerId))
@@ -406,17 +407,73 @@ async function loadOwnerBrandKitRows(ctx: MutationCtx, ownerId: string) {
 }
 
 /*
-  The owner's kit row, or a friendly ConvexError when none exists.
+  When a kit last became the active one. Rows written before multi-kit carry
+  no `activatedAtMs`, which reads as "activated when created", so a lone
+  legacy kit is active with no backfill.
+*/
+function getActivatedAtMs(row: Doc<"brandKits">): number {
+  return row.activatedAtMs ?? row.createdAtMs;
+}
+
+/*
+  THE active-kit rule, shared by every read and write in this file and by
+  demoBrands.ts: the most recently activated kit wins, newest row on a tie.
+*/
+export function pickActiveBrandKitRow(rows: Doc<"brandKits">[]): Doc<"brandKits"> | null {
+  let activeRow: Doc<"brandKits"> | null = null;
+  for (const row of rows) {
+    if (
+      activeRow === null ||
+      getActivatedAtMs(row) > getActivatedAtMs(activeRow) ||
+      (getActivatedAtMs(row) === getActivatedAtMs(activeRow) &&
+        row._creationTime > activeRow._creationTime)
+    ) {
+      activeRow = row;
+    }
+  }
+  return activeRow;
+}
+
+/*
+  The owner's active kit row, or null when they have none.
+*/
+export async function loadActiveOwnerBrandKitRow(
+  ctx: QueryCtx | MutationCtx,
+  ownerId: string,
+): Promise<Doc<"brandKits"> | null> {
+  return pickActiveBrandKitRow(await loadOwnerBrandKitRows(ctx, ownerId));
+}
+
+/*
+  The owner's ACTIVE kit row, or a friendly ConvexError when none exists.
+  Every single-kit edit (colors, fonts, voice, rename…) goes through here, so
+  "edit the kit I picked" holds for all of them at once.
 */
 async function requireOwnerBrandKitRow(
   ctx: MutationCtx,
   ownerId: string,
 ): Promise<Doc<"brandKits">> {
-  const rows = await loadOwnerBrandKitRows(ctx, ownerId);
-  if (rows.length === 0) {
+  const row = await loadActiveOwnerBrandKitRow(ctx, ownerId);
+  if (row === null) {
     throw new ConvexError("No saved brand kit found — save a kit first.");
   }
-  return rows[0];
+  return row;
+}
+
+/*
+  One kit the owner holds, or a friendly ConvexError. The id comes from the
+  client, so ownership is checked here rather than trusted.
+*/
+async function requireOwnedKitRow(
+  ctx: MutationCtx,
+  ownerId: string,
+  kitId: Id<"brandKits">,
+): Promise<Doc<"brandKits">> {
+  const row = await ctx.db.get(kitId);
+  if (row === null || row.sessionId !== ownerId) {
+    throw new ConvexError("That brand kit isn't in your list any more.");
+  }
+  return row;
 }
 
 /*
@@ -462,11 +519,7 @@ export const getActiveBrandKit = query({
     if (ownerId === null) {
       return null;
     }
-    const row = await ctx.db
-      .query("brandKits")
-      .withIndex("by_sessionId", (q) => q.eq("sessionId", ownerId))
-      .order("desc")
-      .first();
+    const row = await loadActiveOwnerBrandKitRow(ctx, ownerId);
     if (row === null) {
       return null;
     }
@@ -502,12 +555,13 @@ export const saveBrandKit = mutation({
     const ownerId = await resolveOwnerId(ctx, { claimedSessionId: args.sessionId });
     assertBrandKitIsValid(args.brandKit);
     const now = Date.now();
-    const existingRows = await loadOwnerBrandKitRows(ctx, ownerId);
-    if (existingRows.length === 0) {
+    const primaryRow = await loadActiveOwnerBrandKitRow(ctx, ownerId);
+    if (primaryRow === null) {
       await ctx.db.insert("brandKits", {
         sessionId: ownerId,
         ...args.brandKit,
         revision: 1,
+        activatedAtMs: now,
         createdAtMs: now,
         updatedAtMs: now,
       });
@@ -520,14 +574,9 @@ export const saveBrandKit = mutation({
       };
     }
     /*
-      Defensive: the invariant is one row per session — fold any dupes away
-      (surrendering their storage files) and patch the primary in place.
+      Multi-kit: a save patches the ACTIVE kit in place. Other kits the owner
+      keeps are untouched (they used to be folded away as duplicates).
     */
-    const [primaryRow, ...duplicateRows] = existingRows;
-    for (const duplicate of duplicateRows) {
-      await deleteStorageFilesUnlessRegistered(ctx, collectRowStorageIds(duplicate));
-      await ctx.db.delete(duplicate._id);
-    }
     /*
       §8: a save is no longer a wholesale replace for human-editable fields.
       Colors, tone and social links the user authored SURVIVE a re-scrape;
@@ -615,6 +664,44 @@ export const saveBrandKit = mutation({
 });
 
 /*
+  Insert a fresh Flock STARTER kit for an owner and make it active. Shared by
+  the one-click starter (startDefaultBrandKit) and the kit list's New kit.
+*/
+async function insertStarterKitRow(
+  ctx: MutationCtx,
+  ownerId: string,
+): Promise<Id<"brandKits">> {
+  const brandKit = buildDefaultBrandKit();
+  assertBrandKitIsValid(brandKit as BrandKitInput);
+  const now = Date.now();
+  return ctx.db.insert("brandKits", {
+    sessionId: ownerId,
+    name: brandKit.name,
+    fonts: brandKit.fonts,
+    /*
+      UNCONFIRMED, deliberately. The logo is an inline `data:image/svg+xml`
+      suggestion exactly like a scraped masthead SVG, so the shipped confirm
+      flow — same safety gate, same upload, same Suggested → Saved chip — is
+      what makes it durable and earns it the right to enter a document.
+      `logoConfirmedAtMs` is absent, so getConfirmedBrandAssetUrl answers
+      null and propagation writes no logo op until the user confirms.
+    */
+    logoUrl: brandKit.logoUrl,
+    colors: brandKit.colors,
+    toneOfVoice: brandKit.toneOfVoice,
+    variations: brandKit.variations,
+    /*
+      The badge's whole basis — cleared by a rename or a scrape.
+    */
+    isStarterKit: true,
+    revision: 1,
+    activatedAtMs: now,
+    createdAtMs: now,
+    updatedAtMs: now,
+  });
+}
+
+/*
   SEED the starter kit — Flock's own brand — for an owner who has none
   (brand-kit-user-control §14.5c, lib/brand-kit-default.ts).
 
@@ -643,38 +730,11 @@ export const startDefaultBrandKit = mutation({
   returns: v.object({ kitId: v.id("brandKits"), wasAlreadyPresent: v.boolean() }),
   handler: async (ctx, args) => {
     const ownerId = await resolveOwnerId(ctx, { claimedSessionId: args.sessionId });
-    const existingRows = await loadOwnerBrandKitRows(ctx, ownerId);
-    const existingRow = existingRows[0];
-    if (existingRow !== undefined) {
+    const existingRow = await loadActiveOwnerBrandKitRow(ctx, ownerId);
+    if (existingRow !== null) {
       return { kitId: existingRow._id, wasAlreadyPresent: true };
     }
-    const brandKit = buildDefaultBrandKit();
-    assertBrandKitIsValid(brandKit as BrandKitInput);
-    const now = Date.now();
-    const kitId = await ctx.db.insert("brandKits", {
-      sessionId: ownerId,
-      name: brandKit.name,
-      fonts: brandKit.fonts,
-      /*
-        UNCONFIRMED, deliberately. The logo is an inline `data:image/svg+xml`
-        suggestion exactly like a scraped masthead SVG, so the shipped confirm
-        flow — same safety gate, same upload, same Suggested → Saved chip — is
-        what makes it durable and earns it the right to enter a document.
-        `logoConfirmedAtMs` is absent, so getConfirmedBrandAssetUrl answers
-        null and propagation writes no logo op until the user confirms.
-      */
-      logoUrl: brandKit.logoUrl,
-      colors: brandKit.colors,
-      toneOfVoice: brandKit.toneOfVoice,
-      variations: brandKit.variations,
-      /*
-        The badge's whole basis — cleared by a rename or a scrape.
-      */
-      isStarterKit: true,
-      revision: 1,
-      createdAtMs: now,
-      updatedAtMs: now,
-    });
+    const kitId = await insertStarterKitRow(ctx, ownerId);
     return { kitId, wasAlreadyPresent: false };
   },
 });
@@ -1380,8 +1440,12 @@ export const clearBrandKit = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const ownerId = await resolveOwnerId(ctx, { claimedSessionId: args.sessionId });
-    const existingRows = await loadOwnerBrandKitRows(ctx, ownerId);
-    for (const row of existingRows) {
+    /*
+      Multi-kit: only the ACTIVE kit goes. The owner's other kits stay, and
+      the most recently activated of them becomes active.
+    */
+    const row = await loadActiveOwnerBrandKitRow(ctx, ownerId);
+    if (row !== null) {
       await deleteStorageFilesUnlessRegistered(ctx, collectRowStorageIds(row));
       await ctx.db.delete(row._id);
     }
@@ -1434,10 +1498,15 @@ export const getBrandKitForCanvas = query({
         Dangling binding (kit deleted while bound): fall through to legacy chain.
       */
     }
+    /*
+      Multi-kit: the FIRST kit the creator made, not their active one, so an
+      unbound canvas keeps the same brand when its owner switches kits
+      elsewhere. A single-kit owner sees no difference.
+    */
     const sessionKit = await ctx.db
       .query("brandKits")
       .withIndex("by_sessionId", (q) => q.eq("sessionId", canvas.sessionId))
-      .order("desc")
+      .order("asc")
       .first();
     if (sessionKit === null) {
       return null;
@@ -1490,6 +1559,178 @@ export const unbindCanvasBrandKit = mutation({
       brandKitBoundRevision: undefined,
       updatedAtMs: Date.now(),
     });
+    return null;
+  },
+});
+
+/*
+  ---------------------------------------------------------------------------
+  Brand kits list — an owner (an agency, say) keeps several kits. One is
+  ACTIVE: the kit the brand page and the kit panel edit. Which kit a canvas
+  USES stays `canvases.brandKitId`, so switching kits in one canvas changes
+  that canvas only.
+  ---------------------------------------------------------------------------
+*/
+
+const brandKitListEntryValidator = v.object({
+  kitId: v.id("brandKits"),
+  name: v.string(),
+  isStarterKit: v.boolean(),
+  isActive: v.boolean(),
+  sourceUrl: v.optional(v.string()),
+  /*
+    The first live theme's globals, for a swatch beside the name.
+  */
+  previewGlobals: v.optional(v.record(v.string(), v.any())),
+});
+
+/*
+  Every kit the caller keeps, oldest first (the order they were made, so the
+  list does not reshuffle when the active kit changes).
+*/
+export const listBrandKits = query({
+  args: { sessionId: v.string() },
+  returns: v.array(brandKitListEntryValidator),
+  handler: async (ctx, args) => {
+    const ownerId = await resolveOwnerIdOrNull(ctx, { claimedSessionId: args.sessionId });
+    if (ownerId === null) {
+      return [];
+    }
+    const rows = await loadOwnerBrandKitRows(ctx, ownerId);
+    const activeRow = pickActiveBrandKitRow(rows);
+    return rows.map((row) => {
+      const firstVariation = getLiveKitVariations(row)[0];
+      return {
+        kitId: row._id,
+        name: row.name,
+        isStarterKit: row.isStarterKit === true,
+        isActive: activeRow !== null && activeRow._id === row._id,
+        ...(row.sourceUrl !== undefined ? { sourceUrl: row.sourceUrl } : {}),
+        ...(firstVariation !== undefined
+          ? { previewGlobals: firstVariation.globals as Record<string, unknown> }
+          : {}),
+      };
+    });
+  },
+});
+
+/*
+  Make one of the caller's kits the active one (what the brand page edits).
+  Restyles nothing and rebinds no canvas.
+*/
+export const setActiveBrandKit = mutation({
+  args: { sessionId: v.string(), kitId: v.id("brandKits") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const ownerId = await resolveOwnerId(ctx, { claimedSessionId: args.sessionId });
+    const row = await requireOwnedKitRow(ctx, ownerId, args.kitId);
+    await ctx.db.patch(row._id, { activatedAtMs: Date.now() });
+    return null;
+  },
+});
+
+/*
+  New kit: a fresh, editable Flock starter kit that becomes the active one.
+  The owner then scans a site or edits it into the client's brand. Never
+  touches the owner's other kits.
+*/
+export const createBrandKit = mutation({
+  args: { sessionId: v.string() },
+  returns: v.object({ kitId: v.id("brandKits") }),
+  handler: async (ctx, args) => {
+    const ownerId = await resolveOwnerId(ctx, { claimedSessionId: args.sessionId });
+    const kitId = await insertStarterKitRow(ctx, ownerId);
+    return { kitId };
+  },
+});
+
+/*
+  Does the caller own this canvas? Mirrors canvases.ts: the canvasOwners row
+  is the record, and the creating session counts too for canvases made before
+  that table existed.
+*/
+async function isCallerCanvasOwner(
+  ctx: QueryCtx | MutationCtx,
+  ownerId: string,
+  canvas: Doc<"canvases">,
+): Promise<boolean> {
+  if (canvas.sessionId === ownerId) {
+    return true;
+  }
+  const ownership = await ctx.db
+    .query("canvasOwners")
+    .withIndex("by_ownerId_and_canvasId", (q) =>
+      q.eq("ownerId", ownerId).eq("canvasId", canvas._id),
+    )
+    .first();
+  return ownership !== null;
+}
+
+/*
+  Use one of the caller's kits on THIS canvas (the kit switcher at the top of
+  the studio's Brand menu). Binds the canvas — the canvas remembers its kit —
+  and makes the kit active so the kit panel edits what the canvas shows.
+  Restyles nothing: the drafts' "Updated brand available" pills offer that.
+*/
+export const bindKitToCanvas = mutation({
+  args: { canvasId: v.id("canvases"), sessionId: v.string(), kitId: v.id("brandKits") },
+  returns: v.object({ kitId: v.id("brandKits"), revision: v.number() }),
+  handler: async (ctx, args) => {
+    const ownerId = await resolveOwnerId(ctx, { claimedSessionId: args.sessionId });
+    const canvas = await ctx.db.get(args.canvasId);
+    if (canvas === null) {
+      throw new ConvexError("That canvas no longer exists.");
+    }
+    const kitRow = await requireOwnedKitRow(ctx, ownerId, args.kitId);
+    const revision = getEffectiveRevision(kitRow);
+    const now = Date.now();
+    await ctx.db.patch(canvas._id, {
+      brandKitId: kitRow._id,
+      brandKitBoundRevision: revision,
+      updatedAtMs: now,
+    });
+    await ctx.db.patch(kitRow._id, { activatedAtMs: now });
+    return { kitId: kitRow._id, revision };
+  },
+});
+
+/*
+  Opening a canvas applies its kit: when the OWNER opens one, the kit that
+  canvas uses (its binding, else the legacy first-kit fallback) becomes the
+  active kit, so the kit panel and the brand page edit the brand on screen.
+  A no-op for visitors and for a kit that is already active.
+*/
+export const syncActiveKitForCanvas = mutation({
+  args: { canvasId: v.id("canvases"), sessionId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const ownerId = await resolveOwnerIdOrNull(ctx, { claimedSessionId: args.sessionId });
+    const canvas = await ctx.db.get(args.canvasId);
+    if (ownerId === null || canvas === null) {
+      return null;
+    }
+    if (!(await isCallerCanvasOwner(ctx, ownerId, canvas))) {
+      return null;
+    }
+    const rows = await loadOwnerBrandKitRows(ctx, ownerId);
+    if (rows.length < 2) {
+      return null;
+    }
+    const boundRow =
+      canvas.brandKitId === undefined
+        ? undefined
+        : rows.find((row) => row._id === canvas.brandKitId);
+    /*
+      Unbound: the legacy fallback is the creator session's first kit, which
+      is only this owner's list when they created the canvas themselves.
+    */
+    const fallbackRow = canvas.sessionId === ownerId ? rows[0] : undefined;
+    const canvasRow = canvas.brandKitId === undefined ? fallbackRow : boundRow;
+    const activeRow = pickActiveBrandKitRow(rows);
+    if (canvasRow === undefined || activeRow === null || canvasRow._id === activeRow._id) {
+      return null;
+    }
+    await ctx.db.patch(canvasRow._id, { activatedAtMs: Date.now() });
     return null;
   },
 });

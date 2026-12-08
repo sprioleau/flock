@@ -2,7 +2,9 @@
 
 import { useQuery } from "convex/react";
 import Image from "next/image";
+import { ImageIcon, ImagesIcon } from "lucide-react";
 import { api } from "@convex/_generated/api";
+import { EmptyState, LoadingState } from "@/components/ui/async-state";
 import type { BrandKit } from "@/lib/brand-kit";
 
 function IdentityAssetCard({ label, url }: { label: string; url: string }) {
@@ -62,9 +64,11 @@ export function BrandAssetsView({
           </span>
         </div>
         {identityAssets.length === 0 ? (
-          <p className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
-            No logo, favicon, or social card has been captured yet.
-          </p>
+          <EmptyState
+            icon={ImageIcon}
+            title="No logo, favicon or social card yet"
+            description="Scan your website or add a logo from the brand kit."
+          />
         ) : (
           <ul className="grid gap-3 sm:grid-cols-3">
             {identityAssets.map((asset) => (
@@ -83,19 +87,17 @@ export function BrandAssetsView({
             Images from the brand site
           </h2>
           <span className="text-xs text-muted-foreground">
-            {assets === undefined
-              ? "Loading…"
-              : `${scrapedAssets.length} captured`}
+            {assets === undefined ? null : `${scrapedAssets.length} captured`}
           </span>
         </div>
         {assets === undefined ? (
-          <p className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
-            Loading captured images…
-          </p>
+          <LoadingState label="Loading captured images…" rows={3} />
         ) : scrapedAssets.length === 0 ? (
-          <p className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
-            Images selected during a brand scrape will appear here.
-          </p>
+          <EmptyState
+            icon={ImagesIcon}
+            title="No images captured yet"
+            description="Images we pick up when scanning your website show up here."
+          />
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {scrapedAssets.map((asset) => (

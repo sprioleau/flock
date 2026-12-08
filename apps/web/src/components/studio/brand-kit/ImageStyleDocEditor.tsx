@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
 import { api } from "@convex/_generated/api";
+import { InlineError } from "@/components/ui/async-state";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_IMAGE_STYLE_DOC_LENGTH } from "@/lib/brand-kit-extraction/assemble-image-style-doc";
@@ -79,13 +80,11 @@ export function ImageStyleDocEditor({
   return (
     <div className="flex flex-col gap-2" data-testid="image-style-doc-editor">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-medium tracking-wide text-muted-foreground">
-          Image style guidance
-        </span>
+        <span className="text-sm font-medium">Image style guidance</span>
         <div className="flex items-center gap-1.5">
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
             size="sm"
             onClick={() => setIsEditing((value) => !value)}
           >
@@ -123,10 +122,14 @@ export function ImageStyleDocEditor({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {/*
+        Sticky footer (form-controls audit item): the counter and Save stay in
+        view at the bottom of the scroll area, so Save never clips at 900px.
+      */}
+      <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-between gap-2 border-t bg-background/95 px-1 py-2 backdrop-blur-sm">
         <span
           className={cn(
-            "text-xs",
+            "text-sm",
             isOverBudget ? "text-destructive" : "text-muted-foreground",
           )}
         >
@@ -135,7 +138,7 @@ export function ImageStyleDocEditor({
         </span>
         <div className="flex items-center gap-2">
           {hasJustSaved && !isDirty ? (
-            <span className="text-xs text-muted-foreground">Saved</span>
+            <span className="text-sm text-muted-foreground">Saved</span>
           ) : null}
           <Button
             type="button"
@@ -148,11 +151,7 @@ export function ImageStyleDocEditor({
         </div>
       </div>
 
-      {errorMessage !== null ? (
-        <p className="text-xs text-destructive" role="alert">
-          {errorMessage}
-        </p>
-      ) : null}
+      {errorMessage !== null ? <InlineError>{errorMessage}</InlineError> : null}
     </div>
   );
 }

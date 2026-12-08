@@ -36,6 +36,13 @@ import { cn } from "@/lib/utils";
 const HEX_PROPERTY = "dataEmailHex";
 
 /*
+  Set when the hex sat inside parentheses, "(#ffc400)". The parentheses move
+  into the chip's no-wrap run so an opening one is never stranded at a line
+  end (brand-workspace-20).
+*/
+const HEX_PARENS_PROPERTY = "dataEmailHexParens";
+
+/*
   A mutable view of the hast nodes this plugin rewrites. Deliberately minimal
   (not the full hast union) so the transform reads plainly and stays free of
   the Root/Element content-type friction that adds nothing here.
@@ -61,17 +68,24 @@ function splitTextIntoNodes(value: string): MutableNode[] {
   const nodes: MutableNode[] = [];
   let cursor = 0;
   for (const token of tokens) {
-    if (token.index > cursor) {
-      nodes.push({ type: "text", value: value.slice(cursor, token.index) });
+    const tokenEnd = token.index + token.length;
+    const isParenthesized =
+      token.index > cursor && value[token.index - 1] === "(" && value[tokenEnd] === ")";
+    const textEnd = isParenthesized ? token.index - 1 : token.index;
+    if (textEnd > cursor) {
+      nodes.push({ type: "text", value: value.slice(cursor, textEnd) });
     }
-    const original = value.slice(token.index, token.index + token.length);
+    const original = value.slice(token.index, tokenEnd);
     nodes.push({
       type: "element",
       tagName: "span",
-      properties: { [HEX_PROPERTY]: token.hex },
+      properties: {
+        [HEX_PROPERTY]: token.hex,
+        ...(isParenthesized ? { [HEX_PARENS_PROPERTY]: "true" } : {}),
+      },
       children: [{ type: "text", value: original }],
     });
-    cursor = token.index + token.length;
+    cursor = isParenthesized ? tokenEnd + 1 : tokenEnd;
   }
   if (cursor < value.length) {
     nodes.push({ type: "text", value: value.slice(cursor) });
@@ -124,7 +138,7 @@ function HexChip({ resolved }: { resolved: ResolvedHex }) {
     : `${hex} — unmanaged (not in the brand kit)`;
   return (
     <span
-      className="mx-px inline-flex items-center gap-1 rounded border border-border bg-muted/60 px-1 py-px align-middle text-[0.85em] leading-none"
+      className="mx-px inline-flex items-center gap-1 rounded border border-border bg-muted/60 px-1 py-px align-middle text-[0.85em] leading-none whitespace-nowrap"
       title={title}
       data-testid="email-design-hex-chip"
     >
@@ -137,7 +151,7 @@ function HexChip({ resolved }: { resolved: ResolvedHex }) {
       {isFromKit ? (
         <span className="text-muted-foreground">
           {kitColorName}
-          <span className="ml-1 opacity-70">· from kit</span>
+          <span className="ml-1 text-xs">· from kit</span>
         </span>
       ) : (
         <span className="text-muted-foreground italic opacity-80">unmanaged</span>
@@ -164,7 +178,13 @@ function buildComponents(colors: BrandColor[] | undefined): Components {
       if (hex === null) {
         return <span {...rest}>{children}</span>;
       }
-      return <HexChip resolved={resolveHexAgainstKit({ hex, colors })} />;
+      const chip = <HexChip resolved={resolveHexAgainstKit({ hex, colors })} />;
+      const isParenthesized =
+        (node as MutableNode | undefined)?.properties?.[HEX_PARENS_PROPERTY] === "true";
+      if (!isParenthesized) {
+        return chip;
+      }
+      return <span className="whitespace-nowrap">({chip})</span>;
     },
   };
 }

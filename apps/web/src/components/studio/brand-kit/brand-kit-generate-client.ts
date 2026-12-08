@@ -38,3 +38,18 @@ export async function generateBrandKitFromUrl({
     return { isOk: false, message: UNREACHABLE_MESSAGE };
   }
 }
+
+/*
+  What a person sees when a scan fails (scan-failure audit item). The server's
+  reason is often developer copy ("isn't configured on this server"), so it
+  goes to the console for whoever is debugging and the person gets one plain
+  sentence plus a way forward.
+*/
+export const BRAND_SCAN_FAILED_MESSAGE = "We couldn't scan that site right now.";
+
+export function describeBrandScanFailure(serverMessage: string | undefined): string {
+  if (serverMessage !== undefined) {
+    console.warn("[brand-kit] scan failed:", serverMessage);
+  }
+  return BRAND_SCAN_FAILED_MESSAGE;
+}
