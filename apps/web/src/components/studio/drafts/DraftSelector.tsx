@@ -67,6 +67,7 @@ import {
   pickVariationTheme,
   readSourceThemeGlobals,
 } from "./draft-generation";
+import { createNextDraft } from "./create-next-draft";
 import { computeNextDraftName, computeVariationDraftName } from "./draft-naming";
 import { useCanvasDrafts, type DraftListEntry } from "./use-canvas-drafts";
 import { useDraftGroupActions } from "./use-draft-group-actions";
@@ -632,14 +633,13 @@ export function DraftSelector({
       return;
     }
     setIsCreatePending(true);
-    convexClient
-      .mutation(api.documents.createDocument, {
-        sessionId: getOrCreateSessionId(),
-        canvasId,
-        name: computeNextDraftName({ existingNames: drafts.map((draft) => draft.name) }),
-        ...(activeDraft?.groupId === undefined ? {} : { groupId: activeDraft.groupId }),
-      })
-      .then(({ documentId }) => {
+    createNextDraft({
+      convexClient,
+      canvasId,
+      existingNames: drafts.map((draft) => draft.name),
+      groupId: activeDraft?.groupId,
+    })
+      .then((documentId) => {
         onActivateDraft(documentId);
       })
       .catch((error: unknown) => {

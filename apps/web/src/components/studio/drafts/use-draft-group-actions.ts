@@ -56,6 +56,32 @@ export function useDraftGroupActions() {
       });
   }
 
+  /*
+    "Group selected draft" from the canvas menu: a new group holding the
+    draft, then the same frame-and-rename as New group.
+  */
+  function createGroupWithDraft(draftId: string): void {
+    if (canvasId === null) {
+      return;
+    }
+    const name = getNextDraftGroupName((draftGroups ?? []).map((group) => group.name));
+    void convexClient
+      .mutation(api.draftGroups.create, { canvasId, name })
+      .then(async (groupId) => {
+        await convexClient.mutation(api.draftGroups.moveDraft, {
+          documentId: draftId as Id<"documents">,
+          groupId,
+        });
+        const bridge = useDraftGroupCanvasBridge.getState();
+        bridge.setRenamingGroupKey(groupId);
+        bridge.focusGroup?.(groupId);
+      })
+      .catch((error: unknown) => {
+        console.error("group draft failed", error);
+        showNotice("Couldn't group the draft.");
+      });
+  }
+
   function renameGroup(groupKey: string, value: { name: string; description?: string }): void {
     void convexClient
       .mutation(api.draftGroups.update, {
@@ -102,6 +128,7 @@ export function useDraftGroupActions() {
   return {
     isCreateGroupAvailable: canvasId !== null,
     createGroup,
+    createGroupWithDraft,
     renameGroup,
     moveGroup,
     moveDraftToGroup,

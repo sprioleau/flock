@@ -70,6 +70,9 @@ import { DraftGroupSection } from "./DraftGroupSection";
 import { useDraftGroupCanvasBridge } from "./draft-group-canvas-bridge";
 import { UNGROUPED_DRAFT_GROUP_KEY, buildDraftGroupLayout } from "./draft-group-layout";
 import { useDraftGroupActions } from "./use-draft-group-actions";
+import { CanvasContextMenu } from "./CanvasContextMenu";
+import { getCanvasMenuAnchorPoint, getIsKeyboardContextMenu } from "./canvas-context-menu-anchor";
+import { createNextDraft } from "./create-next-draft";
 import { EditorDraftFrame } from "./EditorDraftFrame";
 import {
   useCanvasDrafts,
@@ -158,7 +161,13 @@ export function DraftFramesCanvas({
     renameGroup: updateDraftGroup,
     moveGroup: moveDraftGroup,
     moveDraftToGroup,
+    createGroup,
+    createGroupWithDraft,
+    isCreateGroupAvailable,
   } = useDraftGroupActions();
+  const [contextMenuPoint, setContextMenuPoint] = useState<{ x: number; y: number } | null>(
+    null,
+  );
   const renamingGroupKey = useDraftGroupCanvasBridge((state) => state.renamingGroupKey);
   const setRenamingGroupKey = useDraftGroupCanvasBridge((state) => state.setRenamingGroupKey);
   /*
@@ -358,6 +367,48 @@ export function DraftFramesCanvas({
       });
   }
 
+  /*
+    The canvas menu opens only on empty canvas: a right-click on a draft, a
+    block or a control keeps the browser's own menu.
+  */
+  function handleCanvasContextMenu(event: ReactMouseEvent<HTMLDivElement>): void {
+    if (!getIsCanvasPanRegion(event.target) || getIsInteractiveCanvasTarget(event.target)) {
+      return;
+    }
+    event.preventDefault();
+    const nativeEvent = event.nativeEvent as MouseEvent & { pointerType?: string };
+    setContextMenuPoint(
+      getCanvasMenuAnchorPoint({
+        clientX: event.clientX,
+        clientY: event.clientY,
+        isFromKeyboard: getIsKeyboardContextMenu({
+          detail: event.detail,
+          clientX: event.clientX,
+          clientY: event.clientY,
+          pointerType: nativeEvent.pointerType,
+        }),
+        canvasRect: event.currentTarget.getBoundingClientRect(),
+      }),
+    );
+  }
+
+  function createDraftFromCanvasMenu(): void {
+    const canvasId = drafts?.[0]?.canvasId;
+    if (canvasId === undefined) {
+      return;
+    }
+    void createNextDraft({
+      convexClient,
+      canvasId,
+      existingNames: (drafts ?? []).map((draft) => draft.name),
+      groupId: activeDraft?.groupId,
+    })
+      .then((documentId) => onActivateDraft(documentId))
+      .catch((error: unknown) => {
+        console.error("createDocument (canvas menu) failed", error);
+      });
+  }
+
   function handleCanvasWheel(event: ReactWheelEvent<HTMLDivElement>): void {
     if (!event.ctrlKey && !event.metaKey) {
       return;
@@ -479,6 +530,19 @@ export function DraftFramesCanvas({
     if (event.key === " ") {
       event.preventDefault();
       isSpacePressedRef.current = true;
+      return;
+    }
+    /*
+      Shift+F10 and the context-menu key open the canvas menu. Handled here
+      as well as through the contextmenu event, which not every browser
+      fires for the keyboard; preventDefault keeps it from opening twice.
+    */
+    if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+      event.preventDefault();
+      const rect = event.currentTarget.getBoundingClientRect();
+      setContextMenuPoint(
+        getCanvasMenuAnchorPoint({ clientX: 0, clientY: 0, isFromKeyboard: true, canvasRect: rect }),
+      );
       return;
     }
     if (event.key === "Escape") {
@@ -764,6 +828,7 @@ export function DraftFramesCanvas({
         onPointerUp={endCanvasPan}
         onPointerCancel={endCanvasPan}
         onClick={handleSurfaceClick}
+        onContextMenu={handleCanvasContextMenu}
         onWheel={handleCanvasWheel}
         onKeyDown={handleCanvasKeyDown}
         onKeyUp={handleCanvasKeyUp}
@@ -858,6 +923,21 @@ export function DraftFramesCanvas({
           </div>
         </div>
       </div>
+
+      <CanvasContextMenu
+        point={contextMenuPoint}
+        onClose={() => setContextMenuPoint(null)}
+        onNewDraft={createDraftFromCanvasMenu}
+        onNewGroup={createGroup}
+        onGroupActiveDraft={() => {
+          if (activeDraft !== undefined) {
+            createGroupWithDraft(activeDraft._id);
+          }
+        }}
+        onZoomToFit={fitDraftsToView}
+        activeDraftName={activeDraft?.name ?? null}
+        isCreateAvailable={isCreateGroupAvailable && (drafts?.length ?? 0) > 0}
+      />
 
       {/*
         The pill dock owns both bottom corners. The canvas hands it what only
