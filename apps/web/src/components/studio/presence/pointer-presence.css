@@ -103,7 +103,11 @@
   height: 40px;
   max-width: 420px;
   padding: 0 16px 0 5px;
-  border-radius: 999px;
+  /* Round everywhere except the corner the pointer tip touches, which keeps
+   * a small playful curve instead of a hard square. The round corners are
+   * half the 40px height, not 999px: with 999px the browser scales every
+   * radius down to fit and the 6px corner collapses to a square. */
+  border-radius: 6px 20px 20px 20px;
   color: white;
   font-size: 15px;
   line-height: 20px;
