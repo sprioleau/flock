@@ -6,6 +6,11 @@ import { useCallback, useState } from "react";
 import { getOrCreateSessionId } from "@/lib/session";
 import { authClient } from "./auth-client";
 import { AUTH_CALLBACK_PATH, isAuthEnabled } from "./config";
+import {
+  describeMagicLinkError,
+  OFFLINE_FAILURE_MESSAGE,
+  SAVE_WORK_EMPTY_EMAIL,
+} from "./magic-link-copy";
 
 /*
   The one seam any UI needs to offer "keep my work".
@@ -68,7 +73,7 @@ export function useFlockAuth(): {
   */
   credits: CreditBalance | null | undefined;
   magicLinkRequest: MagicLinkRequestState;
-  sendMagicLink: (args: { email: string; returnTo?: string }) => Promise<void>;
+  sendMagicLink: (args: { email: string; returnTo?: string }) => Promise<MagicLinkRequestState>;
   resetMagicLinkRequest: () => void;
   signOut: () => Promise<void>;
 } {
@@ -96,49 +101,8 @@ export function useFlockAuth(): {
     api.authCredits.getBalance,
     isEnabled && claimedSessionId.length > 0 ? { sessionId: claimedSessionId } : "skip",
   );
-  const [magicLinkRequest, setMagicLinkRequest] = useState<MagicLinkRequestState>({
-    status: "idle",
-  });
-
-  const sendMagicLink = useCallback(async ({ email, returnTo }: { email: string; returnTo?: string }) => {
-    const trimmedEmail = email.trim();
-    if (trimmedEmail.length === 0) {
-      setMagicLinkRequest({
-        status: "failed",
-        message: "Add an email address and we'll send you a link.",
-      });
-      return;
-    }
-    setMagicLinkRequest({ status: "sending" });
-    try {
-      const { error } = await authClient.signIn.magicLink({
-        email: trimmedEmail,
-        callbackURL:
-          returnTo === undefined
-            ? AUTH_CALLBACK_PATH
-            : `${AUTH_CALLBACK_PATH}?${new URLSearchParams({ next: returnTo }).toString()}`,
-      });
-      if (error) {
-        setMagicLinkRequest({
-          status: "failed",
-          message:
-            error.message ??
-            "We couldn't send that link just now. Give it a moment and try again.",
-        });
-        return;
-      }
-      setMagicLinkRequest({ status: "sent", email: trimmedEmail });
-    } catch {
-      setMagicLinkRequest({
-        status: "failed",
-        message: "We couldn't reach the mail service. Check your connection and try again.",
-      });
-    }
-  }, []);
-
-  const resetMagicLinkRequest = useCallback(() => {
-    setMagicLinkRequest({ status: "idle" });
-  }, []);
+  const { request: magicLinkRequest, send: sendMagicLink, reset: resetMagicLinkRequest } =
+    useMagicLinkRequest();
 
   /*
     Signing out of an ANONYMOUS identity would strand that user's work behind
@@ -162,4 +126,67 @@ export function useFlockAuth(): {
     resetMagicLinkRequest,
     signOut,
   };
+}
+
+/*
+  One "email me a link" request: idle, sending, sent or failed. Kept apart
+  from useFlockAuth so a form can own its own request without subscribing to
+  the identity and allowance queries.
+*/
+export function useMagicLinkRequest(): {
+  request: MagicLinkRequestState;
+  send: (args: { email: string; returnTo?: string }) => Promise<MagicLinkRequestState>;
+  reset: () => void;
+} {
+  const [request, setRequest] = useState<MagicLinkRequestState>({ status: "idle" });
+
+  /*
+    Resolves with the state it settled on, so a form can react to the
+    outcome (start a resend timer) in its own handler.
+  */
+  const send = useCallback(
+    async ({ email, returnTo }: { email: string; returnTo?: string }): Promise<MagicLinkRequestState> => {
+      const settled = await requestMagicLink({ email, returnTo, onSending: () => setRequest({ status: "sending" }) });
+      setRequest(settled);
+      return settled;
+    },
+    [],
+  );
+
+  const reset = useCallback(() => {
+    setRequest({ status: "idle" });
+  }, []);
+
+  return { request, send, reset };
+}
+
+async function requestMagicLink({
+  email,
+  returnTo,
+  onSending,
+}: {
+  email: string;
+  returnTo?: string;
+  onSending: () => void;
+}): Promise<MagicLinkRequestState> {
+  const trimmedEmail = email.trim();
+  if (trimmedEmail.length === 0) {
+    return { status: "failed", message: SAVE_WORK_EMPTY_EMAIL };
+  }
+  onSending();
+  try {
+    const { error } = await authClient.signIn.magicLink({
+      email: trimmedEmail,
+      callbackURL:
+        returnTo === undefined
+          ? AUTH_CALLBACK_PATH
+          : `${AUTH_CALLBACK_PATH}?${new URLSearchParams({ next: returnTo }).toString()}`,
+    });
+    if (error) {
+      return { status: "failed", message: describeMagicLinkError(error) };
+    }
+    return { status: "sent", email: trimmedEmail };
+  } catch {
+    return { status: "failed", message: OFFLINE_FAILURE_MESSAGE };
+  }
 }

@@ -250,6 +250,55 @@ async function assertCanvasOwner(
 
 /*
   ---------------------------------------------------------------------------
+  getCanvasViewerContext — who is looking at this canvas
+  ---------------------------------------------------------------------------
+*/
+
+/*
+  Ceiling on drafts inspected for the demo flag. A demo canvas holds one or a
+  few drafts; anything past this is an ordinary canvas.
+*/
+const MAX_DRAFTS_CHECKED_FOR_DEMO = 20;
+
+/*
+  Whether the caller owns the canvas and whether it is a demo canvas. The
+  studio reads it to keep owner-only prompts (the "Set up your brand" gate)
+  away from reviewers on a shared link and from the demo. Never an access
+  check: the canvas id stays the capability.
+*/
+export const getCanvasViewerContext = query({
+  args: { canvasId: v.id("canvases"), sessionId: v.string() },
+  returns: v.object({ isOwner: v.boolean(), isDemo: v.boolean() }),
+  handler: async (ctx, args) => {
+    const canvas = await ctx.db.get(args.canvasId);
+    if (canvas === null) {
+      return { isOwner: false, isDemo: false };
+    }
+    const drafts = await ctx.db
+      .query("documents")
+      .withIndex("by_canvasId", (q) => q.eq("canvasId", args.canvasId))
+      .take(MAX_DRAFTS_CHECKED_FOR_DEMO);
+    const isDemo =
+      canvas.demoBrandSlug !== undefined || drafts.some((draft) => draft.isDemo === true);
+    const ownerId = await resolveCallerOwnerId(ctx, { claimedSessionId: args.sessionId });
+    if (ownerId === null) {
+      return { isOwner: false, isDemo };
+    }
+    if (canvas.sessionId === ownerId) {
+      return { isOwner: true, isDemo };
+    }
+    const ownership = await ctx.db
+      .query("canvasOwners")
+      .withIndex("by_ownerId_and_canvasId", (q) =>
+        q.eq("ownerId", ownerId).eq("canvasId", args.canvasId),
+      )
+      .first();
+    return { isOwner: ownership !== null, isDemo };
+  },
+});
+
+/*
+  ---------------------------------------------------------------------------
   listMyCanvases — the dashboard read
   ---------------------------------------------------------------------------
 */
@@ -265,6 +314,31 @@ const MAX_CANVASES_LISTED = 200;
   Draft names shown on a card before it collapses to "+N more".
 */
 const MAX_DRAFT_PREVIEWS_PER_CANVAS = 4;
+
+/*
+  The stored card picture (schema: canvases.thumbnail). offsetY is the crop's
+  top edge as a fraction (0 to 1) of the draft's rendered height.
+*/
+export const canvasThumbnailValidator = v.union(
+  v.object({ kind: v.literal("asset"), assetId: v.id("assets") }),
+  v.object({
+    kind: v.literal("draftCrop"),
+    documentId: v.id("documents"),
+    offsetY: v.number(),
+  }),
+);
+
+/*
+  The card picture as the dashboard reads it: an asset arrives as its URL.
+*/
+const canvasListThumbnailValidator = v.union(
+  v.object({ kind: v.literal("asset"), url: v.string() }),
+  v.object({
+    kind: v.literal("draftCrop"),
+    documentId: v.id("documents"),
+    offsetY: v.number(),
+  }),
+);
 
 const canvasListEntryValidator = v.object({
   canvasId: v.id("canvases"),
@@ -309,6 +383,10 @@ const canvasListEntryValidator = v.object({
     Latest activity across the canvas and every draft on it.
   */
   updatedAtMs: v.number(),
+  /*
+    The picture chosen for the card, when one was chosen.
+  */
+  thumbnail: v.optional(canvasListThumbnailValidator),
 });
 
 const canvasThumbnailDocumentValidator = v.object({
@@ -360,6 +438,9 @@ export const listMyCanvases = query({
       }>;
       createdAtMs: number;
       updatedAtMs: number;
+      thumbnail?:
+        | { kind: "asset"; url: string }
+        | { kind: "draftCrop"; documentId: Id<"documents">; offsetY: number };
     }> = [];
 
     for (const ownership of ownerships) {
@@ -380,7 +461,9 @@ export const listMyCanvases = query({
         .query("documents")
         .withIndex("by_canvasId", (q) => q.eq("canvasId", canvas._id))
         .collect();
-      entries.push(buildCanvasListEntry({ canvas, drafts }));
+      const entry = buildCanvasListEntry({ canvas, drafts });
+      const thumbnail = await resolveListThumbnail(ctx, { canvas, drafts });
+      entries.push(thumbnail === null ? entry : { ...entry, thumbnail });
     }
 
     return entries.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
@@ -508,6 +591,83 @@ export function buildCanvasListEntry({
   asked for one — which is why `buildCanvasListEntry` has a derivation
   fallback for every canvas that predates the dashboard.
 */
+/*
+  Resolve the stored card picture for the list. A picture whose asset or
+  draft has since been deleted resolves to nothing, and the card falls back
+  to the first draft.
+*/
+async function resolveListThumbnail(
+  ctx: QueryCtx,
+  { canvas, drafts }: { canvas: Doc<"canvases">; drafts: Doc<"documents">[] },
+): Promise<
+  | { kind: "asset"; url: string }
+  | { kind: "draftCrop"; documentId: Id<"documents">; offsetY: number }
+  | null
+> {
+  const thumbnail = canvas.thumbnail;
+  if (thumbnail === undefined) {
+    return null;
+  }
+  if (thumbnail.kind === "asset") {
+    const asset = await ctx.db.get(thumbnail.assetId);
+    return asset === null ? null : { kind: "asset", url: asset.url };
+  }
+  const hasDraft = drafts.some((draft) => draft._id === thumbnail.documentId);
+  return hasDraft ? thumbnail : null;
+}
+
+/*
+  Choose (or clear, with no thumbnail) the picture on this email's card in
+  Your emails. Owner-only, like renameCanvas. A draft crop must name a draft
+  on this canvas; offsetY is clamped to 0..1.
+*/
+export const setCanvasThumbnail = mutation({
+  args: {
+    canvasId: v.id("canvases"),
+    thumbnail: v.optional(canvasThumbnailValidator),
+    /*
+      Pre-auth fallback key only; a verified identity always wins.
+    */
+    sessionId: v.optional(v.string()),
+  },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    await assertCanvasOwner(ctx, {
+      canvasId: args.canvasId,
+      claimedSessionId: args.sessionId ?? "",
+    });
+    const canvas = await ctx.db.get(args.canvasId);
+    if (canvas === null) {
+      return false;
+    }
+    const thumbnail = args.thumbnail;
+    if (thumbnail === undefined) {
+      await ctx.db.patch(args.canvasId, { thumbnail: undefined, updatedAtMs: Date.now() });
+      return true;
+    }
+    if (thumbnail.kind === "asset") {
+      const asset = await ctx.db.get(thumbnail.assetId);
+      if (asset === null) {
+        return false;
+      }
+      await ctx.db.patch(args.canvasId, { thumbnail, updatedAtMs: Date.now() });
+      return true;
+    }
+    const document = await ctx.db.get(thumbnail.documentId);
+    if (document === null || document.canvasId !== args.canvasId) {
+      return false;
+    }
+    const offsetY = Number.isFinite(thumbnail.offsetY)
+      ? Math.min(1, Math.max(0, thumbnail.offsetY))
+      : 0;
+    await ctx.db.patch(args.canvasId, {
+      thumbnail: { kind: "draftCrop", documentId: thumbnail.documentId, offsetY },
+      updatedAtMs: Date.now(),
+    });
+    return true;
+  },
+});
+
 export const renameCanvas = mutation({
   args: {
     canvasId: v.id("canvases"),

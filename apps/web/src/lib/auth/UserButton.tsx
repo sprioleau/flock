@@ -1,21 +1,23 @@
 "use client";
 
-import { UserIcon, UserRoundCheckIcon } from "lucide-react";
+import { CloudUploadIcon, LogOutIcon, MailIcon, UserIcon, UserRoundCheckIcon } from "lucide-react";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useRef, useState } from "react";
+import { AccountPopover } from "@/components/auth/AccountPopover";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { formatAllowanceCaption, formatAllowanceTitle } from "./allowance-copy";
 import { EMAILS_PATH } from "./config";
+import { SAVE_WORK_TITLE } from "./magic-link-copy";
 import { useFlockAuth } from "./use-flock-auth";
 import { willRenderUserMenu } from "./user-menu-visibility";
 
@@ -29,7 +31,10 @@ import { willRenderUserMenu } from "./user-menu-visibility";
 
   Four jobs, in the order they matter:
     1. Say whether this work is anchored to anything (anonymous vs claimed).
-    2. Offer the one action that changes that — email me a link.
+       A guest's button carries an amber dot, the same mark as the save card.
+    2. Offer the one action that changes that. The menu is a pure action
+       list; "Save your work" opens the shared AccountPopover next to it
+       rather than putting a form inside the menu.
     3. Show what is left of today's AI allowance, since that is the other
        number a person needs and has nowhere else to live.
     4. Lead back to the emails this identity owns. That link used to hang off
@@ -46,7 +51,8 @@ import { willRenderUserMenu } from "./user-menu-visibility";
 */
 export function UserButton() {
   const auth = useFlockAuth();
-  const [email, setEmail] = useState("");
+  const [isSaveOpen, setIsSaveOpen] = useState(false);
+  const anchorRef = useRef<HTMLSpanElement>(null);
 
   /*
     The one gate, shared with DashboardLinkFallback so the two can never both
@@ -57,174 +63,118 @@ export function UserButton() {
     return null;
   }
 
-  const { identity, isUnclaimed, credits, magicLinkRequest, sendMagicLink, signOut } = auth;
-  const isSending = magicLinkRequest.status === "sending";
-  const label = isUnclaimed ? "Save your work" : identity.email;
-
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    void sendMagicLink({ email });
-  };
+  const { identity, isUnclaimed, credits, signOut } = auth;
+  const label = isUnclaimed ? SAVE_WORK_TITLE : identity.email;
 
   return (
-    <DropdownMenu>
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <DropdownMenuTrigger
-                render={<Button variant="outline" size="sm" aria-label={label} />}
-                data-testid="user-button-trigger"
-              >
-                {isUnclaimed ? <UserIcon /> : <UserRoundCheckIcon />}
-                {/*
-                  Icon only in both states (owner, toolbar option A): the
-                  canvas's "Claim this canvas" control is the call to action
-                  now, so the header no longer repeats it in words.
-                */}
-              </DropdownMenuTrigger>
-            }
-          />
-          <TooltipContent side="bottom">{label}</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
+    <span ref={anchorRef} className="inline-flex">
+      <DropdownMenu>
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <DropdownMenuTrigger
+                  render={<Button variant="outline" size="sm" aria-label={label} className="relative" />}
+                  data-testid="user-button-trigger"
+                >
+                  {isUnclaimed ? <UserIcon /> : <UserRoundCheckIcon />}
+                  {isUnclaimed ? (
+                    <span
+                      className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-amber-400 ring-2 ring-background"
+                      aria-hidden
+                    />
+                  ) : null}
+                </DropdownMenuTrigger>
+              }
+            />
+            <TooltipContent side="bottom">{label}</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
 
-      <DropdownMenuContent align="end" sideOffset={6} className="w-72 p-1.5">
-        {isUnclaimed ? (
-          /*
+        <DropdownMenuContent align="end" sideOffset={6} className="w-72">
+          {/*
             DropdownMenuGroup is not optional dressing: DropdownMenuLabel
             renders Base UI's Menu.GroupLabel, which reads its group from
-            context and THROWS without one. Dev only warns, so a bare label
-            ships looking fine and then takes the whole page down in
-            production as "Base UI error #31".
-          */
-          <DropdownMenuGroup className="px-2 py-1.5">
-            <DropdownMenuLabel className="px-0 pt-0 pb-1 text-sm font-semibold text-foreground">
-              Save your work
+            context and THROWS without one.
+          */}
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className="flex flex-col gap-0.5 py-1.5">
+              <span className="text-sm font-medium text-foreground">
+                {isUnclaimed ? "Not saved yet" : "Signed in"}
+              </span>
+              <span className="truncate text-xs font-normal text-muted-foreground">
+                {isUnclaimed ? "Your work lives in this browser only." : identity.email}
+              </span>
             </DropdownMenuLabel>
-            {magicLinkRequest.status === "sent" ? (
-              <p className="text-sm text-muted-foreground">
-                Check {magicLinkRequest.email} — open the link and everything
-                you&rsquo;ve made comes with you, on every device.
-              </p>
-            ) : (
-              <form className="flex flex-col gap-2" onSubmit={handleSubmit}>
-                <p className="text-sm text-muted-foreground">
-                  Right now your drafts, brand kit and images live in this
-                  browser only. Add an email and we&rsquo;ll send a link that keeps
-                  them — no password.
+            {isUnclaimed ? (
+              <DropdownMenuItem onClick={() => setIsSaveOpen(true)}>
+                <CloudUploadIcon />
+                {SAVE_WORK_TITLE}
+              </DropdownMenuItem>
+            ) : null}
+          </DropdownMenuGroup>
+
+          {/*
+            Null means the server could attribute no allowance to this caller
+            (convex/authCredits.ts). There is no honest number to print, so
+            the section and its separator go.
+          */}
+          {credits === null ? null : (
+            <>
+              <DropdownMenuSeparator />
+              <div className="flex flex-col gap-0.5 px-1.5 py-1.5">
+                <p className="text-sm text-foreground">
+                  {credits === undefined ? "Checking your AI allowance…" : formatAllowanceTitle(credits)}
                 </p>
-                <Label htmlFor="user-button-email" className="sr-only">
-                  Email
-                </Label>
-                <Input
-                  id="user-button-email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="you@example.com"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  disabled={isSending}
-                />
-                <Button type="submit" size="sm" disabled={isSending}>
-                  {isSending ? "Sending…" : "Email me a link"}
-                </Button>
-                {magicLinkRequest.status === "failed" ? (
-                  <p role="alert" className="text-sm text-destructive">
-                    {magicLinkRequest.message}
-                  </p>
-                ) : null}
-              </form>
-            )}
-          </DropdownMenuGroup>
-        ) : (
-          <DropdownMenuGroup className="px-2 py-1.5">
-            <DropdownMenuLabel className="px-0 pt-0 pb-0.5 text-sm font-semibold text-foreground">
-              Signed in
-            </DropdownMenuLabel>
-            <p className="truncate text-sm text-muted-foreground">{identity.email}</p>
-          </DropdownMenuGroup>
-        )}
+                {credits === undefined ? null : (
+                  <p className="text-xs text-muted-foreground">{formatAllowanceCaption(credits)}</p>
+                )}
+              </div>
+            </>
+          )}
 
-        {/*
-          Null means the server could attribute no allowance to this caller
-          (convex/authCredits.ts). There is no honest number to print, so the
-          section AND its separator go, rather than leaving a rule above a
-          made-up number. In practice this pairs with the early return above —
-          a caller with no identity has no menu to open — so it is a
-          belt-and-braces branch, not a state a person is expected to reach.
-        */}
-        {credits === null ? null : (
-          <>
-            <DropdownMenuSeparator />
-            <div className="px-2 py-1.5">
-              <p className="text-sm font-medium text-foreground">Today&rsquo;s AI allowance</p>
-              {credits === undefined ? (
-                <p className="text-sm text-muted-foreground">Checking…</p>
-              ) : (
-                <>
-                  <p className="text-sm text-muted-foreground">
-                    {credits.remaining} of {credits.limit} left
-                  </p>
-                  {!credits.isClaimedTier ? (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Saving your work to an email raises this.
-                    </p>
-                  ) : null}
-                </>
-              )}
-            </div>
-          </>
-        )}
-
-        {/*
-          The way OUT of the studio, and the reason this menu is where it
-          belongs: the editor was a one-way door — no link back to the
-          dashboard anywhere — so work you had not bookmarked was reachable
-          only via browser back. It sits with the account, above Sign out,
-          and OUTSIDE the claimed-only branch below: an anonymous visitor has
-          drafts to get back to too.
-
-          nativeButton={false} because the render target is an <a>: Base UI
-          throws in production when a button renders a non-button element
-          without being told.
-        */}
-        <DropdownMenuSeparator />
-        <div className="px-2 py-1.5">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="w-full justify-start"
-            nativeButton={false}
-            render={<Link href={EMAILS_PATH} />}
-            data-testid="user-button-dashboard-link"
-          >
-            Your emails
-          </Button>
-        </div>
-
-        {!isUnclaimed ? (
-          <>
-            <DropdownMenuSeparator />
-            <div className="px-2 py-1.5">
-              {/*
-                Offered only to claimed accounts: signing out of an anonymous
-                identity would strand that work behind a key nothing can
-                reach again.
-              */}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="w-full justify-start"
-                onClick={() => void signOut()}
-              >
+          {/*
+            The way OUT of the studio: the editor was a one-way door with no
+            link back to the dashboard. A real menu item rendering a Link, so
+            it lines up with the rest and the keyboard reaches it.
+          */}
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuItem
+              render={<Link href={EMAILS_PATH} />}
+              data-testid="user-button-dashboard-link"
+            >
+              <MailIcon />
+              Your emails
+            </DropdownMenuItem>
+            {/*
+              Sign out is offered only to claimed accounts: signing out of an
+              anonymous identity would strand that work behind a key nothing
+              can reach again.
+            */}
+            {!isUnclaimed ? (
+              <DropdownMenuItem onClick={() => void signOut()}>
+                <LogOutIcon />
                 Sign out
-              </Button>
-            </div>
-          </>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+              </DropdownMenuItem>
+            ) : null}
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      {isUnclaimed ? (
+        <AccountPopover
+          open={isSaveOpen}
+          onOpenChange={setIsSaveOpen}
+          anchor={anchorRef}
+          side="bottom"
+          align="end"
+          form={{
+            idPrefix: "user-button",
+            sentDescription: "Open it and everything you've made comes with you, on every device.",
+          }}
+        />
+      ) : null}
+    </span>
   );
 }

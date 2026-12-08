@@ -108,3 +108,18 @@ export function formatHiddenDraftCount({
   const hiddenCount = draftCount - shownCount;
   return hiddenCount > 0 ? `+${hiddenCount} more` : null;
 }
+
+/*
+  The delete dialog's body. The card is an "email" and the things inside it
+  are "drafts", so the sentence never reads "Draft 1 and its draft".
+*/
+export function formatDeleteEmailDescription({
+  title,
+  draftCount,
+}: {
+  title: string;
+  draftCount: number;
+}): string {
+  const drafts = draftCount > 1 ? ` and all ${draftCount} of its drafts` : "";
+  return `“${title}”${drafts} will be deleted for good. Any link you shared to it will stop working. This can’t be undone.`;
+}

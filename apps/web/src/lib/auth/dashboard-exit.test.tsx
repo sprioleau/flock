@@ -34,9 +34,9 @@ vi.mock("./use-flock-auth", () => ({
 vi.mock("react", async () => {
   const actual = await vi.importActual<typeof import("react")>("react");
   /*
-    UserButton parks the claim form's email in useState. Outside a renderer
-    the real hook has no dispatcher to reach; the value never changes in these
-    trees, so a constant stands in for it.
+    UserButton keeps the save popover's open flag in useState and its anchor
+    in useRef. Outside a renderer the real hooks have no dispatcher to reach;
+    the values never change in these trees, so constants stand in for them.
   */
   return {
     ...actual,
@@ -44,6 +44,7 @@ vi.mock("react", async () => {
       typeof initial === "function" ? (initial as () => unknown)() : initial,
       () => {},
     ],
+    useRef: (initial: unknown) => ({ current: initial }),
   };
 });
 

@@ -91,7 +91,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           className="mb-4 flex items-center gap-2 px-2 text-sm font-semibold"
           aria-label="Flock home"
         >
-          <Logo variant="logomark" className="h-6 w-6" />
+          <Logo variant="logomark" className="h-6 w-6" isDecorative />
           <span>Flock</span>
         </Link>
         <ul className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">

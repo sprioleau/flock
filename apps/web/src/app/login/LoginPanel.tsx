@@ -1,138 +1,58 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
+import { MagicLinkForm } from "@/components/auth/MagicLinkForm";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth/auth-client";
-import { AUTH_CALLBACK_PATH, STUDIO_PATH } from "@/lib/auth/config";
+import { STUDIO_PATH } from "@/lib/auth/config";
 
 /*
   The front door's two ways in.
 
-  Better Auth ships no prebuilt UI (checked against its docs — there is no
-  official component package), so this is a plain centered form, which is what
-  a one-input flow deserves anyway.
+  Better Auth ships no prebuilt UI, so this is the shared MagicLinkForm (the
+  same "Save your work" form as the save card and the account menus) plus
+  the anonymous path:
 
-    Continue with email     → a magic link. For people COMING BACK, on any
-                              device, including one that has never seen this
-                              app before.
-    Continue without an     → an anonymous session, right now, no fields.
-    account                   The demo's zero-friction path, kept first-class.
+    Email me a link          → a magic link. Also how people COME BACK, on
+                               any device, including one that has never seen
+                               this app before.
+    Continue without an      → an anonymous session, right now, no fields.
+    account                    The demo's zero-friction path, kept first-class.
 
   The reassurance line under the anonymous option is load-bearing, not
   decoration: the single reason someone hesitates at "without an account" is
-  fear of losing what they make. Saying up front that they can attach an email
-  later, and that their work follows, is what makes the low-friction path the
-  comfortable one instead of the risky one.
+  fear of losing what they make.
 */
 export function LoginPanel() {
   const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [state, setState] = useState<
-    | { status: "idle" }
-    | { status: "sending" }
-    | { status: "entering" }
-    | { status: "sent" }
-    | { status: "failed"; message: string }
-  >({ status: "idle" });
+  const [isEntering, setIsEntering] = useState(false);
+  const [entryError, setEntryError] = useState<string | null>(null);
 
-  if (state.status === "sent") {
-    return (
-      <div className="w-full">
-        <p className="text-sm font-medium text-foreground">Check your inbox</p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          We sent a sign-in link to {email}. Open it on any device and your
-          drafts, brand kit and images will be waiting.
-        </p>
-      </div>
-    );
-  }
-
-  const isBusy = state.status === "sending" || state.status === "entering";
-
-  const handleEmailSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const trimmedEmail = email.trim();
-    if (trimmedEmail.length === 0) {
-      setState({
-        status: "failed",
-        message: "Add the email address you saved your work to.",
-      });
-      return;
-    }
-    setState({ status: "sending" });
-    try {
-      const { error } = await authClient.signIn.magicLink({
-        email: trimmedEmail,
-        callbackURL: AUTH_CALLBACK_PATH,
-      });
-      if (error) {
-        setState({
-          status: "failed",
-          message:
-            error.message ??
-            "We couldn't send that link just now. Give it a moment and try again.",
-        });
-        return;
-      }
-      setState({ status: "sent" });
-    } catch {
-      setState({
-        status: "failed",
-        message:
-          "We couldn't reach the mail service. Check your connection and try again.",
-      });
-    }
-  };
-
-  const handleAnonymousEntry = async () => {
-    setState({ status: "entering" });
+  async function handleAnonymousEntry() {
+    setIsEntering(true);
+    setEntryError(null);
     try {
       const { error } = await authClient.signIn.anonymous();
       if (error) {
-        setState({
-          status: "failed",
-          message: "We couldn't start a session just now. Try again in a moment.",
-        });
+        setEntryError("We couldn't start a session just now. Try again in a moment.");
+        setIsEntering(false);
         return;
       }
       router.push(STUDIO_PATH);
     } catch {
-      setState({
-        status: "failed",
-        message: "We couldn't start a session just now. Try again in a moment.",
-      });
+      setEntryError("We couldn't reach Flock. Check your connection and try again.");
+      setIsEntering(false);
     }
-  };
+  }
 
   return (
     <div className="flex w-full flex-col gap-5">
-      <form className="flex w-full flex-col gap-3" onSubmit={handleEmailSubmit}>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="login-email">Email</Label>
-          <Input
-            id="login-email"
-            type="email"
-            autoComplete="email"
-            placeholder="you@example.com"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            disabled={isBusy}
-            aria-invalid={state.status === "failed" || undefined}
-            aria-describedby={state.status === "failed" ? "login-error" : undefined}
-          />
-        </div>
-        {state.status === "failed" ? (
-          <p id="login-error" role="alert" className="text-sm text-destructive">
-            {state.message}
-          </p>
-        ) : null}
-        <Button type="submit" disabled={isBusy}>
-          {state.status === "sending" ? "Sending…" : "Continue with email"}
-        </Button>
-      </form>
+      <MagicLinkForm
+        idPrefix="login"
+        helper="Saved your work before? Use the same email to get back to it."
+        sentDescription="Open it on any device and your emails, brand kit and images will be waiting."
+      />
 
       <div className="flex items-center gap-3" aria-hidden>
         <span className="h-px flex-1 bg-border" />
@@ -144,14 +64,19 @@ export function LoginPanel() {
         <Button
           type="button"
           variant="outline"
-          disabled={isBusy}
+          disabled={isEntering}
           onClick={() => void handleAnonymousEntry()}
         >
-          {state.status === "entering" ? "Starting…" : "Continue without an account"}
+          {isEntering ? "Starting…" : "Continue without an account"}
         </Button>
+        {entryError === null ? null : (
+          <p role="alert" className="text-sm text-destructive">
+            {entryError}
+          </p>
+        )}
         <p className="text-xs text-muted-foreground">
-          Start building right away. You can add your email whenever you like —
-          everything you&rsquo;ve made comes with you, on every device.
+          Start building right away. Add your email whenever you like and
+          everything you&rsquo;ve made comes with you.
         </p>
       </div>
     </div>

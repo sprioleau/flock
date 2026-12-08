@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { buildCanvasHref, formatRelativeTime } from "@/components/dashboard/canvas-summary";
 import { resolveDashboardAttribution } from "@/components/dashboard/dashboard-attribution";
+import { EmailTitle } from "@/components/dashboard/EmailTitle";
 import { useSessionId } from "@/components/flows/use-session-id";
 import { Button } from "@/components/ui/button";
 import { BRAND_PATH, EMAILS_PATH, FLOWS_PATH, STUDIO_PATH } from "@/lib/auth/config";
@@ -81,7 +82,15 @@ export function HomePage() {
           items={(canvases ?? []).slice(0, RECENT_LIMIT).map((entry) => ({
             key: entry.canvasId,
             href: buildCanvasHref({ canvasId: entry.canvasId, entryDocumentId: entry.entryDocumentId }),
-            title: entry.title,
+            title: (
+              <EmailTitle
+                canvasId={entry.canvasId}
+                title={entry.title}
+                isTitleDerived={entry.isTitleDerived}
+                createdAtMs={entry.createdAtMs}
+                sessionId={sessionId}
+              />
+            ),
             detail: formatRelativeTime({ timestampMs: entry.updatedAtMs, nowMs }),
           }))}
         />
@@ -137,7 +146,7 @@ function StartCard({
   );
 }
 
-type RecentItem = { key: string; href: string; title: string; detail: string };
+type RecentItem = { key: string; href: string; title: ReactNode; detail: string };
 
 function RecentList({
   title,

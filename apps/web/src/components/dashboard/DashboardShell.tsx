@@ -4,7 +4,7 @@ import { api } from "@convex/_generated/api";
 import { useMutation, useQuery } from "convex/react";
 import { LogInIcon, PlusIcon, SparklesIcon } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,10 +17,12 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { formatAllowanceCaption, formatAllowanceTitle } from "@/lib/auth/allowance-copy";
 import { LOGIN_PATH, STUDIO_PATH } from "@/lib/auth/config";
 import { useFlockAuth } from "@/lib/auth/use-flock-auth";
 import { getOrCreateSessionId } from "@/lib/session";
 import { CanvasCard, type CanvasCardEntry } from "./CanvasCard";
+import { formatDeleteEmailDescription } from "./canvas-summary";
 import {
   resolveDashboardAttribution,
   resolveDashboardListState,
@@ -76,6 +78,7 @@ export function DashboardShell() {
 
   const [renameTarget, setRenameTarget] = useState<CanvasCardEntry | null>(null);
   const [renameValue, setRenameValue] = useState("");
+  const renameInputRef = useRef<HTMLInputElement>(null);
   const [deleteTarget, setDeleteTarget] = useState<CanvasCardEntry | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -226,22 +229,33 @@ export function DashboardShell() {
           }
         }}
       >
-        <DialogContent>
+        {/*
+          Focus the field ourselves with preventScroll: the default focus
+          scrolled the page, so the card being renamed slid out from behind
+          the dialog.
+        */}
+        <DialogContent
+          initialFocus={() => {
+            renameInputRef.current?.focus({ preventScroll: true });
+            renameInputRef.current?.select();
+            return false;
+          }}
+        >
           <form className="flex flex-col gap-4" onSubmit={handleRenameSubmit}>
             <DialogHeader>
               <DialogTitle>Rename email</DialogTitle>
               <DialogDescription>
-                This is the name you&rsquo;ll see here. It doesn&rsquo;t change the
-                drafts inside.
+                Pick a new name for &ldquo;{renameTarget?.title}&rdquo;. It
+                doesn&rsquo;t change the drafts inside.
               </DialogDescription>
             </DialogHeader>
             <div className="flex flex-col gap-2">
               <Label htmlFor="canvas-rename-input">Name</Label>
               <Input
+                ref={renameInputRef}
                 id="canvas-rename-input"
                 value={renameValue}
                 onChange={(event) => setRenameValue(event.target.value)}
-                autoFocus
                 data-testid="canvas-rename-input"
               />
             </div>
@@ -268,22 +282,26 @@ export function DashboardShell() {
             <DialogTitle>Delete this email?</DialogTitle>
             <DialogDescription>
               {/*
-                Name the cost precisely — how many drafts, and that shared
-                links die with it. "Are you sure?" is not information.
+                Name the cost precisely: which email, how many drafts, and
+                that shared links die with it. "Are you sure?" is not
+                information.
               */}
-              &ldquo;{deleteTarget?.title}&rdquo; and its{" "}
-              {deleteTarget?.draftCount === 1
-                ? "draft"
-                : `${deleteTarget?.draftCount ?? 0} drafts`}{" "}
-              will be permanently deleted, and any link you shared will stop
-              working. This can&rsquo;t be undone.
+              {formatDeleteEmailDescription({
+                title: deleteTarget?.title ?? "",
+                draftCount: deleteTarget?.draftCount ?? 0,
+              })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
+            {/*
+              Filled, so the confirm carries the most weight in the dialog,
+              the same as Save name does in Rename.
+            */}
             <Button
               type="button"
               variant="destructive"
+              className="bg-destructive text-white hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90"
               onClick={handleDeleteConfirmed}
               data-testid="canvas-delete-confirm"
             >
@@ -368,8 +386,7 @@ function EmptyState({
       */}
       {isAuthEnabled && credits !== undefined && credits !== null ? (
         <p className="text-xs text-muted-foreground">
-          {credits.remaining} of {credits.limit} AI requests left today
-          {credits.isClaimedTier ? "." : " — saving your work to an email raises this."}
+          {formatAllowanceTitle(credits)}. {formatAllowanceCaption(credits)}
         </p>
       ) : null}
     </div>

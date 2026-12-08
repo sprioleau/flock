@@ -27,13 +27,7 @@ export function LoginPlayground({ loginDock }: { loginDock: ReactNode }) {
       data-testid="login-playground"
     >
       <header className="absolute top-5 left-5 z-20 flex items-center gap-3 sm:top-7 sm:left-7">
-        <div role="img" aria-label="Flock">
-          <Logo
-            variant="full_horizontal"
-            className="w-28 sm:w-32"
-            style={{ color: "var(--foreground)" }}
-          />
-        </div>
+        <Logo variant="full_horizontal" className="w-28 text-foreground sm:w-32" />
         <span className="hidden border-l border-border pl-3 text-xs text-muted-foreground sm:block">
           Humans and agents, building together
         </span>

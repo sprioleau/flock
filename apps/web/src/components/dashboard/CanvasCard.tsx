@@ -5,8 +5,8 @@ import type { Id } from "@convex/_generated/dataModel";
 import { useQuery } from "convex/react";
 import { MoreHorizontalIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { resolveRootBlockStyles } from "@flock/email-sdk";
 import { ReadOnlyEmailPreview } from "../studio/history/ReadOnlyEmailPreview";
 import {
   DropdownMenu,
@@ -20,6 +20,8 @@ import {
   formatHiddenDraftCount,
   formatRelativeTime,
 } from "./canvas-summary";
+import { resolveEmailTitle } from "./email-title";
+import { EMAIL_CARD_THUMBNAIL_ASPECT, type EmailCardThumbnail } from "@/lib/email-card-thumbnail";
 
 export interface CanvasCardEntry {
   canvasId: Id<"canvases">;
@@ -34,6 +36,7 @@ export interface CanvasCardEntry {
   }>;
   createdAtMs: number;
   updatedAtMs: number;
+  thumbnail?: EmailCardThumbnail;
 }
 
 /*
@@ -74,10 +77,20 @@ export function CanvasCard({
     canvasId: entry.canvasId,
     sessionId,
   });
+  /*
+    The name a person sees, and the one the rename and delete dialogs quote.
+  */
+  const title = resolveEmailTitle({
+    title: entry.title,
+    isTitleDerived: entry.isTitleDerived,
+    createdAtMs: entry.createdAtMs,
+    leadDocument: thumbnailDocuments?.[0]?.doc ?? null,
+  });
+  const namedEntry = title === entry.title ? entry : { ...entry, title };
 
   return (
     <div
-      className="group relative flex h-[26rem] min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors focus-within:border-ring hover:border-ring/60"
+      className="group relative flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors focus-within:border-ring hover:border-ring/60"
       data-testid="canvas-card"
     >
       <div className="flex min-h-0 flex-1 flex-col gap-3 rounded-xl p-4">
@@ -87,10 +100,10 @@ export function CanvasCard({
         <div className="flex flex-col gap-1 pr-8">
           <h2
             className="truncate text-sm font-semibold text-foreground"
-            title={entry.title}
+            title={title}
             data-testid="canvas-card-title"
           >
-            {entry.title}
+            {title}
           </h2>
           <p className="text-xs text-muted-foreground">
             {formatDraftCount(entry.draftCount)}
@@ -100,13 +113,14 @@ export function CanvasCard({
         </div>
 
         {/*
-          Every draft is rendered through the same read-only block views used
-          by Studio. The fixed viewport keeps card geometry stable even when
-          a canvas gains more drafts or longer content.
+          The lead draft is rendered through the same read-only block views
+          used by Studio. The fixed card height keeps the grid steady even
+          when an email gains more drafts or longer content.
         */}
         <CanvasThumbnail
           documents={thumbnailDocuments}
           draftCount={entry.draftCount}
+          thumbnail={entry.thumbnail}
         />
         <p className="sr-only" data-testid="canvas-card-draft-summary">
           {entry.draftPreviews.map((draft) => draft.name).join(", ")}
@@ -116,11 +130,11 @@ export function CanvasCard({
 
       <Link
         href={href}
-        aria-label={`Open ${entry.title}`}
+        aria-label={`Open ${title}`}
         className="absolute inset-0 z-10 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         data-testid="canvas-card-link"
       >
-        <span className="sr-only">Open {entry.title}</span>
+        <span className="sr-only">Open {title}</span>
       </Link>
 
       <div className="absolute top-3 right-3 z-20">
@@ -130,7 +144,7 @@ export function CanvasCard({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label={`Actions for ${entry.title}`}
+                aria-label={`Actions for ${title}`}
                 /*
                   Hidden until hover/focus so a grid of cards stays calm, but
                   never hidden from keyboards or touch (no hover there):
@@ -144,11 +158,11 @@ export function CanvasCard({
             <MoreHorizontalIcon />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" sideOffset={4} className="w-44">
-            <DropdownMenuItem onClick={() => onRename(entry)}>
+            <DropdownMenuItem onClick={() => onRename(namedEntry)}>
               <PencilIcon />
               Rename
             </DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" onClick={() => onDelete(entry)}>
+            <DropdownMenuItem variant="destructive" onClick={() => onDelete(namedEntry)}>
               <Trash2Icon />
               Delete
             </DropdownMenuItem>
@@ -165,75 +179,79 @@ type ThumbnailDocuments = ReadonlyArray<{
   doc: Parameters<typeof ReadOnlyEmailPreview>[0]["doc"];
 }>;
 
+/*
+  The chosen picture (an image, or a crop of one draft) or else the lead
+  draft, always at full card width and cropped from the top so the email is
+  recognizable. Splitting the tile between every draft shrank a three-draft
+  email to three 60px slivers; the rest are a count badge instead. The tile
+  has a fixed ratio (EMAIL_CARD_THUMBNAIL_ASPECT) so a picker can frame a crop
+  exactly, and takes the email's own background so a short email never sits
+  on a grey band.
+*/
 export function CanvasThumbnail({
   documents,
   draftCount,
+  thumbnail,
 }: {
   documents: ThumbnailDocuments | undefined;
   draftCount: number;
+  thumbnail?: EmailCardThumbnail;
 }) {
+  const croppedDocument =
+    thumbnail?.kind === "draftCrop"
+      ? documents?.find((document) => document.documentId === thumbnail.documentId)
+      : undefined;
+  const lead = croppedDocument ?? documents?.[0];
+  const offsetY = croppedDocument !== undefined && thumbnail?.kind === "draftCrop" ? thumbnail.offsetY : 0;
+  const otherDraftCount = Math.max(draftCount, documents?.length ?? 0) - 1;
   return (
     <div
-      className="flex min-h-0 flex-1 items-start justify-center gap-2 overflow-hidden rounded-lg border border-border/70 bg-muted/20 p-3"
+      className="relative flex w-full shrink-0 overflow-hidden rounded-lg border border-border/70 bg-muted/20"
+      style={{ aspectRatio: EMAIL_CARD_THUMBNAIL_ASPECT }}
       aria-hidden="true"
       aria-busy={documents === undefined}
       inert
       data-testid="canvas-card-thumbnail"
     >
-      {documents === undefined ? (
-        <span className="sr-only">Loading {draftCount} draft previews</span>
-      ) : documents.length === 0 ? (
-        <span className="self-center text-xs text-muted-foreground">No drafts yet.</span>
+      {thumbnail?.kind === "asset" ? (
+        /* eslint-disable-next-line @next/next/no-img-element -- library image at a remote URL */
+        <img src={thumbnail.url} alt="" className="size-full object-cover object-top" />
+      ) : documents === undefined ? (
+        <span className="size-full animate-pulse bg-muted/40" />
+      ) : lead === undefined ? (
+        <span className="m-auto text-xs text-muted-foreground">No drafts yet.</span>
       ) : (
-        documents.map((document) => (
-          <div
-            key={document.documentId}
-            className="h-full min-w-0 flex-1 overflow-hidden rounded-sm bg-background shadow-sm"
-            data-draft-id={document.documentId}
-            data-draft-name={document.name}
-          >
-            <ThumbnailEmailPreview doc={document.doc} />
+        <div
+          className="size-full overflow-hidden [&_[data-testid=history-version-preview]]:rounded-none [&_[data-testid=history-version-preview]]:border-0"
+          style={{ backgroundColor: readEmailBackground(lead.doc) }}
+          data-draft-id={lead.documentId}
+          data-draft-name={lead.name}
+        >
+          {/*
+            translateY in percent is a share of this wrapper's own height,
+            which is the draft's rendered height, so offsetY maps straight on.
+          */}
+          <div style={offsetY > 0 ? { transform: `translateY(-${offsetY * 100}%)` } : undefined}>
+            <ReadOnlyEmailPreview doc={lead.doc} />
           </div>
-        ))
+        </div>
       )}
+      {otherDraftCount > 0 ? (
+        <span
+          className="absolute right-2 bottom-2 rounded-full bg-foreground/85 px-2 py-0.5 text-xs font-medium text-background shadow-sm"
+          data-testid="canvas-card-draft-badge"
+        >
+          +{otherDraftCount} {otherDraftCount === 1 ? "draft" : "drafts"}
+        </span>
+      ) : null}
     </div>
   );
 }
 
-function ThumbnailEmailPreview({
-  doc,
-}: {
-  doc: Parameters<typeof ReadOnlyEmailPreview>[0]["doc"];
-}) {
-  const viewportRef = useRef<HTMLDivElement | null>(null);
-  const [scale, setScale] = useState(1);
-
-  useEffect(() => {
-    const viewport = viewportRef.current;
-    if (viewport === null) {
-      return;
-    }
-    function measure(element: HTMLDivElement): void {
-      const preview = element.querySelector<HTMLElement>('[data-testid="history-version-preview"]');
-      if (preview === null || preview.scrollHeight === 0 || element.clientHeight === 0) {
-        return;
-      }
-      setScale(Math.min(1, element.clientHeight / preview.scrollHeight));
-    }
-    measure(viewport);
-    const observer = new ResizeObserver(() => measure(viewport));
-    observer.observe(viewport);
-    return () => observer.disconnect();
-  }, []);
-
-  return (
-    <div ref={viewportRef} className="flex h-full justify-center overflow-hidden">
-      <div
-        className="h-fit w-full origin-top"
-        style={{ transform: `scale(${scale})` }}
-      >
-        <ReadOnlyEmailPreview doc={doc} />
-      </div>
-    </div>
-  );
+function readEmailBackground(doc: Parameters<typeof ReadOnlyEmailPreview>[0]["doc"]): string | undefined {
+  const root = Object.values(doc).find((block) => block.type === "root");
+  if (root === undefined || root.type !== "root") {
+    return undefined;
+  }
+  return resolveRootBlockStyles(root).emailBackgroundColor;
 }

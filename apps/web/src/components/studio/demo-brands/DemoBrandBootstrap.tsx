@@ -1,12 +1,11 @@
 "use client";
 
 import { useConvex, useConvexAuth } from "convex/react";
-import { Loader2Icon, TriangleAlertIcon } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { Button } from "@/components/ui/button";
+import { PageStatus } from "@/components/app-shell/PageStatus";
 import { authClient } from "@/lib/auth/auth-client";
 import { DASHBOARD_PATH, isAuthEnabled } from "@/lib/auth/config";
 import { ensureAnonymousIdentity } from "@/lib/auth/ensure-anonymous-identity";
@@ -37,7 +36,7 @@ import { getOrCreateSessionId } from "@/lib/session";
   provision, then hand over to the real studio.
 
     1. Identity: an anonymous session, so the kit and canvas are owned and
-       survive a later "Claim this canvas".
+       survive a later "Save your work".
     2. Brand: ?brand= (the switcher), else the cookie, else random. The
        choice is written back to the cookie.
     3. Canvas: the one this browser already has for that brand, else a new
@@ -52,12 +51,54 @@ import { getOrCreateSessionId } from "@/lib/session";
 */
 const CONVEX_IDENTITY_WAIT_MS = 15_000;
 
+/*
+  The whole setup, start to finish. Past this the visitor gets the Try again
+  screen instead of a spinner that never ends (a rate-limited sign-in used to
+  leave /start spinning forever).
+*/
+const OPEN_EDITOR_TIMEOUT_MS = 30_000;
+
+type StartFailure = "busy" | "unreachable";
+
+/*
+  A failure we can name. "busy" covers a rate limit, a refused sign-in and a
+  setup that ran out of time: all of them clear up if the visitor waits.
+*/
+class StartError extends Error {
+  readonly failure: StartFailure;
+  constructor(failure: StartFailure, message: string) {
+    super(message);
+    this.failure = failure;
+  }
+}
+
+const BUSY_ERROR_PATTERN = /rate.?limit|too many|429|signed out|unauthori[sz]ed|unauthenticated/i;
+
+export function classifyStartFailure(error: unknown): StartFailure {
+  if (error instanceof StartError) {
+    return error.failure;
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  return BUSY_ERROR_PATTERN.test(message) ? "busy" : "unreachable";
+}
+
+const FAILURE_COPY: Record<StartFailure, { title: string; description: string }> = {
+  busy: {
+    title: "Flock is busy right now",
+    description: "A lot of people are trying it at once. Give it a minute, then try again.",
+  },
+  unreachable: {
+    title: "Couldn't open the editor",
+    description: "Check your connection and try again.",
+  },
+};
+
 export function DemoBrandBootstrap() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedSlug = searchParams.get("brand");
   const convexClient = useConvex();
-  const [hasFailed, setHasFailed] = useState(false);
+  const [failure, setFailure] = useState<StartFailure | null>(null);
   const [attempt, setAttempt] = useState(0);
   const isStartedRef = useRef(false);
   /*
@@ -104,13 +145,23 @@ export function DemoBrandBootstrap() {
     }
 
     async function openDemoBrand(): Promise<string> {
-      await ensureAnonymousIdentity({
+      const identityOutcome = await ensureAnonymousIdentity({
         isAuthEnabled: isAuthEnabled(),
         getSession: () => authClient.getSession(),
         signInAnonymously: async () => {
-          await authClient.signIn.anonymous();
+          /*
+            Better Auth reports a 429 as a returned error, not a throw.
+            Throwing here is what lets the helper report "unavailable".
+          */
+          const { error } = await authClient.signIn.anonymous();
+          if (error) {
+            throw new StartError("busy", `Anonymous sign-in refused (${error.status ?? "unknown"}).`);
+          }
         },
       });
+      if (identityOutcome === "unavailable") {
+        throw new StartError("busy", "Could not start an anonymous session.");
+      }
       await waitForConvexIdentity();
       const sessionId = getOrCreateSessionId();
 
@@ -172,49 +223,59 @@ export function DemoBrandBootstrap() {
       return `/studio?doc=${documentIds[0]}`;
     }
 
+    /*
+      Whichever settles first wins: a late success after the timeout must not
+      yank the visitor away from the Try again screen.
+    */
+    let hasSettled = false;
+    const timeout = window.setTimeout(() => {
+      if (hasSettled) {
+        return;
+      }
+      hasSettled = true;
+      console.error("[demo-brands] opening a demo brand timed out");
+      setFailure("busy");
+    }, OPEN_EDITOR_TIMEOUT_MS);
+
     openDemoBrand()
-      .then((destination) => router.replace(destination))
+      .then((destination) => {
+        if (hasSettled) {
+          return;
+        }
+        hasSettled = true;
+        router.replace(destination);
+      })
       .catch((error: unknown) => {
+        if (hasSettled) {
+          return;
+        }
+        hasSettled = true;
         console.error("[demo-brands] could not open a demo brand", error);
-        setHasFailed(true);
-      });
+        setFailure(classifyStartFailure(error));
+      })
+      .finally(() => window.clearTimeout(timeout));
   }, [convexClient, router, requestedSlug, attempt]);
 
-  return (
-    <div className="flex h-dvh w-full flex-col items-center justify-center gap-3 px-6 text-center">
-      {hasFailed ? (
-        <>
-          <TriangleAlertIcon className="size-8 text-destructive" />
-          <div>
-            <p className="text-sm font-medium">Couldn&apos;t open the editor</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Check your connection and try again.
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              onClick={() => {
-                isStartedRef.current = false;
-                setHasFailed(false);
-                setAttempt((current) => current + 1);
-              }}
-            >
-              Try again
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => router.replace("/studio")}>
-              Start a blank email
-            </Button>
-          </div>
-        </>
-      ) : (
-        <>
-          <Loader2Icon className="size-6 animate-spin text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">Setting up your canvas…</p>
-        </>
-      )}
-    </div>
-  );
+  if (failure !== null) {
+    return (
+      <PageStatus
+        tone="error"
+        title={FAILURE_COPY[failure].title}
+        description={FAILURE_COPY[failure].description}
+        primaryAction={{
+          label: "Try again",
+          onClick: () => {
+            isStartedRef.current = false;
+            setFailure(null);
+            setAttempt((current) => current + 1);
+          },
+        }}
+        secondaryAction={{ label: "Start a blank email", onClick: () => router.replace("/studio") }}
+      />
+    );
+  }
+
+  return <PageStatus tone="loading" title="Setting up your email…" />;
 }
 
 /*

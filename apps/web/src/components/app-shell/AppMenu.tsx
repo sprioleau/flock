@@ -35,7 +35,7 @@ export function AppMenu({ className }: { className?: string }) {
           className,
         )}
       >
-        <Logo variant="logomark" className="size-5" />
+        <Logo variant="logomark" className="size-5" isDecorative />
         <ChevronDownIcon className="size-3.5 text-muted-foreground" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" sideOffset={6} className="w-44">

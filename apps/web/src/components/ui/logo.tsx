@@ -1,4 +1,4 @@
-import { JSX } from "react";
+import type { CSSProperties, JSX } from "react";
 
 type LogoVariant =
   | "full_vertical"
@@ -6,24 +6,38 @@ type LogoVariant =
   | "logomark"
   | "logotype";
 
+/*
+  The Flock mark. The SVG itself carries the accessible name (role img plus a
+  title), so callers never wrap it in a labelled span. Size it with CSS only
+  (a width class is enough, the height follows the viewBox); there are no
+  width or height attributes to log "auto" errors. Pass isDecorative when the
+  surrounding link or button already names it.
+*/
 export function Logo({
   className,
   variant,
   style,
+  isDecorative = false,
 }: {
   className?: string;
   variant?: LogoVariant;
-  style?: React.CSSProperties;
+  style?: CSSProperties;
+  isDecorative?: boolean;
 } = {}) {
+  const svgProps = {
+    fill: "currentColor",
+    xmlns: "http://www.w3.org/2000/svg",
+    className: className === undefined ? "block" : `block ${className}`,
+    style,
+    ...(isDecorative
+      ? { "aria-hidden": true as const, focusable: "false" as const }
+      : { role: "img", "aria-label": "Flock" }),
+  };
+  const titleElement = isDecorative ? null : <title>Flock</title>;
   const variantMap: Record<LogoVariant, JSX.Element> = {
     full_vertical: (
-      <svg
-        width="auto"
-        height="auto"
-        viewBox="0 0 400 318"
-        fill="currentColor"
-        xmlns="http://www.w3.org/2000/svg"
-      >
+      <svg viewBox="0 0 400 318" {...svgProps}>
+        {titleElement}
         <path
           fillRule="evenodd"
           clipRule="evenodd"
@@ -49,13 +63,8 @@ export function Logo({
       </svg>
     ),
     full_horizontal: (
-      <svg
-        width="auto"
-        height="auto"
-        viewBox="0 0 431 112"
-        fill="currentColor"
-        xmlns="http://www.w3.org/2000/svg"
-      >
+      <svg viewBox="0 0 431 112" {...svgProps}>
+        {titleElement}
         <path
           fillRule="evenodd"
           clipRule="evenodd"
@@ -81,13 +90,8 @@ export function Logo({
       </svg>
     ),
     logomark: (
-      <svg
-        width="auto"
-        height="auto"
-        viewBox="0 0 309 319"
-        fill="currentColor"
-        xmlns="http://www.w3.org/2000/svg"
-      >
+      <svg viewBox="0 0 309 319" {...svgProps}>
+        {titleElement}
         <path
           fillRule="evenodd"
           clipRule="evenodd"
@@ -96,13 +100,8 @@ export function Logo({
       </svg>
     ),
     logotype: (
-      <svg
-        width="auto"
-        height="auto"
-        viewBox="0 0 305 95"
-        fill="currentColor"
-        xmlns="http://www.w3.org/2000/svg"
-      >
+      <svg viewBox="0 0 305 95" {...svgProps}>
+        {titleElement}
         <path
           fillRule="evenodd"
           clipRule="evenodd"
@@ -124,9 +123,5 @@ export function Logo({
     ),
   };
 
-  return (
-    <div style={style} className={className}>
-      {variant ? variantMap[variant] : variantMap["full_vertical"]}
-    </div>
-  );
+  return variant ? variantMap[variant] : variantMap["full_vertical"];
 }

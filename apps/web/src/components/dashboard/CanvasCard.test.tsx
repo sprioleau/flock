@@ -52,52 +52,91 @@ beforeEach(() => {
   useQuery.mockReturnValue([firstDocument, secondDocument]);
 });
 
+function findDraftTiles(node: ReactNode): ElementWithProps[] {
+  return collectElements(node).filter((element) => element.props["data-draft-id"] !== undefined);
+}
+
+function readText(node: ReactNode): string {
+  return collectElements(node)
+    .flatMap((element) => {
+      const children = element.props.children;
+      const list = Array.isArray(children) ? children : [children];
+      return list.filter((child) => typeof child === "string" || typeof child === "number");
+    })
+    .join("");
+}
+
 describe("CanvasThumbnail", () => {
-  it("renders every returned draft as a real read-only preview tile", () => {
+  it("shows the lead draft alone at full width and counts the rest", () => {
+    const tree = CanvasThumbnail({
+      documents: [firstDocument, secondDocument],
+      draftCount: 3,
+    });
+    const tiles = findDraftTiles(tree);
+    expect(tiles.map((element) => element.props["data-draft-id"])).toEqual(["doc_first"]);
+    expect(String(tiles[0]?.props.className)).toContain("size-full");
+    const badge = collectElements(tree).find(
+      (element) => element.props["data-testid"] === "canvas-card-draft-badge",
+    );
+    expect(readText(badge)).toBe("+2 drafts");
+  });
+
+  it("frames the chosen draft crop instead of the lead draft", () => {
     const tree = CanvasThumbnail({
       documents: [firstDocument, secondDocument],
       draftCount: 2,
+      thumbnail: { kind: "draftCrop", documentId: "doc_second", offsetY: 0.25 },
     });
     const elements = collectElements(tree);
-    const thumbnail = elements.find(
-      (element) => element.props["data-testid"] === "canvas-card-thumbnail",
-    );
-    const draftTiles = elements.filter((element) => element.props["data-draft-id"] !== undefined);
-
-    expect(thumbnail?.props["aria-hidden"]).toBe("true");
-    expect(thumbnail?.props.inert).toBe(true);
-    expect(draftTiles.map((element) => element.props["data-draft-id"])).toEqual([
-      "doc_first",
+    expect(findDraftTiles(tree).map((element) => element.props["data-draft-id"])).toEqual([
       "doc_second",
     ]);
-    expect(draftTiles.every((element) => String(element.props.className).includes("h-full"))).toBe(
+    expect(
+      elements.some(
+        (element) =>
+          (element.props.style as { transform?: string } | undefined)?.transform ===
+          "translateY(-25%)",
+      ),
+    ).toBe(true);
+  });
+
+  it("shows a chosen image instead of any draft", () => {
+    const tree = CanvasThumbnail({
+      documents: [firstDocument],
+      draftCount: 1,
+      thumbnail: { kind: "asset", url: "https://example.com/card.png" },
+    });
+    expect(findDraftTiles(tree)).toHaveLength(0);
+    expect(collectElements(tree).some((element) => element.props.src === "https://example.com/card.png")).toBe(
       true,
     );
   });
 });
 
 describe("CanvasCard", () => {
-  it("keeps card geometry fixed while the thumbnail data changes", () => {
+  it("names an untitled email by its date rather than Draft 1", () => {
+    useQuery.mockReturnValue([firstDocument]);
+    const onRename = vi.fn();
     const tree = CanvasCard({
       entry: {
         canvasId: "canvas_one" as Id<"canvases">,
-        title: "Launch email",
-        isTitleDerived: false,
-        draftCount: 2,
+        title: "Draft 1",
+        isTitleDerived: true,
+        draftCount: 1,
         entryDocumentId: firstDocument.documentId,
-        draftPreviews: [firstDocument, secondDocument],
-        createdAtMs: 0,
+        draftPreviews: [firstDocument],
+        createdAtMs: Date.UTC(2026, 11, 7, 12),
         updatedAtMs: 0,
       },
       nowMs: 0,
-      onRename: vi.fn(),
+      onRename,
       onDelete: vi.fn(),
       sessionId: "session-owner",
     });
-    const card = collectElements(tree).find((element) => element.props["data-testid"] === "canvas-card");
-
-    expect(card?.props.className).toContain("h-[26rem]");
-    expect(card?.props.className).toContain("min-w-0");
+    const title = collectElements(tree).find(
+      (element) => element.props["data-testid"] === "canvas-card-title",
+    );
+    expect(String(title?.props.title)).toMatch(/^Untitled email, /);
     expect(useQuery).toHaveBeenCalledWith(expect.anything(), {
       canvasId: "canvas_one",
       sessionId: "session-owner",

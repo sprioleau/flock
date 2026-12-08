@@ -2,6 +2,7 @@
 
 import {
   ChevronsUpDownIcon,
+  CloudUploadIcon,
   CoinsIcon,
   LogOutIcon,
   MonitorIcon,
@@ -11,7 +12,8 @@ import {
   UserRoundIcon,
 } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { AccountPopover } from "@/components/auth/AccountPopover";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -27,6 +29,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { SAVE_WORK_TITLE } from "@/lib/auth/magic-link-copy";
 import { useFlockAuth } from "@/lib/auth/use-flock-auth";
 import { useProfile } from "@/lib/profile";
 import { ProfileAvatar } from "./ProfileAvatar";
@@ -39,32 +42,47 @@ import { SettingsDialog, type SettingsSection } from "./SettingsDialog";
   you signed in with or that this work only lives in this browser. Clicking
   it opens the account menu (Profile, Settings, Theme, Sign out), the pattern
   most work apps use. A guest also gets a plain "Save your work" card above
-  it, because that is the one thing they should do next.
+  it, because that is the one thing they should do next, and an amber dot on
+  their avatar (the same mark as the save card in the editor). Both the card
+  and the menu open the shared AccountPopover; the menu stays a pure list of
+  actions.
 */
 export function AccountArea() {
   const auth = useFlockAuth();
   const profile = useProfile();
   const { theme, setTheme } = useTheme();
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
+  const [isSaveOpen, setIsSaveOpen] = useState(false);
+  const saveAnchorRef = useRef<HTMLDivElement>(null);
 
   const isGuest = auth.isEnabled && auth.isUnclaimed;
   const isSignedIn = auth.identity !== null && auth.identity !== undefined && !auth.identity.isAnonymous;
   const subtitle = isSignedIn
     ? auth.identity?.email
     : isGuest
-      ? "Guest"
+      ? "Not saved yet"
       : "Saved in this browser";
 
   return (
     <div className="flex flex-col gap-2">
       {isGuest && (
-        <div className="flex flex-col gap-3 rounded-[1.25rem] border bg-muted/40 p-3">
+        <div ref={saveAnchorRef} className="flex flex-col gap-3 rounded-[1.25rem] border bg-muted/40 p-3">
           <p className="text-xs text-muted-foreground">
             Your work lives in this browser only. Add an email to keep it on every device.
           </p>
-          <Button size="lg" onClick={() => setSettingsSection("account")}>
-            Save your work
-          </Button>
+          <AccountPopover
+            open={isSaveOpen}
+            onOpenChange={setIsSaveOpen}
+            anchor={saveAnchorRef}
+            side="right"
+            align="end"
+            sideOffset={12}
+            trigger={{ render: <Button size="lg" />, children: SAVE_WORK_TITLE }}
+            form={{
+              idPrefix: "account-area",
+              sentDescription: "Open it and everything you've made comes with you, on every device.",
+            }}
+          />
         </div>
       )}
 
@@ -73,7 +91,15 @@ export function AccountArea() {
           className="flex w-full items-center gap-2.5 rounded-md p-1.5 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-muted"
           data-testid="account-menu-trigger"
         >
-          <ProfileAvatar profile={profile} />
+          <span className="relative shrink-0">
+            <ProfileAvatar profile={profile} />
+            {isGuest && (
+              <span
+                className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-amber-400 ring-2 ring-background"
+                aria-hidden
+              />
+            )}
+          </span>
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate text-sm font-medium">{profile?.name ?? " "}</span>
             <span className="truncate text-xs text-muted-foreground">{subtitle}</span>
@@ -105,7 +131,7 @@ export function AccountArea() {
                 <CoinsIcon />
                 Credits
                 <span className="ml-auto text-xs text-muted-foreground">
-                  {auth.credits.remaining} of {auth.credits.limit} left
+                  {auth.credits.remaining} left today
                 </span>
               </DropdownMenuItem>
             )}
@@ -135,9 +161,9 @@ export function AccountArea() {
             </DropdownMenuItem>
           )}
           {isGuest && (
-            <DropdownMenuItem onClick={() => setSettingsSection("account")}>
-              <UserRoundIcon />
-              Save your work
+            <DropdownMenuItem onClick={() => setIsSaveOpen(true)}>
+              <CloudUploadIcon />
+              {SAVE_WORK_TITLE}
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>

@@ -1,17 +1,9 @@
 "use client";
 
-import {
-  CloudOffIcon,
-  EraserIcon,
-  EyeOffIcon,
-  MailCheckIcon,
-  MoreHorizontalIcon,
-  Undo2Icon,
-} from "lucide-react";
-import { useRef, useState, type FormEvent } from "react";
+import { EraserIcon, EyeOffIcon, MoreHorizontalIcon, Undo2Icon } from "lucide-react";
+import { useRef, useState } from "react";
+import { AccountPopover } from "@/components/auth/AccountPopover";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,14 +11,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "@/components/ui/toast";
+import { SAVE_WORK_SUBTITLE, SAVE_WORK_TITLE } from "@/lib/auth/magic-link-copy";
 import { useFlockAuth } from "@/lib/auth/use-flock-auth";
 import { useClearContent } from "./ClearContentAction";
-import { CLEAR_CONTENT_UNDO_ACTION } from "./clear-content-client";
+import { CLEAR_CONTENT_BLURB, CLEAR_CONTENT_UNDO_ACTION } from "./clear-content-client";
 
 /*
-  "Claim this canvas": the quiet offer to keep what an anonymous visitor made.
+  The save card: the quiet offer to keep what an anonymous visitor made.
 
   Visitors now land straight in the editor (app/page.tsx), so nobody has been
   asked for an email by the time they are making things. This card is where
@@ -36,8 +28,10 @@ import { CLEAR_CONTENT_UNDO_ACTION } from "./clear-content-client";
   aligned to its left edge.
 
   The "⋯" menu beside it holds "Start over" (the Blocks panel's clear the
-  content, same confirmation and same one-click undo) and "Hide for now".
+  content, same confirmation and same one-click undo) and "Hide the save card".
 
+  The form is the shared MagicLinkForm in the shared AccountPopover, so it
+  reads "Save your work" here, in the account menus and on the login card.
   One form does both jobs. A new email claims this anonymous canvas; an email
   that already has an account signs in to it, and Better Auth's onLinkAccount
   (convex/auth.ts) moves this browser's work onto that account either way.
@@ -61,7 +55,6 @@ export function ClaimCanvasCta() {
     },
   });
   const anchorRef = useRef<HTMLDivElement>(null);
-  const [email, setEmail] = useState("");
   /*
     Read lazily: there is no sessionStorage on the server, but the card never
     renders there anyway (the identity query has not answered on first
@@ -75,20 +68,9 @@ export function ClaimCanvasCta() {
     return null;
   }
 
-  const { magicLinkRequest, sendMagicLink } = auth;
-  const isSending = magicLinkRequest.status === "sending";
-
   function handleDismiss() {
     window.sessionStorage.setItem(DISMISSED_KEY, "true");
     setIsDismissed(true);
-  }
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void sendMagicLink({
-      email,
-      returnTo: `${window.location.pathname}${window.location.search}`,
-    });
   }
 
   return (
@@ -97,90 +79,40 @@ export function ClaimCanvasCta() {
       className="flex h-12 items-center rounded-xl border bg-background/95 shadow-lg backdrop-blur animate-in fade-in-0 slide-in-from-bottom-2 duration-300"
       data-testid="claim-canvas-cta"
     >
-      <Popover>
-        <PopoverTrigger
-          render={
+      <AccountPopover
+        anchor={anchorRef}
+        side="top"
+        align="start"
+        trigger={{
+          render: (
             <button
               type="button"
               className="flex h-full items-center gap-2.5 rounded-l-xl pr-3 pl-2 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             />
-          }
-        >
-          {/*
-            Same 32px tile, same 8px inset as the brand switcher's logo, so
-            the two pills' text lines start at the same offset.
-          */}
-          <span
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-amber-400/10"
-            aria-hidden
-          >
-            <span className="size-2 rounded-full bg-amber-400" />
-          </span>
-          <span className="flex flex-col leading-tight">
-            <span className="text-sm font-medium text-foreground">Claim this canvas</span>
-            <span className="text-xs text-muted-foreground">Log in to save your drafts</span>
-          </span>
-        </PopoverTrigger>
-        <PopoverContent
-          anchor={anchorRef}
-          side="top"
-          align="start"
-          sideOffset={8}
-          className="w-80 p-4 shadow-lg"
-        >
-          {magicLinkRequest.status === "sent" ? (
-            <div className="flex gap-3">
-              <MailCheckIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <div>
-                <p className="text-sm font-semibold text-foreground">Check your inbox</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  We sent a link to {magicLinkRequest.email}. Open it and you&rsquo;ll
-                  land back on this canvas, saved to your account.
-                </p>
-              </div>
-            </div>
-          ) : (
-            <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-              <div className="flex gap-3">
-                <CloudOffIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <div>
-                  <p className="text-sm font-semibold text-foreground">Keep this canvas</p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    It only lives in this browser right now. Enter your email and
-                    we&rsquo;ll send a sign-in link. No password.
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-col gap-3 pl-7">
-              <Label htmlFor="claim-canvas-email" className="sr-only">
-                Email
-              </Label>
-              <Input
-                id="claim-canvas-email"
-                type="email"
-                autoComplete="email"
-                placeholder="you@example.com"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                disabled={isSending}
-              />
-              <Button type="submit" size="sm" disabled={isSending}>
-                {isSending ? "Sending…" : "Email me a link"}
-              </Button>
-              {magicLinkRequest.status === "failed" ? (
-                <p role="alert" className="text-sm text-destructive">
-                  {magicLinkRequest.message}
-                </p>
-              ) : null}
-              <p className="text-xs text-muted-foreground">
-                Already have an account? Use the same email. This canvas joins
-                the rest of your work.
-              </p>
-              </div>
-            </form>
-          )}
-        </PopoverContent>
-      </Popover>
+          ),
+          children: (
+            <>
+              <span
+                className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-amber-400/10"
+                aria-hidden
+              >
+                <span className="size-2 rounded-full bg-amber-400" />
+              </span>
+              <span className="flex flex-col leading-tight">
+                <span className="text-sm font-medium text-foreground">{SAVE_WORK_TITLE}</span>
+                <span className="text-xs text-muted-foreground">{SAVE_WORK_SUBTITLE}</span>
+              </span>
+            </>
+          ),
+        }}
+        form={{
+          idPrefix: "claim-canvas",
+          returnTo: currentReturnTo(),
+          helper:
+            "This email only lives in this browser right now. Already have an account? Use the same email and it joins the rest of your work.",
+          sentDescription: "Open it and you'll land back here, saved to your account.",
+        }}
+      />
       <div className="h-6 w-px bg-border" aria-hidden />
       <DropdownMenu>
         <DropdownMenuTrigger
@@ -189,7 +121,7 @@ export function ClaimCanvasCta() {
               type="button"
               variant="ghost"
               className="h-full w-10 rounded-l-none rounded-r-xl text-muted-foreground"
-              aria-label="More canvas options"
+              aria-label="More options for this email"
             />
           }
         >
@@ -208,7 +140,7 @@ export function ClaimCanvasCta() {
             onClick={clear.requestClear}
           >
             <EraserIcon />
-            <MenuItemText title="Start over" detail="Same layout, placeholder content" />
+            <MenuItemText title="Start over" detail={CLEAR_CONTENT_BLURB} />
           </DropdownMenuItem>
           {clear.hasUndo ? (
             <DropdownMenuItem
@@ -223,7 +155,7 @@ export function ClaimCanvasCta() {
           <DropdownMenuSeparator />
           <DropdownMenuItem className="items-start py-2 [&_svg]:mt-0.5" onClick={handleDismiss}>
             <EyeOffIcon />
-            <MenuItemText title="Hide this bar" detail="It comes back in a new tab" />
+            <MenuItemText title="Hide the save card" detail="It comes back in a new tab" />
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -239,4 +171,15 @@ function MenuItemText({ title, detail }: { title: string; detail: string }) {
       <span className="text-xs text-muted-foreground">{detail}</span>
     </span>
   );
+}
+
+/*
+  The link brings the visitor back to this exact email, not the dashboard.
+  Read at render: the card never renders on the server (see isDismissed).
+*/
+function currentReturnTo(): string | undefined {
+  if (typeof window === "undefined") {
+    return undefined;
+  }
+  return `${window.location.pathname}${window.location.search}`;
 }

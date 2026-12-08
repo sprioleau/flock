@@ -8,6 +8,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { MagicLinkForm } from "@/components/auth/MagicLinkForm";
+import { formatAllowanceCaption, formatAllowanceTitle } from "@/lib/auth/allowance-copy";
 import { useFlockAuth } from "@/lib/auth/use-flock-auth";
 import { initialsFor } from "@/lib/initials";
 import { saveDisplayName, type Profile } from "@/lib/profile";
@@ -186,10 +188,8 @@ function CreditsSection() {
       ) : (
         <div className="flex flex-col gap-2 rounded-lg border p-4">
           <div className="flex items-baseline justify-between">
-            <span className="text-sm font-medium">Today&rsquo;s allowance</span>
-            <span className="text-sm tabular-nums">
-              {credits.remaining} of {credits.limit} left
-            </span>
+            <span className="text-sm font-medium">{formatAllowanceTitle(credits)}</span>
+            <span className="text-sm text-muted-foreground tabular-nums">of {credits.limit}</span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-muted" role="presentation">
             <div
@@ -197,10 +197,7 @@ function CreditsSection() {
               style={{ width: `${credits.limit === 0 ? 0 : Math.round((credits.remaining / credits.limit) * 100)}%` }}
             />
           </div>
-          <p className="text-xs text-muted-foreground">
-            Resets {new Date(credits.resetsAtMs).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}.
-            {credits.isClaimedTier ? "" : " Saving your work to an email raises it."}
-          </p>
+          <p className="text-xs text-muted-foreground">{formatAllowanceCaption(credits)}</p>
         </div>
       )}
     </div>
@@ -208,9 +205,7 @@ function CreditsSection() {
 }
 
 function AccountSection() {
-  const { isEnabled, identity, isUnclaimed, magicLinkRequest, sendMagicLink, signOut } = useFlockAuth();
-  const [email, setEmail] = useState("");
-  const isSending = magicLinkRequest.status === "sending";
+  const { isEnabled, identity, signOut } = useFlockAuth();
 
   if (!isEnabled) {
     return (
@@ -237,46 +232,21 @@ function AccountSection() {
     );
   }
 
+  if (identity === undefined) {
+    return (
+      <div className="flex flex-col gap-5">
+        <SectionHeading title="Account" description="Checking your account…" />
+      </div>
+    );
+  }
+
   return (
-    <div className="flex flex-col gap-5">
-      <SectionHeading
-        title="Save your work"
-        description="Right now your emails, flows, brand and images live in this browser only. Add an email and we'll send a link that keeps them. No password."
+    <div className="max-w-sm">
+      <MagicLinkForm
+        idPrefix="settings"
+        helper="Right now your emails, flows, brand and images live in this browser only."
+        sentDescription="Open it and everything you've made comes with you."
       />
-      {magicLinkRequest.status === "sent" ? (
-        <p className="text-sm text-muted-foreground">
-          Check {magicLinkRequest.email}. Open the link and everything you&rsquo;ve made comes with you.
-        </p>
-      ) : (
-        <form
-          className="flex flex-col gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void sendMagicLink({ email });
-          }}
-        >
-          <Label htmlFor="settings-email">Email</Label>
-          <div className="flex gap-2">
-            <Input
-              id="settings-email"
-              type="email"
-              autoComplete="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              disabled={isSending || !isUnclaimed}
-            />
-            <Button type="submit" disabled={isSending || !isUnclaimed}>
-              {isSending ? "Sending…" : "Email me a link"}
-            </Button>
-          </div>
-          {magicLinkRequest.status === "failed" && (
-            <p role="alert" className="text-sm text-destructive">
-              {magicLinkRequest.message}
-            </p>
-          )}
-        </form>
-      )}
     </div>
   );
 }
