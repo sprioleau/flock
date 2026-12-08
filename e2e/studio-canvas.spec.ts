@@ -51,6 +51,36 @@ test.describe("studio canvas", () => {
     await expect(secondaryButton).not.toHaveAttribute("data-selected", "true");
   });
 
+  test("keeps the first block's name tag inside the email, clear of the draft title", async ({
+    page,
+  }) => {
+    /*
+      Regression (owner review, 8 Dec 2026): selecting the email's top block
+      put its name tag above the block, where the frame clips it under the
+      draft's title bar. The tag must land fully inside the email's canvas,
+      which is the area the frame shows.
+    */
+    const documentId = await openStudioOnDemoDocument(page);
+    const canvasRoot = getCanvasRoot(page, documentId);
+    const firstLeaf = canvasRoot
+      .locator(
+        "[data-block-type]:not([data-block-type=section]):not([data-block-type=columns]):not([data-block-type=column])",
+      )
+      .first();
+    await firstLeaf.scrollIntoViewIfNeeded();
+    await firstLeaf.click({ position: { x: 4, y: 4 } });
+    await expect(firstLeaf).toHaveAttribute("data-selected", "true");
+
+    const tag = canvasRoot.locator('[data-testid^="block-tag-"]');
+    await expect(tag).toBeVisible();
+    await expect
+      .poll(async () => {
+        const [tagBox, rootBox] = await Promise.all([tag.boundingBox(), canvasRoot.boundingBox()]);
+        return tagBox !== null && rootBox !== null && tagBox.y >= rootBox.y;
+      })
+      .toBe(true);
+  });
+
   test("scopes every block to the canvas of the document being edited", async ({ page }) => {
     /*
       Block ids are per document, not globally unique: two drafts forked from

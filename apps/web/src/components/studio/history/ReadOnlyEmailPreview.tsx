@@ -141,8 +141,14 @@ export function ReadOnlyEmailPreview({ doc }: { doc: EmailDocument }) {
         is ever stale (e.g. a platform scrollbar reflow), the residual
         remainder splits evenly instead of piling on one edge.
       */}
+      {/*
+        email-canvas carries the canvas's table rules (globals.css): centered
+        section containers and fixed table layout. Without it each section's
+        600px container sat on the left of the 640px band, leaving the gray
+        email background as a strip on the right only.
+      */}
       <div
-        className="pointer-events-none mx-auto select-none"
+        className="email-canvas pointer-events-none mx-auto select-none"
         style={{
           width: PREVIEW_LAYOUT_WIDTH_PX,
           zoom,

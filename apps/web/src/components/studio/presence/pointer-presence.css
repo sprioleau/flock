@@ -45,7 +45,7 @@
 
 /*
  * Agent presence (approved direction, 2026-12): a 34px pointer in the
- * agent's color, a borderless label pill tucked into its notch and a 2px
+ * agent's color, a borderless label pill just below and right of it and a 2px
  * outline on the block the agent is working on. All of it is client-derived
  * (presence status + open findings) and glides between sparse logical
  * anchors, never server-rate positions.
@@ -85,14 +85,15 @@
   filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.28));
 }
 
-/* Pill tucked into the pointer's notch, (26, 31) of the 56 viewBox at
- * 34px less the tip shift, so its 6px corner sits in the notch. The
+/* Pill fully below and right of the pointer: its outlined body ends about
+ * 26px right and 28px down from the tip, so the pill's 6px corner starts
+ * 3px past that and points back at the pointer. The
  * restack pass shifts it by --pill-offset-x to stay inside the overlay and
  * by --pill-offset-y so clustered pills never cover each other. */
 .flock-persona-cursor__pill {
   position: absolute;
-  top: 16px;
-  left: 12px;
+  top: 30px;
+  left: 29px;
   display: block;
   transform: translate(var(--pill-offset-x, 0px), var(--pill-offset-y, 0px));
   transition: transform 300ms cubic-bezier(0.45, 0, 0.2, 1);

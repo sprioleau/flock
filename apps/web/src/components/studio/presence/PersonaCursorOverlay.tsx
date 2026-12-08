@@ -39,7 +39,7 @@ import {
 import { AgentPointer } from "./AgentPointer";
 import { AgentPresencePill } from "./AgentPresencePill";
 import { usePersonaAvatars, type AgentAvatarValue } from "@/components/studio/personas/AgentAvatar";
-import { getClampedOutlineRect } from "./outline-geometry";
+import { getClampedOutlineRect, getEmailContentBounds } from "./outline-geometry";
 import { resolvePointerPosition } from "./PointerPresenceOverlay";
 import "./pointer-presence.css";
 
@@ -130,14 +130,17 @@ const PHASE_BY_ACTIVITY: Record<Exclude<PersonaCursorActivity, "hidden">, AgentP
 
 /*
   Pill geometry in screen pixels (pointer-presence.css keeps the same
-  numbers): tucked into the pointer's notch, a gap between stacked pills and the
-  margin kept from the overlay's right edge before a pill flips left.
+  numbers): fully below and to the right of the pointer, never tucked into
+  it (owner reference: Figma-style multiplayer cursors, 8 Dec 2026). The
+  34px pointer's outlined body ends about 26px right and 28px down from its
+  tip, so the pill's small-radius top-left corner starts 3px past that and
+  points back at the pointer. Then a gap between stacked pills and the
+  margin kept from the overlay's right edge when a pill slides left to fit.
 */
-const PILL_OFFSET_LEFT_PX = 12;
-const PILL_OFFSET_TOP_PX = 16;
+const PILL_OFFSET_LEFT_PX = 29;
+const PILL_OFFSET_TOP_PX = 30;
 const PILL_STACK_GAP_PX = 4;
 const PILL_EDGE_MARGIN_PX = 8;
-const PILL_FLIPPED_GAP_PX = 6;
 
 /*
   The solid part of a 34px pointer, measured from its tip: what another
@@ -273,17 +276,14 @@ function restackPresencePills(overlayElement: HTMLElement): void {
     const tipLeftPx = tipLeft * zoom;
     const restingLeftPx = tipLeftPx + PILL_OFFSET_LEFT_PX;
     const maxLeftPx = overlayWidthPx - PILL_EDGE_MARGIN_PX - pillRect.width;
-    const flippedLeftPx = tipLeftPx - PILL_FLIPPED_GAP_PX - pillRect.width;
     /*
-      Below-right when it fits; else to the left of the tip when that fits;
-      else slid along to stay inside the overlay (narrow zoomed frames).
+      Below-right when it fits; else slid left just enough to stay inside
+      the overlay. The pill starts below the pointer's lowest point, so
+      sliding it under the pointer never makes the two overlap (an earlier
+      version flipped it to the tip's left, which hid the below-right
+      placement whenever an agent parked near the email's right half).
     */
-    const leftPx =
-      restingLeftPx <= maxLeftPx
-        ? restingLeftPx
-        : flippedLeftPx >= PILL_EDGE_MARGIN_PX
-          ? flippedLeftPx
-          : Math.max(PILL_EDGE_MARGIN_PX, maxLeftPx);
+    const leftPx = Math.max(PILL_EDGE_MARGIN_PX, Math.min(restingLeftPx, maxLeftPx));
     shiftsBySlug.set(slug, leftPx - restingLeftPx);
     pointers.push({
       id: slug,
@@ -805,12 +805,33 @@ function PersonaCursor({
     if (blockElement !== null && position !== null) {
       const overlayRect = overlayElement.getBoundingClientRect();
       /*
-        Clamped to the email itself, so a full-width block keeps all four
-        strokes inside the frame.
+        Clamped to the email's content column (the same width the user's
+        selection outline stops at), so a full-width block keeps all four
+        strokes inside the email. Clamping to the overlay alone let a
+        full-bleed section's outline run out to the card's edges, where the
+        frame clipped its right side.
       */
+      const canvasRoot = blockElement.closest<HTMLElement>("[data-dnd-canvas-root]");
+      const rootRect = canvasRoot?.getBoundingClientRect() ?? overlayRect;
+      const declaredContentWidth =
+        canvasRoot === null
+          ? Number.NaN
+          : Number.parseFloat(
+              getComputedStyle(canvasRoot).getPropertyValue("--email-content-width"),
+            );
+      const rootScale =
+        canvasRoot !== null && canvasRoot.offsetWidth > 0
+          ? rootRect.width / canvasRoot.offsetWidth
+          : zoom;
       const outlineRect = getClampedOutlineRect({
         block: blockElement.getBoundingClientRect(),
-        bounds: overlayRect,
+        bounds: getEmailContentBounds({
+          root: rootRect,
+          overlay: overlayRect,
+          contentWidth: Number.isFinite(declaredContentWidth)
+            ? declaredContentWidth * rootScale
+            : null,
+        }),
         outset: OUTLINE_OUTSET_PX,
       });
       const outlineTransform = `translate(${(outlineRect.left - overlayRect.left) / zoom}px, ${(outlineRect.top - overlayRect.top) / zoom}px)`;

@@ -80,11 +80,15 @@ export function EditorCanvas() {
           {
             backgroundColor: rootStyles.emailBackgroundColor,
             /*
-              No headroom above the email (owner review, 2026-12): it starts
-              right under the draft's title bar. The first block's name tag
-              flips below it when there is no room above
-              (getSelectionChromePlacement).
-
+              Just enough headroom above the email for a top block's name
+              tag: the 26px tag plus its 8px gap, on screen, at any zoom
+              (owner review, 8 Dec 2026). Without it the tag of the email's
+              first block was clipped under the draft's title bar. Still far
+              less than the old 48px band; getSelectionChromePlacement flips
+              the tag below the block if even this is not enough.
+            */
+            paddingTop: "calc(34px / var(--canvas-zoom, 1))",
+            /*
               Footroom for the action toolbar, which sits below the selected
               block, so the last block's toolbar is not clipped.
             */

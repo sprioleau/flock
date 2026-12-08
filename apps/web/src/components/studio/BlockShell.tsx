@@ -336,7 +336,22 @@ function BlockSelectionHeader({ block, children }: { block: Block; children: Rea
       return;
     }
     function measure(): void {
-      if (tag === null || toolbar === null || shell === null) {
+      /*
+        Read the refs fresh on every pass. A flip moves the tag and toolbar
+        into the other zone, which mounts NEW elements; the ones captured
+        when this effect ran are then detached and measure 0px tall, which
+        used to flip the tag straight back above a top block, under the
+        draft's title bar.
+      */
+      const currentTag = tagRef.current;
+      const currentToolbar = toolbarRef.current;
+      if (
+        currentTag === null ||
+        currentToolbar === null ||
+        shell === null ||
+        !currentTag.isConnected ||
+        !currentToolbar.isConnected
+      ) {
         return;
       }
       /*
@@ -344,8 +359,8 @@ function BlockSelectionHeader({ block, children }: { block: Block; children: Rea
       */
       const next = getSelectionChromePlacement({
         ...measureRoom(shell),
-        tagHeight: tag.getBoundingClientRect().height + 8,
-        toolbarHeight: toolbar.getBoundingClientRect().height + 8,
+        tagHeight: currentTag.getBoundingClientRect().height + 8,
+        toolbarHeight: currentToolbar.getBoundingClientRect().height + 8,
       });
       setPlacement((current) =>
         current.tag === next.tag && current.toolbar === next.toolbar ? current : next,
@@ -363,7 +378,10 @@ function BlockSelectionHeader({ block, children }: { block: Block; children: Rea
       window.removeEventListener(CANVAS_ZOOM_CHANGE_EVENT, measure);
       window.removeEventListener("resize", measure);
     };
-  }, [label]);
+    /*
+      Re-run after a flip so the observer watches the newly mounted pieces.
+    */
+  }, [label, placement.tag, placement.toolbar]);
 
   const tagElement = (
     <span

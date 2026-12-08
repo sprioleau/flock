@@ -1,5 +1,6 @@
 "use client";
 
+import { separateGluedSentences } from "./separate-glued-sentences";
 import { useEffect, useRef, useState } from "react";
 import { isStaticToolUIPart } from "ai";
 import {
@@ -381,7 +382,7 @@ function AssistantMessageParts({
               className={cn("rounded-lg bg-muted/30 px-3 py-2", CHAT_MARKDOWN_CLASSNAME)}
             >
               <Markdown remarkPlugins={[remarkGfm]}>
-                {part.text}
+                {separateGluedSentences(part.text)}
               </Markdown>
             </div>
           );
