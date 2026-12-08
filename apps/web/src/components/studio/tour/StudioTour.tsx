@@ -121,7 +121,11 @@ export function StudioTour() {
       if (isCancelled) {
         return;
       }
-      const found = document.querySelector(selector);
+      const found =
+        document.querySelector(selector) ??
+        (stop.fallbackAnchorTestId === undefined
+          ? null
+          : document.querySelector(`[data-testid="${stop.fallbackAnchorTestId}"]`));
       if (found !== null) {
         setResolvedAnchor({ stopId: stop.id, element: found });
         return;
@@ -510,7 +514,7 @@ export function TourCard({ stop, onBack, onNext, onSkip, onOpenSurface }: TourCa
       <div className="mt-0.5 flex items-center justify-between gap-4 border-t border-foreground/10 pt-3">
         <div className="flex shrink-0 items-center gap-2">
           <span
-            className="shrink-0 text-[11px] whitespace-nowrap tabular-nums text-muted-foreground"
+            className="shrink-0 type-caption whitespace-nowrap tabular-nums text-muted-foreground"
             data-testid="studio-tour-progress"
           >
             {stopNumber} of {TOUR_STOP_COUNT}

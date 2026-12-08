@@ -93,6 +93,11 @@ export interface TourStop {
   */
   anchorTestId: string;
   /*
+    Where the card points when the anchor has folded away, e.g. a toolbar
+    control that moved into the More menu on a narrow toolbar.
+  */
+  fallbackAnchorTestId?: string;
+  /*
     Which side of the anchor the card sits on (Floating UI flips on collision).
   */
   side: "top" | "bottom" | "left" | "right";
@@ -176,6 +181,7 @@ export const TOUR_STOPS: readonly TourStop[] = [
     title: "Bring in your brand",
     body: "Your theme, brand kit, image library and HTML import all live in this menu. Paste your website into the brand kit and Flock reads your colors, fonts and logo straight off it.",
     anchorTestId: "theme-menu-trigger",
+    fallbackAnchorTestId: "toolbar-more-trigger",
     side: "bottom",
     align: "start",
     surface: "brand-kit",
@@ -185,6 +191,7 @@ export const TOUR_STOPS: readonly TourStop[] = [
     title: "Put a reviewer on the draft",
     body: "Switch on an agent and it reads every edit you make, then leaves findings in the chat panel. They only ever advise — nothing changes until you apply it.",
     anchorTestId: "agent-collaborators-button",
+    fallbackAnchorTestId: "toolbar-more-trigger",
     side: "bottom",
     align: "end",
     surface: "agents",
