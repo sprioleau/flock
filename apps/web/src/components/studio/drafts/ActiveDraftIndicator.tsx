@@ -18,10 +18,10 @@ export function ActiveDraftIndicator() {
   }
   return (
     <div
-      className="flex shrink-0 items-center gap-1 px-4 pb-1.5 text-[10px] text-muted-foreground"
+      className="flex shrink-0 items-center gap-1 px-4 pb-1.5 text-xs text-muted-foreground"
       data-testid="chat-active-draft"
     >
-      <FrameIcon className="size-2.5" aria-hidden />
+      <FrameIcon className="size-3" aria-hidden />
       <span className="truncate">
         Editing: <span className="font-medium text-foreground/80">{activeDraft.name}</span>
       </span>

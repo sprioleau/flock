@@ -91,6 +91,11 @@ export function PropertyPanelSlot() {
           isExpanded ? "pointer-events-none opacity-0" : "opacity-100 delay-100",
         )}
         aria-hidden={isExpanded}
+        /*
+          inert, not just aria-hidden: a hidden half must also leave the tab
+          order, or keyboard focus lands on controls nobody can see.
+        */
+        inert={isExpanded}
       >
         <TooltipProvider>
           <Tooltip>
@@ -125,6 +130,7 @@ export function PropertyPanelSlot() {
         )}
         style={{ width: EXPANDED_WIDTH_PX }}
         aria-hidden={!isExpanded}
+        inert={!isExpanded}
       >
         <div className="flex h-12 shrink-0 items-stretch gap-1 border-b px-2 pt-2">
           <div role="tablist" aria-label="Editor panel" className="flex flex-1 items-stretch gap-1">
