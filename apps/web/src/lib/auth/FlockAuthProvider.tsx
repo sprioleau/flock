@@ -10,6 +10,7 @@ import { useEffect, type ReactNode } from "react";
 import { authClient } from "./auth-client";
 import { isAuthEnabled, STUDIO_PATH } from "./config";
 import { ensureAnonymousIdentity } from "./ensure-anonymous-identity";
+import { PostHogIdentify } from "@/lib/observability/PostHogIdentify";
 
 /*
   The component's `AuthClient` type is a union of two fully-instantiated
@@ -44,6 +45,7 @@ export function FlockAuthProvider({
   return (
     <ConvexBetterAuthProvider client={client} authClient={providerAuthClient}>
       <EditorEntrySignIn />
+      <PostHogIdentify />
       {children}
     </ConvexBetterAuthProvider>
   );
