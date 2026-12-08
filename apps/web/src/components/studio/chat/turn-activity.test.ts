@@ -54,6 +54,7 @@ const ALL_TOOL_NAMES = [
   "proposeSectionVariations",
   "proposeEdits",
   "listAssets",
+  "loadSkill",
 ] as const;
 
 describe("getActivityPhrase", () => {
@@ -94,6 +95,22 @@ describe("getActivityPhrase", () => {
         expect(text.toLowerCase()).not.toContain(toolName.toLowerCase());
         expect(text.toLowerCase()).not.toContain(spokenWords);
       }
+    }
+  });
+
+  it("narrates a skill load as the user's goal, led by the first skill named", () => {
+    expect(
+      getActivityPhrase({ toolName: "loadSkill", input: { names: ["web-reading", "layout"] } })
+        .present,
+    ).toBe("Taking a look at your website");
+    expect(getActivityPhrase({ toolName: "loadSkill", input: { names: ["images"] } }).past).toBe(
+      "Selected your images",
+    );
+  });
+
+  it("falls back to neutral copy for a skill load it cannot name", () => {
+    for (const input of [undefined, {}, { names: ["not-a-skill"] }]) {
+      expect(getActivityPhrase({ toolName: "loadSkill", input }).present).toBe("Getting ready");
     }
   });
 

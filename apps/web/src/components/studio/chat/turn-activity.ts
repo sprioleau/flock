@@ -57,6 +57,34 @@ type ActivityPhraseResolver = (input: Readonly<Record<string, unknown>>) => Acti
 type ActivityEntry = ActivityPhrase | ActivityPhraseResolver;
 
 /*
+  What loading a skill (the "skills" pipeline's loadSkill tool) says. These
+  are the progress lines the agent shows while it gathers what it needs, so
+  they describe the user's goal, never the mechanism. Keyed by skill name;
+  the first named skill speaks for a multi-skill load.
+*/
+const SKILL_ACTIVITY_PHRASES: Readonly<Record<string, ActivityPhrase>> = {
+  "web-reading": { present: "Taking a look at your website", past: "Took a look at your website" },
+  "brand-and-style": { present: "Understanding your brand", past: "Understood your brand" },
+  layout: { present: "Planning your layout", past: "Planned your layout" },
+  images: { present: "Selecting your images", past: "Selected your images" },
+  "review-and-send": { present: "Getting ready to review", past: "Got ready to review" },
+  "drafts-and-versions": { present: "Looking at your drafts", past: "Looked at your drafts" },
+  workspace: { present: "Getting your workspace ready", past: "Got your workspace ready" },
+};
+
+const DEFAULT_SKILL_ACTIVITY_PHRASE: ActivityPhrase = {
+  present: "Getting ready",
+  past: "Got ready",
+};
+
+function getSkillActivityPhrase(input: Readonly<Record<string, unknown>>): ActivityPhrase {
+  const firstName = Array.isArray(input.names) ? input.names[0] : undefined;
+  return typeof firstName === "string" && Object.hasOwn(SKILL_ACTIVITY_PHRASES, firstName)
+    ? SKILL_ACTIVITY_PHRASES[firstName]
+    : DEFAULT_SKILL_ACTIVITY_PHRASE;
+}
+
+/*
   Internal tool name → what the user is told. Deliberately verb-first and
   short: the chip is ~300px wide and these read as a running commentary.
 */
@@ -116,6 +144,7 @@ const ACTIVITY_PHRASES: Readonly<Record<string, ActivityEntry>> = {
     this pipeline was rebuilt to stop making.
   */
   readWebPage: { present: "Reading the page you linked", past: "Read the page you linked" },
+  loadSkill: getSkillActivityPhrase,
 };
 
 /*
