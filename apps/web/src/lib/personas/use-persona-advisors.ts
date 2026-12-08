@@ -355,6 +355,22 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
   */
   const enabledKey = [...enabledSlugs].sort().join(",");
   const arePersonasPaused = useArePersonasPaused();
+  const hasEnabledPersonas = enabledKey.length > 0;
+  useEffect(() => {
+    /*
+      Sync built-in persona rows with the repo fixture once per studio
+      load. Presence and findings read their color from those rows, and the
+      picker was the only other caller, so a fixture change (the QA
+      Reviewer's new purple) never reached anyone who skipped the picker.
+      Idempotent: it writes only when a row has drifted.
+    */
+    if (!hasEnabledPersonas) {
+      return;
+    }
+    convexClient.mutation(api.personas.seedBuiltInPersonas, {}).catch((error: unknown) => {
+      console.warn("[personas] built-in sync failed", error);
+    });
+  }, [convexClient, hasEnabledPersonas]);
   useEffect(() => {
     /*
       While paused the heartbeat stops too, so persona avatars/cursors go

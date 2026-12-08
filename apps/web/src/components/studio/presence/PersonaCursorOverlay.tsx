@@ -248,7 +248,7 @@ function readOverlayZoom(overlayElement: HTMLElement): number {
 /*
   Several agents at once: read every visible pill's resting box (from the
   cursor's TARGET position, not its mid-glide one), keep each inside the
-  overlay (flip or slide it left near the right edge), then stack the ones
+  overlay (the whole cursor parks further left near the right edge), then stack the ones
   that would still cover each other.
 */
 function restackPresencePills(overlayElement: HTMLElement): void {
@@ -277,17 +277,18 @@ function restackPresencePills(overlayElement: HTMLElement): void {
     const restingLeftPx = tipLeftPx + PILL_OFFSET_LEFT_PX;
     const maxLeftPx = overlayWidthPx - PILL_EDGE_MARGIN_PX - pillRect.width;
     /*
-      Below-right when it fits; else slid left just enough to stay inside
-      the overlay. The pill starts below the pointer's lowest point, so
-      sliding it under the pointer never makes the two overlap (an earlier
-      version flipped it to the tip's left, which hid the below-right
-      placement whenever an agent parked near the email's right half).
+      The pill always sits below and right of the pointer, like a label
+      trailing the cursor's tail. Near the overlay's right edge the whole
+      cursor (pointer and pill together) parks further left so the pill
+      still fits; sliding only the pill pushed it under the pointer and
+      read as detached.
     */
     const leftPx = Math.max(PILL_EDGE_MARGIN_PX, Math.min(restingLeftPx, maxLeftPx));
-    shiftsBySlug.set(slug, leftPx - restingLeftPx);
+    const shiftPx = leftPx - restingLeftPx;
+    shiftsBySlug.set(slug, shiftPx);
     pointers.push({
       id: slug,
-      left: tipLeftPx,
+      left: tipLeftPx + shiftPx,
       top: tipTop * zoom,
       width: POINTER_HIT_SIZE_PX,
       height: POINTER_HIT_SIZE_PX,
@@ -303,7 +304,7 @@ function restackPresencePills(overlayElement: HTMLElement): void {
   const offsets = stackPresencePills({ pills, pointers, gapPx: PILL_STACK_GAP_PX });
   for (const cursorElement of cursorElements) {
     const slug = cursorElement.dataset.personaSlug ?? "";
-    cursorElement.style.setProperty("--pill-offset-x", `${shiftsBySlug.get(slug) ?? 0}px`);
+    cursorElement.style.setProperty("--cursor-shift-x", `${shiftsBySlug.get(slug) ?? 0}px`);
     cursorElement.style.setProperty("--pill-offset-y", `${offsets.get(slug) ?? 0}px`);
   }
 }
