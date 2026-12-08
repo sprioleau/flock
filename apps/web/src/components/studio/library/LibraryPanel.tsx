@@ -497,7 +497,13 @@ export function LibraryPanel({
             </div>
           </div>
 
-          <div className="max-h-[50vh] min-h-32 overflow-y-auto">
+          {/*
+            The scroll area bleeds 8px past the content edge and pads it back,
+            so the selected and focus rings (which sit 4px outside each tile)
+            are never clipped by the scroll container, first row and edge
+            tiles included.
+          */}
+          <div className="-mx-2 max-h-[50vh] min-h-32 overflow-y-auto p-2">
             {isLoading ? (
               <p className="py-10 text-center text-sm text-muted-foreground">Loading your library…</p>
             ) : visibleAssets.length === 0 ? (
@@ -510,7 +516,7 @@ export function LibraryPanel({
                   : `No ${KIND_LABELS[kindFilter].toLowerCase()} images yet.`}
               </p>
             ) : (
-              <ul className="grid grid-cols-3 gap-2">
+              <ul className="grid grid-cols-3 gap-3">
                 {visibleAssets.map((asset) => (
                   <LibraryAssetCard
                     key={asset._id}
@@ -658,8 +664,9 @@ function LibraryAssetCard({
   return (
     <li
       className={cn(
-        "flex flex-col overflow-hidden rounded-lg border transition-colors",
-        isSelected && "ring-2 ring-ring",
+        "flex flex-col overflow-hidden rounded-lg border transition-shadow has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50",
+        isSelected &&
+          "ring-2 ring-primary ring-offset-2 ring-offset-popover has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary",
       )}
     >
       <div className="relative">
@@ -669,7 +676,7 @@ function LibraryAssetCard({
           onDoubleClick={onInsert}
           aria-pressed={isSelected}
           aria-label={`${asset.name} (${KIND_LABELS[asset.kind]})`}
-          className="block w-full cursor-pointer transition-opacity hover:opacity-90"
+          className="block w-full cursor-pointer outline-none transition-opacity hover:opacity-90"
           data-testid={`library-asset-${asset._id}`}
         >
           {/*
