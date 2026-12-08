@@ -220,7 +220,7 @@ export function BrandLogoPromptRow({ blockId }: { blockId: BlockId }) {
             {state.isConfirmableHere ? (
               <Button
                 type="button"
-                variant="outline"
+                variant="soft"
                 size="sm"
                 onClick={() => void confirmLogo()}
                 disabled={isConfirming}
