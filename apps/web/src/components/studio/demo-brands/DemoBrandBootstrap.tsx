@@ -12,11 +12,11 @@ import { ensureAnonymousIdentity } from "@/lib/auth/ensure-anonymous-identity";
 import { buildSaveBrandKitPayload } from "@/lib/brand-kit";
 import {
   buildDemoBrandDrafts,
+  buildDemoBrandKit,
   DEMO_BRAND_SLUGS,
   DEMO_BRANDS,
   findDemoBrand,
 } from "@/lib/demo-brands";
-import { buildDemoBrandKitForOrigin } from "@/lib/demo-brands/kits";
 import {
   chooseDemoBrandSlug,
   readDemoBrandCookie,
@@ -189,9 +189,7 @@ export function DemoBrandBootstrap() {
 
       await convexClient.mutation(api.brandKits.saveBrandKit, {
         sessionId,
-        brandKit: buildSaveBrandKitPayload(
-          buildDemoBrandKitForOrigin({ brand, origin: window.location.origin }),
-        ),
+        brandKit: buildSaveBrandKitPayload(buildDemoBrandKit(brand)),
       });
 
       const remembered = readRememberedDemoCanvas(slug);
@@ -216,7 +214,7 @@ export function DemoBrandBootstrap() {
           sessionId,
           demoBrandSlug: slug,
           canvasTitle: `${brand.name} campaign`,
-          drafts: buildDemoBrandDrafts(brand, window.location.origin),
+          drafts: buildDemoBrandDrafts(brand),
         },
       );
       rememberDemoCanvas(slug, { canvasId, documentId: documentIds[0] });
