@@ -170,6 +170,36 @@ export const imageShapeSchema = z
     'Shape the image is cut to: "circle" (round; best on square images), "pill" (fully rounded ends), "arch-top" (half-circle top edge) or "arch-bottom" (half-circle bottom edge). Omit for a rectangle with the corner radius. On arches the other two corners keep the corner radius; circle and pill ignore it. Word-engine Outlook shows a plain rectangle.',
   );
 
+/*
+  Crop record for an image. Email clients cannot crop (object-fit and
+  negative margins are unreliable in Gmail and Outlook), so a crop is BAKED:
+  the editor cuts a new file from `originalSrc` and stores it as the block's
+  `src`. This record only lets the crop tool reopen on the full original with
+  the same rectangle. The rectangle is in fractions (0 to 1) of the original
+  image, so it survives the original being served at any size.
+
+  `croppedSrc` is the file the crop produced. The record applies only while
+  it still equals the block's `src`: anything that swaps the image (a new
+  upload, an AI image, an agent edit) leaves a stale record that is simply
+  ignored, so no other writer has to know about crops.
+*/
+const cropFractionSchema = z.number().min(0).max(1);
+
+export const imageCropSchema = z
+  .strictObject({
+    originalSrc: z.string().min(1).describe("The uncropped image the crop was cut from."),
+    croppedSrc: z.string().min(1).describe("The cropped file the crop produced; equals the block's src while the crop applies."),
+    x: cropFractionSchema.describe("Left edge of the crop as a fraction of the original's width."),
+    y: cropFractionSchema.describe("Top edge of the crop as a fraction of the original's height."),
+    width: z.number().gt(0).max(1).describe("Crop width as a fraction of the original's width."),
+    height: z.number().gt(0).max(1).describe("Crop height as a fraction of the original's height."),
+  })
+  .describe(
+    "Written by the editor's crop tool; agents should leave it alone. src already holds the cropped file, so renderers ignore this field.",
+  );
+
+export type ImageCrop = z.infer<typeof imageCropSchema>;
+
 export const borderStyleSchema = z
   .enum(BORDER_STYLES)
   .describe(
@@ -510,6 +540,7 @@ export const imageBlockSchema = z
             "Corner radius of the image in pixels. Overrides globals.imageBorderRadius for this image only. Word-engine Outlook squares rounded corners off (same limitation as button corners), so treat it as a progressive enhancement.",
           ),
         shape: imageShapeSchema.optional(),
+        crop: imageCropSchema.optional(),
         borderWidth: z
           .number()
           .min(0)

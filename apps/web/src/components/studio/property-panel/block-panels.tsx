@@ -39,6 +39,8 @@ import { BackgroundImageFields, type BackgroundImageProperties } from "./Backgro
 import { getBlockPropertyHelp, type DescribableBlockType } from "./schema-help";
 import { useCommitBlockProperties, useResolvedGlobals } from "./usePanelDispatch";
 import { PanelSectionHeading } from "@/components/studio/PanelSectionHeading";
+import { ImageCropField } from "@/components/studio/image-crop/ImageCropField";
+import { useImageCropActions } from "@/components/studio/image-crop/use-image-crop-actions";
 
 /*
   Per-block property editors. Every control dispatches
@@ -191,6 +193,7 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
   const { properties } = block;
   const helpFor = help("image");
   const resolved = resolveBlockStyles(globals, block);
+  const { applyCircleShape } = useImageCropActions(block);
 
   return (
     <div className="space-y-4 p-4">
@@ -208,6 +211,11 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
         nothing extra.
       */}
       {properties.role === "logo" && <BrandLogoPromptRow blockId={block.id} />}
+      {/*
+        Crop sits right under the source: it acts on the picture itself,
+        and its controls must be in view while the handles are on canvas.
+      */}
+      <ImageCropField block={block} />
       <GenerateImageField key={block.id} blockId={block.id} currentSrc={properties.src} />
       <TextField
         label="Alt text"
@@ -258,7 +266,11 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
         label="Shape"
         value={properties.shape}
         helpText={helpFor("shape")}
-        onCommit={(value) => commit({ shape: value })}
+        /*
+          Circle crops a non-square image to its centered square in the same
+          edit, so it comes out round rather than oval.
+        */
+        onCommit={(value) => (value === "circle" ? void applyCircleShape() : commit({ shape: value }))}
       />
       <ColorField
         label="Background"
