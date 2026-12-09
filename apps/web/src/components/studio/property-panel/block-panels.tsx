@@ -370,6 +370,20 @@ const SECTION_SPACING_OPTIONS: ReadonlyArray<{ value: SectionSpacing; label: str
   { value: "spacious", label: "Spacious" },
 ];
 
+/*
+  Picking a band or inverse surface also clears an explicit inner background,
+  which would otherwise override the surface color and make the choice look
+  like it did nothing. Ground keeps whatever background the section has.
+*/
+export function surfaceChangeProperties(
+  value: SectionSurface | undefined,
+): Partial<SectionBlock["properties"]> {
+  if (value === undefined || value === "ground") {
+    return { surface: undefined };
+  }
+  return { surface: value, innerBackgroundColor: undefined };
+}
+
 export function SectionPanel({ block }: { block: SectionBlock }) {
   const commit = useCommitBlockProperties(block.id);
   const globals = useResolvedGlobals();
@@ -384,7 +398,7 @@ export function SectionPanel({ block }: { block: SectionBlock }) {
         value={properties.surface ?? "ground"}
         options={SECTION_SURFACE_OPTIONS}
         helpText={helpFor("surface")}
-        onCommit={(value) => commit({ surface: value === "ground" ? undefined : value })}
+        onCommit={(value) => commit(surfaceChangeProperties(value))}
       />
       <SelectField
         label="Spacing"

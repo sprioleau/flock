@@ -9,7 +9,7 @@ vi.mock("./usePanelDispatch", () => ({
 }));
 vi.mock("./BrandSocialFillRow", () => ({ BrandSocialFillRow: () => null }));
 
-const { SectionPanel } = await import("./block-panels");
+const { SectionPanel, surfaceChangeProperties } = await import("./block-panels");
 
 function renderSectionPanel(properties: SectionBlock["properties"]) {
   const block: SectionBlock = { id: "sec_a1b2", type: "section", parentId: "root", childrenIds: [], properties };
@@ -63,5 +63,14 @@ describe("SectionPanel surface and spacing", () => {
     expect(optionIn({ markup, group: "Surface", label: "Ground" })).toContain('aria-pressed="false"');
     expect(optionIn({ markup, group: "Spacing", label: "Spacious" })).toContain('aria-pressed="true"');
     expect(optionIn({ markup, group: "Spacing", label: "Regular" })).toContain('aria-pressed="false"');
+  });
+});
+
+describe("choosing a surface", () => {
+  it("clears an explicit inner background for band and inverse, so the surface color shows", () => {
+    expect(surfaceChangeProperties("band")).toEqual({ surface: "band", innerBackgroundColor: undefined });
+    expect(surfaceChangeProperties("inverse")).toEqual({ surface: "inverse", innerBackgroundColor: undefined });
+    expect(surfaceChangeProperties("ground")).toEqual({ surface: undefined });
+    expect(Object.keys(surfaceChangeProperties("ground"))).not.toContain("innerBackgroundColor");
   });
 });
