@@ -1,9 +1,9 @@
-import type { CropFractions } from "./geometry";
+import type { CropFractions, ProxyCropPreset } from "./geometry";
 
 /*
-  The one client path for saving a crop: POST /api/library/crop-image cuts
-  the region out of the original on the server and returns the stored copy's
-  durable URL.
+  The one client path for saving a crop: POST /api/library/crop-image
+  returns the URL the email should show, either a signed image proxy URL
+  that crops on request or a baked copy in the library.
 */
 
 export type RequestImageCropResult = { isOk: true; url: string } | { isOk: false; message: string };
@@ -14,18 +14,20 @@ export async function requestImageCrop({
   sessionId,
   url,
   crop,
+  preset = null,
   fetchImpl = fetch,
 }: {
   sessionId: string;
   url: string;
   crop: CropFractions;
+  preset?: ProxyCropPreset | null;
   fetchImpl?: typeof fetch;
 }): Promise<RequestImageCropResult> {
   try {
     const response = await fetchImpl("/api/library/crop-image", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId, url, crop }),
+      body: JSON.stringify({ sessionId, url, crop, ...(preset === null ? {} : { preset }) }),
     });
     const payload = (await response.json().catch(() => null)) as
       | { isOk: true; url: string }

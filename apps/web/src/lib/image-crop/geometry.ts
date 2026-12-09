@@ -400,3 +400,38 @@ export function getActiveImageCrop(properties: { src: string; crop?: ImageCrop }
   const { crop } = properties;
   return crop !== undefined && crop.croppedSrc === properties.src ? crop : null;
 }
+
+/*
+  The ratio preset a crop exactly matches, or null. A preset is the largest
+  centered region of its ratio; a crop adjusted by hand stops being one.
+  The image proxy URL then says "1:1" instead of a rectangle.
+*/
+export const PROXY_CROP_PRESETS = ["1:1", "4:5", "4:3", "3:2", "16:9"] as const;
+
+export type ProxyCropPreset = (typeof PROXY_CROP_PRESETS)[number];
+
+export function findMatchingCropPreset({
+  fractions,
+  image,
+}: {
+  fractions: CropFractions;
+  image: ImageSize;
+}): ProxyCropPreset | null {
+  const tolerance = 0.0005;
+  for (const presetId of PROXY_CROP_PRESETS) {
+    const ratio = resolveCropRatio({ ratioId: presetId, image });
+    if (ratio === null) {
+      continue;
+    }
+    const presetFractions = toCropFractions({ rect: fitRatioWithin({ within: getFullCropRect(image), ratio }), image });
+    const isMatch =
+      Math.abs(presetFractions.x - fractions.x) < tolerance &&
+      Math.abs(presetFractions.y - fractions.y) < tolerance &&
+      Math.abs(presetFractions.width - fractions.width) < tolerance &&
+      Math.abs(presetFractions.height - fractions.height) < tolerance;
+    if (isMatch) {
+      return presetId;
+    }
+  }
+  return null;
+}
