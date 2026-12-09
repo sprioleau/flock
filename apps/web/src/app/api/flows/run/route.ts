@@ -95,7 +95,16 @@ export async function POST(request: Request) {
   }
   const { flowId, nodeId } = parsedBody.data;
   const convex = new ConvexHttpClient(convexUrl);
-  const flow = await convex.query(api.flows.getFlow, { flowKey: flowId });
+  /*
+    getFlow only answers the flow's owner, so ask as the signed-in person
+    (the auth token when there is one) with the cookie's session id as the
+    pre-auth fallback, the way readBrand below asks for the brand kit.
+  */
+  const sessionId = getSessionIdFromCookieHeader(request.headers.get("cookie"));
+  const flow = await fetchAuthQuery(api.flows.getFlow, {
+    flowKey: flowId,
+    ...(sessionId === null ? {} : { sessionId }),
+  }).catch(() => null);
   if (flow === null) {
     return errorResponse({ status: 404, error: "not_found", message: "This flow no longer exists." });
   }

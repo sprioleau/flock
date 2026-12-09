@@ -32,7 +32,6 @@ import {
 */
 
 const MAX_SCREENSHOTS = 4;
-const MAX_CANVASES_SCANNED = 25;
 
 /*
   ---------------------------------------------------------------------------
@@ -121,35 +120,35 @@ export interface ListedBrand {
   isActive: boolean;
   isStarterKit: boolean;
   /*
-    Null when the themes of this kit could not be read without changing
-    which kit is active (a kit that is neither active nor on any email).
+    Null only when the kit could not be read.
   */
   themes: Array<{ id: string; name: string }> | null;
   summary: string;
 }
 
 /*
-  The kit list has no theme variations, and no read-only query returns a kit
-  by id. The kits whose themes CAN be read without side effects are the
-  active one and the ones bound to the caller's emails.
+  The kit list has no theme variations, so each kit is read by id with the
+  read-only getBrandKitById (it changes nothing, so the active kit stays as
+  it is). A kit that cannot be read keeps themes null.
 */
-async function readKnownKits(caller: McpCaller): Promise<Map<string, BrandKit>> {
+async function readKits({
+  caller,
+  kitIds,
+}: {
+  caller: McpCaller;
+  kitIds: string[];
+}): Promise<Map<string, BrandKit>> {
   const known = new Map<string, BrandKit>();
-  const active = await caller.convex.query(api.brandKits.getActiveBrandKit, { sessionId: caller.sessionId });
-  if (active !== null) {
-    known.set(active.kitId, active as unknown as BrandKit);
-  }
-  const canvases = await caller.convex.query(api.canvases.listMyCanvases, {});
-  const resolved = await Promise.all(
-    canvases
-      .slice(0, MAX_CANVASES_SCANNED)
-      .map((canvas) =>
-        caller.convex.query(api.brandKits.getBrandKitForCanvas, { canvasId: canvas.canvasId }).catch(() => null),
-      ),
+  const kits = await Promise.all(
+    kitIds.map((kitId) =>
+      caller.convex
+        .query(api.brandKits.getBrandKitById, { sessionId: caller.sessionId, kitId: kitId as Id<"brandKits"> })
+        .catch(() => null),
+    ),
   );
-  for (const entry of resolved) {
-    if (entry !== null && !known.has(entry.kitId)) {
-      known.set(entry.kitId, entry.kit as unknown as BrandKit);
+  for (const kit of kits) {
+    if (kit !== null) {
+      known.set(kit.kitId, kit as unknown as BrandKit);
     }
   }
   return known;
@@ -164,7 +163,7 @@ export async function listBrands({
 }): Promise<ListedBrand[]> {
   await progress.step("brands.listing");
   const kits = await caller.convex.query(api.brandKits.listBrandKits, { sessionId: caller.sessionId });
-  const known = await readKnownKits(caller);
+  const known = await readKits({ caller, kitIds: kits.map((entry) => entry.kitId) });
   return kits.map((entry) => {
     const kit = known.get(entry.kitId);
     return {

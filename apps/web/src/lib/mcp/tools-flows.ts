@@ -1,6 +1,6 @@
 import "server-only";
 import sharp from "sharp";
-import type { CallToolResult } from "@modelcontextprotocol/server";
+import type { CallToolResult, ServerContext } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -29,8 +29,19 @@ import { resolveChatModel, selectChatProvider } from "@/app/api/chat/provider";
 import { runFlowNode, toFlowBrand, type FlowRunServices } from "@/app/api/flows/run/run-node";
 import type { McpCaller } from "./caller";
 import { silentProgress, type ToolProgress } from "./progress";
-import { createProgress, errorResult, type RegisterTools } from "./tool-kit";
-import { McpToolError } from "./tools";
+import { McpToolError } from "./errors";
+import {
+  createProgress,
+  decodeCursor,
+  errorResult,
+  IDEMPOTENCY_KEY_DESCRIPTION,
+  idempotencyKeySchema,
+  pageRows,
+  requireConfirmation,
+  withIdempotency,
+  type ConfirmationPreview,
+  type RegisterTools,
+} from "./tool-kit";
 
 /*
   Flows: Flock's visual composer. A flow is a graph of nodes (typed copy,
@@ -80,11 +91,11 @@ export interface LoadedFlow {
 export async function loadOwnedFlow(caller: McpCaller, flowId: string): Promise<LoadedFlow> {
   const flows = await caller.convex.query(api.flows.listMyFlows, { sessionId: caller.sessionId });
   if (!flows.some((flow) => flow.flowId === flowId)) {
-    throw new McpToolError(`No flow with id ${flowId}.`);
+    throw new McpToolError(`No flow with id ${flowId}.`, { code: "NOT_FOUND", next: "Call list_flows for your flow ids." });
   }
-  const flow = await caller.convex.query(api.flows.getFlow, { flowKey: flowId });
+  const flow = await caller.convex.query(api.flows.getFlow, { flowKey: flowId, sessionId: caller.sessionId });
   if (flow === null) {
-    throw new McpToolError(`No flow with id ${flowId}.`);
+    throw new McpToolError(`No flow with id ${flowId}.`, { code: "NOT_FOUND", next: "Call list_flows for your flow ids." });
   }
   return { flowId: flow.flowId, title: flow.title, graph: flow.graph as FlowGraph };
 }
@@ -177,13 +188,19 @@ export function planFlowRun({
   shouldReuseOutputs: boolean;
 }): { plan: string[]; estimate: RunCostEstimate } {
   if (nodeId !== null && findNode({ graph, nodeId }) === undefined) {
-    throw new McpToolError(`This flow has no node ${nodeId}.`);
+    throw new McpToolError(`This flow has no node ${nodeId}.`, {
+      code: "NOT_FOUND",
+      next: "Call get_flow for this flow's node ids.",
+    });
   }
   let plan: string[];
   try {
     plan = nodeId === null ? planRunAll(graph) : planRun({ graph, nodeId, shouldReuseOutputs });
   } catch {
-    throw new McpToolError("This flow has a loop, so it can't run.");
+    throw new McpToolError("This flow has a loop, so it can't run.", {
+      code: "CONFLICT",
+      next: "Call get_flow to find the wire that closes the loop, then remove it with edit_flow (disconnect).",
+    });
   }
   return { plan, estimate: estimatePlanCost({ graph, plan }) };
 }
@@ -297,32 +314,59 @@ export interface FlowEditOutcome {
   isArranged: boolean;
 }
 
+/*
+  What an edit that removes nodes would take away, named so the person can
+  say yes to it. Used for the confirmation preview.
+*/
+export async function describeNodeRemoval({
+  caller,
+  flowId,
+  actions,
+}: {
+  caller: McpCaller;
+  flowId: string;
+  actions: FlowEditAction[];
+}): Promise<ConfirmationPreview> {
+  const flow = await loadOwnedFlow(caller, flowId);
+  const ids = new Set(
+    actions
+      .filter((action) => action.name === "removeNodes")
+      .flatMap((action) => (Array.isArray(action.input.ids) ? action.input.ids.filter((id): id is string => typeof id === "string") : [])),
+  );
+  const nodes = flow.graph.nodes.filter((node) => ids.has(node.id));
+  const wireCount = flow.graph.edges.filter((edge) => ids.has(edge.source) || ids.has(edge.target)).length;
+  const names = nodes.map((node) => `${node.id} ${describeNodeName(node)}`);
+  const nodeText = nodes.length === 0 ? "no matching nodes" : `${nodes.length} node${nodes.length === 1 ? "" : "s"} (${names.join(", ")})`;
+  return {
+    description: `Edit "${flow.title}" and permanently remove ${nodeText} and ${wireCount} wire${wireCount === 1 ? "" : "s"} attached to ${nodes.length === 1 ? "it" : "them"}. This cannot be undone.`,
+    details: { flowId: flow.flowId, title: flow.title, removedNodes: names, removedWireCount: wireCount },
+  };
+}
+
 export async function editFlow({
   caller,
   flowId,
   title,
   actions,
-  isConfirmed,
   progress = silentProgress,
 }: {
   caller: McpCaller;
   flowId: string;
   title: string | null;
   actions: FlowEditAction[];
-  isConfirmed: boolean;
   progress?: ToolProgress;
 }): Promise<FlowEditOutcome> {
   const flow = await loadOwnedFlow(caller, flowId);
-  if (actions.some((action) => action.name === "removeNodes") && !isConfirmed) {
-    throw new McpToolError("removeNodes deletes nodes and their wires for good. Call again with confirm: true.");
-  }
   if (title === null && actions.length === 0) {
-    throw new McpToolError("Pass a title or at least one action.");
+    throw new McpToolError("Pass a title or at least one action.", {
+      code: "INVALID_INPUT",
+      next: "Call edit_flow again with a title, actions or both.",
+    });
   }
   progress.setTotal(actions.length + (title === null ? 0 : 1) + 1);
   if (title !== null) {
     await progress.step("flow.renaming");
-    await caller.convex.mutation(api.flows.renameFlow, { flowId: flow.flowId, title });
+    await caller.convex.mutation(api.flows.renameFlow, { flowId: flow.flowId, title, sessionId: caller.sessionId });
   }
 
   const createdIds: FlowEditOutcome["createdIds"] = [];
@@ -346,7 +390,12 @@ export async function editFlow({
     if (isUnplaced) {
       input = { ...input, position: { x: 0, y: 0 } };
     }
-    const result = await caller.convex.mutation(api.flows.dispatch, { flowId: flow.flowId, name: action.name, input });
+    const result = await caller.convex.mutation(api.flows.dispatch, {
+      flowId: flow.flowId,
+      name: action.name,
+      input,
+      sessionId: caller.sessionId,
+    });
     if (!result.isOk) {
       failure = { actionIndex: index, name: action.name, message: result.message };
       break;
@@ -368,7 +417,12 @@ export async function editFlow({
     const positions = layoutFlowGraph({ graph: updated.graph });
     const moves = Object.entries(positions).map(([id, position]) => ({ id, position }));
     if (moves.length > 0) {
-      await caller.convex.mutation(api.flows.dispatch, { flowId: flow.flowId, name: "moveNodes", input: { moves } });
+      await caller.convex.mutation(api.flows.dispatch, {
+        flowId: flow.flowId,
+        name: "moveNodes",
+        input: { moves },
+        sessionId: caller.sessionId,
+      });
     }
   }
   return { appliedCount, createdIds, failure, isArranged: shouldArrange };
@@ -463,27 +517,86 @@ export interface FlowStepResult {
   message: string | null;
 }
 
-export type RunFlowOutcome =
-  | { status: "needs_confirmation"; plan: string[]; estimate: RunCostEstimate; estimateText: string }
-  | {
-      status: "succeeded" | "failed";
-      plan: string[];
-      steps: FlowStepResult[];
-      creditsCharged: number;
-      remainingCredits: number | null;
-      /*
-        Results of the flow's end nodes (Outputs, or the last steps when
-        there are none) after the run.
-      */
-      results: { nodeId: string; name: string; items: FlowItem[] }[];
-    };
+export type RunFlowOutcome = {
+  status: "succeeded" | "failed";
+  plan: string[];
+  steps: FlowStepResult[];
+  creditsCharged: number;
+  remainingCredits: number | null;
+  /*
+    Results of the flow's end nodes (Outputs, or the last steps when
+    there are none) after the run.
+  */
+  results: { nodeId: string; name: string; items: FlowItem[] }[];
+};
 
+export interface FlowRunQuote {
+  flow: LoadedFlow;
+  plan: string[];
+  estimate: RunCostEstimate;
+  estimateText: string;
+}
+
+/*
+  What a run would do and cost, checked the way a run is checked, so a run
+  that cannot start is refused before anyone is asked to pay for it.
+*/
+export async function quoteFlowRun({
+  caller,
+  flowId,
+  nodeId,
+  shouldReuseOutputs,
+}: {
+  caller: McpCaller;
+  flowId: string;
+  nodeId: string | null;
+  shouldReuseOutputs: boolean;
+}): Promise<FlowRunQuote> {
+  const flow = await loadOwnedFlow(caller, flowId);
+  const { plan, estimate } = planFlowRun({ graph: flow.graph, nodeId, shouldReuseOutputs });
+  if (plan.length === 0) {
+    throw new McpToolError("Nothing to run yet. Write a Prompt or wire one into Generate image first.", {
+      code: "INVALID_INPUT",
+      next: "Call edit_flow to add or fill a Prompt or Generate image step, then run again.",
+    });
+  }
+  const overLimitId = estimate.overLimitNodeIds[0];
+  if (overLimitId !== undefined) {
+    const line = estimate.lines.find((candidate) => candidate.nodeId === overLimitId);
+    throw new McpToolError(
+      `Step ${overLimitId} would run ${line?.runs ?? "too many"} times, over the limit of 16. Switch some items off.`,
+      { code: "INVALID_INPUT", next: "Call edit_flow to cut the step's list or variables, then run again." },
+    );
+  }
+  return { flow, plan, estimate, estimateText: describeEstimate({ graph: flow.graph, estimate }) };
+}
+
+/*
+  The confirmation preview for a run that spends credits: each step with its
+  price, then the total.
+*/
+export function describeRunQuote(quote: FlowRunQuote): ConfirmationPreview {
+  return {
+    description: `Run flow "${quote.flow.title}" for ${quote.estimate.totalCredits} credit${quote.estimate.totalCredits === 1 ? "" : "s"}. ${quote.estimateText}`,
+    details: {
+      flowId: quote.flow.flowId,
+      plan: quote.plan,
+      totalRuns: quote.estimate.totalRuns,
+      totalCredits: quote.estimate.totalCredits,
+      lines: quote.estimate.lines,
+    },
+  };
+}
+
+/*
+  Runs the plan. The caller has already shown the price and got a yes when
+  it costs credits (requireConfirmation in the tool), so this goes ahead.
+*/
 export async function runFlow({
   caller,
   flowId,
   nodeId,
   shouldReuseOutputs,
-  isConfirmed,
   services = createMcpRunServices(caller),
   progress = silentProgress,
 }: {
@@ -491,34 +604,10 @@ export async function runFlow({
   flowId: string;
   nodeId: string | null;
   shouldReuseOutputs: boolean;
-  isConfirmed: boolean;
   services?: FlowRunServices;
   progress?: ToolProgress;
 }): Promise<RunFlowOutcome> {
-  const flow = await loadOwnedFlow(caller, flowId);
-  const { plan, estimate } = planFlowRun({ graph: flow.graph, nodeId, shouldReuseOutputs });
-  if (plan.length === 0) {
-    throw new McpToolError("Nothing to run yet. Write a Prompt or wire one into Generate image first.");
-  }
-  const overLimitId = estimate.overLimitNodeIds[0];
-  if (overLimitId !== undefined) {
-    const line = estimate.lines.find((candidate) => candidate.nodeId === overLimitId);
-    throw new McpToolError(
-      `Step ${overLimitId} would run ${line?.runs ?? "too many"} times, over the limit of 16. Switch some items off.`,
-    );
-  }
-  /*
-    The canvas asks before a plan that multiplies; an agent is asked before
-    any plan that spends credits, with the same line-by-line price.
-  */
-  if (estimate.totalCredits > 0 && !isConfirmed) {
-    return {
-      status: "needs_confirmation",
-      plan,
-      estimate,
-      estimateText: describeEstimate({ graph: flow.graph, estimate }),
-    };
-  }
+  const { flow, plan } = await quoteFlowRun({ caller, flowId, nodeId, shouldReuseOutputs });
 
   progress.setTotal(plan.length);
   const steps: FlowStepResult[] = [];
@@ -540,7 +629,7 @@ export async function runFlow({
           nodeId: stepNodeId,
           /*
             The person approved this call in their MCP client and, for a
-            plan that costs credits, after seeing its price (confirm).
+            plan that costs credits, after seeing its price (confirmationId).
           */
           caller: { kind: "agent", isApprovedByHuman: true },
           services,
@@ -631,7 +720,10 @@ export async function getFlowRuns({
       ? flow.graph.nodes.filter((node) => isRunnableKind(node.kind))
       : flow.graph.nodes.filter((node) => node.id === nodeId);
   if (nodeId !== null && nodes.length === 0) {
-    throw new McpToolError(`This flow has no node ${nodeId}.`);
+    throw new McpToolError(`This flow has no node ${nodeId}.`, {
+      code: "NOT_FOUND",
+      next: "Call get_flow for this flow's node ids.",
+    });
   }
   const records = await Promise.all(
     nodes.map(async (node): Promise<FlowRunRecord> => {
@@ -722,30 +814,203 @@ const NODE_GUIDE = [
   "Ports: an output port and an input port are named by type (text, image or brand) except router and output, which use items.",
 ].join(" ");
 
+/*
+  Run the flow and shape the reply: each step, the final outputs and image
+  previews of any picture they hold.
+*/
+async function executeFlowRun({
+  caller,
+  flowId,
+  nodeId,
+  shouldReuseOutputs,
+  origin,
+  ctx,
+}: {
+  caller: McpCaller;
+  flowId: string;
+  nodeId: string | null;
+  shouldReuseOutputs: boolean;
+  origin: string;
+  ctx: ServerContext;
+}): Promise<CallToolResult> {
+  const outcome = await runFlow({ caller, flowId, nodeId, shouldReuseOutputs, progress: createProgress(ctx) });
+  const stepLines = outcome.steps.map((step) =>
+    step.status === "failed"
+      ? `- ${step.nodeId} ${step.name}: failed. ${step.message ?? ""}`.trim()
+      : `- ${step.nodeId} ${step.name}: ${describeItems(step.items, MAX_TEXT_PREVIEW_CHARS)}${step.message === null ? "" : ` ${step.message}`}${step.isMockRun ? " (mock run)" : ""}`,
+  );
+  const resultLines = outcome.results.map(
+    (result) => `- ${result.nodeId} ${result.name}: ${describeItems(result.items, MAX_ITEM_CHARS)}`,
+  );
+  const summary = [
+    outcome.status === "succeeded"
+      ? `Ran ${outcome.steps.length} step${outcome.steps.length === 1 ? "" : "s"} for ${outcome.creditsCharged} credit${outcome.creditsCharged === 1 ? "" : "s"}.`
+      : `The run stopped at step ${outcome.steps.length} of ${outcome.plan.length} (${outcome.creditsCharged} credits spent).`,
+    outcome.remainingCredits === null ? null : `${outcome.remainingCredits} credits left.`,
+    "Steps:",
+    ...stepLines,
+    resultLines.length === 0 ? null : "Results:",
+    ...resultLines,
+    `Open it in Flock: ${buildFlowUrl({ origin, flowId })}`,
+  ]
+    .filter((line) => line !== null)
+    .join("\n");
+  const imageUrls = outcome.results.flatMap((result) =>
+    result.items.map((item) => item.value).filter((value) => isImageUrl(value)),
+  );
+  const images = imageUrls.length === 0 ? [] : await fetchImageBlocks(imageUrls);
+  return {
+    ...(outcome.status === "failed" ? { isError: true } : {}),
+    content: [{ type: "text", text: summary }, ...images],
+    structuredContent: {
+      summary,
+      status: outcome.status,
+      creditsCharged: outcome.creditsCharged,
+      remainingCredits: outcome.remainingCredits,
+      steps: outcome.steps.map((step) => ({ ...step, items: capItems(step.items) ?? [] })),
+      results: outcome.results.map((result) => ({ ...result, items: capItems(result.items) ?? [] })),
+    },
+  };
+}
+
+/*
+  ---------------------------------------------------------------------------
+  Deleting
+  ---------------------------------------------------------------------------
+*/
+
+export async function describeFlowDeletion({
+  caller,
+  flowId,
+}: {
+  caller: McpCaller;
+  flowId: string;
+}): Promise<ConfirmationPreview> {
+  const flow = await loadOwnedFlow(caller, flowId);
+  const nodeCount = flow.graph.nodes.length;
+  return {
+    description: `Permanently delete the flow "${flow.title}" (${nodeCount} node${nodeCount === 1 ? "" : "s"}) and its run history. This cannot be undone. Images it made stay in your library.`,
+    details: { flowId: flow.flowId, title: flow.title, nodeCount },
+  };
+}
+
+/*
+  Owner-checked twice: here (so someone else's id reads as not found) and in
+  the deleteFlow mutation. A flow with a very long run history takes more
+  than one call; this repeats until Convex says it is gone.
+*/
+export async function deleteFlow({
+  caller,
+  flowId,
+}: {
+  caller: McpCaller;
+  flowId: string;
+}): Promise<{ flowId: string; title: string; nodeCount: number }> {
+  const flow = await loadOwnedFlow(caller, flowId);
+  for (let round = 0; round < MAX_DELETE_ROUNDS; round += 1) {
+    const result = await caller.convex.mutation(api.flows.deleteFlow, {
+      flowId: flow.flowId,
+      sessionId: caller.sessionId,
+    });
+    if (result.isComplete) {
+      return { flowId: flow.flowId, title: flow.title, nodeCount: flow.graph.nodes.length };
+    }
+  }
+  throw new McpToolError("Flock removed part of that flow's run history but could not finish deleting it.", {
+    code: "UPSTREAM_FAILED",
+    next: "Call delete_flow again to finish; it is safe to repeat.",
+  });
+}
+
+const DEFAULT_FLOW_LIMIT = 20;
+const MAX_FLOW_LIMIT = 50;
+const MAX_DELETE_ROUNDS = 20;
+
+const confirmationIdSchema = z
+  .string()
+  .min(1)
+  .max(100)
+  .optional()
+  .describe("From the confirmation_required result of the first call. Leave out on the first call.");
+
+const flowItemSchema = z.object({ value: z.string(), label: z.string().optional() });
+
+export const listFlowsOutputSchema = z.object({
+  summary: z.string(),
+  totalFlows: z.number().int(),
+  nextCursor: z.string().nullable(),
+  flows: z.array(
+    z.object({ flowId: z.string(), title: z.string(), updatedAt: z.string(), editorUrl: z.string() }),
+  ),
+});
+
+export const getFlowRunOutputSchema = z.object({
+  summary: z.string(),
+  flowId: z.string(),
+  steps: z.array(
+    z.object({
+      nodeId: z.string(),
+      name: z.string(),
+      lastRun: z
+        .object({
+          status: z.enum(["succeeded", "failed"]),
+          ranAt: z.string(),
+          modelId: z.string(),
+          isMockRun: z.boolean(),
+          creditCost: z.number(),
+          errorMessage: z.string().nullable(),
+          resolvedPrompt: z.string(),
+        })
+        .nullable(),
+      output: z.array(flowItemSchema).nullable(),
+    }),
+  ),
+});
+
 export const registerFlowTools: RegisterTools = ({ server, caller, origin }) => {
   server.registerTool(
     "list_flows",
     {
       title: "List flows",
       description:
-        "List the person's flows in Flock's visual composer, newest first, with ids and editor links. A flow wires copy, images and the brand into model steps that write copy or make images.",
-      inputSchema: z.object({}),
+        "List the person's flows in Flock's visual composer, newest first, with ids and editor links. A flow wires copy, images and the brand into model steps that write copy or make images. When nextCursor is not null there are more: pass it as cursor to get the next page.",
+      inputSchema: z.object({
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_FLOW_LIMIT)
+          .optional()
+          .describe(`How many flows to return. Default ${DEFAULT_FLOW_LIMIT}, at most ${MAX_FLOW_LIMIT}.`),
+        cursor: z
+          .string()
+          .max(500)
+          .optional()
+          .describe("The nextCursor of the previous page, unchanged. Leave out for the first page."),
+      }),
+      outputSchema: listFlowsOutputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async () => {
+    async ({ limit, cursor }) => {
       try {
+        const filters = {};
+        const offset = decodeCursor({ tool: "list_flows", cursor, filters });
         const flows = await caller.convex.query(api.flows.listMyFlows, { sessionId: caller.sessionId });
-        const rows = flows.map((flow) => ({
+        const { page, nextCursor } = pageRows({ rows: flows, offset, limit: limit ?? DEFAULT_FLOW_LIMIT, filters });
+        const rows = page.map((flow) => ({
           flowId: flow.flowId,
           title: flow.title,
           updatedAt: new Date(flow.updatedAtMs).toISOString(),
           editorUrl: buildFlowUrl({ origin, flowId: flow.flowId }),
         }));
         const summary =
-          rows.length === 0
+          flows.length === 0
             ? "No flows yet. Make one with create_flow."
-            : `${rows.length} flow${rows.length === 1 ? "" : "s"}:\n${rows.map((row) => `- ${row.title} (id ${row.flowId}), updated ${row.updatedAt}`).join("\n")}`;
-        return { content: [{ type: "text", text: summary }], structuredContent: { summary, flows: rows } };
+            : `Showing ${rows.length} of ${flows.length} flow${flows.length === 1 ? "" : "s"}${offset > 0 ? ` from number ${offset + 1}` : ""}:\n${rows.map((row) => `- ${row.title} (id ${row.flowId}), updated ${row.updatedAt}`).join("\n")}${nextCursor === null ? "" : `\nMore: pass cursor "${nextCursor}" for the next page.`}`;
+        return {
+          content: [{ type: "text", text: summary }],
+          structuredContent: { summary, totalFlows: flows.length, nextCursor, flows: rows },
+        };
       } catch (error) {
         return errorResult(error);
       }
@@ -790,23 +1055,30 @@ export const registerFlowTools: RegisterTools = ({ server, caller, origin }) => 
           .enum(FLOW_RECIPES.map((recipe) => recipe.id) as [string, ...string[]])
           .optional()
           .describe("A gallery recipe to start from."),
+        idempotencyKey: idempotencyKeySchema.optional().describe(IDEMPOTENCY_KEY_DESCRIPTION),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    async ({ title, recipeId }) => {
-      try {
-        const flowId = await caller.convex.mutation(api.flows.createFlow, {
-          sessionId: caller.sessionId,
-          ...(title === undefined ? {} : { title }),
-          ...(recipeId === undefined ? {} : { recipeId }),
-        });
-        const view = describeFlow({ flow: await loadOwnedFlow(caller, flowId), origin });
-        const summary = `Created the flow.\n${view.outline}`;
-        return { content: [{ type: "text", text: summary }], structuredContent: { summary, ...view } };
-      } catch (error) {
-        return errorResult(error);
-      }
-    },
+    async ({ title, recipeId, idempotencyKey }) =>
+      withIdempotency({
+        caller,
+        tool: "create_flow",
+        key: idempotencyKey,
+        run: async () => {
+          try {
+            const flowId = await caller.convex.mutation(api.flows.createFlow, {
+              sessionId: caller.sessionId,
+              ...(title === undefined ? {} : { title }),
+              ...(recipeId === undefined ? {} : { recipeId }),
+            });
+            const view = describeFlow({ flow: await loadOwnedFlow(caller, flowId), origin });
+            const summary = `Created the flow.\n${view.outline}`;
+            return { content: [{ type: "text", text: summary }], structuredContent: { summary, ...view } };
+          } catch (error) {
+            return errorResult(error);
+          }
+        },
+      }),
   );
 
   server.registerTool(
@@ -818,7 +1090,7 @@ export const registerFlowTools: RegisterTools = ({ server, caller, origin }) => 
         `Actions (name and input): ${EDIT_ACTION_NAMES.map((name) => `${name}: ${FLOW_ACTIONS[name].description}`).join(" ")}`,
         "Input shapes: addNode { id?, kind, position?, data? } (give your own id to wire it later in the same call; leave out position and the flow is arranged into columns);",
         "updateNodeData { id, data } replaces the whole data, so send every field; connect { source, sourceHandle, target, targetHandle };",
-        "renameNode { id, title }; setBypass { id, isBypassed }; disconnect { ids } (edge ids from get_flow); removeNodes { ids } needs confirm: true.",
+        "renameNode { id, title }; setBypass { id, isBypassed }; disconnect { ids } (edge ids from get_flow); removeNodes { ids } is permanent, so the first call removes nothing and returns confirmation_required with a preview and a confirmationId: show it to the person, then call again with the same arguments and that confirmationId.",
         NODE_GUIDE,
         "Stops at the first refused action; earlier ones stay applied.",
       ].join(" "),
@@ -834,18 +1106,35 @@ export const registerFlowTools: RegisterTools = ({ server, caller, origin }) => 
           )
           .max(MAX_ACTIONS_PER_EDIT)
           .optional(),
-        confirm: z.boolean().optional().describe("Required when actions include removeNodes."),
+        confirmationId: confirmationIdSchema,
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
-    async ({ flowId, title, actions, confirm }, ctx) => {
+    async ({ flowId, title, actions, confirmationId }, ctx) => {
       try {
+        if (title === undefined && (actions ?? []).length === 0) {
+          throw new McpToolError("Pass a title or at least one action.", {
+            code: "INVALID_INPUT",
+            next: "Call edit_flow again with a title, actions or both.",
+          });
+        }
+        if ((actions ?? []).some((action) => action.name === "removeNodes")) {
+          const pending = await requireConfirmation({
+            caller,
+            tool: "edit_flow",
+            args: { flowId, title, actions },
+            confirmationId,
+            describe: () => describeNodeRemoval({ caller, flowId, actions: actions ?? [] }),
+          });
+          if (pending !== null) {
+            return pending;
+          }
+        }
         const outcome = await editFlow({
           caller,
           flowId,
           title: title ?? null,
           actions: actions ?? [],
-          isConfirmed: confirm === true,
           progress: createProgress(ctx),
         });
         const view = describeFlow({ flow: await loadOwnedFlow(caller, flowId), origin });
@@ -882,7 +1171,7 @@ export const registerFlowTools: RegisterTools = ({ server, caller, origin }) => 
       description: [
         "Run the whole flow (every step that leads to an end, upstream first), or with nodeId only the steps that feed that node and the node itself.",
         `Steps run on Flock's servers exactly as the canvas's Run button does. Prompt costs ${FLOW_RUN_CREDIT_COST.prompt} credit per run and Generate image ${FLOW_RUN_CREDIT_COST.generate} per image; edits are free.`,
-        "If the run costs credits and confirm is not true, nothing runs: you get the price line by line. Show it to the person and call again with confirm: true once they agree.",
+        "A run that costs credits takes two steps: the first call runs nothing and returns confirmation_required with the price step by step and a confirmationId. Show it to the person, then call again with the same arguments and that confirmationId. A run that costs nothing starts at once.",
         "Stops at the first step that fails. Returns each step's results and the flow's final outputs, with image previews.",
       ].join(" "),
       inputSchema: z.object({
@@ -892,71 +1181,58 @@ export const registerFlowTools: RegisterTools = ({ server, caller, origin }) => 
           .boolean()
           .optional()
           .describe("With nodeId, keep upstream steps that already have a result instead of running them again."),
-        confirm: z.boolean().optional().describe("Set after the person agreed to the price."),
+        confirmationId: confirmationIdSchema,
+        idempotencyKey: idempotencyKeySchema.optional().describe(IDEMPOTENCY_KEY_DESCRIPTION),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    async ({ flowId, nodeId, shouldReuseOutputs, confirm }, ctx) => {
+    async ({ flowId, nodeId, shouldReuseOutputs, confirmationId, idempotencyKey }, ctx) => {
       try {
-        const outcome = await runFlow({
-          caller,
-          flowId,
-          nodeId: nodeId ?? null,
-          shouldReuseOutputs: shouldReuseOutputs === true,
-          isConfirmed: confirm === true,
-          progress: createProgress(ctx),
-        });
-        if (outcome.status === "needs_confirmation") {
-          const summary = `Nothing ran yet. This run costs ${outcome.estimate.totalCredits} credits: ${outcome.estimateText} Ask the person, then call run_flow again with confirm: true.`;
-          return {
-            content: [{ type: "text", text: summary }],
-            structuredContent: {
-              summary,
-              status: outcome.status,
-              plan: outcome.plan,
-              totalRuns: outcome.estimate.totalRuns,
-              totalCredits: outcome.estimate.totalCredits,
-              lines: outcome.estimate.lines,
-            },
-          };
+        const reuse = shouldReuseOutputs === true;
+        const quote = await quoteFlowRun({ caller, flowId, nodeId: nodeId ?? null, shouldReuseOutputs: reuse });
+        const isPaid = quote.estimate.totalCredits > 0;
+        const confirmationArgs = { flowId, nodeId, shouldReuseOutputs, idempotencyKey };
+        /*
+          The price preview is never stored under the idempotencyKey: only
+          the confirmed run is, so the second call is not answered with the
+          first call's quote.
+        */
+        if (isPaid && confirmationId === undefined) {
+          const preview = await requireConfirmation({
+            caller,
+            tool: "run_flow",
+            args: confirmationArgs,
+            confirmationId,
+            describe: async () => describeRunQuote(quote),
+          });
+          if (preview !== null) {
+            return preview;
+          }
         }
-        const stepLines = outcome.steps.map((step) =>
-          step.status === "failed"
-            ? `- ${step.nodeId} ${step.name}: failed. ${step.message ?? ""}`.trim()
-            : `- ${step.nodeId} ${step.name}: ${describeItems(step.items, MAX_TEXT_PREVIEW_CHARS)}${step.message === null ? "" : ` ${step.message}`}${step.isMockRun ? " (mock run)" : ""}`,
-        );
-        const resultLines = outcome.results.map(
-          (result) => `- ${result.nodeId} ${result.name}: ${describeItems(result.items, MAX_ITEM_CHARS)}`,
-        );
-        const summary = [
-          outcome.status === "succeeded"
-            ? `Ran ${outcome.steps.length} step${outcome.steps.length === 1 ? "" : "s"} for ${outcome.creditsCharged} credit${outcome.creditsCharged === 1 ? "" : "s"}.`
-            : `The run stopped at step ${outcome.steps.length} of ${outcome.plan.length} (${outcome.creditsCharged} credits spent).`,
-          outcome.remainingCredits === null ? null : `${outcome.remainingCredits} credits left.`,
-          "Steps:",
-          ...stepLines,
-          resultLines.length === 0 ? null : "Results:",
-          ...resultLines,
-          `Open it in Flock: ${buildFlowUrl({ origin, flowId })}`,
-        ]
-          .filter((line) => line !== null)
-          .join("\n");
-        const imageUrls = outcome.results.flatMap((result) =>
-          result.items.map((item) => item.value).filter((value) => isImageUrl(value)),
-        );
-        const images = imageUrls.length === 0 ? [] : await fetchImageBlocks(imageUrls);
-        return {
-          ...(outcome.status === "failed" ? { isError: true } : {}),
-          content: [{ type: "text", text: summary }, ...images],
-          structuredContent: {
-            summary,
-            status: outcome.status,
-            creditsCharged: outcome.creditsCharged,
-            remainingCredits: outcome.remainingCredits,
-            steps: outcome.steps.map((step) => ({ ...step, items: capItems(step.items) ?? [] })),
-            results: outcome.results.map((result) => ({ ...result, items: capItems(result.items) ?? [] })),
+        return await withIdempotency({
+          caller,
+          tool: "run_flow",
+          key: idempotencyKey,
+          run: async () => {
+            try {
+              if (isPaid) {
+                const pending = await requireConfirmation({
+                  caller,
+                  tool: "run_flow",
+                  args: confirmationArgs,
+                  confirmationId,
+                  describe: async () => describeRunQuote(quote),
+                });
+                if (pending !== null) {
+                  return pending;
+                }
+              }
+              return await executeFlowRun({ caller, flowId, nodeId: nodeId ?? null, shouldReuseOutputs: reuse, origin, ctx });
+            } catch (error) {
+              return errorResult(error);
+            }
           },
-        };
+        });
       } catch (error) {
         return errorResult(error);
       }
@@ -973,6 +1249,7 @@ export const registerFlowTools: RegisterTools = ({ server, caller, origin }) => 
         flowId: flowIdSchema,
         nodeId: z.string().min(1).optional().describe("One step. Default: every step that runs."),
       }),
+      outputSchema: getFlowRunOutputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ flowId, nodeId }) => {
@@ -991,6 +1268,39 @@ export const registerFlowTools: RegisterTools = ({ server, caller, origin }) => 
             ? `Flow "${flow.title}" has no steps that run.`
             : `Latest runs in "${flow.title}":\n${lines.join("\n")}`;
         return { content: [{ type: "text", text: summary }], structuredContent: { summary, flowId: flow.flowId, steps: records } };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "delete_flow",
+    {
+      title: "Delete a flow",
+      description:
+        "Permanently delete a flow with all of its nodes and its run history. This cannot be undone. Images the flow made stay in the person's library. Two steps: the first call deletes nothing and returns confirmation_required with a preview and a confirmationId; show it to the person, then call again with the same arguments and that confirmationId.",
+      inputSchema: z.object({
+        flowId: flowIdSchema,
+        confirmationId: confirmationIdSchema,
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ flowId, confirmationId }) => {
+      try {
+        const pending = await requireConfirmation({
+          caller,
+          tool: "delete_flow",
+          args: { flowId },
+          confirmationId,
+          describe: () => describeFlowDeletion({ caller, flowId }),
+        });
+        if (pending !== null) {
+          return pending;
+        }
+        const result = await deleteFlow({ caller, flowId });
+        const summary = `Deleted the flow "${result.title}" with its ${result.nodeCount} node${result.nodeCount === 1 ? "" : "s"} and run history.`;
+        return { content: [{ type: "text", text: summary }], structuredContent: { summary, ...result } };
       } catch (error) {
         return errorResult(error);
       }

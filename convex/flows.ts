@@ -21,8 +21,11 @@ import { resolveOwnerId, resolveOwnerIdOrNull } from "./authIdentity";
   @flock/flows, so the canvas, the agent's MCP tools and any CLI share one
   set of rules (port types, loops, approval for agent runs).
 
-  Access follows the canvas model (convex/canvases.ts): the flow id is the
-  capability and ownership is only for listing.
+  Access: listing, reading, renaming, editing and deleting a flow all
+  check ownership (assertFlowOwner), resolved the way convex/canvases.ts
+  resolves it: the verified identity when there is one, else the client's
+  `sessionId` as the pre-auth fallback key. The one exception is recordRun,
+  a server-to-server write; see the note on it below.
 */
 
 const MAX_NODES_PER_FLOW = 200;
@@ -93,6 +96,52 @@ function toFlowEdge(row: Doc<"flowEdges">): FlowEdge {
     targetHandle: row.targetHandle,
     portType: row.portType,
   };
+}
+
+/*
+  The flow when the caller owns it, else null. Owner resolution is the same
+  call convex/canvases.ts uses (resolveOwnerIdOrNull), so the same person is
+  recognised in both places. A flow's `sessionId` column holds the owner id
+  written by createFlow.
+*/
+async function findOwnedFlow({
+  ctx,
+  flowId,
+  claimedSessionId,
+}: {
+  ctx: QueryCtx;
+  flowId: Id<"flows">;
+  claimedSessionId: string | undefined;
+}): Promise<Doc<"flows"> | null> {
+  const ownerId = await resolveOwnerIdOrNull(ctx, { claimedSessionId });
+  if (ownerId === null || ownerId.length === 0) {
+    return null;
+  }
+  const flow = await ctx.db.get(flowId);
+  if (flow === null || flow.sessionId !== ownerId) {
+    return null;
+  }
+  return flow;
+}
+
+/*
+  Throw unless the caller owns this flow. One message for "not yours" and
+  "gone", so the refusal cannot be used to probe which flow ids exist.
+*/
+async function assertFlowOwner({
+  ctx,
+  flowId,
+  claimedSessionId,
+}: {
+  ctx: QueryCtx;
+  flowId: Id<"flows">;
+  claimedSessionId: string | undefined;
+}): Promise<Doc<"flows">> {
+  const flow = await findOwnedFlow({ ctx, flowId, claimedSessionId });
+  if (flow === null) {
+    throw new ConvexError("This flow no longer exists.");
+  }
+  return flow;
 }
 
 async function loadGraph({ ctx, flowId }: { ctx: QueryCtx; flowId: Id<"flows"> }): Promise<FlowGraph> {
@@ -225,7 +274,14 @@ export const listMyFlows = query({
 });
 
 export const getFlow = query({
-  args: { flowKey: v.string() },
+  args: {
+    flowKey: v.string(),
+    /*
+      Pre-auth fallback key only; a verified identity always wins. Without
+      an owner the answer is null, the same as a flow that does not exist.
+    */
+    sessionId: v.optional(v.string()),
+  },
   returns: v.union(
     v.null(),
     v.object({
@@ -239,7 +295,7 @@ export const getFlow = query({
     if (flowId === null) {
       return null;
     }
-    const flow = await ctx.db.get(flowId);
+    const flow = await findOwnedFlow({ ctx, flowId, claimedSessionId: args.sessionId });
     if (flow === null) {
       return null;
     }
@@ -253,16 +309,21 @@ export const getFlow = query({
   dispatches `runNode` itself before doing any work.
 */
 export const dispatch = mutation({
-  args: { flowId: v.id("flows"), name: v.string(), input: v.any() },
+  args: {
+    flowId: v.id("flows"),
+    name: v.string(),
+    input: v.any(),
+    /*
+      Pre-auth fallback key only; a verified identity always wins.
+    */
+    sessionId: v.optional(v.string()),
+  },
   returns: v.union(
     v.object({ isOk: v.literal(true) }),
     v.object({ isOk: v.literal(false), code: v.string(), message: v.string() }),
   ),
   handler: async (ctx, args) => {
-    const flow = await ctx.db.get(args.flowId);
-    if (flow === null) {
-      throw new ConvexError("This flow no longer exists.");
-    }
+    await assertFlowOwner({ ctx, flowId: args.flowId, claimedSessionId: args.sessionId });
     if (isFlowActionName(args.name) && FLOW_ACTIONS[args.name].isRun === true) {
       return { isOk: false as const, code: "refused", message: "Runs go through the run endpoint." };
     }
@@ -281,9 +342,17 @@ export const dispatch = mutation({
 });
 
 export const renameFlow = mutation({
-  args: { flowId: v.id("flows"), title: v.string() },
+  args: {
+    flowId: v.id("flows"),
+    title: v.string(),
+    /*
+      Pre-auth fallback key only; a verified identity always wins.
+    */
+    sessionId: v.optional(v.string()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
+    await assertFlowOwner({ ctx, flowId: args.flowId, claimedSessionId: args.sessionId });
     const title = args.title.trim().slice(0, 120);
     if (title.length === 0) {
       return null;
@@ -294,8 +363,17 @@ export const renameFlow = mutation({
 });
 
 /*
-  Written by /api/flows/run after the model answers. A failed run keeps the
-  node's previous output so one bad call never erases good work.
+  Written by /api/flows/run, the MCP run_flow tool and the image and edit
+  runners after the model answers. A failed run keeps the node's previous
+  output so one bad call never erases good work.
+
+  NOT OWNER-CHECKED, ON PURPOSE. The canvas's run route calls this through a
+  bare ConvexHttpClient that carries no token (app/api/flows/run/route.ts),
+  and it has already proved ownership by reading the flow with getFlow, which
+  is owner-checked. A check here would see no identity and a cookie UUID that
+  no longer matches the owner once auth is on, and every canvas run would
+  fail to save its result. To close it, teach that route to pass an
+  authenticated client into runFlowNode, then add assertFlowOwner here.
 */
 export const recordRun = mutation({
   args: {
@@ -367,5 +445,59 @@ export const getLatestRun = query({
       createdAtMs: row.createdAtMs,
       ...(row.errorMessage === undefined ? {} : { errorMessage: row.errorMessage }),
     };
+  },
+});
+
+/*
+  Delete a flow with its nodes, edges and run records. The owner only (see
+  assertFlowOwner). A flow is small (at most MAX_NODES_PER_FLOW nodes and
+  MAX_EDGES_PER_FLOW edges) but its run history grows with every press of
+  Run, so runs go in batches and a call that runs out of room says so with
+  isComplete false; the caller simply calls again.
+*/
+const MAX_RUN_ROWS_DELETED_PER_CALL = 2000;
+
+export const deleteFlow = mutation({
+  args: {
+    flowId: v.id("flows"),
+    /*
+      Pre-auth fallback key only; a verified identity always wins.
+    */
+    sessionId: v.optional(v.string()),
+  },
+  returns: v.object({ isComplete: v.boolean(), deletedNodeCount: v.number(), deletedRunCount: v.number() }),
+  handler: async (ctx, args) => {
+    await assertFlowOwner({ ctx, flowId: args.flowId, claimedSessionId: args.sessionId });
+    const runRows = await ctx.db
+      .query("flowRuns")
+      .withIndex("by_flowId_nodeId", (q) => q.eq("flowId", args.flowId))
+      .take(MAX_RUN_ROWS_DELETED_PER_CALL + 1);
+    const isRunBatchFull = runRows.length > MAX_RUN_ROWS_DELETED_PER_CALL;
+    const runsToDelete = runRows.slice(0, MAX_RUN_ROWS_DELETED_PER_CALL);
+    for (const row of runsToDelete) {
+      await ctx.db.delete(row._id);
+    }
+    if (isRunBatchFull) {
+      /*
+        The flow stays, with its graph, so the next call can finish.
+      */
+      return { isComplete: false, deletedNodeCount: 0, deletedRunCount: runsToDelete.length };
+    }
+    const nodeRows = await ctx.db
+      .query("flowNodes")
+      .withIndex("by_flowId_nodeId", (q) => q.eq("flowId", args.flowId))
+      .take(MAX_NODES_PER_FLOW + 1);
+    for (const row of nodeRows) {
+      await ctx.db.delete(row._id);
+    }
+    const edgeRows = await ctx.db
+      .query("flowEdges")
+      .withIndex("by_flowId_edgeId", (q) => q.eq("flowId", args.flowId))
+      .take(MAX_EDGES_PER_FLOW + 1);
+    for (const row of edgeRows) {
+      await ctx.db.delete(row._id);
+    }
+    await ctx.db.delete(args.flowId);
+    return { isComplete: true, deletedNodeCount: nodeRows.length, deletedRunCount: runsToDelete.length };
   },
 });

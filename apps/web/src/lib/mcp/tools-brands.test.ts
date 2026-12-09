@@ -46,6 +46,10 @@ function createFakeCaller({
       { kitId: "kitB", name: "Other", isStarterKit: false, isActive: false },
     ],
     "brandKits:getActiveBrandKit": () => kit,
+    "brandKits:getBrandKitById": (args) =>
+      args.kitId === "kitA"
+        ? kit
+        : { ...kit, kitId: "kitB", name: "Other", variations: [{ id: "forest", name: "Forest", globals: {} }] },
     "brandKits:getBrandKitForCanvas": () => ({ kitId: "kitA", source: "binding", kit }),
     "documents:listDocumentsByCanvas": () => [
       { _id: "doc1", name: "Draft 1" },
@@ -126,13 +130,14 @@ describe("use_brand", () => {
 });
 
 describe("list_brands", () => {
-  it("reads themes only for kits it can read without changing the active kit", async () => {
+  it("shows the themes of every kit, including one that is neither active nor on an email, without writing", async () => {
     const { caller, mutations } = createFakeCaller();
     const brands = await listBrands({ caller });
     expect(brands.find((brand) => brand.brandKitId === "kitA")?.themes).toEqual([
       { id: "sand", name: "Sand" },
       { id: "midnight", name: "Midnight" },
     ]);
+    expect(brands.find((brand) => brand.brandKitId === "kitB")?.themes).toEqual([{ id: "forest", name: "Forest" }]);
     expect(mutations).toEqual([]);
   });
 });

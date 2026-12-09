@@ -924,6 +924,45 @@ describe("buildComposedDrafts", () => {
 });
 
 /*
+  A section the composer ADDED to make the email whole (a header, a footer or
+  a body) has no params to fill it from, so it is dropped when the plan has no
+  copy for it. That is not a section the caller lost, and reporting it made a
+  one-section plan say "2 sections were left out".
+*/
+describe("dropped sections are only the ones the caller asked for", () => {
+  function compose(sections: NonNullable<CreateDraftCommand["drafts"]>[number]["sections"]) {
+    const [composed] = buildComposedDrafts({
+      sourceDoc: createEmptyDocument(),
+      command: { type: "createDraft", count: 1, shouldInheritTheme: false, drafts: [{ sections }] },
+      shouldCarryOverSourceCopy: false,
+      random: createSeededRandom(5),
+    });
+    return composed!.composition;
+  }
+
+  it("reports nothing dropped for a single filled hero, though a header and footer were added and left empty", () => {
+    const composition = compose([
+      {
+        templateId: "hero",
+        params: { headline: "Spring sale", body: "Two days only.", ctaLabel: "Shop now", ctaHref: "https://example.com" },
+      },
+    ]);
+    expect(composition).toMatchObject({ plannedSectionCount: 1, droppedSectionCount: 0, substitutedSectionCount: 0 });
+  });
+
+  it("still counts a section the caller named that had no usable copy", () => {
+    const composition = compose([
+      {
+        templateId: "hero",
+        params: { headline: "Spring sale", body: "Two days only.", ctaLabel: "Shop now", ctaHref: "https://example.com" },
+      },
+      { templateId: "feature-list", params: { features: [] } },
+    ]);
+    expect(composition).toMatchObject({ plannedSectionCount: 1, droppedSectionCount: 1 });
+  });
+});
+
+/*
   THE REPORTED DEFECT, at the composer's own level.
 
   "create a new draft based on my portfolio website" fetched the site and then
@@ -1328,10 +1367,10 @@ describe("substitution and drop", () => {
     expect(composed.composition.substitutedSectionCount).toBe(1);
     /*
       Structural repair adds a header and a body hero to a footer-only plan,
-      and there is no content for either — so the substitution and the drop
-      path are both exercised by the same one-section plan.
+      and there is no content for either. The caller asked for neither, so
+      neither counts as a section that was left out.
     */
-    expect(composed.composition.droppedSectionCount).toBe(2);
+    expect(composed.composition.droppedSectionCount).toBe(0);
   });
 
   it("swaps a feature list with no features for the article its prose does fit", () => {
