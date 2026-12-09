@@ -1,0 +1,480 @@
+import "server-only";
+import { renderToHTML } from "@flock/email-sdk";
+import { z } from "zod";
+import { api } from "@convex/_generated/api";
+import type { CallToolResult } from "@modelcontextprotocol/server";
+import type { McpCaller } from "./caller";
+import { silentProgress, type ToolProgress } from "./progress";
+import { createProgress, errorResult, screenshotBlocks, type RegisterTools } from "./tool-kit";
+import { buildEditorUrl, loadOwnedDraft, McpToolError, previewDraft, type DraftPreview } from "./tools";
+
+/*
+  Your emails: find, rename, copy, delete and export what the caller already
+  has in Flock. An "email" is a canvas and a "draft" is a document on it.
+
+  Several of the Convex functions used here (renameDocument,
+  duplicateDocument, deleteDocument, listDocumentsByCanvas) do not check who
+  the caller is, because in the editor a document id is a capability. An MCP
+  tool must not treat it that way, so every id goes through
+  assertOwnedCanvas or assertOwnedDraft first, and someone else's id reads
+  as "not found".
+*/
+
+const DEFAULT_LIST_LIMIT = 20;
+const MAX_LIST_LIMIT = 50;
+const MAX_NAME_LENGTH = 80;
+
+export interface LibraryDraft {
+  documentId: string;
+  name: string;
+  updatedAt: string;
+  editorUrl: string;
+}
+
+export interface LibraryEmail {
+  canvasId: string;
+  name: string;
+  updatedAt: string;
+  draftCount: number;
+  drafts: LibraryDraft[];
+}
+
+function toIso(ms: number): string {
+  return new Date(ms).toISOString();
+}
+
+function cleanName(name: string, what: string): string {
+  const trimmed = name.trim();
+  if (trimmed.length === 0) {
+    throw new McpToolError(`The ${what} name cannot be blank.`);
+  }
+  return trimmed.slice(0, MAX_NAME_LENGTH);
+}
+
+async function listOwnedCanvases(caller: McpCaller) {
+  return caller.convex.query(api.canvases.listMyCanvases, {});
+}
+
+/*
+  The canvas must be one of the caller's own. Returns its listing entry.
+*/
+export async function assertOwnedCanvas(caller: McpCaller, canvasKey: string) {
+  const canvases = await listOwnedCanvases(caller);
+  const canvas = canvases.find((entry) => entry.canvasId === canvasKey);
+  if (canvas === undefined) {
+    throw new McpToolError(`No email with id ${canvasKey}.`);
+  }
+  return canvas;
+}
+
+/*
+  The draft's canvas must be one of the caller's own. Lighter than
+  loadOwnedDraft (which also parses the document), so a draft that no longer
+  parses can still be renamed or deleted.
+*/
+export async function assertOwnedDraft(caller: McpCaller, documentKey: string) {
+  const payload = await caller.convex.query(api.documents.getDocumentByKey, { documentKey });
+  if (payload === null) {
+    throw new McpToolError(`No draft with id ${documentKey}.`);
+  }
+  const canvases = await listOwnedCanvases(caller);
+  if (!canvases.some((canvas) => canvas.canvasId === payload.canvasId)) {
+    throw new McpToolError(`No draft with id ${documentKey}.`);
+  }
+  return { documentId: payload.documentId, canvasId: payload.canvasId, name: payload.name };
+}
+
+export async function listEmails({
+  caller,
+  origin,
+  search,
+  limit,
+  progress = silentProgress,
+}: {
+  caller: McpCaller;
+  origin: string;
+  search: string | null;
+  limit: number;
+  progress?: ToolProgress;
+}): Promise<{ emails: LibraryEmail[]; totalMatches: number }> {
+  await progress.step("library.listing");
+  const canvases = await listOwnedCanvases(caller);
+  const needle = search?.trim().toLowerCase() ?? "";
+
+  async function loadEmail(canvas: (typeof canvases)[number]): Promise<LibraryEmail> {
+    const drafts = await caller.convex.query(api.documents.listDocumentsByCanvas, { canvasId: canvas.canvasId });
+    return {
+      canvasId: canvas.canvasId,
+      name: canvas.title,
+      updatedAt: toIso(canvas.updatedAtMs),
+      draftCount: drafts.length,
+      drafts: drafts.map((draft) => ({
+        documentId: draft._id,
+        name: draft.name,
+        updatedAt: toIso(draft.updatedAtMs),
+        editorUrl: buildEditorUrl({ origin, documentId: draft._id }),
+      })),
+    };
+  }
+
+  if (needle.length === 0) {
+    const emails = await Promise.all(canvases.slice(0, limit).map(loadEmail));
+    return { emails, totalMatches: canvases.length };
+  }
+  /*
+    A search matches the email's name or any draft's name, so every email's
+    drafts are read (at most 200 emails, newest first).
+  */
+  const all = await Promise.all(canvases.map(loadEmail));
+  const matches = all.filter(
+    (email) =>
+      email.name.toLowerCase().includes(needle) ||
+      email.drafts.some((draft) => draft.name.toLowerCase().includes(needle)),
+  );
+  return { emails: matches.slice(0, limit), totalMatches: matches.length };
+}
+
+export async function renameEmail({
+  caller,
+  canvasId,
+  name,
+}: {
+  caller: McpCaller;
+  canvasId: string;
+  name: string;
+}): Promise<{ canvasId: string; name: string; previousName: string }> {
+  const title = cleanName(name, "email");
+  const canvas = await assertOwnedCanvas(caller, canvasId);
+  const isRenamed = await caller.convex.mutation(api.canvases.renameCanvas, {
+    canvasId: canvas.canvasId,
+    title,
+  });
+  if (!isRenamed) {
+    throw new McpToolError("Flock could not rename that email.");
+  }
+  return { canvasId: canvas.canvasId, name: title, previousName: canvas.title };
+}
+
+export async function renameDraft({
+  caller,
+  documentId,
+  name,
+}: {
+  caller: McpCaller;
+  documentId: string;
+  name: string;
+}): Promise<{ documentId: string; name: string; previousName: string }> {
+  const cleaned = cleanName(name, "draft");
+  const draft = await assertOwnedDraft(caller, documentId);
+  const isRenamed = await caller.convex.mutation(api.documents.renameDocument, {
+    documentId: draft.documentId,
+    name: cleaned,
+  });
+  if (!isRenamed) {
+    throw new McpToolError("Flock could not rename that draft.");
+  }
+  return { documentId: draft.documentId, name: cleaned, previousName: draft.name };
+}
+
+export async function duplicateDraft({
+  caller,
+  origin,
+  documentId,
+  name,
+  progress = silentProgress,
+}: {
+  caller: McpCaller;
+  origin: string;
+  documentId: string;
+  name: string | null;
+  progress?: ToolProgress;
+}): Promise<DraftPreview & { sourceDocumentId: string }> {
+  const source = await assertOwnedDraft(caller, documentId);
+  const cleaned = name === null ? null : cleanName(name, "draft");
+  const newDocumentId = await progress.during("library.duplicating", () =>
+    caller.convex.mutation(api.documents.duplicateDocument, {
+      documentId: source.documentId,
+      ...(cleaned === null ? {} : { name: cleaned }),
+    }),
+  );
+  if (newDocumentId === null) {
+    throw new McpToolError(`No draft with id ${documentId}.`);
+  }
+  const preview = await previewDraft({ caller, origin, documentId: newDocumentId, width: "desktop", progress });
+  return { ...preview, sourceDocumentId: source.documentId };
+}
+
+export async function deleteDraft({
+  caller,
+  documentId,
+}: {
+  caller: McpCaller;
+  documentId: string;
+}): Promise<{ documentId: string; name: string }> {
+  const draft = await assertOwnedDraft(caller, documentId);
+  const result = await caller.convex.mutation(api.documents.deleteDocument, { documentId: draft.documentId });
+  if (!result.isOk) {
+    throw new McpToolError(
+      result.reason === "last_draft"
+        ? `"${draft.name}" is the only draft in its email, and Flock keeps at least one. Delete the whole email with delete_email instead.`
+        : `No draft with id ${documentId}.`,
+    );
+  }
+  return { documentId: draft.documentId, name: draft.name };
+}
+
+export async function deleteEmail({
+  caller,
+  canvasId,
+}: {
+  caller: McpCaller;
+  canvasId: string;
+}): Promise<{ canvasId: string; name: string; deletedDraftCount: number; isComplete: boolean }> {
+  const canvas = await assertOwnedCanvas(caller, canvasId);
+  const result = await caller.convex.mutation(api.canvases.deleteCanvas, { canvasId: canvas.canvasId });
+  if (!result.isOk) {
+    throw new McpToolError("Flock could not delete that email.");
+  }
+  return {
+    canvasId: canvas.canvasId,
+    name: canvas.title,
+    deletedDraftCount: result.deletedDraftCount,
+    isComplete: result.isComplete,
+  };
+}
+
+export async function exportEmailHtml({
+  caller,
+  documentId,
+}: {
+  caller: McpCaller;
+  documentId: string;
+}): Promise<{ documentId: string; name: string; html: string; byteSize: number }> {
+  const draft = await loadOwnedDraft(caller, documentId);
+  const html = await renderToHTML(draft.doc);
+  return { documentId: draft.documentId, name: draft.name, html, byteSize: Buffer.byteLength(html, "utf8") };
+}
+
+function formatKilobytes(bytes: number): string {
+  return `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+function pluralize(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+export const registerLibraryTools: RegisterTools = ({ server, caller, origin }) => {
+  server.registerTool(
+    "list_emails",
+    {
+      title: "List your emails",
+      description:
+        "List the signed-in person's existing emails, newest first, each with its drafts: ids, names, last-updated time and an editor link per draft. Use it to find earlier work, then pass a draft id to preview_email, get_email_outline or edit_email. Optionally filter by name (matches the email's or any draft's name).",
+      inputSchema: z.object({
+        search: z.string().max(100).optional().describe("Only emails whose name or a draft's name contains this text."),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_LIST_LIMIT)
+          .optional()
+          .describe(`How many emails to return. Default ${DEFAULT_LIST_LIMIT}, at most ${MAX_LIST_LIMIT}.`),
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ search, limit }, ctx) => {
+      try {
+        const result = await listEmails({
+          caller,
+          origin,
+          search: search ?? null,
+          limit: limit ?? DEFAULT_LIST_LIMIT,
+          progress: createProgress(ctx, 1),
+        });
+        const summary =
+          result.emails.length === 0
+            ? search === undefined
+              ? "You have no emails yet."
+              : `No emails match "${search}".`
+            : `Showing ${result.emails.length} of ${pluralize(result.totalMatches, "email")}${search === undefined ? "" : ` matching "${search}"`}.`;
+        const lines = result.emails.map(
+          (email) =>
+            `${email.name} (email ${email.canvasId}, updated ${email.updatedAt})\n${email.drafts
+              .map((draft) => `  - ${draft.name} (draft ${draft.documentId}) ${draft.editorUrl}`)
+              .join("\n")}`,
+        );
+        return {
+          content: [{ type: "text", text: [summary, ...lines].join("\n") }],
+          structuredContent: { summary, totalMatches: result.totalMatches, emails: result.emails },
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "rename_email",
+    {
+      title: "Rename an email",
+      description: "Rename an email (the canvas that holds its drafts). Get the email id from list_emails.",
+      inputSchema: z.object({
+        canvasId: z.string().min(1).describe("The email id from list_emails."),
+        name: z.string().min(1).max(MAX_NAME_LENGTH),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ canvasId, name }) => {
+      try {
+        const result = await renameEmail({ caller, canvasId, name });
+        const summary = `Renamed the email "${result.previousName}" to "${result.name}".`;
+        return { content: [{ type: "text", text: summary }], structuredContent: { summary, ...result } };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "rename_draft",
+    {
+      title: "Rename a draft",
+      description: "Rename one draft. Get the draft id from list_emails or create_email_drafts.",
+      inputSchema: z.object({
+        documentId: z.string().min(1).describe("The draft id."),
+        name: z.string().min(1).max(MAX_NAME_LENGTH),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ documentId, name }) => {
+      try {
+        const result = await renameDraft({ caller, documentId, name });
+        const summary = `Renamed the draft "${result.previousName}" to "${result.name}".`;
+        return { content: [{ type: "text", text: summary }], structuredContent: { summary, ...result } };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "duplicate_draft",
+    {
+      title: "Duplicate a draft",
+      description:
+        "Copy a draft inside its email, so you can try a change without losing the original. The copy is named \"<name> (copy)\" unless you give a name. Returns the new draft's id, editor link and a screenshot.",
+      inputSchema: z.object({
+        documentId: z.string().min(1).describe("The draft to copy."),
+        name: z.string().min(1).max(MAX_NAME_LENGTH).optional().describe("Name for the copy."),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ documentId, name }, ctx) => {
+      try {
+        const copy = await duplicateDraft({
+          caller,
+          origin,
+          documentId,
+          name: name ?? null,
+          progress: createProgress(ctx, 2),
+        });
+        const summary = `Copied the draft to "${copy.name}" (id ${copy.documentId}).`;
+        const content: CallToolResult["content"] = [{ type: "text", text: summary }, ...screenshotBlocks(copy)];
+        return {
+          content,
+          structuredContent: {
+            summary,
+            documentId: copy.documentId,
+            name: copy.name,
+            editorUrl: copy.editorUrl,
+            sourceDocumentId: copy.sourceDocumentId,
+          },
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "delete_draft",
+    {
+      title: "Delete a draft",
+      description:
+        "Permanently delete one draft and its history. This cannot be undone. An email's last remaining draft cannot be deleted; use delete_email for that. Requires confirm: true, so ask the person first.",
+      inputSchema: z.object({
+        documentId: z.string().min(1).describe("The draft to delete."),
+        confirm: z.literal(true).describe("Must be true. Only set it after the person agreed to delete this draft."),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ documentId }) => {
+      try {
+        const result = await deleteDraft({ caller, documentId });
+        const summary = `Deleted the draft "${result.name}".`;
+        return { content: [{ type: "text", text: summary }], structuredContent: { summary, ...result } };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "delete_email",
+    {
+      title: "Delete an email",
+      description:
+        "Permanently delete an email with all of its drafts and history. This cannot be undone. Requires confirm: true, so ask the person first.",
+      inputSchema: z.object({
+        canvasId: z.string().min(1).describe("The email id from list_emails."),
+        confirm: z.literal(true).describe("Must be true. Only set it after the person agreed to delete this email."),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ canvasId }) => {
+      try {
+        const result = await deleteEmail({ caller, canvasId });
+        const summary = result.isComplete
+          ? `Deleted the email "${result.name}" and ${pluralize(result.deletedDraftCount, "draft")}.`
+          : `Deleting the email "${result.name}" is under way: ${pluralize(result.deletedDraftCount, "draft")} removed so far and Flock is finishing the rest.`;
+        return { content: [{ type: "text", text: summary }], structuredContent: { summary, ...result } };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "export_email_html",
+    {
+      title: "Export a draft as HTML",
+      description:
+        "The draft's email-ready HTML (inline styles, table layout) as text, to paste into an email service. The whole HTML is returned however large; its size is in the summary.",
+      inputSchema: z.object({ documentId: z.string().min(1).describe("The draft id.") }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ documentId }) => {
+      try {
+        const result = await exportEmailHtml({ caller, documentId });
+        const summary = `HTML for "${result.name}": ${result.byteSize} bytes (${formatKilobytes(result.byteSize)}).${
+          result.byteSize > 102_400 ? " Gmail clips emails over 102 KB." : ""
+        }`;
+        return {
+          content: [
+            { type: "text", text: summary },
+            { type: "text", text: result.html },
+          ],
+          structuredContent: {
+            summary,
+            documentId: result.documentId,
+            name: result.name,
+            byteSize: result.byteSize,
+            html: result.html,
+          },
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+};

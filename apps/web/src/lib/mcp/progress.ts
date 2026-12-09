@@ -37,6 +37,9 @@ export const PROGRESS_STEPS = {
   "image.saving": "Saving the image to your content studio",
   "image.downloading": "Downloading the image",
   "image.setting": "Putting the image in the email",
+  /* Library: your emails and drafts */
+  "library.listing": "Looking through your emails",
+  "library.duplicating": "Copying the draft",
 } as const;
 
 export type ProgressStep = keyof typeof PROGRESS_STEPS;
