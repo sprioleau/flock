@@ -448,7 +448,7 @@ function buildMeetFlock(resolve: (file: string) => string): FlockStarterDraft {
     image: FLOCK_STARTER_IMAGES.textToolbar,
     label: "Inline editing",
     title: "Polish words where they live",
-    body: "Select a line and the toolbar is right there for type, color and alignment.",
+    body: "Select a word and the toolbar is right there for type, color and alignment.",
     textColors,
   });
   builder.addSpacer(featuresId, { height: 44 });
