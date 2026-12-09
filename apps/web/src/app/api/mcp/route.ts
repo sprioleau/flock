@@ -7,11 +7,11 @@ import { buildFlockMcpServer } from "@/lib/mcp/server";
   POST /api/mcp: Flock's MCP endpoint (Streamable HTTP, 2026-07-28 spec,
   with stateless serving for 2025-era clients).
 
-  Dark by default. Without FLOCK_MCP_ENABLED=true every method answers a
-  plain 404 before anything else runs, so production behaves exactly as if
-  this file did not exist.
+  On by default. FLOCK_MCP_ENABLED="false" is the kill switch: every
+  method then answers a plain 404 before anything else runs, as if this
+  file did not exist.
 
-  With it on, the caller must send their Flock session token as a bearer
+  When on, the caller must send their Flock session token as a bearer
   token. The server is built per request around that caller, so every tool
   acts as the signed-in person and Convex enforces their access.
 */

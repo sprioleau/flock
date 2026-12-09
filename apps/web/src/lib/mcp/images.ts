@@ -219,14 +219,18 @@ export async function generateImages({
     if (!outcome.isGenerated) {
       continue;
     }
-    const candidate = candidateStore.put({
+    const candidate = await candidateStore.put({
       ownerUserId: caller.userId,
       base64: outcome.base64,
       mimeType: outcome.mimeType,
       alt: outcome.alt,
       prompt,
     });
-    candidates.push({ candidateId: candidate.candidateId, alt: outcome.alt, preview: outcome });
+    candidates.push({
+      candidateId: candidate.candidateId,
+      alt: outcome.alt,
+      preview: { base64: candidate.base64, mimeType: candidate.mimeType },
+    });
   }
   if (candidates.length === 0) {
     const firstFailure = outcomes.find((outcome) => !outcome.isGenerated);
@@ -245,7 +249,7 @@ export async function generateImages({
   if (target !== null) {
     await progress.step("images.rendering");
     for (const candidate of candidates) {
-      const stored = candidateStore.get({ candidateId: candidate.candidateId, ownerUserId: caller.userId });
+      const stored = await candidateStore.get({ candidateId: candidate.candidateId, ownerUserId: caller.userId });
       if (stored === null) {
         continue;
       }
@@ -396,7 +400,7 @@ export async function applyImage({
   let url: string;
   let finalAlt = alt;
   if (candidateId !== null) {
-    const candidate: ImageCandidate | null = candidateStore.get({ candidateId, ownerUserId: caller.userId });
+    const candidate: ImageCandidate | null = await candidateStore.get({ candidateId, ownerUserId: caller.userId });
     if (candidate === null) {
       throw new McpToolError(
         `Candidate ${candidateId} has expired or was never made. Run generate_images again (it keeps candidates for ${candidateStore.ttlMinutes} minutes).`,
@@ -413,7 +417,7 @@ export async function applyImage({
       sourceUrl: null,
       progress,
     });
-    candidateStore.delete(candidateId);
+    await candidateStore.delete(candidateId);
     finalAlt = alt ?? candidate.alt;
   } else {
     url = imageUrl as string;
