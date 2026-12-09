@@ -1,14 +1,16 @@
 import { createClient, type GenericCtx } from "@convex-dev/better-auth";
 import { convex } from "@convex-dev/better-auth/plugins";
 import { requireRunMutationCtx } from "@convex-dev/better-auth/utils";
-import { APIError, createAuthMiddleware } from "better-auth/api";
-import { betterAuth } from "better-auth/minimal";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { betterAuth, type BetterAuthOptions } from "better-auth/minimal";
 import { anonymous } from "better-auth/plugins/anonymous";
 import { magicLink } from "better-auth/plugins/magic-link";
 import { components, internal } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
 import { query } from "./_generated/server";
 import authConfig from "./auth.config";
+import { createMcpAuthPlugins, listLocalDevOrigins, listMcpOrigins } from "./authMcp";
+import authSchema from "./betterAuth/schema";
 import { sendMagicLinkEmail } from "./authEmail";
 import {
   deriveMagicLinkBucketKeys,
@@ -92,17 +94,58 @@ const configuredTrustedOrigins = (process.env.BETTER_AUTH_TRUSTED_ORIGINS ?? "")
   .map((origin) => origin.trim())
   .filter((origin) => origin.length > 0);
 
+/*
+  The wildcards above satisfy Better Auth's own origin check, but the Convex
+  component only honours a browser-facing origin it trusts EXACTLY when it
+  decides which origin Better Auth sees. Exact loopback origins therefore go
+  in too, so each local dev server is its own base URL and its own MCP
+  issuer (convex/authMcp.ts).
+*/
 const extraTrustedOrigins = isLocalDevFallback
-  ? [...configuredTrustedOrigins, ...localDevTrustedOrigins]
+  ? [...configuredTrustedOrigins, ...localDevTrustedOrigins, ...listLocalDevOrigins()]
   : configuredTrustedOrigins;
 
-export const authComponent = createClient<DataModel>(components.betterAuth);
+/*
+  Production has one base URL. A developer's machine resolves it per
+  request from the loopback origin the browser is on, falling back to
+  :3000, so MCP OAuth metadata names the dev server actually serving it.
+*/
+const baseURL: BetterAuthOptions["baseURL"] = isLocalDevFallback
+  ? { allowedHosts: ["localhost:*", "127.0.0.1:*"], fallback: siteUrl, protocol: "http" }
+  : siteUrl;
 
-export const createAuth = (ctx: GenericCtx<DataModel>) => {
-  return betterAuth({
-    baseURL: siteUrl,
+/*
+  Origins whose /api/mcp is an OAuth protected resource.
+*/
+export const mcpOrigins = listMcpOrigins({ siteUrl, isLocalDevFallback });
+
+/*
+  Local install (convex/betterAuth/): the schema is generated from these
+  options, so it includes the OAuth provider's tables.
+*/
+export const authComponent = createClient<DataModel, typeof authSchema>(components.betterAuth, {
+  local: { schema: authSchema },
+});
+
+export function createAuth(ctx: GenericCtx<DataModel>) {
+  return betterAuth(createAuthOptions(ctx));
+}
+
+/*
+  Every Better Auth option, separate from `betterAuth()` so the schema
+  generator (convex/betterAuth/auth.ts) and the component adapter
+  (convex/betterAuth/adapter.ts) read the exact same plugin list.
+*/
+export function createAuthOptions(ctx: GenericCtx<DataModel>) {
+  return {
+    baseURL,
     trustedOrigins: extraTrustedOrigins,
     database: authComponent.adapter(ctx),
+    /*
+      The jwt plugin's /token route would sign browser session JWTs with the
+      MCP access-token key. Nothing in Flock uses it.
+    */
+    disabledPaths: ["/token"],
 
     /*
       Deliberately absent: `emailAndPassword`, `socialProviders`. Passwords are
@@ -174,6 +217,7 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
         },
       }),
       convex({ authConfig }),
+      ...createMcpAuthPlugins({ mcpOrigins }),
     ],
 
     hooks: {
@@ -221,6 +265,13 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
         reach for the wrong one.
       */
       before: createAuthMiddleware(async (requestCtx) => {
+        if (requestCtx.path === "/oauth2/consent") {
+          const session = await getSessionFromCtx(requestCtx);
+          if (session?.user.isAnonymous === true) {
+            throw new APIError("FORBIDDEN", { message: GUEST_CONSENT_MESSAGE });
+          }
+          return;
+        }
         if (requestCtx.path !== "/sign-in/magic-link") {
           return;
         }
@@ -329,8 +380,17 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
       cookiePrefix: "flock_auth",
       defaultCookieAttributes: { sameSite: "lax" },
     },
-  });
-};
+  } satisfies BetterAuthOptions;
+}
+
+/*
+  A guest (anonymous) session may not approve an MCP client. Guest accounts
+  are deleted when they are claimed, which would silently orphan the
+  connection, and Claude acting for "a guest" is not something anyone can
+  come back to. The consent page asks a guest to sign in with email first;
+  the consent hook above is the server-side half of that rule.
+*/
+const GUEST_CONSENT_MESSAGE = "Sign in with your email before connecting an app to Flock.";
 
 /*
   The signed-in user, or null. Reactive: every tab re-renders when the identity

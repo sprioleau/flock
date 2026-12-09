@@ -101,7 +101,13 @@ function rectContains(
 }
 
 export function FlowEditor({ flowKey }: { flowKey: string }) {
-  const flow = useQuery(api.flows.getFlow, { flowKey });
+  /*
+    The server only returns a flow to its owner, who is named by the signed
+    in identity or, before sign-in, by this browser's session id. Wait for
+    the session id so the first read is not answered as "not yours".
+  */
+  const sessionId = useSessionId();
+  const flow = useQuery(api.flows.getFlow, sessionId === null ? "skip" : { flowKey, sessionId });
   if (flow === undefined) {
     return <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Loading flow…</div>;
   }
@@ -176,11 +182,19 @@ function FlowCanvas({
 }) {
   const reactFlow = useReactFlow();
   /*
+    The server checks the flow is the caller's: by signed-in identity, or
+    before sign-in by this session id (also part of the getFlow query key).
+  */
+  const sessionId = useSessionId();
+  /*
     Optimistic updates run the SAME @flock/flows action locally, so the
     canvas moves instantly and the server confirms with an identical patch.
   */
   const dispatchMutation = useMutation(api.flows.dispatch).withOptimisticUpdate((localStore, args) => {
-    const current = localStore.getQuery(api.flows.getFlow, { flowKey });
+    if (sessionId === null) {
+      return;
+    }
+    const current = localStore.getQuery(api.flows.getFlow, { flowKey, sessionId });
     if (current === undefined || current === null) {
       return;
     }
@@ -191,12 +205,11 @@ function FlowCanvas({
       caller: { kind: "human" },
     });
     if (result.isOk) {
-      localStore.setQuery(api.flows.getFlow, { flowKey }, { ...current, graph: result.graph });
+      localStore.setQuery(api.flows.getFlow, { flowKey, sessionId }, { ...current, graph: result.graph });
     }
   });
   const renameFlow = useMutation(api.flows.renameFlow);
   const isDebugEnabled = useFlowsDebugMode();
-  const sessionId = useSessionId();
   /*
     Local node state only matters while dragging and for selection; the
     server graph wins for everything else, so nodes are derived each render.
@@ -226,7 +239,12 @@ function FlowCanvas({
       const needsId = (name === "addNode" || name === "connect") && typeof input === "object" && input !== null;
       const inputWithId = needsId ? { id: crypto.randomUUID(), ...(input as object) } : input;
       try {
-        const result = await dispatchMutation({ flowId, name, input: inputWithId });
+        const result = await dispatchMutation({
+          flowId,
+          name,
+          input: inputWithId,
+          ...(sessionId === null ? {} : { sessionId }),
+        });
         if (!result.isOk) {
           toast.error(result.message);
         }
@@ -236,7 +254,7 @@ function FlowCanvas({
         return false;
       }
     },
-    [dispatchMutation, flowId],
+    [dispatchMutation, flowId, sessionId],
   );
 
   const updateNodeData = useCallback(
@@ -690,7 +708,7 @@ function FlowCanvas({
               Flows
             </Button>
           </IconButtonTooltip>
-          <FlowTitle title={title} rename={(nextTitle) => renameFlow({ flowId, title: nextTitle })} />
+          <FlowTitle title={title} rename={(nextTitle) => renameFlow({ flowId, title: nextTitle, ...(sessionId === null ? {} : { sessionId }) })} />
           <div className="ml-auto flex items-center gap-2">
             {isDebugEnabled && (
               <span className="pointer-events-auto rounded-full border bg-card px-2.5 py-1 font-mono text-2xs text-muted-foreground">

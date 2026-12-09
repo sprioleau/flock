@@ -1,9 +1,6 @@
-import type { ConvexHttpClient } from "convex/browser";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import type { ComposeNodeData, FlowItem, FlowRunInput, ResizeNodeData } from "@flock/flows";
-import { resolveBrandContext } from "@/app/api/chat/brand-context";
-import { storeImageInConvex } from "@/app/api/generate-image/generation";
 import { renderComposeTextOverlay } from "@/lib/flows/compose-text-overlay";
 import {
   composeImage,
@@ -13,7 +10,7 @@ import {
   resolveTextColor,
 } from "@/lib/flows/image-edits";
 import { joinRunLabels, mapSettledWithLimit } from "@/lib/flows/run-batch";
-import { getSessionIdFromCookieHeader } from "@/lib/session-cookie";
+import { refuseRun, type FlowNodeRunResult, type FlowRunServices } from "./run-node";
 
 /*
   One press of Run on Resize and crop or Compose. No model and no credits:
@@ -22,7 +19,6 @@ import { getSessionIdFromCookieHeader } from "@/lib/session-cookie";
 */
 
 type EditRunContext = {
-  convex: ConvexHttpClient;
   flowId: Id<"flows">;
   nodeId: string;
   runs: FlowRunInput[];
@@ -30,18 +26,20 @@ type EditRunContext = {
 
 const EDIT_RUN_CONCURRENCY = 3;
 
-function errorResponse({ status, error, message }: { status: number; error: string; message: string }): Response {
-  return Response.json({ error, message }, { status });
-}
-
-export async function runEditNode({ request, context }: { request: Request; context: EditRunContext }) {
-  const { convex, flowId, nodeId, runs } = context;
-  const sessionId = getSessionIdFromCookieHeader(request.headers.get("cookie"));
+export async function runEditNode({
+  services,
+  context,
+}: {
+  services: FlowRunServices;
+  context: EditRunContext;
+}): Promise<FlowNodeRunResult> {
+  const { flowId, nodeId, runs } = context;
+  const { convex } = services;
 
   let logo: Buffer | null = null;
   let brandColors: { hex: string; category: string }[] = [];
   if (context.kind === "compose" && runs.some((run) => run.hasBrand)) {
-    const brand = await resolveBrandContext({ sessionId });
+    const brand = await services.readBrand();
     brandColors = brand?.generation.colors ?? [];
     const logoUrl = brand?.generation.assets.find((asset) => asset.kind === "logo")?.url;
     if (logoUrl !== undefined && (context.data.logoCorner ?? "top-left") !== "none") {
@@ -81,12 +79,10 @@ export async function runEditNode({ request, context }: { request: Request; cont
               textColor: resolveTextColor({ textColor: context.data.textColor, brandColors }),
               renderTextOverlay: renderComposeTextOverlay,
             });
-      const stored = await storeImageInConvex({
+      const stored = await services.storeImage({
         base64: edited.toString("base64"),
         mimeType: "image/png",
-        ...(sessionId === null
-          ? {}
-          : { registration: { sessionId, alt: context.kind === "resize" ? "Cropped image" : "Composed image" } }),
+        alt: context.kind === "resize" ? "Cropped image" : "Composed image",
       });
       if (!stored.isStored) {
         throw new ImageEditError("The image was made but couldn't be saved. Try again.");
@@ -107,7 +103,7 @@ export async function runEditNode({ request, context }: { request: Request; cont
     await convex
       .mutation(api.flows.recordRun, { ...runRecord, status: "failed", errorMessage: message.slice(0, 500) })
       .catch(() => undefined);
-    return errorResponse({ status: 502, error: "generation_failed", message });
+    return refuseRun({ status: 502, error: "generation_failed", message });
   }
   await convex.mutation(api.flows.recordRun, {
     ...runRecord,
@@ -115,5 +111,5 @@ export async function runEditNode({ request, context }: { request: Request; cont
     outputItems: items,
     ...(failedCount === 0 ? {} : { errorMessage: `${failedCount} of ${results.length} images didn't finish.` }),
   });
-  return Response.json({ items, failedCount, isMockRun: false, remaining: null });
+  return { isOk: true, items, failedCount, isMockRun: false, remaining: null, creditsCharged: 0 };
 }

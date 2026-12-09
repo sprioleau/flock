@@ -26,6 +26,7 @@ import { computeNextDraftName } from "@/components/studio/drafts/draft-naming";
 import { deriveBrandCompositionTreatment } from "@/components/studio/drafts/brand-composition-treatment";
 import { readDefaultBrandThemeGlobals } from "@/components/studio/drafts/theme-candidates";
 import type { McpCaller } from "./caller";
+import { McpToolError } from "./errors";
 import { silentProgress, type ToolProgress } from "./progress";
 import { captureEmailScreenshot, type EmailScreenshot, type EmailScreenshotWidth } from "./email-screenshot";
 
@@ -41,7 +42,7 @@ import { captureEmailScreenshot, type EmailScreenshot, type EmailScreenshotWidth
   the person can undo it in the editor.
 */
 
-export class McpToolError extends Error {}
+export { McpToolError };
 
 /*
   ---------------------------------------------------------------------------
@@ -65,16 +66,16 @@ interface LoadedDraft {
 export async function loadOwnedDraft(caller: McpCaller, documentKey: string): Promise<LoadedDraft> {
   const payload = await caller.convex.query(api.documents.getDocumentByKey, { documentKey });
   if (payload === null) {
-    throw new McpToolError(`No draft with id ${documentKey}.`);
+    throw new McpToolError(`No draft with id ${documentKey}.`, { code: "NOT_FOUND", next: "Call list_emails for your draft ids." });
   }
   const canvases = await caller.convex.query(api.canvases.listMyCanvases, {});
   const isOwned = canvases.some((canvas) => canvas.canvasId === payload.canvasId);
   if (!isOwned) {
-    throw new McpToolError(`No draft with id ${documentKey}.`);
+    throw new McpToolError(`No draft with id ${documentKey}.`, { code: "NOT_FOUND", next: "Call list_emails for your draft ids." });
   }
   const parsed = emailDocumentSchema.safeParse(payload.doc);
   if (!parsed.success) {
-    throw new McpToolError("That draft could not be read.");
+    throw new McpToolError("That draft could not be read.", { code: "UPSTREAM_FAILED", next: "Try again, or open the draft in Flock to check it." });
   }
   return {
     documentId: payload.documentId,
@@ -169,7 +170,7 @@ export async function readWebPage({
 }): Promise<string> {
   const normalizedUrl = normalizeWebsiteUrl(url);
   if (!validateUrlSyntax(normalizedUrl).isAllowed) {
-    throw new McpToolError("That is not a public web address.");
+    throw new McpToolError("That is not a public web address.", { code: "INVALID_INPUT", next: "Pass a public https address such as example.com." });
   }
   const result = await progress.during(
     { step: "page.reading", values: { host: hostOf(normalizedUrl) ?? normalizedUrl } },
@@ -181,7 +182,7 @@ export async function readWebPage({
       }),
   );
   if (!result.isOk) {
-    throw new McpToolError(result.message);
+    throw new McpToolError(result.message, { code: "UPSTREAM_FAILED", next: "Check the address, or try a different page on the site." });
   }
   const text = JSON.stringify(result.page, null, 1);
   return text.length > MAX_PAGE_TEXT_CHARS ? `${text.slice(0, MAX_PAGE_TEXT_CHARS)}\n…(truncated)` : text;
@@ -209,7 +210,7 @@ function hostOf(url: string): string | null {
   }
 }
 
-function summarizeBrandKit(kit: BrandKit): string {
+export function summarizeBrandKit(kit: BrandKit): string {
   const variation = kit.variations?.[0];
   const lines = [
     `Brand: ${kit.name}`,
@@ -278,7 +279,7 @@ export async function scrapeBrand({
 }): Promise<BrandSummary> {
   const normalizedUrl = normalizeWebsiteUrl(url);
   if (!validateUrlSyntax(normalizedUrl).isAllowed) {
-    throw new McpToolError("That is not a public web address.");
+    throw new McpToolError("That is not a public web address.", { code: "INVALID_INPUT", next: "Pass a public https address such as example.com." });
   }
   const host = hostOf(normalizedUrl);
   const hostLabel = host ?? normalizedUrl;
@@ -309,7 +310,7 @@ export async function scrapeBrand({
 
   const charge = await caller.convex.mutation(api.authCredits.spend, { sessionId: caller.sessionId });
   if (!charge.isAllowed) {
-    throw new McpToolError("You've used today's AI allowance. It refills automatically, try again later.");
+    throw new McpToolError("You've used today's AI allowance. It refills automatically, try again later.", { code: "INSUFFICIENT_CREDITS", next: "Call list_brands and reuse a saved brand kit, or try scrape_brand again later." });
   }
 
   /*
@@ -335,7 +336,7 @@ export async function scrapeBrand({
   });
   await phaseTracking;
   if (!result.isOk) {
-    throw new McpToolError(result.message);
+    throw new McpToolError(result.message, { code: "UPSTREAM_FAILED", next: "Try scrape_brand again, or call list_brands to use a saved kit." });
   }
 
   await progress.step("brand.saving");
@@ -367,7 +368,7 @@ export async function scrapeBrand({
     sessionId: caller.sessionId,
   });
   if (saved === null) {
-    throw new McpToolError("The brand kit was generated but could not be saved.");
+    throw new McpToolError("The brand kit was generated but could not be saved.", { code: "UPSTREAM_FAILED", next: "Call scrape_brand again." });
   }
   const savedKit = saved as unknown as BrandKit;
   return {
@@ -423,6 +424,7 @@ function assertSectionParamsAreValid(drafts: NonNullable<CreateDraftInput["draft
   if (problems.length > 0) {
     throw new McpToolError(
       `Some section params do not match their templates. Call list_section_templates for the exact params, then try again.\n${problems.join("\n")}`,
+      { code: "INVALID_INPUT", next: "Call list_section_templates, fix the params named above, then call create_email_drafts again." },
     );
   }
 }
@@ -656,18 +658,18 @@ export async function sendTestEmail({
   progress?: ToolProgress;
 }): Promise<string> {
   if (caller.email === null || caller.isAnonymous) {
-    throw new McpToolError("Sign in to Flock with an email address first; test sends go to your own inbox.");
+    throw new McpToolError("Sign in to Flock with an email address first; test sends go to your own inbox.", { code: "UNAUTHORIZED", next: "Sign in to Flock with an email address, then reconnect." });
   }
   const draft = await loadOwnedDraft(caller, documentId);
   const integrity = checkDocumentIntegrity(draft.doc);
   if (!integrity.isValid) {
-    throw new McpToolError("This draft failed an integrity check, so it was not sent.");
+    throw new McpToolError("This draft failed an integrity check, so it was not sent.", { code: "CONFLICT", next: "Call get_email_outline to inspect the draft, fix it with edit_email, then send again." });
   }
   const reservation = await caller.convex.mutation(api.authTestSends.reserveTestSend, {
     recipientKeys: [deriveRecipientKey(caller.email)],
   });
   if (!reservation.isAllowed) {
-    throw new McpToolError(reservation.refusalMessage);
+    throw new McpToolError(reservation.refusalMessage, { code: "RATE_LIMITED", next: "Wait a while before sending another test email." });
   }
   const email = caller.email;
   const outcome = await progress.during(
@@ -680,7 +682,7 @@ export async function sendTestEmail({
       }),
   );
   if (!outcome.isSent) {
-    throw new McpToolError(`The test email was not sent: ${outcome.message}`);
+    throw new McpToolError(`The test email was not sent: ${outcome.message}`, { code: "UPSTREAM_FAILED", next: "Try send_test_email again in a moment." });
   }
   return caller.email;
 }

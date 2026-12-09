@@ -528,6 +528,29 @@ export const getActiveBrandKit = query({
 });
 
 /*
+  One of the caller's kits by id, in the same shape as getActiveBrandKit, or
+  null when the id is not a kit the caller owns (the same answer for "not
+  yours" and "gone", so it cannot be used to probe ids). Read-only: it
+  changes nothing, unlike setActiveBrandKit. The MCP list_brands tool uses it
+  to show the themes of every kit, not only the active one.
+*/
+export const getBrandKitById = query({
+  args: { sessionId: v.string(), kitId: v.id("brandKits") },
+  returns: v.union(v.null(), activeBrandKitValidator),
+  handler: async (ctx, args) => {
+    const ownerId = await resolveOwnerIdOrNull(ctx, { claimedSessionId: args.sessionId });
+    if (ownerId === null) {
+      return null;
+    }
+    const row = await ctx.db.get(args.kitId);
+    if (row === null || row.sessionId !== ownerId) {
+      return null;
+    }
+    return projectBrandKitRow(row);
+  },
+});
+
+/*
   Save the session's active brand kit — PATCH-IN-PLACE (Stage S): the row's
   `_id` is stable across saves and `revision` bumps, which is what the Stage M
   canvas binding points at. Inserts only when the session has no row yet.

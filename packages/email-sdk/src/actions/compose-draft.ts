@@ -1094,9 +1094,21 @@ export function buildComposedDrafts({
   const hasThemeToApply =
     newDraftGlobals !== undefined && Object.keys(newDraftGlobals).length > 0;
 
-  const diversified = diversifyDraftSections(
-    command.drafts.map((plan) => completeDraftSections(plan.sections)),
+  const completedSections = command.drafts.map((plan) => completeDraftSections(plan.sections));
+  /*
+    Which completed sections the CALLER asked for, by position. Completion
+    adds a bare header, body or footer when a plan lacks one, and a bare
+    section has no params to build from, so a plan with no copy for it drops
+    it. That drop is the composer's own repair failing quietly, not a section
+    the caller lost, and counting it made a one-section plan report "2 sections
+    were left out". Completion keeps the caller's section objects as they are
+    and diversification swaps templates in place without moving the frame
+    sections, so position still lines up.
+  */
+  const isRequestedByDraft = command.drafts.map((plan, draftIndex) =>
+    completedSections[draftIndex]!.map((section) => plan.sections.includes(section)),
   );
+  const diversified = diversifyDraftSections(completedSections);
 
   return command.drafts.map((plan, draftIndex) => {
     const plannedSections = diversified[draftIndex]!;
@@ -1122,8 +1134,11 @@ export function buildComposedDrafts({
     */
     let documentIndex = 0;
     resolveSectionsToAvailableContent(sections).forEach((resolution, sectionIndex) => {
+      const isRequested = isRequestedByDraft[draftIndex]![sectionIndex] === true;
       if (resolution.outcome === "dropped") {
-        composition.droppedSectionCount += 1;
+        if (isRequested) {
+          composition.droppedSectionCount += 1;
+        }
         return;
       }
       const { section } = resolution;
@@ -1200,7 +1215,7 @@ export function buildComposedDrafts({
             children: built.children,
           });
           documentIndex += 1;
-          if (resolution.outcome === "substituted") {
+          if (resolution.outcome === "substituted" && isRequested) {
             composition.substitutedSectionCount += 1;
           }
           /*

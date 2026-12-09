@@ -20,6 +20,7 @@ import {
   deleteDocumentCascade,
   MAX_ROW_DELETIONS_PER_RUN,
 } from "./model/cleanup";
+import { insertBlockRow } from "./model/blockRows";
 import { emailDocumentValidator, operationAuthorValidator, actionCallerValidator } from "./schema";
 import {
   applyContextValidator,
@@ -128,7 +129,7 @@ async function insertDraftDocument(
     updatedAtMs: now,
   });
   for (const block of Object.values(doc)) {
-    await ctx.db.insert("blocks", {
+    await insertBlockRow(ctx, {
       documentId,
       blockId: block.id,
       type: block.type,
@@ -391,7 +392,7 @@ export const createImportedDocument = mutation({
       updatedAtMs: now,
     });
     for (const block of Object.values(parsed.data)) {
-      await ctx.db.insert("blocks", {
+      await insertBlockRow(ctx, {
         documentId,
         blockId: block.id,
         type: block.type,
@@ -534,7 +535,7 @@ export const duplicateDocument = mutation({
       updatedAtMs: now,
     });
     for (const row of state.blockRowsByBlockId.values()) {
-      await ctx.db.insert("blocks", {
+      await insertBlockRow(ctx, {
         documentId: newDocumentId,
         blockId: row.blockId,
         type: row.type,
