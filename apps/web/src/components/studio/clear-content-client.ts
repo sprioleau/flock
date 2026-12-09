@@ -11,7 +11,7 @@ import type { DispatchProvenance } from "@/lib/editor-store";
 
   The SDK decides WHAT a clear does (buildClearContentOperations — pure, no
   model call, no network); this module decides how that lands in the editor:
-  one batch of ordinary operations through the store's normal dispatch, so
+  one batch of ordinary operations through the store's dispatchBatch, so
   every one of them goes down the same validated path as a human dragging a
   slider and shows up in version history like any other edit.
 
@@ -76,11 +76,12 @@ export interface ClearContentStore {
     The anonymous session id — the author of the ops, so THEY can undo them.
   */
   authorId: string | null;
-  dispatch: (operation: Operation, provenance: DispatchProvenance) => { isOk: boolean };
   /*
-    Settles any held property gesture so the clear is not folded into it.
+    Applies the whole clear locally and saves it as one batch (the store
+    settles any held property gesture first, so the clear is not folded
+    into it and the server keeps the local order).
   */
-  endCoalescing: () => void;
+  dispatchBatch: (operations: Operation[], provenance: DispatchProvenance) => { isOk: boolean };
 }
 
 export type ClearContentOutcome =
@@ -94,6 +95,13 @@ export type ClearContentOutcome =
         How many blocks were rewritten — for the report, not for the user.
       */
       operationCount: number;
+      /*
+        What puts the email back, newest first, computed against the document
+        the clear ran on. The toast's Undo replays these locally so the
+        restore shows at once, instead of waiting for the server's revert to
+        come back behind the clear's own ops.
+      */
+      inverseOps: Operation[];
     }
   /*
     The document is already all placeholders: nothing dispatched, no history entry.
@@ -133,7 +141,7 @@ export interface ClearContentInput {
   every op in that human's own undo stack.
 
   The batch id is what makes the whole clear ONE thing to take back: the
-  surface hands it to the store's `revertAgentBatch` (history.revertBatch),
+  surface hands it to the store's `revertBatchOptimistically` (history.revertBatch),
   which applies every inverse newest-first, all-or-nothing, in a single
   server call. Per-op undo still works too — this only adds the one-click way.
 
@@ -152,29 +160,28 @@ export function clearContent({ store, batchId }: ClearContentInput): ClearConten
     Dry-run the whole plan against the live document first, so a plan that
     cannot apply leaves the email untouched instead of half-cleared.
   */
-  if (!applyOperations(store.doc, operations).isOk) {
+  const plan = applyOperations(store.doc, operations);
+  if (!plan.isOk) {
     return { kind: "failed", message: CLEAR_CONTENT_FAILED_MESSAGE };
   }
   /*
-    Settle any open property gesture first: server order must match the order
-    things were applied locally.
+    One save for the whole clear. Sent per block, a 24-block clear was 24
+    mutations that one client runs one after another (about ten seconds on
+    production), and Undo and the next edit queued behind all of them.
   */
-  store.endCoalescing();
-  for (const operation of operations) {
-    const result = store.dispatch(operation, {
-      caller: "frontend",
-      author: "user",
-      authorId: store.authorId ?? "local",
-      batchId,
-    });
-    if (!result.isOk) {
-      return { kind: "failed", message: CLEAR_CONTENT_FAILED_MESSAGE };
-    }
+  const result = store.dispatchBatch(operations, {
+    caller: "frontend",
+    author: "user",
+    authorId: store.authorId ?? "local",
+    batchId,
+  });
+  if (!result.isOk) {
+    return { kind: "failed", message: CLEAR_CONTENT_FAILED_MESSAGE };
   }
-  /*
-    Flush the last op immediately rather than letting it sit in the coalescing
-    window — the clear is finished, and nothing about it should wait.
-  */
-  store.endCoalescing();
-  return { kind: "cleared", batchId, operationCount: operations.length };
+  return {
+    kind: "cleared",
+    batchId,
+    operationCount: operations.length,
+    inverseOps: plan.inverses,
+  };
 }

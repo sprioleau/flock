@@ -19,6 +19,27 @@ import {
 
 const CLEARED_HEADING_TEXT = "Add heading here";
 
+/*
+  Every Convex round-trip pays this on the way out and on the way back.
+*/
+const SLOW_NETWORK_LATENCY_MS = 1500;
+
+/*
+  "At once" for a click: well under one slow round-trip.
+*/
+const INSTANT_RESTORE_BUDGET_MS = 300;
+
+/*
+  One Convex websocket frame, or null for anything that is not JSON.
+*/
+function readConvexMessage(payload: string | Buffer): { type?: unknown; udfPath?: unknown } | null {
+  try {
+    return JSON.parse(payload.toString()) as { type?: unknown; udfPath?: unknown };
+  } catch {
+    return null;
+  }
+}
+
 async function openStudioOnDemoDocument(page: Page): Promise<string> {
   await suppressOnboardingTour(page);
   const documentId = await openDemoDocument(page);
@@ -94,6 +115,87 @@ test.describe("draft actions menu", () => {
 
     await toast.getByRole("button", { name: "Undo" }).click();
     await expect(headline).toHaveText(originalText);
+  });
+
+  /*
+    Regression (owner, on prod): Undo restored the email about seven seconds
+    after the click, with nothing on screen meanwhile. A clear is one Convex
+    mutation per block and one client's mutations run one after another, so
+    the server's revert queued behind all of them and the restore only
+    arrived with its snapshot. Over a slow link the click must still put the
+    email back at once, and the server must end up agreeing.
+  */
+  test("Undo puts the content back at once even while the server is slow", async ({ page }) => {
+    const documentId = await openStudioOnDemoDocument(page);
+    const headline = getCanvasRoot(page, documentId).locator("h1, h2").first();
+    const originalText = (await headline.innerText()).trim();
+    const network = await page.context().newCDPSession(page);
+    await network.send("Network.enable");
+    await network.send("Network.emulateNetworkConditions", {
+      offline: false,
+      latency: SLOW_NETWORK_LATENCY_MS,
+      downloadThroughput: -1,
+      uploadThroughput: -1,
+    });
+
+    await getDraftFrame(page, documentId)
+      .getByRole("button", { name: /^Draft actions for / })
+      .click();
+    await getDraftActionsMenu(page).getByRole("menuitem", { name: "Clear content" }).click();
+    await expect(headline).toHaveText(CLEARED_HEADING_TEXT);
+
+    await page.getByTestId("toast-success").getByRole("button", { name: "Undo" }).click();
+    await expect(headline).toHaveText(originalText, { timeout: INSTANT_RESTORE_BUDGET_MS });
+
+    await network.send("Network.emulateNetworkConditions", {
+      offline: false,
+      latency: 0,
+      downloadThroughput: -1,
+      uploadThroughput: -1,
+    });
+    await expectEditorSettled(page);
+    await expect(headline).toHaveText(originalText);
+    await expect(page.getByTestId("toast-error")).toHaveCount(0);
+    await page.reload();
+    await expect(getCanvasRoot(page, documentId).locator("h1, h2").first()).toHaveText(
+      originalText,
+    );
+  });
+
+  /*
+    Regression: a clear used to leave as one Convex mutation per block, and
+    one client's mutations run one after another, so the server spent
+    seconds catching up (about ten on production) while Undo and the next
+    edit's text sync queued behind it. It is one save now.
+  */
+  test("Clear content is saved to the server in one call", async ({ page }) => {
+    const sentMutationPaths: string[] = [];
+    page.on("websocket", (socket) => {
+      socket.on("framesent", (frame) => {
+        const message = readConvexMessage(frame.payload);
+        if (message?.type === "Mutation" && typeof message.udfPath === "string") {
+          sentMutationPaths.push(message.udfPath);
+        }
+      });
+    });
+    const documentId = await openStudioOnDemoDocument(page);
+    await expectEditorSettled(page);
+    const sentBeforeClear = sentMutationPaths.length;
+
+    await getDraftFrame(page, documentId)
+      .getByRole("button", { name: /^Draft actions for / })
+      .click();
+    await getDraftActionsMenu(page).getByRole("menuitem", { name: "Clear content" }).click();
+    await expect(getCanvasRoot(page, documentId).locator("h1, h2").first()).toHaveText(
+      CLEARED_HEADING_TEXT,
+    );
+    await expectEditorSettled(page);
+
+    expect(
+      sentMutationPaths
+        .slice(sentBeforeClear)
+        .filter((path) => /^(documents:applyOperations|agentText:)/.test(path)),
+    ).toEqual(["documents:applyOperations"]);
   });
 
   test("the Blocks panel no longer carries a Start over section", async ({ page }) => {

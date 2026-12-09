@@ -569,21 +569,21 @@ export function useSuggestions(): SuggestionsController {
     }
     const batchId = `${SUGGESTION_BATCH_ID_PREFIX}${phase.suggestion.ruleId}:${crypto.randomUUID()}`;
     const suggestionAuthorId = `suggestions:${store.authorId ?? "local"}`;
-    for (const op of rung.ops) {
-      const result = store.dispatch(op, {
-        caller: "frontend",
-        author: "agent",
-        authorId: suggestionAuthorId,
-        batchId,
-      });
-      if (!result.isOk) {
-        /*
-          Unreachable after the dry-run; any partial batch remains revertable
-          from the history panel under this batchId.
-        */
-        setPhase({ name: "hidden" });
-        return;
-      }
+    /*
+      One save for the whole rung (all or nothing locally).
+    */
+    const result = store.dispatchBatch(rung.ops, {
+      caller: "frontend",
+      author: "agent",
+      authorId: suggestionAuthorId,
+      batchId,
+    });
+    if (!result.isOk) {
+      /*
+        Unreachable after the dry-run; nothing was applied.
+      */
+      setPhase({ name: "hidden" });
+      return;
     }
     setPhase({
       name: "applied",

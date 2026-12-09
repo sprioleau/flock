@@ -19,8 +19,7 @@ import { useActiveBrandKit } from "../brand-kit/useActiveBrandKit";
 */
 export function BrandSocialFillRow({ sectionId }: { sectionId: BlockId }) {
   const doc = useEditorStore((state) => state.doc);
-  const dispatch = useEditorStore((state) => state.dispatch);
-  const endCoalescing = useEditorStore((state) => state.endCoalescing);
+  const dispatchBatch = useEditorStore((state) => state.dispatchBatch);
   const { brandKit, hasSavedKit } = useActiveBrandKit();
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -38,10 +37,16 @@ export function BrandSocialFillRow({ sectionId }: { sectionId: BlockId }) {
       setStatusMessage("These links already match your brand kit.");
       return;
     }
-    for (const { blockId, properties } of updates) {
-      dispatch({ name: "updateBlockProperties", blockId, properties });
-    }
-    endCoalescing();
+    /*
+      One save for every link the fill touches.
+    */
+    dispatchBatch(
+      updates.map(({ blockId, properties }) => ({
+        name: "updateBlockProperties" as const,
+        blockId,
+        properties,
+      })),
+    );
     setStatusMessage("Links updated from your brand kit.");
   };
 

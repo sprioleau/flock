@@ -42,17 +42,16 @@ import { PanelSectionHeading } from "@/components/studio/PanelSectionHeading";
   The fourth state — a confirmed logo this block is not using — is where
   "apply to all logo blocks" lives. It mirrors the shape of
   `applyBrandToDocuments`: the scope is named with a count before it runs, it
-  is one deliberate gesture, and it lands as ordinary user-authored dispatches
-  coalesced into ONE undo entry (`endCoalescing` closes the gesture), so a
-  three-block apply is one press to undo rather than three.
+  is one deliberate gesture, and it lands as ordinary user-authored ops saved
+  together in one batch (editor-store dispatchBatch), so a three-block apply
+  is one Convex call rather than three queued one after another.
 
   All state selection is in lib/brand-logo-blocks.ts with unit tests; this is
   the renderer.
 */
 export function BrandLogoPromptRow({ blockId }: { blockId: BlockId }) {
   const doc = useEditorStore((state) => state.doc);
-  const dispatch = useEditorStore((state) => state.dispatch);
-  const endCoalescing = useEditorStore((state) => state.endCoalescing);
+  const dispatchBatch = useEditorStore((state) => state.dispatchBatch);
   const sessionId = useEditorStore((state) => state.authorId);
   const { brandKit, hasSavedKit, kitId } = useActiveBrandKit();
   /*
@@ -99,10 +98,13 @@ export function BrandLogoPromptRow({ blockId }: { blockId: BlockId }) {
       setStatusMessage("Already using your brand logo.");
       return;
     }
-    for (const { blockId: targetId, properties } of updates) {
-      dispatch({ name: "updateBlockProperties", blockId: targetId, properties });
-    }
-    endCoalescing();
+    dispatchBatch(
+      updates.map(({ blockId: targetId, properties }) => ({
+        name: "updateBlockProperties" as const,
+        blockId: targetId,
+        properties,
+      })),
+    );
     setStatusMessage(
       updates.length === 1
         ? "Updated from your brand kit."

@@ -1,5 +1,6 @@
 import {
   applyOperation,
+  applyOperations,
   buildClearContentOperations,
   checkDocumentIntegrity,
   createSampleDocument,
@@ -43,29 +44,29 @@ function createStoreStub(
   options: { failAt?: number } = {},
 ) {
   const dispatched: RecordedDispatch[] = [];
-  let endCoalescingCallCount = 0;
+  let batchCallCount = 0;
   const store: ClearContentStore = {
     doc: document,
     authorId: "session-abc",
-    dispatch: (operation, provenance) => {
-      if (options.failAt === dispatched.length) {
-        return { isOk: false };
+    dispatchBatch: (operations, provenance) => {
+      batchCallCount += 1;
+      if (options.failAt !== undefined && options.failAt < operations.length) {
+        return { isOk: false, failedOperationIndex: options.failAt };
       }
-      dispatched.push({ operation, provenance });
-      const result = applyOperation(store.doc, operation);
-      if (result.isOk) {
-        store.doc = result.doc;
+      for (const operation of operations) {
+        dispatched.push({ operation, provenance });
+        const result = applyOperation(store.doc, operation);
+        if (result.isOk) {
+          store.doc = result.doc;
+        }
       }
-      return { isOk: result.isOk };
-    },
-    endCoalescing: () => {
-      endCoalescingCallCount += 1;
+      return { isOk: true };
     },
   };
   return {
     store,
     dispatched,
-    getEndCoalescingCallCount: () => endCoalescingCallCount,
+    getBatchCallCount: () => batchCallCount,
   };
 }
 
@@ -126,12 +127,28 @@ describe("clearContent", () => {
     const expected = buildClearContentOperations(createSampleDocument());
     const outcome = clearContent({ store, batchId: "clear-content:test" });
 
-    expect(outcome).toEqual({
+    expect(outcome).toMatchObject({
       kind: "cleared",
       batchId: "clear-content:test",
       operationCount: expected.length,
     });
     expect(dispatched.map((entry) => entry.operation)).toEqual(expected);
+  });
+
+  /*
+    The toast's Undo restores on the client at once from these, instead of
+    waiting for the server's revert to come back over the wire.
+  */
+  it("returns the inverse ops that put the email back exactly as it was", () => {
+    const original = createSampleDocument();
+    const { store } = createStoreStub(original);
+    const outcome = clearContent({ store, batchId: "clear-content:test" });
+    if (outcome.kind !== "cleared") {
+      throw new Error(`expected a clear, got ${outcome.kind}`);
+    }
+
+    const restored = applyOperations(store.doc, outcome.inverseOps);
+    expect(restored.isOk && restored.doc).toEqual(original);
   });
 
   it("authors the ops as the human who clicked, under one batch id", () => {
@@ -149,10 +166,15 @@ describe("clearContent", () => {
     }
   });
 
-  it("settles the coalescing gesture before the first op and after the last", () => {
-    const { store, getEndCoalescingCallCount } = createStoreStub();
+  /*
+    One save for the whole clear: per-block saves queued about ten seconds
+    of server work on production, and Undo and the next edit waited behind it.
+  */
+  it("dispatches the whole clear as one batch", () => {
+    const { store, dispatched, getBatchCallCount } = createStoreStub();
     clearContent({ store, batchId: "clear-content:test" });
-    expect(getEndCoalescingCallCount()).toBe(2);
+    expect(dispatched.length).toBeGreaterThan(1);
+    expect(getBatchCallCount()).toBe(1);
   });
 
   it("leaves a document that still passes the integrity checker", () => {

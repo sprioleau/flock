@@ -94,8 +94,7 @@ const editorStore = vi.hoisted(() => ({
       properties: { src: "https://placehold.co/120x40", alt: "", role: "logo" },
     },
   },
-  dispatch: vi.fn(),
-  endCoalescing: vi.fn(),
+  dispatchBatch: vi.fn(),
 }));
 
 vi.mock("@/lib/editor-store", () => ({
@@ -224,8 +223,7 @@ beforeEach(() => {
   brandKit.logoConfirmedAtMs = 0;
   brandKit.canvasKitId = "kit_mine";
   brandKit.sessionKitId = "kit_mine";
-  editorStore.dispatch.mockReset();
-  editorStore.endCoalescing.mockReset();
+  editorStore.dispatchBatch.mockReset();
   requestUiSurfaceOpen.mockReset();
   confirmBrandAsset.mockReset();
   confirmBrandAsset.mockResolvedValue({ isOk: true, url: DURABLE_LOGO_URL });
@@ -299,7 +297,7 @@ describe("confirming from the block panel", () => {
   it("writes nothing into the document — confirming makes the logo durable, that's all", async () => {
     press(renderRow(), "brand-logo-prompt-confirm-logo");
     await flushAsync();
-    expect(editorStore.dispatch).not.toHaveBeenCalled();
+    expect(editorStore.dispatchBatch).not.toHaveBeenCalled();
   });
 
   it("becomes usable once the kit row reports the logo confirmed", async () => {
@@ -313,12 +311,14 @@ describe("confirming from the block panel", () => {
     const ready = renderRow();
     expect(findByTestId(ready, "brand-logo-prompt-confirm-logo")).toBeUndefined();
     press(ready, "brand-logo-prompt-apply-one");
-    expect(editorStore.dispatch).toHaveBeenCalledTimes(1);
-    expect(editorStore.dispatch).toHaveBeenCalledWith({
-      name: "updateBlockProperties",
-      blockId: "img_head",
-      properties: { src: DURABLE_LOGO_URL, alt: "Acme logo" },
-    });
+    expect(editorStore.dispatchBatch).toHaveBeenCalledTimes(1);
+    expect(editorStore.dispatchBatch).toHaveBeenCalledWith([
+      {
+        name: "updateBlockProperties",
+        blockId: "img_head",
+        properties: { src: DURABLE_LOGO_URL, alt: "Acme logo" },
+      },
+    ]);
   });
 });
 
@@ -334,7 +334,7 @@ describe("when confirming fails", () => {
     expect(visibleText(findByTestId(afterFailure, "brand-logo-prompt-confirm-error"))).toBe(
       "That address didn't give us an image we can save.",
     );
-    expect(editorStore.dispatch).not.toHaveBeenCalled();
+    expect(editorStore.dispatchBatch).not.toHaveBeenCalled();
     /*
       Still a suggestion, so still no apply — a failure must not "fall open".
     */

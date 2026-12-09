@@ -8,14 +8,14 @@ import type { UIMessage } from "ai";
   The model sends a short script; the browser compiles it against the
   document it is actually showing (all-or-nothing: the compiler applies each
   operation to a scratch copy first and stops at the first failing line),
-  then dispatches the resulting SDK operations through the same store
-  dispatch a JSON content tool call uses. Provenance, history and Convex
+  then dispatches the resulting SDK operations as one batch through the
+  same store a JSON content tool call uses. Provenance, history and Convex
   persistence therefore behave exactly as they do for the JSON tools.
 */
 
-interface DispatchResultLike {
+interface DispatchBatchResultLike {
   isOk: boolean;
-  op?: unknown;
+  failedOperationIndex?: number;
   errors?: ActionDispatchError[];
   failureKind?: ActionFailureKind;
 }
@@ -23,7 +23,10 @@ interface DispatchResultLike {
 export interface EditScriptStoreLike {
   getState: () => {
     doc: EmailDocument;
-    dispatch: (operation: Operation, meta: never) => DispatchResultLike;
+    /*
+      The whole script is one save (editor-store dispatchBatch), all or nothing.
+    */
+    dispatchBatch: (operations: Operation[], meta: never) => DispatchBatchResultLike;
   };
 }
 
@@ -66,29 +69,28 @@ export function applyEditScript({
       },
     };
   }
-  for (const [index, operation] of compiled.operations.entries()) {
-    const result = store.getState().dispatch(operation, dispatchMeta as never);
-    if (!result.isOk) {
-      /*
-        Unreachable unless the document changed between compile and
-        dispatch (both run synchronously here). Reported with how far it got
-        so the model never claims a change that did not land.
-      */
-      return {
-        isOk: false,
-        failure: {
-          failureKind: result.failureKind ?? "terminal",
-          errors: [
-            {
-              code: "op_validation_failed",
-              message: `Applied ${index} of ${compiled.operations.length} changes, then: ${(result.errors ?? [])
-                .map((error) => error.message)
-                .join("; ")}`,
-            },
-          ],
-        },
-      };
-    }
+  const result = store.getState().dispatchBatch(compiled.operations, dispatchMeta as never);
+  if (!result.isOk) {
+    /*
+      Unreachable unless the document changed between compile and dispatch
+      (both run synchronously here). The batch is all or nothing, so the
+      model is told nothing landed and never claims a change that did not.
+    */
+    const failedIndex = result.failedOperationIndex ?? 0;
+    return {
+      isOk: false,
+      failure: {
+        failureKind: result.failureKind ?? "terminal",
+        errors: [
+          {
+            code: "op_validation_failed",
+            message: `Applied 0 of ${compiled.operations.length} changes; change ${failedIndex + 1} failed: ${(result.errors ?? [])
+              .map((error) => error.message)
+              .join("; ")}`,
+          },
+        ],
+      },
+    };
   }
   return { isOk: true, operations: compiled.operations };
 }

@@ -3,6 +3,7 @@
 import { useConvex } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
+import type { Operation } from "@flock/email-sdk";
 import { toast } from "@/components/ui/toast";
 import { peekEditorStore, type EditorStoreApi } from "@/lib/editor-store";
 import {
@@ -41,6 +42,12 @@ import {
   revert always sees the whole clear. It only fails if someone else has
   edited those blocks since; the toast then says so and History still holds
   the version from before the clear.
+
+  UNDO SHOWS AT ONCE: a clear is one mutation per block, and those run one
+  after another, so on production the revert waits seconds for its turn.
+  The draft's store replays the clear's inverse ops locally the moment Undo
+  is clicked (revertBatchOptimistically) and lets the server catch up; if the
+  revert then fails, the store drops the restore and the toast says so.
 */
 
 const STORE_READY_TIMEOUT_MS = 10_000;
@@ -86,11 +93,26 @@ export function useClearDraftContent() {
     documentId,
     batchId,
     authorId,
+    inverseOps,
   }: {
     documentId: Id<"documents">;
     batchId: string;
     authorId: string;
+    inverseOps: Operation[];
   }): Promise<void> {
+    const store = getReadyEditorStore(documentId);
+    if (store !== null) {
+      const result = await store.getState().revertBatchOptimistically({ batchId, inverseOps });
+      if (!result.isOk) {
+        console.error("revert clear content failed", result.message);
+        toast.error(CLEAR_CONTENT_UNDO_FAILED_MESSAGE);
+      }
+      return;
+    }
+    /*
+      The draft no longer has a live editor store, so there is nothing on
+      screen to restore early: just revert on the server.
+    */
     try {
       const result = await convexClient.mutation(api.history.revertBatch, {
         documentId,
@@ -144,7 +166,13 @@ export function useClearDraftContent() {
       durationMs: CLEARED_TOAST_DURATION_MS,
       action: {
         label: CLEAR_CONTENT_UNDO_ACTION,
-        onClick: () => void undoClear({ documentId, batchId: outcome.batchId, authorId }),
+        onClick: () =>
+          void undoClear({
+            documentId,
+            batchId: outcome.batchId,
+            authorId,
+            inverseOps: outcome.inverseOps,
+          }),
       },
     });
   }

@@ -10,6 +10,7 @@ import type {
   ColumnBlock,
   DividerBlock,
   ImageBlock,
+  ImageShape,
   LinkBlock,
   RootBlock,
   RowBlock,
@@ -191,6 +192,11 @@ export interface ResolvedImageStyles extends ResolvedPadding {
   */
   backgroundColor: string | undefined;
   borderRadius: number;
+  /*
+    The CSS border-radius the <img> carries, shape and corner radius combined.
+    Undefined means square corners (nothing is emitted).
+  */
+  cornerRadiusCss: string | undefined;
   borderWidth: number;
   borderStyle: BorderStyle;
   borderColor: string;
@@ -414,12 +420,53 @@ function resolveButtonStyles(
   };
 }
 
+/*
+  The <img>'s border-radius for a shape plus a corner radius.
+
+  An arch is a half-circle edge: a radius of half the image's width on the two
+  corners of that edge. The renderer does not know the natural width, so it
+  uses the display width (or the content width) as a hint. That is safe both
+  ways: CSS scales every corner down by the same factor when two radii on one
+  edge add up to more than the edge, so an overestimate still lands on exactly
+  half the real width. The trade is that the opposite corners shrink by the
+  same factor, which only shows on images much narrower than the hint.
+*/
+export function resolveImageCornerRadiusCss({
+  shape,
+  cornerRadius,
+  widthHint,
+}: {
+  shape: ImageShape | undefined;
+  cornerRadius: number;
+  widthHint: number;
+}): string | undefined {
+  const corner = `${Math.max(0, cornerRadius)}px`;
+  const half = `${Math.max(1, Math.round(widthHint / 2))}px`;
+  switch (shape) {
+    case "circle":
+      return "50%";
+    case "pill":
+      return "9999px";
+    case "arch-top":
+      return `${half} ${half} ${corner} ${corner}`;
+    case "arch-bottom":
+      return `${corner} ${corner} ${half} ${half}`;
+    default:
+      return cornerRadius > 0 ? corner : undefined;
+  }
+}
+
 function resolveImageStyles(globals: Required<GlobalStyles>, block: ImageBlock): ResolvedImageStyles {
   const { properties } = block;
   return {
     align: properties.align ?? "center",
     backgroundColor: properties.backgroundColor,
     borderRadius: properties.borderRadius ?? globals.imageBorderRadius,
+    cornerRadiusCss: resolveImageCornerRadiusCss({
+      shape: properties.shape,
+      cornerRadius: properties.borderRadius ?? globals.imageBorderRadius,
+      widthHint: Math.min(properties.width ?? globals.contentWidth, globals.contentWidth),
+    }),
     borderWidth: properties.borderWidth ?? 0,
     borderStyle: properties.borderStyle ?? DEFAULT_BORDER_STYLE,
     borderColor: properties.borderColor ?? DEFAULT_IMAGE_BORDER_COLOR,

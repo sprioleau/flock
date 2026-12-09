@@ -149,6 +149,27 @@ export const BORDER_STYLES = ["solid", "dashed", "dotted", "double", "none"] as 
 
 export type BorderStyle = (typeof BORDER_STYLES)[number];
 
+/*
+  One-click image shapes. Each is pure CSS border-radius on the <img>, so it
+  needs no image processing and degrades to a square image in Word-engine
+  Outlook, the same contract corner radius already keeps.
+
+  - "circle": 50% on every corner; a square image becomes a circle and any
+    other aspect ratio an ellipse.
+  - "pill": fully rounded ends.
+  - "arch-top" / "arch-bottom": a half-circle across the top (or bottom) edge;
+    the opposite corners keep the image's own corner radius.
+*/
+export const IMAGE_SHAPES = ["circle", "pill", "arch-top", "arch-bottom"] as const;
+
+export type ImageShape = (typeof IMAGE_SHAPES)[number];
+
+export const imageShapeSchema = z
+  .enum(IMAGE_SHAPES)
+  .describe(
+    'Shape the image is cut to: "circle" (round; best on square images), "pill" (fully rounded ends), "arch-top" (half-circle top edge) or "arch-bottom" (half-circle bottom edge). Omit for a rectangle with the corner radius. On arches the other two corners keep the corner radius; circle and pill ignore it. Word-engine Outlook shows a plain rectangle.',
+  );
+
 export const borderStyleSchema = z
   .enum(BORDER_STYLES)
   .describe(
@@ -488,6 +509,7 @@ export const imageBlockSchema = z
           .describe(
             "Corner radius of the image in pixels. Overrides globals.imageBorderRadius for this image only. Word-engine Outlook squares rounded corners off (same limitation as button corners), so treat it as a progressive enhancement.",
           ),
+        shape: imageShapeSchema.optional(),
         borderWidth: z
           .number()
           .min(0)
