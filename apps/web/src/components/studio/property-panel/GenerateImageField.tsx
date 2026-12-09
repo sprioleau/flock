@@ -56,9 +56,12 @@ export function GenerateImageField({ blockId, currentSrc }: GenerateImageFieldPr
   const documentId = useEditorStore((state) => state.documentId);
   const [prompt, setPrompt] = useState("");
   const [imageCount, setImageCount] = useState(1);
-  const [referenceImageUrls, setReferenceImageUrls] = useState<string[]>(() =>
-    isRealImageSrc(currentSrc) ? [currentSrc] : [],
-  );
+  /*
+    The block's image follows its src (a new upload or a generated pick is
+    the next reference) until the person removes it.
+  */
+  const [isCurrentImageIncluded, setIsCurrentImageIncluded] = useState(true);
+  const [uploadedReferenceUrls, setUploadedReferenceUrls] = useState<string[]>([]);
   const [referenceError, setReferenceError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { isUploading, uploadImageAsset } = useUploadImageAsset();
@@ -67,22 +70,27 @@ export function GenerateImageField({ blockId, currentSrc }: GenerateImageFieldPr
 
   const isGenerating = preview?.status === "generating";
   const trimmedPrompt = prompt.trim();
+  const currentReferenceUrls = isCurrentImageIncluded && isRealImageSrc(currentSrc) ? [currentSrc] : [];
+  const referenceImageUrls = [
+    ...currentReferenceUrls,
+    ...uploadedReferenceUrls.filter((url) => !currentReferenceUrls.includes(url)),
+  ].slice(0, MAX_REFERENCE_IMAGES_PER_GENERATION);
   const hasRoomForReference = referenceImageUrls.length < MAX_REFERENCE_IMAGES_PER_GENERATION;
-  const canAddCurrentImage =
-    isRealImageSrc(currentSrc) && !referenceImageUrls.includes(currentSrc) && hasRoomForReference;
+  const canAddCurrentImage = isRealImageSrc(currentSrc) && !isCurrentImageIncluded && hasRoomForReference;
   const creditCost = imageCount * IMAGE_GENERATION_CREDIT_COST;
 
-  function addReference(url: string) {
-    setReferenceImageUrls((urls) =>
-      urls.includes(url) || urls.length >= MAX_REFERENCE_IMAGES_PER_GENERATION ? urls : [...urls, url],
-    );
+  function removeReference(url: string) {
+    if (url === currentSrc) {
+      setIsCurrentImageIncluded(false);
+    }
+    setUploadedReferenceUrls((urls) => urls.filter((candidate) => candidate !== url));
   }
 
   async function uploadReference(file: File) {
     setReferenceError(null);
     try {
       const { url } = await uploadImageAsset(file);
-      addReference(url);
+      setUploadedReferenceUrls((urls) => (urls.includes(url) ? urls : [...urls, url]));
     } catch (error) {
       setReferenceError(error instanceof Error ? error.message : "Upload failed");
     }
@@ -134,7 +142,7 @@ export function GenerateImageField({ blockId, currentSrc }: GenerateImageFieldPr
                 type="button"
                 aria-label={`Remove reference image ${index + 1}`}
                 disabled={isGenerating}
-                onClick={() => setReferenceImageUrls((urls) => urls.filter((candidate) => candidate !== url))}
+                onClick={() => removeReference(url)}
                 className="absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-sm hover:text-foreground"
               >
                 <X className="size-2.5" />
@@ -148,7 +156,7 @@ export function GenerateImageField({ blockId, currentSrc }: GenerateImageFieldPr
                 aria-label="Use the current image as a reference"
                 title="Use the current image as a reference"
                 disabled={isGenerating}
-                onClick={() => addReference(currentSrc)}
+                onClick={() => setIsCurrentImageIncluded(true)}
                 className="relative flex size-12 items-center justify-center overflow-hidden rounded-md border border-dashed hover:border-foreground/40"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- the block's own image */}
