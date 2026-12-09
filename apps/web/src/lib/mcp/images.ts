@@ -18,7 +18,6 @@ import { guardUrl } from "@/lib/brand-kit-extraction/url-guard";
 import type { McpCaller } from "./caller";
 import type { EmailScreenshot } from "./email-screenshot";
 import { createImageCandidateStore, type ImageCandidate } from "./image-candidates";
-import { silentProgress, type ToolProgress } from "./progress";
 import {
   createConvexBackend,
   loadOwnedDraft,
@@ -144,7 +143,7 @@ export async function generateImages({
   documentId,
   blockId,
   shouldUseBlockImage,
-  progress = silentProgress,
+  onProgress,
 }: {
   caller: McpCaller;
   prompt: string;
@@ -154,7 +153,7 @@ export async function generateImages({
   documentId: string | null;
   blockId: string | null;
   shouldUseBlockImage: boolean;
-  progress?: ToolProgress;
+  onProgress: (message: string) => Promise<void>;
 }): Promise<GenerateImagesResult> {
   if (blockId !== null && documentId === null) {
     throw new McpToolError("Pass documentId with blockId.");
@@ -186,11 +185,10 @@ export async function generateImages({
     }
   }
 
-  const isReadingReferences = !isMocked && references.length > 0;
-  progress.setTotal(1 + (isReadingReferences ? 1 : 0) + (target === null ? 0 : 1));
   let referenceImages: Blob[] = [];
-  if (isReadingReferences) {
-    const prepared = await progress.during("images.references", () => prepareReferenceImages({ urls: references }));
+  if (!isMocked && references.length > 0) {
+    await onProgress("Reading the reference images");
+    const prepared = await prepareReferenceImages({ urls: references });
     if (!prepared.isPrepared) {
       throw new McpToolError(prepared.message);
     }
@@ -198,20 +196,17 @@ export async function generateImages({
   }
 
   const brandGenerationContext = await readBrandGenerationContext(caller, draft?.canvasId ?? null);
-  const outcomes = await progress.during(
-    { step: "images.generating", values: { count: imageCount === 1 ? "1 image" : `${imageCount} images` } },
-    () =>
-      Promise.all(
-        Array.from({ length: imageCount }, (_unused, variation) =>
-          generateEmailImage({
-            prompt,
-            brandGenerationContext,
-            referenceImages,
-            variation,
-            aspectRatio: aspectRatio ?? DEFAULT_IMAGE_ASPECT_RATIO,
-          }),
-        ),
-      ),
+  await onProgress(`Generating ${imageCount} image${imageCount === 1 ? "" : "s"}`);
+  const outcomes = await Promise.all(
+    Array.from({ length: imageCount }, (_unused, variation) =>
+      generateEmailImage({
+        prompt,
+        brandGenerationContext,
+        referenceImages,
+        variation,
+        aspectRatio: aspectRatio ?? DEFAULT_IMAGE_ASPECT_RATIO,
+      }),
+    ),
   );
 
   const candidates: GeneratedCandidate[] = [];
@@ -243,7 +238,7 @@ export async function generateImages({
     untouched until apply_image.
   */
   if (target !== null) {
-    await progress.step("images.rendering");
+    await onProgress("Rendering the email with each image");
     for (const candidate of candidates) {
       const stored = candidateStore.get({ candidateId: candidate.candidateId, ownerUserId: caller.userId });
       if (stored === null) {
@@ -282,9 +277,7 @@ async function storeInContentStudio({
   alt,
   prompt,
   sourceUrl,
-  progress,
 }: {
-  progress: ToolProgress;
   caller: McpCaller;
   bytes: Uint8Array;
   mimeType: string;
@@ -294,7 +287,6 @@ async function storeInContentStudio({
   prompt: string | null;
   sourceUrl: string | null;
 }): Promise<string> {
-  await progress.step("image.saving");
   const postUrl = await caller.convex.mutation(api.files.generateUploadUrl, {});
   const upload = await fetch(postUrl, {
     method: "POST",
@@ -323,9 +315,7 @@ async function setBlockImage({
   target,
   src,
   alt,
-  progress,
 }: {
-  progress: ToolProgress;
   caller: McpCaller;
   origin: string;
   target: ImageBlockTarget;
@@ -339,7 +329,6 @@ async function setBlockImage({
     */
     throw new McpToolError("Only an https image URL can be set on a block.");
   }
-  await progress.step("image.setting");
   const result = await runStoredContentAction({
     backend: createConvexBackend(caller),
     documentId: target.documentId,
@@ -358,7 +347,7 @@ async function setBlockImage({
       `The image was saved but not set on the block: ${result.errors.map((error) => error.message).join(" ")}`,
     );
   }
-  return previewDraft({ caller, origin, documentId: target.documentId, width: "desktop", progress });
+  return previewDraft({ caller, origin, documentId: target.documentId, width: "desktop" });
 }
 
 export interface AppliedImage {
@@ -378,7 +367,6 @@ export async function applyImage({
   candidateId,
   imageUrl,
   alt,
-  progress = silentProgress,
 }: {
   caller: McpCaller;
   origin: string;
@@ -387,7 +375,6 @@ export async function applyImage({
   candidateId: string | null;
   imageUrl: string | null;
   alt: string | null;
-  progress?: ToolProgress;
 }): Promise<AppliedImage> {
   if ((candidateId === null) === (imageUrl === null)) {
     throw new McpToolError("Pass exactly one of candidateId (from generate_images) or imageUrl.");
@@ -411,14 +398,13 @@ export async function applyImage({
       alt: alt ?? candidate.alt,
       prompt: candidate.prompt,
       sourceUrl: null,
-      progress,
     });
     candidateStore.delete(candidateId);
     finalAlt = alt ?? candidate.alt;
   } else {
     url = imageUrl as string;
   }
-  const preview = await setBlockImage({ caller, origin, target, src: url, alt: finalAlt ?? "", progress });
+  const preview = await setBlockImage({ caller, origin, target, src: url, alt: finalAlt ?? "" });
   return { url, preview };
 }
 
@@ -485,9 +471,7 @@ export async function uploadImage({
   alt,
   documentId,
   blockId,
-  progress = silentProgress,
 }: {
-  progress?: ToolProgress;
   caller: McpCaller;
   origin: string;
   url: string | null;
@@ -503,10 +487,7 @@ export async function uploadImage({
   }
   const target =
     documentId !== null && blockId !== null ? await loadImageBlock({ caller, documentId, blockId }) : null;
-  const upload =
-    url === null
-      ? await readUploadBytes({ url, base64, mimeType })
-      : await progress.during("image.downloading", () => readUploadBytes({ url, base64, mimeType }));
+  const upload = await readUploadBytes({ url, base64, mimeType });
   const storedUrl = await storeInContentStudio({
     caller,
     bytes: upload.bytes,
@@ -516,10 +497,9 @@ export async function uploadImage({
     alt,
     prompt: null,
     sourceUrl: url,
-    progress,
   });
   const preview =
-    target === null ? null : await setBlockImage({ caller, origin, target, src: storedUrl, alt: alt ?? "", progress });
+    target === null ? null : await setBlockImage({ caller, origin, target, src: storedUrl, alt: alt ?? "" });
   return { url: storedUrl, preview };
 }
 

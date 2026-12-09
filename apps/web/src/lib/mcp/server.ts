@@ -6,7 +6,6 @@ import { IMAGE_ASPECT_RATIOS, IMAGE_GENERATION_CREDIT_COST } from "@/app/api/gen
 import type { McpCaller } from "./caller";
 import { applyImage, generateImages, uploadImage } from "./images";
 import { MCP_SERVER_NAME, MCP_SERVER_VERSION } from "./config";
-import { createToolProgress, type ToolProgress } from "./progress";
 import {
   createDrafts,
   editDraft,
@@ -119,21 +118,18 @@ function errorResult(error: unknown): CallToolResult {
   Report progress when the client asked for it (it sent a progress token).
   Long steps (a brand scrape takes up to two minutes) stay visibly alive.
 */
-/*
-  Progress for one tool call, sent only when the client asked for it.
-  total is a best guess at the step count; tools that learn it later
-  (one step per draft or edit) correct it with setTotal.
-*/
-function createProgress(ctx: ServerContext, total?: number): ToolProgress {
+function createProgressReporter(ctx: ServerContext): (message: string) => Promise<void> {
   const progressToken = ctx.mcpReq._meta?.progressToken;
-  return createToolProgress({
-    ...(total === undefined ? {} : { total }),
-    send:
-      progressToken === undefined
-        ? null
-        : (notification) =>
-            ctx.mcpReq.notify({ method: "notifications/progress", params: { progressToken, ...notification } }),
-  });
+  let progress = 0;
+  return async (message: string) => {
+    if (progressToken === undefined) {
+      return;
+    }
+    progress += 1;
+    await ctx.mcpReq
+      .notify({ method: "notifications/progress", params: { progressToken, progress, message } })
+      .catch(() => undefined);
+  };
 }
 
 export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; origin: string }): McpServer {
@@ -160,7 +156,7 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
           caller,
           url,
           shouldRefresh: shouldRefresh === true,
-          progress: createProgress(ctx, 5),
+          onProgress: createProgressReporter(ctx),
         });
         return {
           content: [
@@ -195,9 +191,9 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
       inputSchema: z.object({ url: z.string().min(1).describe("The page to read.") }),
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async ({ url }, ctx) => {
+    async ({ url }) => {
       try {
-        return { content: [{ type: "text", text: await readWebPage({ url, progress: createProgress(ctx, 1) }) }] };
+        return { content: [{ type: "text", text: await readWebPage({ url }) }] };
       } catch (error) {
         return errorResult(error);
       }
@@ -230,7 +226,7 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
           emailName,
           brandKitId: brandKitId ?? null,
           drafts,
-          progress: createProgress(ctx),
+          onProgress: createProgressReporter(ctx),
         });
         const content: CallToolResult["content"] = [
           {
@@ -282,9 +278,9 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
       }),
       annotations: { readOnlyHint: true },
     },
-    async ({ documentId, width }, ctx) => {
+    async ({ documentId, width }) => {
       try {
-        const preview = await previewDraft({ caller, origin, documentId, width: width ?? "desktop", progress: createProgress(ctx, 1) });
+        const preview = await previewDraft({ caller, origin, documentId, width: width ?? "desktop" });
         return { content: screenshotBlocks(preview) };
       } catch (error) {
         return errorResult(error);
@@ -334,9 +330,9 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
       }),
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
-    async ({ documentId, edits }, ctx) => {
+    async ({ documentId, edits }) => {
       try {
-        const outcome = await editDraft({ caller, origin, documentId, actions: edits, progress: createProgress(ctx) });
+        const outcome = await editDraft({ caller, origin, documentId, actions: edits });
         const summary =
           outcome.failure === null
             ? `Applied ${outcome.appliedCount} edit${outcome.appliedCount === 1 ? "" : "s"}.`
@@ -384,9 +380,9 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
-    async ({ documentId, subject }, ctx) => {
+    async ({ documentId, subject }) => {
       try {
-        const to = await sendTestEmail({ caller, documentId, subject: subject ?? null, progress: createProgress(ctx, 1) });
+        const to = await sendTestEmail({ caller, documentId, subject: subject ?? null });
         return { content: [{ type: "text", text: `Sent a test email to ${to}.` }] };
       } catch (error) {
         return errorResult(error);
@@ -430,7 +426,7 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
           documentId: args.documentId ?? null,
           blockId: args.blockId ?? null,
           shouldUseBlockImage: args.shouldUseBlockImage !== false,
-          progress: createProgress(ctx),
+          onProgress: createProgressReporter(ctx),
         });
         const summary = [
           `Generated ${result.candidates.length} candidate${result.candidates.length === 1 ? "" : "s"} (${result.creditsCharged} credits${result.usedReference ? ", from the reference image" : ""}). None is saved yet.`,
@@ -476,7 +472,7 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
       }),
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
-    async (args, ctx) => {
+    async (args) => {
       try {
         const applied = await applyImage({
           caller,
@@ -486,7 +482,6 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
           candidateId: args.candidateId ?? null,
           imageUrl: args.imageUrl ?? null,
           alt: args.alt ?? null,
-          progress: createProgress(ctx, 3),
         });
         const text = `Saved to the content studio and set on ${args.blockId}: ${applied.url}`;
         return {
@@ -516,7 +511,7 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
-    async (args, ctx) => {
+    async (args) => {
       try {
         const uploaded = await uploadImage({
           caller,
@@ -528,7 +523,6 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
           alt: args.alt ?? null,
           documentId: args.documentId ?? null,
           blockId: args.blockId ?? null,
-          progress: createProgress(ctx, args.blockId === undefined ? 2 : 4),
         });
         const text =
           uploaded.preview === null
