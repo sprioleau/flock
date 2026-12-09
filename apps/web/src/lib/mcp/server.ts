@@ -7,12 +7,13 @@ import type { McpCaller } from "./caller";
 import { applyImage, generateImages, uploadImage } from "./images";
 import { MCP_SERVER_NAME, MCP_SERVER_VERSION } from "./config";
 import { createProgress, errorResult, screenshotBlocks, type RegisterTools } from "./tool-kit";
+import { registerFlowTools } from "./tools-flows";
 
 /*
   Tool areas that live in their own modules (./tools-<area>.ts). Each
   exports a RegisterTools function; add it here to serve its tools.
 */
-const TOOL_AREAS: RegisterTools[] = [];
+const TOOL_AREAS: RegisterTools[] = [registerFlowTools];
 import {
   createDrafts,
   editDraft,

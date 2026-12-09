@@ -1,14 +1,10 @@
-import type { ConvexHttpClient } from "convex/browser";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { FLOW_RUN_CREDIT_COST, type FlowItem, type FlowRunInput } from "@flock/flows";
-import { resolveBrandContext } from "@/app/api/chat/brand-context";
 import { MOCK_IMAGE_MODEL_ID } from "@/app/api/generate-image/constants";
-import { deriveImageAltFromPrompt, storeImageInConvex } from "@/app/api/generate-image/generation";
+import { deriveImageAltFromPrompt } from "@/app/api/generate-image/generation";
 import { createMockImagePng } from "@/app/api/generate-image/mock-image";
-import { chargeCreditForRequest } from "@/lib/auth/credits";
 import { buildBrandedImagePrompt } from "@/lib/brand-image-prompt";
-import { MOCK_MODEL_HEADER } from "@/lib/chat-contract";
 import {
   buildCloudflareImageForm,
   CLOUDFLARE_IMAGE_MODEL_ID,
@@ -19,7 +15,7 @@ import {
 } from "@/lib/flows/cloudflare-image";
 import { withNoTextInImage, withoutBrandName } from "@/lib/flows/image-prompt";
 import { joinRunLabels, mapSettledWithLimit } from "@/lib/flows/run-batch";
-import { getSessionIdFromCookieHeader } from "@/lib/session-cookie";
+import { refuseRun, type FlowNodeRunResult, type FlowRunServices } from "./run-node";
 
 /*
   One press of Run on a Generate image node. Each run's prompt (plus brand
@@ -28,12 +24,11 @@ import { getSessionIdFromCookieHeader } from "@/lib/session-cookie";
   person's library and its URL becomes one item of the node's output,
   labelled with what made it.
 
-  Runs as the mock image when Cloudflare isn't configured or the mock
-  header is set. Mock runs cost nothing.
+  Runs as the mock image when Cloudflare isn't configured or the caller
+  forces it (the mock header). Mock runs cost nothing.
 */
 
 type ImageRunContext = {
-  convex: ConvexHttpClient;
   flowId: Id<"flows">;
   nodeId: string;
   runs: FlowRunInput[];
@@ -46,20 +41,22 @@ type ImageRunContext = {
 */
 const IMAGE_RUN_CONCURRENCY = 3;
 
-function errorResponse({ status, error, message }: { status: number; error: string; message: string }): Response {
-  return Response.json({ error, message }, { status });
-}
-
 class ImageRunError extends Error {}
 
-export async function runImageNode({ request, context }: { request: Request; context: ImageRunContext }) {
-  const { convex, flowId, nodeId, runs, variations } = context;
+export async function runImageNode({
+  services,
+  context,
+}: {
+  services: FlowRunServices;
+  context: ImageRunContext;
+}): Promise<FlowNodeRunResult> {
+  const { flowId, nodeId, runs, variations } = context;
+  const { convex } = services;
   if (runs.some((run) => run.texts.join("\n\n").trim().length === 0)) {
-    return errorResponse({ status: 409, error: "refused", message: "The prompt wired into this image is empty." });
+    return refuseRun({ status: 409, error: "refused", message: "The prompt wired into this image is empty." });
   }
 
-  const sessionId = getSessionIdFromCookieHeader(request.headers.get("cookie"));
-  const brandContext = runs.some((run) => run.hasBrand) ? await resolveBrandContext({ sessionId }) : null;
+  const brandContext = runs.some((run) => run.hasBrand) ? await services.readBrand() : null;
   function buildPrompt(run: FlowRunInput): string {
     const basePrompt = run.texts.join("\n\n").trim();
     const generation = run.hasBrand ? (brandContext?.generation ?? null) : null;
@@ -83,12 +80,13 @@ export async function runImageNode({ request, context }: { request: Request; con
   );
 
   const config = readCloudflareImageConfig(process.env);
-  const isMockRun = request.headers.get(MOCK_MODEL_HEADER) === "1" || config === null;
+  const isMockRun = services.isImageMockForced || config === null;
   const totalCost = jobs.length * FLOW_RUN_CREDIT_COST.generate;
-  const charge = await chargeCreditForRequest({ request, isMockRun, amount: totalCost });
+  const charge = await services.chargeCredits({ amount: totalCost, isMockRun });
   if (!charge.isAllowed) {
-    return errorResponse({ status: 429, error: "out_of_credits", message: charge.message });
+    return refuseRun({ status: 429, error: "out_of_credits", message: charge.message });
   }
+  const creditsCharged = isMockRun || charge.isUnlimited ? 0 : totalCost;
 
   const firstPrompt = jobs[0]?.prompt ?? "";
   const runRecord = {
@@ -97,7 +95,7 @@ export async function runImageNode({ request, context }: { request: Request; con
     resolvedPrompt: jobs.length > 1 ? `${firstPrompt}\n\n(First of ${jobs.length} images.)` : firstPrompt,
     modelId: isMockRun ? MOCK_IMAGE_MODEL_ID : CLOUDFLARE_IMAGE_MODEL_ID,
     isMockRun,
-    creditCost: isMockRun || charge.isUnlimited ? 0 : totalCost,
+    creditCost: creditsCharged,
   };
 
   const results = await mapSettledWithLimit({
@@ -131,11 +129,7 @@ export async function runImageNode({ request, context }: { request: Request; con
       }
       const basePrompt = job.run.texts.join("\n\n").trim();
       const alt = deriveImageAltFromPrompt(basePrompt);
-      const stored = await storeImageInConvex({
-        base64,
-        mimeType,
-        ...(sessionId === null ? {} : { registration: { sessionId, prompt: basePrompt, alt } }),
-      });
+      const stored = await services.storeImage({ base64, mimeType, prompt: basePrompt, alt });
       if (!stored.isStored) {
         throw new ImageRunError("The image was made but couldn't be saved. Try again.");
       }
@@ -154,7 +148,7 @@ export async function runImageNode({ request, context }: { request: Request; con
     await convex
       .mutation(api.flows.recordRun, { ...runRecord, status: "failed", errorMessage: message.slice(0, 500) })
       .catch(() => undefined);
-    return errorResponse({ status: 502, error: "generation_failed", message });
+    return refuseRun({ status: 502, error: "generation_failed", message });
   }
   await convex.mutation(api.flows.recordRun, {
     ...runRecord,
@@ -162,5 +156,5 @@ export async function runImageNode({ request, context }: { request: Request; con
     outputItems: items,
     ...(failedCount === 0 ? {} : { errorMessage: `${failedCount} of ${results.length} images didn't finish.` }),
   });
-  return Response.json({ items, failedCount, isMockRun, remaining: charge.remaining });
+  return { isOk: true, items, failedCount, isMockRun, remaining: charge.remaining, creditsCharged };
 }

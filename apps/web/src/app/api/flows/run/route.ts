@@ -1,45 +1,34 @@
-import { generateText } from "ai";
 import { ConvexHttpClient } from "convex/browser";
 import { z } from "zod";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import {
-  dispatchFlowAction,
-  findNode,
-  FLOW_RUN_CREDIT_COST,
-  resolveNodeRuns,
-  type FlowGraph,
-  type FlowItem,
-} from "@flock/flows";
+import type { FlowGraph } from "@flock/flows";
+import type { BrandKitContextInput } from "@/app/api/chat/brand-context";
 import { resolveChatModel, selectChatProvider } from "@/app/api/chat/provider";
+import { storeImageInConvex } from "@/app/api/generate-image/generation";
 import { fetchAuthQuery } from "@/lib/auth/auth-server";
 import { chargeCreditForRequest } from "@/lib/auth/credits";
 import { hasOwnerOverride } from "@/lib/auth/owner-override";
-import { formatBrandVoiceContextLine } from "@/lib/brand-voice";
 import { MOCK_MODEL_HEADER } from "@/lib/chat-contract";
-import { joinRunLabels, mapSettledWithLimit } from "@/lib/flows/run-batch";
-import { buildMockTextOutput, buildTextRunPrompt, parseListOutput } from "@/lib/flows/text-run-prompt";
 import { getSessionIdFromCookieHeader } from "@/lib/session-cookie";
-import { runEditNode } from "./run-edit-node";
-import { runImageNode } from "./run-image-node";
+import { runFlowNode, toFlowBrand, type FlowRunServices } from "./run-node";
 
 /*
   POST /api/flows/run: one press of Run on one node, for a person at the
   canvas. A node may run several times in one press (a list on its input,
   variables in its instruction); see resolveNodeRuns in @flock/flows.
 
-  The order is the point of this file:
-    1. `runNode` is dispatched through @flock/flows first, so the same rules
-       that gate an agent's run (runnable node, upstream output present,
-       the 16-run cap, approval for agents) gate this one.
-    2. Credits for every run are charged BEFORE any model call (see
+  The work itself is runFlowNode (./run-node.ts), shared with the MCP
+  run_flow tool. This route only says who the person is: their cookie
+  decides who pays, whose brand applies and whose library keeps the
+  images. In order, runFlowNode:
+    1. dispatches `runNode` through @flock/flows first, so the same rules
+       that gate an agent's run gate this one.
+    2. charges credits for every run BEFORE any model call (see
        convex/authCredits.ts for why there is no refund path). Mock runs
        are free.
-    3. The results are written back through `flows.recordRun`, which keeps
-       the previous output when every run fails.
-
-  Prompt nodes are handled here; Generate image goes to run-image-node.ts
-  and the free image steps (Resize and crop, Compose) to run-edit-node.ts.
+    3. writes the results back through `flows.recordRun`, which keeps the
+       previous output when every run fails.
 */
 
 const requestBodySchema = z.object({
@@ -47,10 +36,52 @@ const requestBodySchema = z.object({
   nodeId: z.string().min(1),
 });
 
-const RUN_CONCURRENCY = 4;
-
 function errorResponse({ status, error, message }: { status: number; error: string; message: string }): Response {
   return Response.json({ error, message }, { status });
+}
+
+function createCookieRunServices({ request, convex }: { request: Request; convex: ConvexHttpClient }): FlowRunServices {
+  const cookieHeader = request.headers.get("cookie");
+  const sessionId = getSessionIdFromCookieHeader(cookieHeader);
+  const isMockForced = request.headers.get(MOCK_MODEL_HEADER) === "1";
+  const isOwner = hasOwnerOverride(cookieHeader);
+  return {
+    convex,
+    chargeCredits: ({ amount, isMockRun }) => chargeCreditForRequest({ request, isMockRun, amount }),
+    readBrand: async () => {
+      if (sessionId === null) {
+        return null;
+      }
+      const kit = await fetchAuthQuery(api.brandKits.getActiveBrandKit, { sessionId }).catch(() => null);
+      return kit === null ? null : toFlowBrand(kit as unknown as BrandKitContextInput);
+    },
+    storeImage: ({ base64, mimeType, prompt, alt }) =>
+      storeImageInConvex({
+        base64,
+        mimeType,
+        ...(sessionId === null
+          ? {}
+          : { registration: { sessionId, alt, ...(prompt === undefined ? {} : { prompt }) } }),
+      }),
+    selectTextModel: () => {
+      const selection = selectChatProvider({ requestedProviderId: undefined, hasOwnerOverride: isOwner, isMockForced });
+      return {
+        modelId: selection.modelId,
+        isMockRun: selection.isUsingMockModel,
+        model: selection.isUsingMockModel
+          ? null
+          : resolveChatModel({
+              requestedProviderId: undefined,
+              hasOwnerOverride: isOwner,
+              isMockForced,
+              createMockModel: () => {
+                throw new Error("Mock model requested after a real provider was selected");
+              },
+            }).model,
+      };
+    },
+    isImageMockForced: isMockForced,
+  };
 }
 
 export async function POST(request: Request) {
@@ -68,138 +99,20 @@ export async function POST(request: Request) {
   if (flow === null) {
     return errorResponse({ status: 404, error: "not_found", message: "This flow no longer exists." });
   }
-  const graph = flow.graph as FlowGraph;
-
-  const gate = dispatchFlowAction({ graph, name: "runNode", input: { nodeId }, caller: { kind: "human" } });
-  if (!gate.isOk) {
-    return errorResponse({ status: 409, error: gate.code, message: gate.message });
-  }
-  const node = findNode({ graph, nodeId });
-  const plan = resolveNodeRuns({ graph, nodeId });
-  if (node === undefined || !plan.isReady) {
-    return errorResponse({ status: 409, error: "refused", message: "This node has nothing to run." });
-  }
-  if (node.kind === "generate") {
-    return runImageNode({
-      request,
-      context: { convex, flowId: flow.flowId as Id<"flows">, nodeId, runs: plan.runs, variations: node.data.variations ?? 1 },
-    });
-  }
-  if (node.kind === "resize" || node.kind === "compose") {
-    const base = { convex, flowId: flow.flowId as Id<"flows">, nodeId, runs: plan.runs };
-    return runEditNode({
-      request,
-      context: node.kind === "resize" ? { ...base, kind: "resize", data: node.data } : { ...base, kind: "compose", data: node.data },
-    });
-  }
-  if (node.kind !== "prompt") {
-    return errorResponse({ status: 409, error: "refused", message: "This node has nothing to run." });
-  }
-
-  const cookieHeader = request.headers.get("cookie");
-  let brandVoiceLine: string | null = null;
-  if (plan.runs.some((run) => run.hasBrand)) {
-    const sessionId = getSessionIdFromCookieHeader(cookieHeader);
-    const brandKit =
-      sessionId === null
-        ? null
-        : await fetchAuthQuery(api.brandKits.getActiveBrandKit, { sessionId }).catch(() => null);
-    brandVoiceLine =
-      brandKit === null
-        ? null
-        : formatBrandVoiceContextLine({ brandName: brandKit.name, toneOfVoice: brandKit.toneOfVoice });
-  }
-  const listCount = node.data.listCount ?? 1;
-  const prompts = plan.runs.map((run) =>
-    buildTextRunPrompt({
-      instruction: run.instruction,
-      inputTexts: run.texts,
-      brandVoiceLine: run.hasBrand ? brandVoiceLine : null,
-      listCount,
-    }),
-  );
-
-  const isMockForced = request.headers.get(MOCK_MODEL_HEADER) === "1";
-  const selection = selectChatProvider({
-    requestedProviderId: undefined,
-    hasOwnerOverride: hasOwnerOverride(cookieHeader),
-    isMockForced,
-  });
-  const totalCost = plan.runs.length * FLOW_RUN_CREDIT_COST.prompt;
-  const charge = await chargeCreditForRequest({
-    request,
-    isMockRun: selection.isUsingMockModel,
-    amount: totalCost,
-  });
-  if (!charge.isAllowed) {
-    return errorResponse({ status: 429, error: "out_of_credits", message: charge.message });
-  }
-
-  const firstPrompt = prompts[0] as { system: string; prompt: string };
-  const runRecord = {
+  const result = await runFlowNode({
     flowId: flow.flowId as Id<"flows">,
+    graph: flow.graph as FlowGraph,
     nodeId,
-    resolvedPrompt:
-      `${firstPrompt.system}\n\n${firstPrompt.prompt}` +
-      (prompts.length > 1 ? `\n\n(First of ${prompts.length} runs, one per combination.)` : ""),
-    modelId: selection.modelId,
-    isMockRun: selection.isUsingMockModel,
-    creditCost: selection.isUsingMockModel || charge.isUnlimited ? 0 : totalCost,
-  };
-
-  const model = selection.isUsingMockModel
-    ? null
-    : resolveChatModel({
-        requestedProviderId: undefined,
-        hasOwnerOverride: hasOwnerOverride(cookieHeader),
-        isMockForced,
-        createMockModel: () => {
-          throw new Error("Mock model requested after a real provider was selected");
-        },
-      }).model;
-
-  const results = await mapSettledWithLimit({
-    items: plan.runs,
-    limit: RUN_CONCURRENCY,
-    work: async (run, index): Promise<FlowItem[]> => {
-      const { system, prompt } = prompts[index] as { system: string; prompt: string };
-      const text =
-        model === null
-          ? buildMockTextOutput({ inputTexts: run.texts, instruction: run.instruction, listCount })
-          : (await generateText({ model, system, prompt, maxOutputTokens: listCount > 1 ? 1200 : 800 })).text.trim();
-      const values = listCount > 1 ? parseListOutput({ text, listCount }) : [text];
-      /*
-        List items keep only the label of the run that made them; the copy
-        itself names each one further down the flow.
-      */
-      const label = joinRunLabels(run.labels);
-      return values.map((value) => (label === undefined ? { value } : { value, label }));
-    },
+    caller: { kind: "human" },
+    services: createCookieRunServices({ request, convex }),
   });
-
-  const items = results.flatMap((result) => (result.isOk ? result.value : []));
-  const failedCount = results.filter((result) => !result.isOk).length;
-  if (items.length === 0) {
-    const firstError = results.find((result) => !result.isOk);
-    const message =
-      firstError !== undefined && !firstError.isOk && firstError.error instanceof Error
-        ? firstError.error.message
-        : "The model didn't answer.";
-    await convex
-      .mutation(api.flows.recordRun, { ...runRecord, status: "failed", errorMessage: message.slice(0, 500) })
-      .catch(() => undefined);
-    return errorResponse({ status: 502, error: "generation_failed", message: "The run didn't finish. Try again." });
+  if (!result.isOk) {
+    return errorResponse(result);
   }
-  await convex.mutation(api.flows.recordRun, {
-    ...runRecord,
-    status: "succeeded",
-    outputItems: items,
-    ...(failedCount === 0 ? {} : { errorMessage: `${failedCount} of ${plan.runs.length} runs didn't finish.` }),
-  });
   return Response.json({
-    items,
-    failedCount,
-    isMockRun: selection.isUsingMockModel,
-    remaining: charge.remaining,
+    items: result.items,
+    failedCount: result.failedCount,
+    isMockRun: result.isMockRun,
+    remaining: result.remaining,
   });
 }
