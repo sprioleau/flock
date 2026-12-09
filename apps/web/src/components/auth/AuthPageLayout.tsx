@@ -21,12 +21,19 @@ export function AuthPageLayout({
   description,
   children,
   footer,
+  width = "default",
 }: {
   title: string;
   description?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  /*
+    "wide" for a card that holds code, such as /mcp/connect's config
+    snippets. Sign-in forms keep the narrow default.
+  */
+  width?: "default" | "wide";
 }) {
+  const columnClassName = width === "wide" ? "max-w-xl" : "max-w-sm";
   return (
     <div className="absolute inset-0 overflow-hidden">
       <div className="absolute inset-0" style={GRID_MASK_STYLE} aria-hidden>
@@ -45,12 +52,12 @@ export function AuthPageLayout({
           )}
         </div>
 
-        <div className="w-full max-w-sm rounded-xl border border-border bg-card p-6 shadow-sm">
+        <div className={`w-full ${columnClassName} rounded-xl border border-border bg-card p-6 shadow-sm`}>
           {children}
         </div>
 
         {footer === undefined ? null : (
-          <div className="max-w-sm text-center text-xs text-muted-foreground">{footer}</div>
+          <div className={`${columnClassName} text-center text-xs text-muted-foreground`}>{footer}</div>
         )}
       </main>
     </div>
