@@ -37,7 +37,8 @@ const ALIGN_MARGINS: Record<ResolvedImageStyles["align"], CSSProperties> = {
   already keeps for the button's corners: Word-engine Outlook ignores the
   declaration and shows square corners — no VML fallback, no editor warning.
   Both are skipped entirely at their zero/none defaults so an unstyled image
-  renders exactly the markup it always has.
+  renders exactly the markup it always has. A shape (circle, pill, arch) is
+  the same declaration with a different value, resolved in styles.ts.
 */
 export function ImageBlockView({ block, resolvedStyles, annotation = {} }: ImageBlockViewProps) {
   const { src, alt, width, href } = block.properties;
@@ -51,8 +52,8 @@ export function ImageBlockView({ block, resolvedStyles, annotation = {} }: Image
         maxWidth: "100%",
         height: "auto",
         ...ALIGN_MARGINS[resolvedStyles.align],
-        ...(resolvedStyles.borderRadius > 0
-          ? { borderRadius: `${resolvedStyles.borderRadius}px` }
+        ...(resolvedStyles.cornerRadiusCss !== undefined
+          ? { borderRadius: resolvedStyles.cornerRadiusCss }
           : {}),
         /*
           React Email's Img sets `border: none` in its own base style, so the

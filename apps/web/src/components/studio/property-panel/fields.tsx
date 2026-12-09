@@ -3,7 +3,7 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useId } from "react";
 import { AlignCenter, AlignLeft, AlignRight, RotateCcw, X } from "lucide-react";
-import type { TextAlign } from "@flock/email-sdk";
+import type { ImageShape, TextAlign } from "@flock/email-sdk";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -450,6 +450,80 @@ export function AlignField({
         {ALIGN_OPTIONS.map(({ align, icon }) => (
           <ToggleGroupItem key={align} value={align} aria-label={`Align ${align}`} size="sm">
             {icon}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </FieldShell>
+  );
+}
+
+/*
+  ---------------------------------------------------------------------------
+  Image shape (one-click cuts for an image)
+  ---------------------------------------------------------------------------
+*/
+
+/*
+  "rectangle" is the absence of a shape: the image keeps its corner radius.
+  Each icon draws the cut itself, so the row reads at a glance.
+*/
+type ImageShapeChoice = ImageShape | "rectangle";
+
+const SHAPE_ICON_PATHS: Record<ImageShapeChoice, React.ReactNode> = {
+  rectangle: <rect x="3" y="4" width="14" height="12" rx="1.5" />,
+  circle: <circle cx="10" cy="10" r="6.5" />,
+  pill: <rect x="2.5" y="6" width="15" height="8" rx="4" />,
+  "arch-top": <path d="M3.5 17V10a6.5 6.5 0 0 1 13 0v7z" />,
+  "arch-bottom": <path d="M3.5 3v7a6.5 6.5 0 0 0 13 0V3z" />,
+};
+
+const IMAGE_SHAPE_OPTIONS: ReadonlyArray<{ value: ImageShapeChoice; label: string }> = [
+  { value: "rectangle", label: "Rectangle" },
+  { value: "circle", label: "Circle" },
+  { value: "pill", label: "Pill" },
+  { value: "arch-top", label: "Arch on top" },
+  { value: "arch-bottom", label: "Arch on bottom" },
+];
+
+export interface ImageShapeFieldProps {
+  label: string;
+  value: ImageShape | undefined;
+  helpText?: string;
+  onCommit: (value: ImageShape | undefined) => void;
+}
+
+export function ImageShapeField({ label, value, helpText, onCommit }: ImageShapeFieldProps) {
+  const current: ImageShapeChoice = value ?? "rectangle";
+  return (
+    <FieldShell label={label} helpText={helpText}>
+      <ToggleGroup
+        aria-label={label}
+        variant="outline"
+        spacing={0}
+        value={[current]}
+        onValueChange={(groupValue: string[]) => {
+          const next = IMAGE_SHAPE_OPTIONS.find((option) => option.value === groupValue[0]);
+          /*
+            Pressing the active option again leaves it pressed: a shape is
+            always chosen, and "Rectangle" is the way back.
+          */
+          if (next === undefined) {
+            return;
+          }
+          onCommit(next.value === "rectangle" ? undefined : next.value);
+        }}
+      >
+        {IMAGE_SHAPE_OPTIONS.map((option) => (
+          <ToggleGroupItem
+            key={option.value}
+            value={option.value}
+            aria-label={option.label}
+            title={option.label}
+            size="sm"
+          >
+            <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="size-4">
+              {SHAPE_ICON_PATHS[option.value]}
+            </svg>
           </ToggleGroupItem>
         ))}
       </ToggleGroup>

@@ -20,6 +20,7 @@ import {
 } from "@flock/email-sdk";
 import {
   AlignField,
+  ImageShapeField,
   ColorField,
   DropdownField,
   NumberField,
@@ -252,6 +253,12 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
         isClearable
         helpText={helpFor("align")}
         onCommit={(value) => commit({ align: value })}
+      />
+      <ImageShapeField
+        label="Shape"
+        value={properties.shape}
+        helpText={helpFor("shape")}
+        onCommit={(value) => commit({ shape: value })}
       />
       <ColorField
         label="Background"
