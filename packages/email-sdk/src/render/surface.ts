@@ -1,0 +1,265 @@
+import type { SectionBlock, SectionSurface } from "../schema/blocks";
+import { DEFAULT_GLOBAL_STYLES, type GlobalStyles } from "../schema/globals";
+
+/*
+  Section surface roles, resolved from the theme.
+
+  A section says WHAT it sits on ("ground", "band", "inverse") and this module
+  works out the colors from the document's globals, so a template can ask for
+  a tinted band without hard-coding a color, and the band follows the brand
+  through every theme change.
+
+  The palette:
+    ground  — globals.contentBackgroundColor, the page's one consistent ground.
+    band    — the ground tinted toward the brand (button) color, just far
+              enough to differ clearly from the ground: at least
+              BAND_MIN_CONTRAST. When the brand color is too close to the
+              ground to get there, the tint goes toward the theme's ink, then
+              toward black or white. Never a near-identical second grey.
+    inverse — the brand color when the ground color reads on it as text
+              (INVERSE_MIN_CONTRAST), otherwise the theme's ink: the page
+              turned inside out.
+
+  Text on a band or inverse surface is re-resolved against that surface: the
+  theme's own ink is kept while it reads at SURFACE_TEXT_MIN_CONTRAST or
+  better, otherwise the nearest readable alternative takes its place. Because
+  black or white always reaches at least 4.58:1 on any background, the
+  guarantee holds for every theme. Buttons that would vanish into the surface
+  are flipped onto the ground color.
+
+  Only hex colors take part in the arithmetic. A theme color in any other CSS
+  form falls back to the renderer default for that role, so nothing here can
+  emit an unparseable value.
+*/
+
+export const BAND_MIN_CONTRAST = 1.4;
+/*
+  The inverse must carry the ground color as its ink, so it has to stand
+  apart from the ground by the full text contrast, not just visibly.
+*/
+export const INVERSE_MIN_CONTRAST = 4.5;
+/*
+  A flipped button's fill against the surface: a visible shape (WCAG 1.4.11).
+*/
+const FLIPPED_BUTTON_MIN_CONTRAST = 3;
+export const SURFACE_TEXT_MIN_CONTRAST = 4.5;
+/*
+  Non-text contrast floor (WCAG 1.4.11) for a button's fill against the surface.
+*/
+const SURFACE_BUTTON_MIN_CONTRAST = 1.4;
+
+const WHITE = "#ffffff";
+const BLACK = "#000000";
+const MIX_STEPS = 50;
+
+type Rgb = [number, number, number];
+
+function parseHex(color: string): Rgb | undefined {
+  const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim());
+  if (match === null) {
+    return undefined;
+  }
+  const digits = match[1]!;
+  const hex = digits.length === 3 ? [...digits].map((digit) => digit + digit).join("") : digits;
+  return [0, 2, 4].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16)) as Rgb;
+}
+
+function toHex(rgb: Rgb): string {
+  return `#${rgb
+    .map((channel) =>
+      Math.round(Math.min(255, Math.max(0, channel)))
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+}
+
+/*
+  The color as lowercase six-digit hex, or the fallback when it is not hex.
+*/
+function normalizeHex(color: string, fallback: string): string {
+  const rgb = parseHex(color);
+  return rgb === undefined ? fallback : toHex(rgb);
+}
+
+function relativeLuminance(color: string): number {
+  const rgb = parseHex(color) ?? [0, 0, 0];
+  const [red, green, blue] = rgb.map((channel) => {
+    const value = channel / 255;
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  }) as Rgb;
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+/*
+  WCAG contrast ratio between two hex colors, 1 to 21.
+*/
+export function getSurfaceContrast(first: string, second: string): number {
+  const [lighter, darker] = [relativeLuminance(first), relativeLuminance(second)].sort((a, b) => b - a) as [
+    number,
+    number,
+  ];
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function mixHex({ from, to, amount }: { from: string; to: string; amount: number }): string {
+  const start = parseHex(from) ?? [0, 0, 0];
+  const end = parseHex(to) ?? [0, 0, 0];
+  return toHex([
+    start[0] + (end[0] - start[0]) * amount,
+    start[1] + (end[1] - start[1]) * amount,
+    start[2] + (end[2] - start[2]) * amount,
+  ]);
+}
+
+/*
+  Black or white, whichever stands further from the color.
+*/
+function farthestExtreme(color: string): string {
+  return getSurfaceContrast(color, BLACK) >= getSurfaceContrast(color, WHITE) ? BLACK : WHITE;
+}
+
+/*
+  The first tint of `ground` toward one of `targets` (in order) that reaches
+  `minimum` contrast with the ground, taking the smallest step that does.
+*/
+function tintUntilDistinct({ ground, targets, minimum }: { ground: string; targets: string[]; minimum: number }): string {
+  for (const target of targets) {
+    for (let step = 1; step <= MIX_STEPS; step += 1) {
+      const candidate = mixHex({ from: ground, to: target, amount: step / MIX_STEPS });
+      if (getSurfaceContrast(candidate, ground) >= minimum) {
+        return candidate;
+      }
+    }
+  }
+  return farthestExtreme(ground);
+}
+
+/*
+  The first candidate that reads at the minimum on the background; black or
+  white (whichever reads better) when none does. Always at least 4.58:1.
+*/
+export function pickReadableOnSurface({
+  background,
+  candidates,
+  minimum = SURFACE_TEXT_MIN_CONTRAST,
+}: {
+  background: string;
+  candidates: string[];
+  minimum?: number;
+}): string {
+  const readable = candidates.find((candidate) => getSurfaceContrast(candidate, background) >= minimum);
+  return readable ?? farthestExtreme(background);
+}
+
+export interface SurfacePalette {
+  ground: string;
+  band: string;
+  inverse: string;
+}
+
+/*
+  The theme's three surfaces, derived from its globals.
+*/
+export function resolveSurfacePalette(globals: GlobalStyles | undefined): SurfacePalette {
+  const ground = normalizeHex(
+    globals?.contentBackgroundColor ?? DEFAULT_GLOBAL_STYLES.contentBackgroundColor,
+    DEFAULT_GLOBAL_STYLES.contentBackgroundColor,
+  );
+  const brand = normalizeHex(
+    globals?.buttonBackgroundColor ?? DEFAULT_GLOBAL_STYLES.buttonBackgroundColor,
+    DEFAULT_GLOBAL_STYLES.buttonBackgroundColor,
+  );
+  const ink = normalizeHex(
+    globals?.heading1TextColor ?? DEFAULT_GLOBAL_STYLES.heading1TextColor,
+    DEFAULT_GLOBAL_STYLES.heading1TextColor,
+  );
+  const band = tintUntilDistinct({ ground, targets: [brand, ink, farthestExtreme(ground)], minimum: BAND_MIN_CONTRAST });
+  const inverse =
+    [brand, ink].find((candidate) => getSurfaceContrast(candidate, ground) >= INVERSE_MIN_CONTRAST) ??
+    farthestExtreme(ground);
+  return { ground, band, inverse };
+}
+
+/*
+  The color a surface role paints, before any explicit innerBackgroundColor.
+*/
+export function resolveSurfaceBackgroundColor({
+  globals,
+  surface,
+}: {
+  globals: GlobalStyles | undefined;
+  surface: SectionSurface | undefined;
+}): string | undefined {
+  if (surface === undefined || surface === "ground") {
+    return undefined;
+  }
+  return resolveSurfacePalette(globals)[surface];
+}
+
+/*
+  The globals a section's CHILDREN resolve against. A section on the ground
+  (or with no surface) hands down the document globals untouched, so
+  documents that never set a surface render exactly as before. A band or
+  inverse section hands down a copy recolored for its surface: text and link
+  colors readable on it, and buttons flipped onto the ground when their fill
+  would vanish into the surface. Block-level overrides still win, as always.
+*/
+export function resolveSurfaceGlobals({
+  globals,
+  section,
+}: {
+  globals: GlobalStyles | undefined;
+  section: SectionBlock;
+}): GlobalStyles | undefined {
+  const { surface, innerBackgroundColor } = section.properties;
+  if (surface === undefined || surface === "ground") {
+    return globals;
+  }
+  const palette = resolveSurfacePalette(globals);
+  const background = normalizeHex(innerBackgroundColor ?? palette[surface], palette[surface]);
+  const resolved = { ...DEFAULT_GLOBAL_STYLES, ...definedEntries(globals) };
+  const isInverse = surface === "inverse";
+
+  function readableText(themeColor: string): string {
+    const own = normalizeHex(themeColor, palette.ground);
+    const ink = normalizeHex(resolved.heading1TextColor, DEFAULT_GLOBAL_STYLES.heading1TextColor);
+    return pickReadableOnSurface({
+      background,
+      candidates: isInverse ? [palette.ground, own, ink] : [own, ink, palette.ground],
+    });
+  }
+
+  const buttonBackground = normalizeHex(resolved.buttonBackgroundColor, DEFAULT_GLOBAL_STYLES.buttonBackgroundColor);
+  const isButtonLost = getSurfaceContrast(buttonBackground, background) < SURFACE_BUTTON_MIN_CONTRAST;
+  const flippedButtonBackground = pickReadableOnSurface({
+    background,
+    candidates: [palette.ground, normalizeHex(resolved.heading1TextColor, palette.ground)],
+    minimum: FLIPPED_BUTTON_MIN_CONTRAST,
+  });
+  const buttonOverrides: Partial<GlobalStyles> = isButtonLost
+    ? {
+        buttonBackgroundColor: flippedButtonBackground,
+        buttonTextColor: pickReadableOnSurface({
+          background: flippedButtonBackground,
+          candidates: [buttonBackground, background, normalizeHex(resolved.buttonTextColor, WHITE)],
+        }),
+        buttonBorderColor: flippedButtonBackground,
+      }
+    : {};
+
+  return {
+    ...globals,
+    contentBackgroundColor: background,
+    heading1TextColor: readableText(resolved.heading1TextColor),
+    heading2TextColor: readableText(resolved.heading2TextColor),
+    heading3TextColor: readableText(resolved.heading3TextColor),
+    paragraphTextColor: readableText(resolved.paragraphTextColor),
+    linkTextColor: readableText(resolved.linkTextColor),
+    ...buttonOverrides,
+  };
+}
+
+function definedEntries(globals: GlobalStyles | undefined): Partial<GlobalStyles> {
+  return Object.fromEntries(Object.entries(globals ?? {}).filter(([, value]) => value !== undefined));
+}

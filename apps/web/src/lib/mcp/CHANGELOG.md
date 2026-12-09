@@ -12,6 +12,13 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.7.0 (2026-12-09)
+
+Sections gain theme-level surface and spacing roles. Every 1.6 call still works.
+
+- `edit_email` (and `get_edit_schema`): section properties accept two new optional fields. `surface` is `"ground"`, `"band"` (a tinted brand band that clearly differs from the page) or `"inverse"` (the deep brand color with light text). `spacing` is `"regular"`, `"roomy"` or `"spacious"`. Colors and padding come from the theme, and text on a band or inverse section is recolored to stay readable. An explicit `innerBackgroundColor` still wins over the surface color.
+- `create_email_drafts` and `list_section_templates`: `quote-band` and `stats` now sit on the band surface, and `hero-overlay` takes its height from the spacious role instead of spacer blocks.
+
 ## 1.6.0 (2026-12-09)
 
 A new section template and a change to how removals treat columns. Every 1.5 call still works.

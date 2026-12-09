@@ -10,6 +10,8 @@ import type {
   LeafBlock,
   LinkBlock,
   SectionBlock,
+  SectionSpacing,
+  SectionSurface,
   SpacerBlock,
   ImageShape,
   TextBlock,
@@ -371,6 +373,12 @@ export interface SectionComposer {
   */
   setBackgroundPhoto(photo: BackgroundPhotoSpec): void;
   /*
+    Put the section on a theme surface role ("band", "inverse") and/or give it
+    a vertical spacing role. Roles, never colors or pixels: the renderer
+    resolves both from the document's theme, so the section stays theme-native.
+  */
+  setSurface(roles: SurfaceRoleSpec): void;
+  /*
     Finish composing: the exact `{ section, children }` addSection payload.
   */
   finish(): SectionBuildResult;
@@ -379,6 +387,11 @@ export interface SectionComposer {
 export interface BackgroundPhotoSpec {
   url: string;
   overlay: BackgroundOverlay;
+}
+
+export interface SurfaceRoleSpec {
+  surface?: SectionSurface;
+  spacing?: SectionSpacing;
 }
 
 export function createSectionComposer(random: RandomFn = Math.random): SectionComposer {
@@ -402,11 +415,19 @@ export function createSectionComposer(random: RandomFn = Math.random): SectionCo
     },
     setBackgroundPhoto: ({ url, overlay }) => {
       sectionProperties = {
+        ...sectionProperties,
         backgroundImageUrl: url,
         backgroundSize: "cover",
         backgroundPosition: "center",
         backgroundRepeat: "no-repeat",
         backgroundOverlay: overlay,
+      };
+    },
+    setSurface: ({ surface, spacing }) => {
+      sectionProperties = {
+        ...sectionProperties,
+        ...(surface !== undefined ? { surface } : {}),
+        ...(spacing !== undefined ? { spacing } : {}),
       };
     },
     finish: () => {

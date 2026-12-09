@@ -18,6 +18,8 @@ import {
   type LinkBlock,
   type RowBlock,
   type SectionBlock,
+  type SectionSpacing,
+  type SectionSurface,
   type SpacerBlock,
   type TextBlock,
 } from "@flock/email-sdk";
@@ -351,6 +353,22 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
   ---------------------------------------------------------------------------
 */
 
+/*
+  Theme surface and spacing roles. The first option of each is the default,
+  so choosing it clears the property rather than storing a no-op value.
+*/
+const SECTION_SURFACE_OPTIONS: ReadonlyArray<{ value: SectionSurface; label: string }> = [
+  { value: "ground", label: "Ground" },
+  { value: "band", label: "Band" },
+  { value: "inverse", label: "Inverse" },
+];
+
+const SECTION_SPACING_OPTIONS: ReadonlyArray<{ value: SectionSpacing; label: string }> = [
+  { value: "regular", label: "Regular" },
+  { value: "roomy", label: "Roomy" },
+  { value: "spacious", label: "Spacious" },
+];
+
 export function SectionPanel({ block }: { block: SectionBlock }) {
   const commit = useCommitBlockProperties(block.id);
   const globals = useResolvedGlobals();
@@ -360,10 +378,24 @@ export function SectionPanel({ block }: { block: SectionBlock }) {
 
   return (
     <div className="space-y-4 p-4">
+      <SelectField
+        label="Surface"
+        value={properties.surface ?? "ground"}
+        options={SECTION_SURFACE_OPTIONS}
+        helpText={helpFor("surface")}
+        onCommit={(value) => commit({ surface: value === "ground" ? undefined : value })}
+      />
+      <SelectField
+        label="Spacing"
+        value={properties.spacing ?? "regular"}
+        options={SECTION_SPACING_OPTIONS}
+        helpText={helpFor("spacing")}
+        onCommit={(value) => commit({ spacing: value === "regular" ? undefined : value })}
+      />
       <ColorField
         label="Inner background"
         value={properties.innerBackgroundColor}
-        fallbackColor={globals.contentBackgroundColor}
+        fallbackColor={resolved.innerBackgroundColor}
         isClearable
         helpText={helpFor("innerBackgroundColor")}
         onCommit={(value) => commit({ innerBackgroundColor: value })}

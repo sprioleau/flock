@@ -5,6 +5,14 @@ import type { GlobalStyles } from "../schema/globals";
 import type { RandomFn } from "../schema/ids";
 import type { TextDoc } from "../schema/text";
 import { renderToHTML } from "../render/render-to-html";
+import {
+  BAND_MIN_CONTRAST,
+  getSurfaceContrast,
+  resolveSurfaceGlobals,
+  resolveSurfacePalette,
+  SURFACE_TEXT_MIN_CONTRAST,
+} from "../render/surface";
+import { SECTION_SPACINGS, SECTION_SURFACES } from "../schema/blocks";
 import { createEmptyDocument, emailDocumentSchema, type EmailDocument } from "../store/document";
 import { checkDocumentIntegrity } from "../store/integrity";
 import { getSectionTemplate, SECTION_TEMPLATE_IDS, SECTION_TEMPLATES } from "./catalog";
@@ -186,6 +194,13 @@ describe.each(SECTION_TEMPLATES.map((template) => [template.id, template] as con
         set textColor.
       */
       const isOnScrim = built.section.properties.backgroundOverlay !== undefined;
+      /*
+        Surface and spacing ROLES are allowed — they name an intent the theme
+        resolves — but only from the closed role vocabulary, never a color.
+      */
+      const { surface, spacing } = built.section.properties;
+      if (surface !== undefined) expect(SECTION_SURFACES).toContain(surface);
+      if (spacing !== undefined) expect(SECTION_SPACINGS).toContain(spacing);
       for (const block of [built.section, ...built.children]) {
         const propertyKeys = Object.keys(block.properties).filter(
           (key) => !(isOnScrim && block.type === "text" && key === "textColor"),
@@ -252,8 +267,16 @@ describe.each(SECTION_TEMPLATES.map((template) => [template.id, template] as con
       }
       /*
         A section painted with a photo shows the photo, not the content
-        background, so there the theme proves itself through the button.
+        background, so there the theme proves itself through the button. A
+        section on a band or inverse surface proves it through the surface
+        color each theme derives.
       */
+      const surface = Object.values(doc).find((block) => block.type === "section")?.properties.surface;
+      if (surface === "band" || surface === "inverse") {
+        expect(darkHtml).toContain(resolveSurfacePalette(MIDNIGHT)[surface]);
+        expect(lightHtml).toContain(resolveSurfacePalette(CLASSIC_LIGHT)[surface]);
+        return;
+      }
       const themeMarker = scrimInks.size > 0 ? "buttonBackgroundColor" : "contentBackgroundColor";
       expect(darkHtml).toContain(MIDNIGHT[themeMarker] as string);
       expect(lightHtml).toContain(CLASSIC_LIGHT[themeMarker] as string);
@@ -834,6 +857,30 @@ describe("chrome the caller did not supply is left out, not invented", () => {
     expect(JSON.stringify(attribution!.properties.text)).toContain("Dana Wu, Design lead");
     expect(attribution!.properties.textTransform).toBe("uppercase");
     expect(attribution!.properties.letterSpacing).toBeGreaterThanOrEqual(2);
+  });
+
+  it("quote-band: sits on the theme's band surface, which differs clearly from the ground and keeps its text readable", async () => {
+    const built = buildFrom("quote-band", { quote: "Less, but better.", attribution: "Dana Wu" });
+    expect(built.section.properties).toMatchObject({ surface: "band", spacing: "roomy" });
+    expect(built.section.properties.innerBackgroundColor).toBeUndefined();
+    expect(built.children.some((block) => block.type === "spacer")).toBe(false);
+
+    for (const theme of [CLASSIC_LIGHT, MIDNIGHT]) {
+      const palette = resolveSurfacePalette(theme);
+      expect(getSurfaceContrast(palette.band, palette.ground)).toBeGreaterThanOrEqual(BAND_MIN_CONTRAST);
+      const bandGlobals = resolveSurfaceGlobals({ globals: theme, section: built.section })!;
+      expect(getSurfaceContrast(bandGlobals.heading2TextColor!, palette.band)).toBeGreaterThanOrEqual(
+        SURFACE_TEXT_MIN_CONTRAST,
+      );
+      const html = await renderToHTML(withGlobals(scaffoldIntoEmptyDocument(getSectionTemplate("quote-band")!), theme));
+      expect(html).toContain(`background-color:${palette.band}`);
+    }
+  });
+
+  it("hero-overlay: gets its height from the spacious spacing role, not spacer blocks", () => {
+    const built = buildFrom("hero-overlay", { headline: "Hello", body: "There." });
+    expect(built.section.properties.spacing).toBe("spacious");
+    expect(built.children.some((block) => block.type === "spacer")).toBe(false);
   });
 
   it("code-sample: no docs link when the caller pointed at no docs", () => {

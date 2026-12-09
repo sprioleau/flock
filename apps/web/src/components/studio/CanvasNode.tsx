@@ -6,6 +6,7 @@ import {
   DividerBlockView,
   LinkBlockView,
   resolveBlockStyles,
+  resolveSurfaceGlobals,
   RowBlockView,
   SectionBlockView,
   SpacerBlockView,
@@ -34,8 +35,13 @@ export interface CanvasNodeProps {
 */
 export function CanvasNode({ node, globals }: CanvasNodeProps) {
   const { block } = node;
+  /*
+    A band or inverse section recolors its subtree for its surface, exactly
+    as the HTML renderer does.
+  */
+  const childGlobals = block.type === "section" ? resolveSurfaceGlobals({ globals, section: block }) : globals;
   const children = node.children.map((child) => (
-    <CanvasNode key={child.block.id} node={child} globals={globals} />
+    <CanvasNode key={child.block.id} node={child} globals={childGlobals} />
   ));
 
   switch (block.type) {

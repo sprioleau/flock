@@ -5,6 +5,7 @@ import { checkDocumentIntegrity } from "../store/integrity";
 import { inflate, type EmailTreeNode } from "../store/tree";
 import { DocumentIntegrityError } from "./errors";
 import { resolveBlockStyles, type ResolvedBlockStyles } from "./styles";
+import { resolveSurfaceGlobals } from "./surface";
 
 /*
   A node of the render-ready JSON tree: the block, its fully-resolved styles
@@ -34,11 +35,19 @@ export function renderToJSON(document: EmailDocument): RenderedEmailNode {
   const tree = inflate(stripEmptyColumnSlots(document));
   const globals = tree.block.properties.globals;
 
-  const attachStyles = (node: EmailTreeNode): RenderedEmailNode => ({
-    block: node.block,
-    resolvedStyles: resolveBlockStyles(globals, node.block),
-    children: node.children.map(attachStyles),
-  });
+  /*
+    Children of a band or inverse section resolve against globals recolored
+    for that surface, exactly as the HTML renderer does.
+  */
+  function attachStyles(node: EmailTreeNode, nodeGlobals: typeof globals): RenderedEmailNode {
+    const childGlobals =
+      node.block.type === "section" ? resolveSurfaceGlobals({ globals: nodeGlobals, section: node.block }) : nodeGlobals;
+    return {
+      block: node.block,
+      resolvedStyles: resolveBlockStyles(nodeGlobals, node.block),
+      children: node.children.map((child) => attachStyles(child, childGlobals)),
+    };
+  }
 
-  return attachStyles(tree);
+  return attachStyles(tree, globals);
 }

@@ -16,6 +16,7 @@ import type {
   RootBlock,
   RowBlock,
   SectionBlock,
+  SectionSpacing,
   SpacerBlock,
   TextBlock,
   TextTransform,
@@ -27,6 +28,7 @@ import {
   type TextAlign,
 } from "../schema/globals";
 import type { BlockType } from "../schema/ids";
+import { resolveSurfaceBackgroundColor } from "./surface";
 
 /*
   Style resolution — the renderer's single source of final, fully-defaulted
@@ -40,8 +42,9 @@ import type { BlockType } from "../schema/ids";
     3. block-level property overrides
 
   Sections additionally chain their backgrounds off the canvas globals:
-  innerBackgroundColor ← globals.contentBackgroundColor and
-  outerBackgroundColor ← globals.emailBackgroundColor, unless overridden.
+  innerBackgroundColor ← surface role color ← globals.contentBackgroundColor
+  and outerBackgroundColor ← globals.emailBackgroundColor, unless overridden.
+  A section's `spacing` role scales its default top/bottom padding.
 
   Padding defaults derive from globals.baseSpacing:
     section — top/left/right = baseSpacing, bottom = 0 (the last leaf's own
@@ -388,7 +391,10 @@ function resolveSectionStyles(
 ): ResolvedSectionStyles {
   const { properties } = block;
   return {
-    innerBackgroundColor: properties.innerBackgroundColor ?? globals.contentBackgroundColor,
+    innerBackgroundColor:
+      properties.innerBackgroundColor ??
+      resolveSurfaceBackgroundColor({ globals, surface: properties.surface }) ??
+      globals.contentBackgroundColor,
     outerBackgroundColor: properties.outerBackgroundColor ?? globals.emailBackgroundColor,
     contentWidth: globals.contentWidth,
     backgroundImageUrl: properties.backgroundImageUrl,
@@ -400,12 +406,30 @@ function resolveSectionStyles(
         ? properties.backgroundOverlay
         : undefined,
     ...resolvePadding(properties, {
-      paddingTop: globals.baseSpacing,
-      paddingBottom: 0,
+      ...resolveSectionSpacing({ baseSpacing: globals.baseSpacing, spacing: properties.spacing }),
       paddingLeft: globals.baseSpacing,
       paddingRight: globals.baseSpacing,
     }),
   };
+}
+
+/*
+  Vertical padding for a section's spacing role, in multiples of baseSpacing.
+  The bottom is one unit short of the top because the last leaf's own bottom
+  padding (one unit) closes the section, so a role reads as equal space above
+  and below the content.
+*/
+const SECTION_SPACING_UNITS: Record<SectionSpacing, number> = { regular: 1, roomy: 2, spacious: 5 };
+
+function resolveSectionSpacing({
+  baseSpacing,
+  spacing,
+}: {
+  baseSpacing: number;
+  spacing: SectionSpacing | undefined;
+}): Pick<ResolvedPadding, "paddingTop" | "paddingBottom"> {
+  const units = SECTION_SPACING_UNITS[spacing ?? "regular"];
+  return { paddingTop: baseSpacing * units, paddingBottom: baseSpacing * (units - 1) };
 }
 
 function resolveRowStyles(block: RowBlock): ResolvedRowStyles {

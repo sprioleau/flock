@@ -38,3 +38,30 @@ describe("SectionPanel overlay", () => {
     expect(markup).toContain('aria-label="Reset overlay opacity"');
   });
 });
+
+/*
+  The toggle button whose visible label is `label`, inside the group labelled `group`.
+*/
+function optionIn({ markup, group, label }: { markup: string; group: string; label: string }): string {
+  const groupStart = markup.indexOf(`aria-label="${group}"`);
+  expect(groupStart, `${group} group`).toBeGreaterThan(-1);
+  const match = new RegExp(`<button[^>]*>${label}</button>`).exec(markup.slice(groupStart));
+  return match?.[0] ?? "";
+}
+
+describe("SectionPanel surface and spacing", () => {
+  it("offers the theme surface roles, showing Ground as chosen on a section with none", () => {
+    const markup = renderSectionPanel({});
+    expect(optionIn({ markup, group: "Surface", label: "Ground" })).toContain('aria-pressed="true"');
+    expect(optionIn({ markup, group: "Surface", label: "Band" })).toContain('aria-pressed="false"');
+    expect(optionIn({ markup, group: "Surface", label: "Inverse" })).toContain('aria-pressed="false"');
+  });
+
+  it("shows the section's surface and spacing roles as chosen", () => {
+    const markup = renderSectionPanel({ surface: "band", spacing: "spacious" });
+    expect(optionIn({ markup, group: "Surface", label: "Band" })).toContain('aria-pressed="true"');
+    expect(optionIn({ markup, group: "Surface", label: "Ground" })).toContain('aria-pressed="false"');
+    expect(optionIn({ markup, group: "Spacing", label: "Spacious" })).toContain('aria-pressed="true"');
+    expect(optionIn({ markup, group: "Spacing", label: "Regular" })).toContain('aria-pressed="false"');
+  });
+});

@@ -14,6 +14,10 @@ import { defineSectionTemplate } from "../types";
   its attribution in tracked capitals. Unlike `testimonial` (an italic
   paragraph at body size), the quote here IS the section's visual: it breaks
   the pace between image modules the way a magazine pull quote does.
+
+  It sits on the theme's "band" surface with "roomy" spacing: a deliberate
+  tinted break the renderer derives from the brand palette, so the template
+  still names no color and no padding of its own.
 */
 
 export const quoteBandParamsSchema = z
@@ -41,7 +45,7 @@ export const quoteBandTemplate = defineSectionTemplate({
   name: "Pull quote",
   category: "social-proof",
   useWhen:
-    "Break the pace with one large pull quote at headline size, attributed in small tracked capitals.",
+    "Break the pace with one large pull quote at headline size on a tinted brand band, attributed in small tracked capitals.",
   paramsSchema: quoteBandParamsSchema,
   /*
     As `testimonial`: a quote with a name is a claim by a real person, so both must be supplied.
@@ -53,7 +57,7 @@ export const quoteBandTemplate = defineSectionTemplate({
   },
   build: ({ params, random }) => {
     const composer = createSectionComposer(random);
-    composer.addLeaf({ kind: "spacer", height: 32 });
+    composer.setSurface({ surface: "band", spacing: "roomy" });
     composer.addLeaf({
       kind: "text",
       text: textDocOf([
@@ -74,7 +78,6 @@ export const quoteBandTemplate = defineSectionTemplate({
         textAlign: "center",
       }),
     );
-    composer.addLeaf({ kind: "spacer", height: 32 });
     return composer.finish();
   },
 });

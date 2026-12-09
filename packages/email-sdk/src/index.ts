@@ -94,6 +94,10 @@ export {
   CODE_BLOCK_LANGUAGES,
   CODE_BLOCK_THEMES,
   BORDER_STYLES,
+  SECTION_SURFACES,
+  sectionSurfaceSchema,
+  SECTION_SPACINGS,
+  sectionSpacingSchema,
   IMAGE_SHAPES,
   imageShapeSchema,
   imageCropSchema,
@@ -122,6 +126,8 @@ export type {
   ImageCrop,
   RootBlock,
   SectionBlock,
+  SectionSurface,
+  SectionSpacing,
   RowBlock,
   ColumnBlock,
   TextBlock,
@@ -168,6 +174,17 @@ export {
   resolveBlockStyles,
   resolveRootBlockStyles,
 } from "./render/styles";
+export {
+  BAND_MIN_CONTRAST,
+  INVERSE_MIN_CONTRAST,
+  SURFACE_TEXT_MIN_CONTRAST,
+  getSurfaceContrast,
+  pickReadableOnSurface,
+  resolveSurfaceBackgroundColor,
+  resolveSurfaceGlobals,
+  resolveSurfacePalette,
+} from "./render/surface";
+export type { SurfacePalette } from "./render/surface";
 export type {
   ResolvedPadding,
   ResolvedRootStyles,

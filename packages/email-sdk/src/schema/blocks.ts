@@ -271,6 +271,34 @@ export const rootBlockSchema = z
 export type RootBlock = z.infer<typeof rootBlockSchema>;
 
 /*
+  Theme-level surface roles a section can sit on. A role names an INTENT
+  ("this is a tinted band") and the renderer resolves the actual colors from
+  the document's globals, so a section keeps its role across theme changes and
+  templates stay theme-native. See render/surface.ts for the derivation.
+*/
+export const SECTION_SURFACES = ["ground", "band", "inverse"] as const;
+export type SectionSurface = (typeof SECTION_SURFACES)[number];
+
+export const sectionSurfaceSchema = z
+  .enum(SECTION_SURFACES)
+  .describe(
+    `The surface this section sits on, resolved from the theme: "ground" (the content background, same as omitting), "band" (a tinted brand band that clearly differs from the ground, for a deliberate break such as a pull quote or stats) or "inverse" (the deep brand color with light text, for one bold moment). Text, link and button colors are made readable on it automatically. Pick surfaces on purpose: one consistent ground, or a few purposeful bands, never alternating near-identical tints. An explicit innerBackgroundColor overrides the role's color.`,
+  );
+
+/*
+  Vertical breathing-room roles for a section, scaled off globals.baseSpacing
+  so they follow the theme's rhythm instead of hard-coding pixels.
+*/
+export const SECTION_SPACINGS = ["regular", "roomy", "spacious"] as const;
+export type SectionSpacing = (typeof SECTION_SPACINGS)[number];
+
+export const sectionSpacingSchema = z
+  .enum(SECTION_SPACINGS)
+  .describe(
+    `Vertical padding role, scaled from the theme's base spacing: "regular" (the default), "roomy" (about twice the base above and below, for bands and quotes) or "spacious" (about five times, for tall hero sections). Explicit paddingTop/paddingBottom override it.`,
+  );
+
+/*
   A full-width horizontal band of the email. Maps to React Email Section.
 */
 export const sectionBlockSchema = z
@@ -290,7 +318,7 @@ export const sectionBlockSchema = z
           .min(1)
           .optional()
           .describe(
-            "Background color of this section's content area. Omit to inherit globals.contentBackgroundColor.",
+            "Background color of this section's content area. Omit to inherit globals.contentBackgroundColor (or the color of the section's surface role). Set, it overrides the surface role's color.",
           ),
         outerBackgroundColor: z
           .string()
@@ -301,6 +329,8 @@ export const sectionBlockSchema = z
           ),
         ...backgroundImageFields(),
         backgroundOverlay: backgroundOverlaySchema.optional(),
+        surface: sectionSurfaceSchema.optional(),
+        spacing: sectionSpacingSchema.optional(),
         ...blockPaddingFields("section"),
       })
       .describe("Section-level style overrides. Only set fields that differ from the globals."),

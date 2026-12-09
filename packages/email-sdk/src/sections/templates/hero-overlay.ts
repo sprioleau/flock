@@ -94,10 +94,10 @@ export const heroOverlayTemplate = defineSectionTemplate({
       overlay: { ...HERO_OVERLAY_SCRIM },
     });
     /*
-      Spacers give the photo room to show above and below the type; section
-      padding belongs to the theme.
+      The "spacious" spacing role gives the photo room to show above and
+      below the type, scaled from the theme's base spacing.
     */
-    composer.addLeaf({ kind: "spacer", height: 96 });
+    composer.setSurface({ spacing: "spacious" });
     if (params.eyebrow !== undefined) {
       composer.addLeaf(eyebrowLeaf({ content: params.eyebrow, textAlign: "center", textColor: HERO_OVERLAY_INK }));
     }
@@ -107,7 +107,6 @@ export const heroOverlayTemplate = defineSectionTemplate({
       composer.addLeaf({ kind: "spacer", height: 8 });
       composer.addLeaf({ kind: "button", label: params.ctaLabel, href: params.ctaHref, align: "center" });
     }
-    composer.addLeaf({ kind: "spacer", height: 96 });
     return composer.finish();
   },
 });

@@ -8,6 +8,7 @@ import {
   ImageBlockView,
   LinkBlockView,
   resolveBlockStyles,
+  resolveSurfaceGlobals,
   RowBlockView,
   SectionBlockView,
   SpacerBlockView,
@@ -35,10 +36,11 @@ export function DragGhost({ blockId, doc, globals }: DragGhostProps) {
   if (block === undefined) {
     return null;
   }
+  const childGlobals = block.type === "section" ? resolveSurfaceGlobals({ globals, section: block }) : globals;
   const children =
     "childrenIds" in block
       ? block.childrenIds.map((childId) => (
-          <DragGhost key={childId} blockId={childId} doc={doc} globals={globals} />
+          <DragGhost key={childId} blockId={childId} doc={doc} globals={childGlobals} />
         ))
       : null;
   switch (block.type) {

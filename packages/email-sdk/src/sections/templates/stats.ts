@@ -53,6 +53,10 @@ export const statsTemplate = defineSectionTemplate({
   },
   build: ({ params, random }) => {
     const composer = createSectionComposer(random);
+    /*
+      Key numbers read as a deliberate break: a tinted brand band with room around it.
+    */
+    composer.setSurface({ surface: "band", spacing: "roomy" });
     if (params.headline !== undefined) {
       composer.addLeaf({
         kind: "text",

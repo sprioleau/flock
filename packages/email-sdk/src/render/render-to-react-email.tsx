@@ -7,6 +7,7 @@ import { inflate, type EmailTreeNode } from "../store/tree";
 import type { GlobalStyles } from "../schema/globals";
 import { DocumentIntegrityError } from "./errors";
 import { resolveBlockStyles } from "./styles";
+import { resolveSurfaceGlobals } from "./surface";
 import { buildBlockAnnotation } from "./blocks/shared";
 import { SectionBlockView } from "./blocks/SectionBlockView";
 import { RowBlockView } from "./blocks/RowBlockView";
@@ -35,8 +36,13 @@ interface RenderTreeNodeOptions {
 
 function renderTreeNode({ node, globals, isBlockAnnotated }: RenderTreeNodeOptions): ReactElement {
   const { block } = node;
+  /*
+    A section on a band or inverse surface hands its children globals
+    recolored for that surface; every other block passes its globals through.
+  */
+  const childGlobals = block.type === "section" ? resolveSurfaceGlobals({ globals, section: block }) : globals;
   const children = node.children.map((child) =>
-    renderTreeNode({ node: child, globals, isBlockAnnotated }),
+    renderTreeNode({ node: child, globals: childGlobals, isBlockAnnotated }),
   );
   /*
     Off by default, so the email a subscriber receives is unchanged. On, this
