@@ -2,7 +2,9 @@ import "server-only";
 import { McpServer, type CallToolResult, type ServerContext } from "@modelcontextprotocol/server";
 import { createDraftInputSchema, emailActionRegistry, SECTION_TEMPLATES } from "@flock/email-sdk";
 import { z } from "zod";
+import { IMAGE_ASPECT_RATIOS, IMAGE_GENERATION_CREDIT_COST } from "@/app/api/generate-image/constants";
 import type { McpCaller } from "./caller";
+import { applyImage, generateImages, uploadImage } from "./images";
 import { MCP_SERVER_NAME, MCP_SERVER_VERSION } from "./config";
 import {
   createDrafts,
@@ -382,6 +384,154 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
       try {
         const to = await sendTestEmail({ caller, documentId, subject: subject ?? null });
         return { content: [{ type: "text", text: `Sent a test email to ${to}.` }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "generate_images",
+    {
+      title: "Generate images",
+      description: [
+        `Generate 1 to 3 images with Flock's image model (the one the editor's image panel uses). Costs ${IMAGE_GENERATION_CREDIT_COST} credits per image.`,
+        "Nothing is saved: you get candidates to show the person, and only the one they pick is kept, with apply_image. Candidates expire after 30 minutes.",
+        "Name an image block (documentId and blockId) to preview each candidate inside the email; that block's current photo is used as a reference unless shouldUseBlockImage is false.",
+        "To use an image the person made with their own tools instead, call upload_image.",
+      ].join(" "),
+      inputSchema: z.object({
+        prompt: z.string().min(1).max(1000).describe("What the image shows. Describe the scene; the model adds no text."),
+        count: z.number().int().min(1).max(3).optional().describe("How many options. Default 1."),
+        aspectRatio: z.enum(IMAGE_ASPECT_RATIOS).optional().describe("Default 2:1, an email hero."),
+        referenceImageUrls: z
+          .array(z.string().url())
+          .max(4)
+          .optional()
+          .describe("https images whose subject to keep, e.g. a product photo from the content studio."),
+        documentId: z.string().optional().describe("The draft, for its brand and for in-email previews."),
+        blockId: z.string().optional().describe("An image block to preview candidates in. Needs documentId."),
+        shouldUseBlockImage: z.boolean().optional().describe("Use the block's current photo as a reference. Default true."),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    },
+    async (args, ctx) => {
+      try {
+        const result = await generateImages({
+          caller,
+          prompt: args.prompt,
+          count: args.count ?? 1,
+          aspectRatio: args.aspectRatio ?? null,
+          referenceImageUrls: args.referenceImageUrls ?? [],
+          documentId: args.documentId ?? null,
+          blockId: args.blockId ?? null,
+          shouldUseBlockImage: args.shouldUseBlockImage !== false,
+          onProgress: createProgressReporter(ctx),
+        });
+        const summary = [
+          `Generated ${result.candidates.length} candidate${result.candidates.length === 1 ? "" : "s"} (${result.creditsCharged} credits${result.usedReference ? ", from the reference image" : ""}). None is saved yet.`,
+          result.failedCount > 0 ? `${result.failedCount} more failed.` : null,
+          `Show them to the person, then call apply_image with the chosen candidateId${args.blockId === undefined ? " and the image block to put it in" : ""}.`,
+        ]
+          .filter((line) => line !== null)
+          .join(" ");
+        return {
+          content: [
+            { type: "text", text: summary },
+            ...result.candidates.flatMap((candidate, index): CallToolResult["content"] => [
+              { type: "text", text: `Option ${index + 1}: candidateId ${candidate.candidateId}. Alt: ${candidate.alt}` },
+              { type: "image", data: candidate.preview.base64, mimeType: candidate.preview.mimeType },
+            ]),
+          ],
+          structuredContent: {
+            summary,
+            candidates: result.candidates.map((candidate) => ({ candidateId: candidate.candidateId, alt: candidate.alt })),
+            failedCount: result.failedCount,
+            creditsCharged: result.creditsCharged,
+            expiresInMinutes: result.expiresInMinutes,
+          },
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "apply_image",
+    {
+      title: "Apply an image",
+      description:
+        "Put the image the person picked into an image block. A candidateId from generate_images is saved to their content studio now (the only time it is stored); an imageUrl already in their content studio is used as is. Returns a fresh screenshot.",
+      inputSchema: z.object({
+        documentId: z.string().min(1),
+        blockId: z.string().min(1).describe("An image block id from get_email_outline."),
+        candidateId: z.string().optional(),
+        imageUrl: z.string().url().optional(),
+        alt: z.string().max(300).optional().describe("Alt text. Defaults to the candidate's."),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false },
+    },
+    async (args) => {
+      try {
+        const applied = await applyImage({
+          caller,
+          origin,
+          documentId: args.documentId,
+          blockId: args.blockId,
+          candidateId: args.candidateId ?? null,
+          imageUrl: args.imageUrl ?? null,
+          alt: args.alt ?? null,
+        });
+        const text = `Saved to the content studio and set on ${args.blockId}: ${applied.url}`;
+        return {
+          content: [{ type: "text", text }, ...screenshotBlocks(applied.preview)],
+          structuredContent: { summary: text, url: applied.url, editorUrl: applied.preview.editorUrl },
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "upload_image",
+    {
+      title: "Upload an image",
+      description:
+        "Save an image the person made with their own tools to their Flock content studio, from a public https URL or base64 (PNG, JPEG, WebP or GIF, up to 8 MB). Pass documentId and blockId to also put it in an image block.",
+      inputSchema: z.object({
+        url: z.string().url().optional().describe("A public https image URL."),
+        base64: z.string().optional().describe("Image bytes as base64, for an image with no URL."),
+        mimeType: z.enum(["image/png", "image/jpeg", "image/webp", "image/gif"]).optional(),
+        name: z.string().max(80).optional().describe("Name shown in the content studio."),
+        alt: z.string().max(300).optional(),
+        documentId: z.string().optional(),
+        blockId: z.string().optional(),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    },
+    async (args) => {
+      try {
+        const uploaded = await uploadImage({
+          caller,
+          origin,
+          url: args.url ?? null,
+          base64: args.base64 ?? null,
+          mimeType: args.mimeType ?? null,
+          name: args.name ?? null,
+          alt: args.alt ?? null,
+          documentId: args.documentId ?? null,
+          blockId: args.blockId ?? null,
+        });
+        const text =
+          uploaded.preview === null
+            ? `Saved to the content studio: ${uploaded.url}`
+            : `Saved to the content studio and set on ${args.blockId}: ${uploaded.url}`;
+        return {
+          content: [{ type: "text", text }, ...(uploaded.preview === null ? [] : screenshotBlocks(uploaded.preview))],
+          structuredContent: { summary: text, url: uploaded.url },
+        };
       } catch (error) {
         return errorResult(error);
       }
