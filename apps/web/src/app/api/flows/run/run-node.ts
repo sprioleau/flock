@@ -15,6 +15,7 @@ import { toBrandGenerationContext, type BrandKitContextInput } from "@/app/api/c
 import type { StoreImageOutcome } from "@/app/api/generate-image/generation";
 import type { CreditCharge } from "@/lib/auth/credits";
 import type { BrandGenerationContext } from "@/lib/brand-generation-context";
+import { formatBrandNotesContextLine } from "@/lib/brand-notes";
 import { formatBrandVoiceContextLine } from "@/lib/brand-voice";
 import { joinRunLabels, mapSettledWithLimit } from "@/lib/flows/run-batch";
 import { buildMockTextOutput, buildTextRunPrompt, parseListOutput } from "@/lib/flows/text-run-prompt";
@@ -69,12 +70,16 @@ export type FlowNodeRunResult =
   | { isOk: false; status: number; error: string; message: string };
 
 export function toFlowBrand(kit: BrandKitContextInput & { toneOfVoice?: unknown }): FlowBrand {
+  const generation = toBrandGenerationContext(kit);
+  const voiceLine = formatBrandVoiceContextLine({
+    brandName: kit.name,
+    toneOfVoice: kit.toneOfVoice as Parameters<typeof formatBrandVoiceContextLine>[0]["toneOfVoice"],
+  });
+  const notesLine = formatBrandNotesContextLine({ brandName: generation.brandName, notes: generation.notes });
+  const combined = [voiceLine, notesLine].filter((line): line is string => line !== null);
   return {
-    voiceLine: formatBrandVoiceContextLine({
-      brandName: kit.name,
-      toneOfVoice: kit.toneOfVoice as Parameters<typeof formatBrandVoiceContextLine>[0]["toneOfVoice"],
-    }),
-    generation: toBrandGenerationContext(kit),
+    voiceLine: combined.length === 0 ? null : combined.join("\n\n"),
+    generation,
   };
 }
 

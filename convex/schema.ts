@@ -791,6 +791,15 @@ export default defineSchema({
       row written before this landed. Nothing needs a backfill; the agent
       simply runs on the structured floor alone until a doc exists.
     */
+    /*
+      Free-text brand notes (voice rules, banned words, offer rules), up to
+      4000 characters. Written by the person or by an agent through MCP
+      (save_brand_notes). Prose the model reads, so it reaches generation and
+      review only through the sanitized, delimited block in
+      apps/web/src/lib/brand-notes.ts. Nothing renders from it, so writes
+      here never bump `revision`. ADDITIVE + OPTIONAL: absent means no notes.
+    */
+    notes: v.optional(v.string()),
     emailDesignDoc: v.optional(
       v.object({
         markdown: v.string(),

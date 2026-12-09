@@ -8,6 +8,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import type { CreditCharge } from "@/lib/auth/credits";
+import { formatBrandNotesContextLine } from "@/lib/brand-notes";
 import { reserveModelBudget } from "@/lib/model-budget";
 import { selectIsMockForced } from "@/lib/demo/mock-authority";
 import { createTraceId, logFailure, logRecord, summarizeError } from "@/lib/observability/log";
@@ -322,6 +323,29 @@ function buildOpenFindingsContext(rows: OpenFindingRow[]): string | null {
   ---------------------------------------------------------------------------
 */
 
+/*
+  The brand notes of the email's brand kit as a prompt block, so a reviewer
+  holds the draft to the brand's voice, banned words and offer rules. A read
+  failure or a kit with no notes gives null and the review runs as before.
+*/
+async function readBrandNotesBlock({
+  convex,
+  canvasId,
+}: {
+  convex: PersonaReviewServices["convex"];
+  canvasId: Id<"canvases">;
+}): Promise<string | null> {
+  try {
+    const resolved = await convex.query(api.brandKits.getBrandKitForCanvas, { canvasId });
+    if (resolved === null) {
+      return null;
+    }
+    return formatBrandNotesContextLine({ brandName: resolved.kit.name, notes: resolved.kit.notes });
+  } catch {
+    return null;
+  }
+}
+
 export async function runPersonaReview({
   documentKey,
   personaSlugs,
@@ -597,7 +621,9 @@ export async function runPersonaReview({
       .map((persona) => `## Persona: ${persona.name} (slug: ${persona.slug})\n\n${persona.personaMarkdown}`)
       .join("\n\n");
     const system = [PERSONA_CONDUCT_STATIC, personaLayer].join("\n\n");
+    const brandNotesBlock = await readBrandNotesBlock({ convex, canvasId: document.canvasId });
     const prompt = [
+      brandNotesBlock,
       "Current document outline:",
       "```",
       outline,

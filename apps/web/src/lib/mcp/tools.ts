@@ -210,6 +210,12 @@ function hostOf(url: string): string | null {
   }
 }
 
+/*
+  How much of a kit's notes the one-glance summary shows; get_brand_notes
+  returns all of it.
+*/
+const NOTES_SUMMARY_CHARS = 300;
+
 export function summarizeBrandKit(kit: BrandKit): string {
   const variation = kit.variations?.[0];
   const lines = [
@@ -219,6 +225,9 @@ export function summarizeBrandKit(kit: BrandKit): string {
     variation === undefined ? null : `Theme: ${variation.name}`,
     kit.logoUrl === undefined ? null : `Logo: ${kit.logoUrl}`,
     `Source images: ${kit.sourceImages?.length ?? 0}`,
+    kit.notes === undefined || kit.notes.length === 0
+      ? null
+      : `Notes: ${kit.notes.length > NOTES_SUMMARY_CHARS ? `${kit.notes.slice(0, NOTES_SUMMARY_CHARS).trimEnd()}... (call get_brand_notes for all of it)` : kit.notes}`,
   ];
   return lines.filter((line): line is string => line !== null).join("\n");
 }
@@ -480,6 +489,11 @@ export async function createDrafts({
   const resolvedKit = await caller.convex.query(api.brandKits.getBrandKitForCanvas, { canvasId });
   if (resolvedKit !== null) {
     brandKit = resolvedKit.kit as unknown as BrandKit;
+    if (brandKit.notes !== undefined && brandKit.notes.length > 0) {
+      notes.push(
+        `Brand notes for ${brandKit.name} apply to these drafts. If a draft breaks one, fix it with edit_email:\n${brandKit.notes}`,
+      );
+    }
   }
 
   const seedPayload = await caller.convex.query(api.documents.getDocument, { documentId: first.documentId });

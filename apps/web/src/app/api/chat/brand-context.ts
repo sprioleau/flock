@@ -1,4 +1,5 @@
 import { api } from "@convex/_generated/api";
+import { formatBrandNotesContextLine, sanitizeBrandNotes } from "@/lib/brand-notes";
 import { formatBrandVoiceContextLine } from "@/lib/brand-voice";
 import { formatBrandEmailDesignContextLine } from "@/lib/brand-email-design";
 import { formatBrandImageStyleContextLine } from "@/lib/brand-image-style";
@@ -45,6 +46,7 @@ export interface BrandKitContextInput {
   fonts: { heading: string; body: string };
   colors?: BrandGenerationContext["colors"];
   imageStyleDoc?: BrandGenerationContext["imageStyleDoc"];
+  notes?: string;
   sourceImages?: { url: string; alt?: string; width?: number; height?: number }[];
   logoUrl?: string;
   logoConfirmedAtMs?: number;
@@ -72,6 +74,7 @@ export function toBrandGenerationContext(brandKit: BrandKitContextInput): BrandG
   ) {
     assets.push({ name: "Social card", kind: "social-card", url: brandKit.socialImageUrl });
   }
+  const notes = sanitizeBrandNotes(brandKit.notes ?? "");
   return {
     brandName: safeContextText(brandKit.name, 80),
     ...(brandKit.sourceUrl === undefined ? {} : { sourceUrl: safeContextText(brandKit.sourceUrl, 300) }),
@@ -81,6 +84,7 @@ export function toBrandGenerationContext(brandKit: BrandKitContextInput): BrandG
     },
     colors: (brandKit.colors ?? []).slice(0, 8),
     ...(brandKit.imageStyleDoc === undefined ? {} : { imageStyleDoc: brandKit.imageStyleDoc }),
+    ...(notes.length === 0 ? {} : { notes }),
     assets: assets.slice(0, 8),
   };
 }
@@ -198,6 +202,7 @@ export async function resolveBrandContext({
         brandName: generation.brandName,
         toneOfVoice: brandKit.toneOfVoice,
       }),
+      formatBrandNotesContextLine({ brandName: generation.brandName, notes: generation.notes }),
       formatBrandEmailDesignContextLine({
         brandName: generation.brandName,
         emailDesignDoc: brandKit.emailDesignDoc,
