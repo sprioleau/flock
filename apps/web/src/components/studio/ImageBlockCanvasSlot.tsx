@@ -2,13 +2,19 @@
 
 import { ImageBlockView, type ImageBlock, type ResolvedImageStyles } from "@flock/email-sdk";
 import { Loader2 } from "lucide-react";
+import { useEditorStore } from "@/lib/editor-store";
+import { getIsSessionFor, useImageCropStore } from "@/lib/image-crop/image-crop-store";
 import { useImagePreviewStore } from "@/lib/image-preview-store";
+import { ImageCropCanvas } from "./image-crop/ImageCropCanvas";
+import { useImageCropActions } from "./image-crop/use-image-crop-actions";
 
 /*
   Canvas-only wrapper around the SDK's ImageBlockView. While AI choices are
   waiting to be applied, the selected one paints over the block from its
   data URI with a "Preview" tag; the block's committed src is untouched
-  until Apply. The SDK view itself stays untouched — the HTML email
+  until Apply. While this block's crop session is open, the crop tool takes
+  the slot over (ImageCropCanvas), and double-clicking a selected image
+  opens one. The SDK view itself stays untouched — the HTML email
   renderer shares it and must never see ephemeral state.
 */
 
@@ -26,12 +32,34 @@ function StatusPill({ children }: { children: React.ReactNode }) {
 }
 
 export function ImageBlockCanvasSlot({ block, resolvedStyles }: ImageBlockCanvasSlotProps) {
+  const documentId = useEditorStore((state) => state.documentId);
+  const isSelected = useEditorStore((state) => state.selectedBlockId === block.id);
+  const cropSession = useImageCropStore((state) =>
+    getIsSessionFor(state.session, { documentId, blockId: block.id }) ? state.session : null,
+  );
+  const { startCrop } = useImageCropActions(block);
   const preview = useImagePreviewStore((state) => state.previewsByBlockId[block.id]);
   const results = useImagePreviewStore((state) => state.resultsByBlockId[block.id]);
   const previewImage = results?.images[results.selectedIndex];
 
+  if (cropSession !== null) {
+    return <ImageCropCanvas block={block} resolvedStyles={resolvedStyles} session={cropSession} />;
+  }
+
   if (preview === undefined && previewImage === undefined) {
-    return <ImageBlockView block={block} resolvedStyles={resolvedStyles} />;
+    return (
+      <div
+        onDoubleClick={(event) => {
+          if (!isSelected) {
+            return;
+          }
+          event.stopPropagation();
+          void startCrop();
+        }}
+      >
+        <ImageBlockView block={block} resolvedStyles={resolvedStyles} />
+      </div>
+    );
   }
 
   const displayBlock: ImageBlock =
