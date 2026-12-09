@@ -7,6 +7,12 @@ import type { McpCaller } from "./caller";
 import { createToolProgress, type ToolProgress } from "./progress";
 import { McpToolError } from "./errors";
 import type { DraftPreview } from "./tools";
+import {
+  PREVIEW_LINK_LINE_PREFIX,
+  previewLinkStorage,
+  recordPreviewLink,
+  type PreviewLinkCollector,
+} from "./preview-link";
 
 /*
   Shared pieces for registering MCP tools. Each area of tools lives in its
@@ -22,13 +28,20 @@ export interface RegisterToolsInput {
 
 export type RegisterTools = (input: RegisterToolsInput) => void;
 
+/*
+  The blocks for a draft shown to the person: a text line and the screenshot.
+  Inside a tool call it also adds a signed view-only link to the text, for
+  clients (a terminal) that cannot show the image. withPreviewLinks copies
+  the links into structuredContent.
+*/
 export function screenshotBlocks(preview: DraftPreview): CallToolResult["content"] {
+  const previewUrl = recordPreviewLink(preview.documentId);
   return [
     {
       type: "text",
       text: `Draft "${preview.name}" (id ${preview.documentId}). Open it in Flock: ${preview.editorUrl}${
         preview.screenshot.isTruncated ? "\nThe screenshot shows the top of a long email." : ""
-      }`,
+      }${previewUrl === null ? "" : `\n${PREVIEW_LINK_LINE_PREFIX}${previewUrl}`}`,
     },
     {
       type: "image",
@@ -36,6 +49,54 @@ export function screenshotBlocks(preview: DraftPreview): CallToolResult["content
       mimeType: preview.screenshot.mimeType,
     },
   ];
+}
+
+/*
+  Add the collected preview links to a result: previewUrl (the first) and
+  previewUrls (every draft shown) in structuredContent. A result with no
+  links is returned as it is.
+*/
+export function attachPreviewLinks(result: CallToolResult, links: PreviewLinkCollector["links"]): CallToolResult {
+  const first = links[0];
+  if (first === undefined || result.isError === true) {
+    return result;
+  }
+  const structured = (result.structuredContent ?? {}) as Record<string, unknown>;
+  const firstText = result.content.find((block) => block.type === "text");
+  const summary =
+    typeof structured.summary === "string"
+      ? structured.summary
+      : firstText !== undefined && firstText.type === "text"
+        ? (firstText.text.split("\n")[0] ?? "")
+        : "";
+  return {
+    ...result,
+    structuredContent: {
+      ...structured,
+      summary,
+      previewUrl: first.previewUrl,
+      ...(links.length > 1 ? { previewUrls: links } : {}),
+    },
+  };
+}
+
+/*
+  Wrap server.registerTool once so every handler runs with a link collector.
+  Any tool that shows a screenshot through screenshotBlocks then returns a
+  previewUrl, with no change in the tool's own code.
+*/
+export function withPreviewLinks(server: McpServer, { origin, userId }: { origin: string; userId: string }): void {
+  type Handler = (...args: unknown[]) => Promise<CallToolResult>;
+  type Registration = [name: string, config: unknown, handler: Handler];
+  const register = server.registerTool.bind(server) as unknown as (...registration: Registration) => unknown;
+  (server as unknown as { registerTool: typeof register }).registerTool = (...registration) => {
+    const [name, config, handler] = registration;
+    return register(name, config, async (...args) => {
+      const collector: PreviewLinkCollector = { origin, userId, links: [] };
+      const result = await previewLinkStorage.run(collector, () => handler(...args));
+      return attachPreviewLinks(result, collector.links);
+    });
+  };
 }
 
 /*

@@ -14,6 +14,7 @@ import {
   idempotencyKeySchema,
   screenshotBlocks,
   withIdempotency,
+  withPreviewLinks,
   type RegisterTools,
 } from "./tool-kit";
 
@@ -56,6 +57,7 @@ const INSTRUCTIONS = [
   "Typical flow: scrape_brand on the company's site, read_web_page on the page the email is about,",
   "then create_email_drafts with 1 to 3 genuinely different drafts, using the page's real copy.",
   "Every draft result includes a screenshot; show it to the person and offer the editor link.",
+  "If the client cannot display images (for example a terminal), give the person the previewUrl and, on a Mac, offer to run `open <url>`.",
   "To change a draft, call get_email_outline for block ids, then edit_email. send_test_email sends only to the signed-in person.",
 ].join(" ");
 
@@ -125,6 +127,7 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
     { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION, title: "Flock" },
     { instructions: INSTRUCTIONS },
   );
+  withPreviewLinks(server, { origin, userId: caller.userId });
 
   server.registerTool(
     "scrape_brand",
