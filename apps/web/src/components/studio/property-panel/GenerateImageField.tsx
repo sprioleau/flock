@@ -34,6 +34,15 @@ function isHttpsUrl(value: string | undefined): value is string {
   return value !== undefined && value.startsWith("https://");
 }
 
+/*
+  The block's own image, when it is a real picture rather than a grey
+  placehold.co box. A real one is a reference by default: generating from
+  a selected image usually means "this, but…".
+*/
+export function isRealImageSrc(value: string | undefined): value is string {
+  return isHttpsUrl(value) && !value.startsWith("https://placehold.co/");
+}
+
 export interface GenerateImageFieldProps {
   blockId: BlockId;
   /*
@@ -47,7 +56,9 @@ export function GenerateImageField({ blockId, currentSrc }: GenerateImageFieldPr
   const documentId = useEditorStore((state) => state.documentId);
   const [prompt, setPrompt] = useState("");
   const [imageCount, setImageCount] = useState(1);
-  const [referenceImageUrls, setReferenceImageUrls] = useState<string[]>([]);
+  const [referenceImageUrls, setReferenceImageUrls] = useState<string[]>(() =>
+    isRealImageSrc(currentSrc) ? [currentSrc] : [],
+  );
   const [referenceError, setReferenceError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { isUploading, uploadImageAsset } = useUploadImageAsset();
@@ -58,7 +69,7 @@ export function GenerateImageField({ blockId, currentSrc }: GenerateImageFieldPr
   const trimmedPrompt = prompt.trim();
   const hasRoomForReference = referenceImageUrls.length < MAX_REFERENCE_IMAGES_PER_GENERATION;
   const canAddCurrentImage =
-    isHttpsUrl(currentSrc) && !referenceImageUrls.includes(currentSrc) && hasRoomForReference;
+    isRealImageSrc(currentSrc) && !referenceImageUrls.includes(currentSrc) && hasRoomForReference;
   const creditCost = imageCount * IMAGE_GENERATION_CREDIT_COST;
 
   function addReference(url: string) {
@@ -114,6 +125,11 @@ export function GenerateImageField({ blockId, currentSrc }: GenerateImageFieldPr
             <li key={url} className="relative size-12">
               {/* eslint-disable-next-line @next/next/no-img-element -- user image from storage */}
               <img src={url} alt={`Reference image ${index + 1}`} className="size-12 rounded-md border object-cover" />
+              {url === currentSrc ? (
+                <span className="absolute inset-x-0.5 bottom-0.5 rounded-sm bg-background/90 text-center text-[10px] font-medium leading-4">
+                  Current
+                </span>
+              ) : null}
               <button
                 type="button"
                 aria-label={`Remove reference image ${index + 1}`}
@@ -138,7 +154,7 @@ export function GenerateImageField({ blockId, currentSrc }: GenerateImageFieldPr
                 {/* eslint-disable-next-line @next/next/no-img-element -- the block's own image */}
                 <img src={currentSrc} alt="" className="absolute inset-0 size-full object-cover opacity-40" />
                 <span className="relative rounded-sm bg-background/90 px-1 text-[10px] font-medium leading-4">
-                  Current
+                  + Current
                 </span>
               </button>
             </li>
