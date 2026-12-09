@@ -6,6 +6,7 @@ import { MAX_TEST_SEND_RECIPIENTS } from "@/app/api/send-test-email/contract";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { EmptyColumnSlotsNotice } from "./drop-zone/EmptyColumnSlotsNotice";
 import { PreSendReviewNotice } from "./PreSendReviewNotice";
 import { validateRecipients } from "./send-test-email-client";
 import type { SendTestEmailControl } from "./use-send-test-email";
@@ -25,7 +26,16 @@ import type { SendTestEmailControl } from "./use-send-test-email";
  * addresses you are about to mail are never more than one line from the click
  * that mails them.
  */
-export function SendTestEmailForm({ control }: { control: SendTestEmailControl }) {
+export function SendTestEmailForm({
+  control,
+  onRevealBlock,
+}: {
+  control: SendTestEmailControl;
+  /*
+    Closes the surrounding dialog when a notice reveals a block on the canvas.
+  */
+  onRevealBlock?: () => void;
+}) {
   const baseId = useId();
   const subjectId = `${baseId}-subject`;
   const previewId = `${baseId}-preview`;
@@ -190,10 +200,11 @@ export function SendTestEmailForm({ control }: { control: SendTestEmailControl }
       ) : null}
 
       {/*
-        The pre-send review. It sits ABOVE the button so it is read before
-        the click rather than after it, and it gates nothing — the button
-        below never consults it.
+        The empty-slot warning and the pre-send review. Both sit ABOVE the
+        button so they are read before the click rather than after it, and
+        both gate nothing — the button below never consults them.
       */}
+      <EmptyColumnSlotsNotice onBeforeReveal={onRevealBlock} />
       <PreSendReviewNotice />
 
       <div className="flex justify-end">

@@ -267,7 +267,7 @@ describe("emailActionRegistry", () => {
     expect(undone.doc).toEqual(doc);
   });
 
-  it("dispatching removeBlock defaults the empty-container cascade and returns the explicit flag", () => {
+  it("dispatching removeBlock defaults the cascade with empty column slots and returns the explicit flags", () => {
     const doc = createSampleDocument();
     const result = dispatchContentAction({
       registry: emailActionRegistry,
@@ -282,21 +282,20 @@ describe("emailActionRegistry", () => {
     expect(result.isOk).toBe(true);
     if (!result.isOk) return;
     /*
-      txt_r7s8 was col_m3n4's only block: the column collapses with it and
-      the surviving column resets to the equal split (width stripped).
+      txt_r7s8 was col_m3n4's only block, but the row has another column: the
+      emptied column stays as a drop zone and no widths change.
     */
-    expect(result.doc.col_m3n4).toBeUndefined();
-    expect(result.doc.row_k1l2!.childrenIds).toEqual(["col_p5q6"]);
-    expect(
-      (result.doc.col_p5q6!.properties as { widthPercent?: number }).widthPercent,
-    ).toBeUndefined();
+    expect(result.doc.col_m3n4!.childrenIds).toEqual([]);
+    expect(result.doc.row_k1l2!.childrenIds).toEqual(["col_m3n4", "col_p5q6"]);
+    expect((result.doc.col_p5q6!.properties as { widthPercent?: number }).widthPercent).toBe(40);
     /*
-      The RESOLVED op (explicit flag) is what reaches the replayable log.
+      The RESOLVED op (explicit flags) is what reaches the replayable log.
     */
     expect(result.op).toEqual({
       name: "removeBlock",
       blockId: "txt_r7s8",
       shouldRemoveEmptyAncestors: true,
+      shouldKeepEmptyColumnSlots: true,
     });
     /*
       Still one undo step: the single inverse restores the doc exactly.

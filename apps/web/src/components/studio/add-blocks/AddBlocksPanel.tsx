@@ -1,9 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowUpRightIcon, BookmarkIcon, ChevronLeftIcon, LayoutGridIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import {
   EMPTY_SECTION_ITEM,
@@ -11,10 +10,19 @@ import {
   SECTION_GALLERY,
   type PaletteItem,
 } from "./palette-items";
+import { LazyMount } from "./LazyMount";
 import { PaletteTile } from "./PaletteTile";
+import type { PreviewImagePool } from "./preview-image-fill";
 import { SavedSectionsManagerDialog } from "./SavedSectionsManagerDialog";
 import { SectionTemplatePreview } from "./SectionTemplatePreview";
+import {
+  clearSectionHoverPreview,
+  releaseSectionHoverPreview,
+  requestSectionHoverPreview,
+} from "./section-hover-preview-store";
 import { useClickToAdd } from "./use-click-to-add";
+import { usePreviewImagePool } from "./use-preview-image-pool";
+import { useCanvasDragStore } from "../dnd/drag-drop-store";
 import { PanelSectionHeading } from "@/components/studio/PanelSectionHeading";
 
 /*
@@ -24,27 +32,21 @@ import { PanelSectionHeading } from "@/components/studio/PanelSectionHeading";
   session's saved reusable sections, managed in a modal). The gallery entry
   drills into a second view of the panel (back affordance up top) listing
   every catalog template by category — each tile draggable AND
-  click-to-add, exactly like every other palette item. A preview toggle
-  switches the gallery tiles to rendered miniatures styled with the active
-  draft's theme (SectionTemplatePreview); hovering an icon tile shows the
-  same miniature in a hover card. THE single add-blocks surface — the old
+  click-to-add, exactly like every other palette item. Every gallery tile
+  shows a rendered miniature in the active draft's theme and the user's own
+  images (SectionTemplatePreview), and hovering one previews it inside the
+  draft on the canvas. THE single add-blocks surface — the old
   per-section ghost "+ Add block" menu is gone; only the doc-foot "Add
   section" pill remains on the canvas.
 */
 export function AddBlocksPanel() {
   const addPaletteItem = useClickToAdd();
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
-  /*
-    Lifted above the gallery view so the choice survives drilling in and out.
-  */
-  const [isPreviewModeOn, setIsPreviewModeOn] = useState(false);
   const [isSavedSectionsOpen, setIsSavedSectionsOpen] = useState(false);
 
   if (isGalleryOpen) {
     return (
       <SectionGalleryView
-        isPreviewModeOn={isPreviewModeOn}
-        onTogglePreviewMode={() => setIsPreviewModeOn((wasOn) => !wasOn)}
         onBack={() => setIsGalleryOpen(false)}
         onAdd={addPaletteItem}
       />
@@ -137,23 +139,49 @@ export function AddBlocksPanel() {
 }
 
 /*
-  The drilled-in gallery: back affordance, the preview-mode switch, then the
-  catalog templates grouped by category. Icon tiles get a themed hover-card
-  miniature; preview mode swaps every tile body for the miniature itself.
-  Previews render lazily — nothing is instantiated until preview mode turns
-  on or a hover card opens.
+  The drilled-in gallery: back affordance, then the catalog templates grouped
+  by category, each tile's body a rendered miniature in the draft's own
+  theme, filled with the user's own images (preview-image-fill). Miniatures
+  mount lazily as their tiles scroll near view.
+
+  Hovering or keyboard-focusing a tile shows that section inside the draft
+  on the canvas, at the spot a click would add it (the canvas renders the
+  ghost; this view only reports which tile is in play). The ghost clears on
+  leave/blur, on click, when a drag starts, and when the gallery closes.
 */
 function SectionGalleryView({
-  isPreviewModeOn,
-  onTogglePreviewMode,
   onBack,
   onAdd,
 }: {
-  isPreviewModeOn: boolean;
-  onTogglePreviewMode: () => void;
   onBack: () => void;
   onAdd: (item: PaletteItem) => void;
 }) {
+  /*
+    One pool for every tile, so its identity (and each tile's memoized
+    preview document) holds across unrelated edits.
+  */
+  const imagePool = usePreviewImagePool();
+
+  useEffect(() => {
+    const unsubscribe = useCanvasDragStore.subscribe((state) => {
+      if (state.dragSource !== null) {
+        clearSectionHoverPreview();
+      }
+    });
+    return () => {
+      unsubscribe();
+      clearSectionHoverPreview();
+    };
+  }, []);
+
+  const addAndClearPreview = useCallback(
+    (item: PaletteItem) => {
+      clearSectionHoverPreview();
+      onAdd(item);
+    },
+    [onAdd],
+  );
+
   return (
     <div className="flex flex-col gap-3 p-3" data-testid="section-gallery">
       <div className="flex items-center gap-1">
@@ -168,89 +196,72 @@ function SectionGalleryView({
         </Button>
         <h3 className="text-sm font-semibold">Section gallery</h3>
       </div>
-      <div className="flex items-center justify-between px-1">
-        <span id="gallery-preview-toggle-label" className="text-xs text-muted-foreground">
-          Show previews in your email&apos;s style
-        </span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={isPreviewModeOn}
-          aria-labelledby="gallery-preview-toggle-label"
-          onClick={onTogglePreviewMode}
-          className={cn(
-            "relative h-5 w-9 shrink-0 cursor-pointer rounded-full transition-colors",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            isPreviewModeOn ? "bg-primary" : "bg-muted-foreground/30",
-          )}
-          data-testid="gallery-preview-toggle"
-        >
-          <span
-            className={cn(
-              "absolute top-0.5 left-0.5 size-4 rounded-full bg-background shadow-sm transition-transform",
-              isPreviewModeOn && "translate-x-4",
-            )}
-            aria-hidden
-          />
-        </button>
-      </div>
-      <TooltipProvider delay={350}>
-        {SECTION_GALLERY.map((category) => (
-          <div key={category.id} className="flex flex-col gap-1.5">
-            <PanelSectionHeading as="h4" className="px-1">
-              {category.label}
-            </PanelSectionHeading>
-            <div className={cn("grid gap-1.5", isPreviewModeOn ? "grid-cols-1" : "grid-cols-2")}>
-              {category.items.map((item) =>
-                isPreviewModeOn ? (
-                  <PaletteTile
-                    key={item.id}
-                    item={item}
-                    onAdd={onAdd}
-                    previewBody={
-                      item.kind === "section-template" ? (
-                        <SectionTemplatePreview templateId={item.templateId} />
-                      ) : undefined
-                    }
-                  />
-                ) : (
-                  <GalleryIconTile key={item.id} item={item} onAdd={onAdd} />
-                ),
-              )}
-            </div>
+      <p className="px-1 text-xs leading-relaxed text-muted-foreground">
+        Shown in your email&apos;s style. Point at one to preview it in your draft.
+      </p>
+      {SECTION_GALLERY.map((category) => (
+        <div key={category.id} className="flex flex-col gap-1.5">
+          <PanelSectionHeading as="h4" className="px-1">
+            {category.label}
+          </PanelSectionHeading>
+          <div className="grid grid-cols-1 gap-1.5">
+            {category.items.map((item) => (
+              <GalleryPreviewTile
+                key={item.id}
+                item={item}
+                imagePool={imagePool}
+                onAdd={addAndClearPreview}
+              />
+            ))}
           </div>
-        ))}
-      </TooltipProvider>
+        </div>
+      ))}
     </div>
   );
 }
 
 /*
-  Icon-mode gallery tile: the standard PaletteTile inside a hover-card
-  trigger whose tooltip shows the themed miniature. The trigger renders as a
-  plain wrapper div so the tile's own drag listeners and click-to-add stay
-  untouched; the card content only mounts while open (lazy).
+  One gallery tile: the standard PaletteTile (drag source + click-to-add)
+  with the rendered miniature as its body, inside a wrapper that reports
+  hover and keyboard focus for the canvas ghost. The wrapper only listens —
+  the tile's own drag listeners and click handling stay untouched.
 */
-function GalleryIconTile({
+function GalleryPreviewTile({
   item,
+  imagePool,
   onAdd,
 }: {
   item: PaletteItem;
+  imagePool: PreviewImagePool;
   onAdd: (item: PaletteItem) => void;
 }) {
   if (item.kind !== "section-template") {
     return <PaletteTile item={item} onAdd={onAdd} />;
   }
+  const { templateId } = item;
+  function showPreview(): void {
+    if (useCanvasDragStore.getState().dragSource !== null) {
+      return;
+    }
+    requestSectionHoverPreview(templateId);
+  }
   return (
-    <Tooltip>
-      <TooltipTrigger render={<div className="flex min-w-0 flex-col" />}>
-        <PaletteTile item={item} onAdd={onAdd} />
-      </TooltipTrigger>
-      <TooltipContent side="left" sideOffset={8} className="max-w-none p-1.5">
-        <div className="w-64">
-          <SectionTemplatePreview templateId={item.templateId} />
-        </div>
-      </TooltipContent>
-    </Tooltip>
+    <div
+      className="flex min-w-0 flex-col"
+      onPointerEnter={showPreview}
+      onPointerLeave={releaseSectionHoverPreview}
+      onFocus={showPreview}
+      onBlur={releaseSectionHoverPreview}
+    >
+      <PaletteTile
+        item={item}
+        onAdd={onAdd}
+        previewBody={
+          <LazyMount placeholderClassName="aspect-[16/7] w-full rounded-md border bg-muted/40">
+            <SectionTemplatePreview templateId={templateId} imagePool={imagePool} />
+          </LazyMount>
+        }
+      />
+    </div>
   );
 }

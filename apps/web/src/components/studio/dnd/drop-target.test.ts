@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   applyOperation,
   createEmptyDocument,
-  resolveScaffoldSectionOperation,
   type BlockId,
   type EmailDocument,
   type Operation,
@@ -18,6 +17,7 @@ import {
   buildDropOperation,
   buildPaletteDropInsertion,
   computeReorderedChildIds,
+  isEmptyColumnInsertTarget,
   resolveColumnCellHitBlockId,
   resolveColumnSplitCandidate,
   resolveContainerId,
@@ -133,7 +133,7 @@ describe("buildPaletteDropInsertion", () => {
     expect(insertion!.op.name === "addBlock" && insertion!.op.index).toBe(2);
   });
 
-  it("columns tile → ONE restoreBlocks carrying row + equal SPACER-SEEDED columns", () => {
+  it("columns tile → ONE restoreBlocks carrying row + equal EMPTY columns", () => {
     const doc = buildFixtureDoc();
     const insertion = buildPaletteDropInsertion({
       doc,
@@ -152,19 +152,15 @@ describe("buildPaletteDropInsertion", () => {
     expect(applied[id("sec_bbbb")]?.childrenIds).toEqual([row!.id]);
     expect(applied[row!.id as BlockId]?.childrenIds).toHaveLength(2);
     /*
-      Each fresh column carries ONE spacer: the seed that keeps the layout
-      alive under removeBlock's empty-column cascade (deleting a column's
-      spacer collapses that column; the last one removes the whole row).
+      Each fresh column is an empty slot the canvas renders as a drop zone.
     */
     for (const column of columns) {
       expect(column.parentId).toBe(row!.id);
-      const appliedColumn = applied[column.id as BlockId];
-      expect(appliedColumn?.childrenIds).toHaveLength(1);
-      expect(applied[appliedColumn!.childrenIds[0]! as BlockId]?.type).toBe("spacer");
+      expect(applied[column.id as BlockId]?.childrenIds).toEqual([]);
     }
   });
 
-  it("4-columns tile → four equal spacer-seeded columns, still ONE restoreBlocks", () => {
+  it("4-columns tile → four equal empty columns, still ONE restoreBlocks", () => {
     const doc = buildFixtureDoc();
     const insertion = buildPaletteDropInsertion({
       doc,
@@ -179,22 +175,27 @@ describe("buildPaletteDropInsertion", () => {
     expect(columnIds).toHaveLength(4);
     const widths = columnIds.map((columnId) => {
       const column = applied[columnId]!;
-      expect(column.childrenIds).toHaveLength(1);
-      expect(applied[column.childrenIds[0]! as BlockId]?.type).toBe("spacer");
+      expect(column.childrenIds).toEqual([]);
       return column.type === "column" ? column.properties.widthPercent : undefined;
     });
     expect(widths.reduce((total: number, width) => total + (width ?? 0), 0)).toBeCloseTo(100, 2);
     /*
-      The preset lands AT the 4-column cap: every leaf's edge zones must be
-      dead, so the at-cap deactivation survives the new tile.
+      The preset lands AT the 4-column cap: once a slot is filled, that
+      leaf's edge zones must be dead, so the at-cap deactivation survives
+      the new tile.
     */
-    const seededSpacerId = applied[columnIds[0]!]!.childrenIds[0]! as BlockId;
+    const filled = apply(applied, {
+      name: "addBlock",
+      block: createDefaultLeafBlock({ type: "text", id: id("txt_slot"), parentId: columnIds[0]!, doc: applied }),
+      parentId: columnIds[0]!,
+      index: 0,
+    });
     expect(
       resolveColumnSplitCandidate({
-        doc: applied,
+        doc: filled,
         draggedType: "text",
         draggedBlockId: null,
-        hitBlockId: seededSpacerId,
+        hitBlockId: id("txt_slot"),
       }),
     ).toBeNull();
   });
@@ -213,7 +214,7 @@ describe("buildPaletteDropInsertion", () => {
     expect(applied[id("root")]?.childrenIds).toEqual(["sec_aaaa", insertion!.newBlockId, "sec_bbbb"]);
   });
 
-  it("template tile → ONE scaffoldSection intent anchored above the gap's section", () => {
+  it("template tile → ONE addSection in the gap, its section the one to select", () => {
     const doc = buildFixtureDoc();
     const insertion = buildPaletteDropInsertion({
       doc,
@@ -221,39 +222,25 @@ describe("buildPaletteDropInsertion", () => {
       dropTarget: dropTarget("root", "sec_bbbb"),
     });
     expect(insertion).not.toBeNull();
-    expect(insertion!.op.name).toBe("scaffoldSection");
-    if (insertion!.op.name !== "scaffoldSection") return;
-    expect(insertion!.op.templateId).toBe("hero");
-    expect(insertion!.op.position).toEqual({ beforeSectionId: "sec_bbbb" });
-    /*
-      The id is only known after dispatch resolves the intent (newBlockId
-      null is the read-it-from-the-applied-op contract, as in click-to-add).
-    */
-    expect(insertion!.newBlockId).toBeNull();
-    /*
-      The intent must RESOLVE against this document to one applying addSection
-      in the gap — the same translation dispatch performs.
-    */
-    const resolved = resolveScaffoldSectionOperation({ doc, input: insertion!.op });
-    expect(resolved.isOk).toBe(true);
-    if (!resolved.isOk) return;
-    expect(resolved.op.index).toBe(1); /* between sec_aaaa and sec_bbbb */
-    const applied = apply(doc, resolved.op);
+    expect(insertion!.op.name).toBe("addSection");
+    if (insertion!.op.name !== "addSection") return;
+    expect(insertion!.newBlockId).toBe(insertion!.op.section.id);
+    const applied = apply(doc, insertion!.op);
     expect(applied[id("root")]?.childrenIds).toEqual([
       "sec_aaaa",
-      resolved.op.section.id,
+      insertion!.newBlockId,
       "sec_bbbb",
     ]);
   });
 
-  it("template tile → position \"bottom\" when the gap appends (null reference)", () => {
+  it("template tile → appended at the end when the gap appends (null reference)", () => {
     const doc = buildFixtureDoc();
     const insertion = buildPaletteDropInsertion({
       doc,
       item: templateItem,
       dropTarget: dropTarget("root", null),
     });
-    expect(insertion!.op.name === "scaffoldSection" && insertion!.op.position).toBe("bottom");
+    expect(insertion!.op).toMatchObject({ name: "addSection", index: 2 });
   });
 });
 
@@ -398,10 +385,10 @@ describe("resolveContainerId (nesting legality, pure hit-chain walk)", () => {
 
 describe("resolveColumnCellHitBlockId (empty-column cells are first-class targets)", () => {
   /*
-    Fixture: sec_bbbb holds a 2-column row whose SECOND column was emptied
-    (its seed spacer moved out) — the owner-repro shape where an empty
-    column's cell hit-tests to the ROW because the column shell only covers
-    its min-height strip.
+    Fixture: sec_bbbb holds a 2-column row whose FIRST column holds a text
+    block and whose SECOND column is an empty slot — the owner-repro shape
+    where an empty column's cell hit-tests to the ROW because the column
+    shell only covers its drop-zone strip.
   */
   function buildEmptyColumnFixture(): {
     doc: EmailDocument;
@@ -419,14 +406,10 @@ describe("resolveColumnCellHitBlockId (empty-column cells are first-class target
     });
     const rowId = preset.rowId;
     const [filledColumnId, emptyColumnId] = doc[rowId]!.childrenIds as readonly BlockId[];
-    /*
-      Empty the second column by MOVING its seed spacer out (moveBlock does
-      not cascade — this is exactly how empty columns arise in practice).
-    */
     doc = apply(doc, {
-      name: "moveBlock",
-      blockId: doc[emptyColumnId!]!.childrenIds[0]! as BlockId,
-      newParentId: id("sec_aaaa"),
+      name: "addBlock",
+      block: createDefaultLeafBlock({ type: "text", id: id("txt_colm"), parentId: filledColumnId!, doc }),
+      parentId: filledColumnId!,
       index: 0,
     });
     expect(doc[emptyColumnId!]?.childrenIds).toHaveLength(0);
@@ -544,6 +527,79 @@ describe("resolveColumnCellHitBlockId (empty-column cells are first-class target
         getColumnSpan: getColumnSpan(fixture),
       }),
     ).toBe(fixture.rowId);
+  });
+});
+
+describe("empty column slots as drop targets", () => {
+  /*
+    A 2-column row in sec_bbbb: column A holds a text block, column B is an
+    empty slot (how a fresh columns preset lands).
+  */
+  function buildSlotFixture(): { doc: EmailDocument; filledColumnId: BlockId; emptyColumnId: BlockId } {
+    const base = buildFixtureDoc();
+    const preset = createDefaultColumnsPreset({ columnCount: 2, sectionId: id("sec_bbbb"), doc: base });
+    let doc = apply(base, {
+      name: "restoreBlocks",
+      blocks: preset.blocks,
+      parentId: id("sec_bbbb"),
+      index: 0,
+    });
+    const [filledColumnId, emptyColumnId] = doc[preset.rowId]!.childrenIds as readonly BlockId[];
+    doc = apply(doc, {
+      name: "addBlock",
+      block: createDefaultLeafBlock({ type: "text", id: id("txt_slot"), parentId: filledColumnId!, doc }),
+      parentId: filledColumnId!,
+      index: 0,
+    });
+    return { doc, filledColumnId: filledColumnId!, emptyColumnId: emptyColumnId! };
+  }
+
+  it("an insert into an empty column is an empty-slot target: into the column, index 0", () => {
+    const { doc, emptyColumnId } = buildSlotFixture();
+    const target = dropTarget(emptyColumnId, null);
+    expect(isEmptyColumnInsertTarget({ doc, dropTarget: target })).toBe(true);
+    const insertion = buildPaletteDropInsertion({ doc, item: leafItem, dropTarget: target });
+    expect(insertion!.op).toMatchObject({ name: "addBlock", parentId: emptyColumnId, index: 0 });
+  });
+
+  it("filled columns, sections, column splits and no-op targets are not empty-slot targets", () => {
+    const { doc, filledColumnId, emptyColumnId } = buildSlotFixture();
+    expect(isEmptyColumnInsertTarget({ doc, dropTarget: dropTarget(filledColumnId, null) })).toBe(false);
+    expect(isEmptyColumnInsertTarget({ doc, dropTarget: dropTarget("sec_bbbb", null) })).toBe(false);
+    /*
+      sec_bbbb started with no children; an empty SECTION is not a slot.
+    */
+    expect(isEmptyColumnInsertTarget({ doc: buildFixtureDoc(), dropTarget: dropTarget("sec_bbbb", null) })).toBe(
+      false,
+    );
+    expect(
+      isEmptyColumnInsertTarget({ doc, dropTarget: { ...dropTarget(emptyColumnId, null), isNoop: true } }),
+    ).toBe(false);
+    expect(isEmptyColumnInsertTarget({ doc, dropTarget: columnSplitDropTarget("txt_slot", "left") })).toBe(false);
+    expect(isEmptyColumnInsertTarget({ doc, dropTarget: null })).toBe(false);
+  });
+
+  it("structure never lands in a slot: rows (column presets) and sections over an empty column resolve past it", () => {
+    const { doc, emptyColumnId } = buildSlotFixture();
+    expect(resolveContainerId({ doc, draggedType: "row", hitBlockId: emptyColumnId })).toBe("sec_bbbb");
+    expect(resolveContainerId({ doc, draggedType: "section", hitBlockId: emptyColumnId })).toBe("root");
+    expect(resolveContainerId({ doc, draggedType: "column", hitBlockId: emptyColumnId })).not.toBe(
+      emptyColumnId,
+    );
+    expect(resolveContainerId({ doc, draggedType: "image", hitBlockId: emptyColumnId })).toBe(emptyColumnId);
+  });
+
+  it("a columns tile dropped while hovering an empty slot adds a row to the SECTION, never inside the column", () => {
+    const { doc, emptyColumnId } = buildSlotFixture();
+    const containerId = resolveContainerId({ doc, draggedType: "row", hitBlockId: emptyColumnId });
+    const insertion = buildPaletteDropInsertion({
+      doc,
+      item: columnsItem,
+      dropTarget: dropTarget(containerId!, null),
+    });
+    expect(insertion!.op).toMatchObject({ name: "restoreBlocks", parentId: "sec_bbbb" });
+    const applied = apply(doc, insertion!.op as Operation);
+    expect(applied[emptyColumnId]?.childrenIds).toEqual([]);
   });
 });
 

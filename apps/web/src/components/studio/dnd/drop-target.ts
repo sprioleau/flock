@@ -22,6 +22,11 @@ import {
   type BrandLogoSource,
 } from "../block-defaults";
 import { getPaletteDragBlockType, type PaletteItem } from "../add-blocks/palette-items";
+import {
+  EMPTY_PREVIEW_IMAGE_POOL,
+  type PreviewImagePool,
+} from "../add-blocks/preview-image-fill";
+import { buildSectionTemplateInsertOp } from "../add-blocks/section-template-build";
 import type { DragSource, DropIndicatorLine, DropTarget } from "./drag-drop-store";
 
 /*
@@ -262,9 +267,9 @@ function resolveInsertionIndex(childIds: readonly BlockId[], beforeChildId: Bloc
   bottom of the last child). Entering a DIFFERENT non-empty column at column
   level — the start/end of its stack rather than strictly between two
   stacked blocks — gets a VERTICAL line along the column edge being crossed,
-  so a cross-column drag reads as changing columns. An EMPTY column keeps
-  the horizontal insert line INSIDE the column (the drop becomes its first
-  child — a vertical line there would read as the column-split affordance).
+  so a cross-column drag reads as changing columns. An EMPTY column never
+  reaches here: its drop zone shows the hover state instead of a line (see
+  isEmptyColumnInsertTarget).
 */
 function resolveIndicatorLine(args: {
   container: Block;
@@ -364,6 +369,25 @@ function resolveHorizontalIndicatorSpan(args: {
     return { left: rootRect.left, length: rootRect.width };
   }
   return { left: referenceRect.left, length: referenceRect.width };
+}
+
+/*
+  True when a resolved drop lands INTO an empty column slot (its first child,
+  index 0). The slot's EmptyColumnDropZone owns the hover feedback there — a
+  tinted ring and "Drop to add …" — so resolveDropTarget draws no indicator
+  line on top of it. Pure, so the zone and the resolver agree by
+  construction.
+*/
+export function isEmptyColumnInsertTarget(args: {
+  doc: EmailDocument;
+  dropTarget: DropTarget | null;
+}): boolean {
+  const { doc, dropTarget } = args;
+  if (dropTarget === null || dropTarget.kind !== "insert" || dropTarget.isNoop) {
+    return false;
+  }
+  const container = doc[dropTarget.parentId];
+  return container !== undefined && container.type === "column" && container.childrenIds.length === 0;
 }
 
 function areSameIds(a: readonly BlockId[], b: readonly BlockId[]): boolean {
@@ -640,15 +664,23 @@ export function resolveDropTarget(args: {
       }),
       childIds,
     );
-  return {
+  const insertTarget: DropTarget = {
     kind: "insert",
     documentId: documentId as DropTarget["documentId"],
     parentId: containerId,
     beforeChildId,
     isNoop,
-    indicatorLine: isNoop
-      ? null
-      : resolveIndicatorLine({ container, dragged, childIds, beforeChildId, canvasRoot }),
+    indicatorLine: null,
+  };
+  /*
+    No line for an empty slot: its drop zone shows the hover state itself.
+  */
+  if (isNoop || isEmptyColumnInsertTarget({ doc, dropTarget: insertTarget })) {
+    return insertTarget;
+  }
+  return {
+    ...insertTarget,
+    indicatorLine: resolveIndicatorLine({ container, dragged, childIds, beforeChildId, canvasRoot }),
   };
 }
 
@@ -710,7 +742,8 @@ export interface PaletteInsertion {
   op: DispatchableOp;
   /*
     The inserted subtree's root (leaf, row, or section) — select + reveal it.
-    Null when the id is only known after dispatch (scaffoldSection resolves
+    Null when the id is only known after dispatch (the scaffoldSection
+    fallback resolves
     server-shaped: read the resulting addSection op's section id from the
     dispatch result, exactly like the click path in use-click-to-add).
   */
@@ -726,9 +759,10 @@ export interface PaletteInsertion {
   - column presets → `restoreBlocks` carrying the prebuilt row+columns
     subtree (the duplicate button's pattern);
   - Empty Section → `addSection` at the resolved root position;
-  - section templates → ONE `scaffoldSection` intent at the resolved root
-    gap, which dispatch resolves to a single canonical `addSection` (so a
-    template drop is one undo step, same as the click path).
+  - section templates → ONE `addSection` carrying the gallery preview's own
+    build (sample copy + the pool's images, fresh ids) at the resolved root
+    gap — the same insert as the click path. If the template cannot be
+    built, a `scaffoldSection` intent there instead (dispatch resolves it).
 */
 export function buildPaletteDropInsertion(args: {
   doc: EmailDocument;
@@ -738,8 +772,12 @@ export function buildPaletteDropInsertion(args: {
     The confirmed brand logo for the Logo preset (null = placeholder).
   */
   brandLogo?: BrandLogoSource | null;
+  /*
+    The images the gallery preview filled from (none = template samples).
+  */
+  imagePool?: PreviewImagePool;
 }): PaletteInsertion | null {
-  const { doc, item, dropTarget, brandLogo } = args;
+  const { doc, item, dropTarget, brandLogo, imagePool } = args;
   if (dropTarget.kind === "column-split") {
     /*
       Only leaf tiles ever resolve to an edge band (resolveColumnSplitCandidate
@@ -818,11 +856,21 @@ export function buildPaletteDropInsertion(args: {
         newBlockId: id,
       };
     }
-    case "section-template":
+    case "section-template": {
+      const op = buildSectionTemplateInsertOp({
+        doc,
+        templateId: item.templateId,
+        index,
+        imagePool: imagePool ?? EMPTY_PREVIEW_IMAGE_POOL,
+      });
+      if (op !== null) {
+        return { op, newBlockId: op.section.id as BlockId };
+      }
       /*
-        Templates only resolve to root-level gaps (getPaletteDragBlockType
-        stands them in for a section), so beforeChildId is always a
-        top-level section id — exactly scaffoldSection's anchor shape.
+        Fallback. Templates only resolve to root-level gaps
+        (getPaletteDragBlockType stands them in for a section), so
+        beforeChildId is always a top-level section id — exactly
+        scaffoldSection's anchor shape.
       */
       return {
         op: {
@@ -835,5 +883,6 @@ export function buildPaletteDropInsertion(args: {
         },
         newBlockId: null,
       };
+    }
   }
 }

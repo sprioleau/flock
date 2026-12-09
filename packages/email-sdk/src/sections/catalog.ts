@@ -11,6 +11,7 @@ import { headerCenteredTemplate } from "./templates/header-centered";
 import { heroTemplate } from "./templates/hero";
 import { heroSplitTemplate } from "./templates/hero-split";
 import { imageGalleryTemplate } from "./templates/image-gallery";
+import { imageMosaicTemplate } from "./templates/image-mosaic";
 import { pricingTemplate } from "./templates/pricing";
 import { productTemplate } from "./templates/product";
 import { statsTemplate } from "./templates/stats";
@@ -38,6 +39,7 @@ export const SECTION_TEMPLATES: readonly SectionTemplate[] = [
   featureListTemplate,
   articleTemplate,
   imageGalleryTemplate,
+  imageMosaicTemplate,
   ctaTemplate,
   productTemplate,
   pricingTemplate,

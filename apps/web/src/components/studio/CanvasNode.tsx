@@ -13,6 +13,7 @@ import {
   type GlobalStyles,
 } from "@flock/email-sdk";
 import { BlockShell } from "./BlockShell";
+import { EmptyColumnDropZone } from "./drop-zone/EmptyColumnDropZone";
 import { ButtonBlockCanvasSlot } from "./button-editor/ButtonBlockCanvasSlot";
 import { ImageBlockCanvasSlot } from "./ImageBlockCanvasSlot";
 import { TextBlockCanvasSlot } from "./text-editor/TextBlockCanvasSlot";
@@ -28,7 +29,8 @@ export interface CanvasNodeProps {
 
   Column is the one exception: its view renders a <td>, which cannot be
   wrapped in a div without breaking the table row, so its shell goes INSIDE
-  the cell around the column's content.
+  the cell around the column's content (or around its drop zone when the
+  column is empty).
 */
 export function CanvasNode({ node, globals }: CanvasNodeProps) {
   const { block } = node;
@@ -62,7 +64,11 @@ export function CanvasNode({ node, globals }: CanvasNodeProps) {
       return (
         <ColumnBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)}>
           <BlockShell block={block} className="min-h-6">
-            {children}
+            {/*
+              An empty column is a slot: an editor-only drop zone (export
+              strips empty columns, so it never reaches sent HTML).
+            */}
+            {node.children.length === 0 ? <EmptyColumnDropZone columnId={block.id} /> : children}
           </BlockShell>
         </ColumnBlockView>
       );

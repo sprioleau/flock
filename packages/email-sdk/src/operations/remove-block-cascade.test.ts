@@ -156,7 +156,12 @@ describe("removeBlock without shouldRemoveEmptyAncestors (historical replay sema
   });
 });
 
-describe("removeBlock cascade — emptied column collapses", () => {
+/*
+  Ops carrying only shouldRemoveEmptyAncestors are in the op log and are
+  replayed by point-in-time reads, so this collapsing behavior must hold
+  for them unchanged even though live ops now keep empty column slots.
+*/
+describe("removeBlock cascade — emptied column collapses (logged ops without shouldKeepEmptyColumnSlots)", () => {
   it("removes the column with its last block and resets the survivor to the full row width", () => {
     const document = createSampleDocument();
     const { doc, inverse } = expectPureInverseRoundTrip(document, REMOVE_LAST_IN_COLUMN_OP);
@@ -360,7 +365,23 @@ describe("withRemoveBlockCascadeDefault", () => {
       name: "removeBlock",
       blockId: "txt_r7s8",
       shouldRemoveEmptyAncestors: true,
+      shouldKeepEmptyColumnSlots: true,
     });
+  });
+
+  it("keeps empty column slots on a live op that already chose the cascade", () => {
+    expect(withRemoveBlockCascadeDefault(REMOVE_LAST_IN_COLUMN_OP)).toEqual({
+      ...REMOVE_LAST_IN_COLUMN_OP,
+      shouldKeepEmptyColumnSlots: true,
+    });
+  });
+
+  it("preserves an explicit empty-slot choice", () => {
+    const explicitCollapse: Operation = {
+      ...REMOVE_LAST_IN_COLUMN_OP,
+      shouldKeepEmptyColumnSlots: false,
+    };
+    expect(withRemoveBlockCascadeDefault(explicitCollapse)).toBe(explicitCollapse);
   });
 
   it("preserves an explicit choice", () => {
@@ -381,3 +402,93 @@ describe("withRemoveBlockCascadeDefault", () => {
     expect(withRemoveBlockCascadeDefault(reorder)).toBe(reorder);
   });
 });
+
+describe("removeBlock with shouldKeepEmptyColumnSlots (live drop-zone semantics)", () => {
+  const KEEP_SLOT_OP: RemoveBlockOperation = {
+    ...REMOVE_LAST_IN_COLUMN_OP,
+    shouldKeepEmptyColumnSlots: true,
+  };
+
+  it("leaves the emptied column in its multi-column row as an empty slot, widths untouched", () => {
+    const document = createSampleDocument();
+    const { doc, inverse } = expectPureInverseRoundTrip(document, KEEP_SLOT_OP);
+    expect(doc.txt_r7s8).toBeUndefined();
+    const column = doc.col_m3n4 as ColumnBlock;
+    expect(column.childrenIds).toEqual([]);
+    expect(column.properties.widthPercent).toBe(60);
+    expect((doc.row_k1l2 as RowBlock).childrenIds).toEqual(["col_m3n4", "col_p5q6"]);
+    expect((doc.col_p5q6 as ColumnBlock).properties.widthPercent).toBe(40);
+    expect(inverse).toEqual({
+      name: "restoreBlocks",
+      blocks: [document.txt_r7s8],
+      parentId: "col_m3n4",
+      index: 0,
+    });
+  });
+
+  it("undo restores exactly and redo lands on the identical empty-slot document", () => {
+    const document = createSampleDocument();
+    const removed = applyOrThrow(document, KEEP_SLOT_OP);
+    const undone = applyOrThrow(removed.doc, removed.inverse);
+    expect(undone.doc).toEqual(document);
+    const redone = applyOrThrow(undone.doc, undone.inverse);
+    expect(redone.doc).toEqual(removed.doc);
+  });
+
+  it("still removes the whole row when the emptied column is the row's only column", () => {
+    const singleColumn = applyOrThrow(createSampleDocument(), REMOVE_LAST_IN_COLUMN_OP).doc;
+    const { doc } = expectPureInverseRoundTrip(singleColumn, {
+      name: "removeBlock",
+      blockId: "btn_t9u0",
+      shouldRemoveEmptyAncestors: true,
+      shouldKeepEmptyColumnSlots: true,
+    });
+    expect(doc.col_p5q6).toBeUndefined();
+    expect(doc.row_k1l2).toBeUndefined();
+    expect((doc.sec_c3d4 as SectionBlock).childrenIds).toEqual([]);
+  });
+
+  it("removing a column block itself still removes it and re-equalizes the survivors", () => {
+    const document = createSampleDocument();
+    const { doc } = expectPureInverseRoundTrip(document, {
+      name: "removeBlock",
+      blockId: "col_m3n4",
+      shouldRemoveEmptyAncestors: true,
+      shouldKeepEmptyColumnSlots: true,
+    });
+    expect(doc.col_m3n4).toBeUndefined();
+    expect((doc.row_k1l2 as RowBlock).childrenIds).toEqual(["col_p5q6"]);
+    expect((doc.col_p5q6 as ColumnBlock).properties.widthPercent).toBeUndefined();
+  });
+
+  it("removing an empty slot that is the row's last column removes the row", () => {
+    const withSlot = applyOrThrow(createSampleDocument(), KEEP_SLOT_OP).doc;
+    const withOnlySlot = applyOrThrow(withSlot, {
+      name: "removeBlock",
+      blockId: "col_p5q6",
+      shouldRemoveEmptyAncestors: true,
+      shouldKeepEmptyColumnSlots: true,
+    }).doc;
+    expect((withOnlySlot.row_k1l2 as RowBlock).childrenIds).toEqual(["col_m3n4"]);
+    const { doc } = expectPureInverseRoundTrip(withOnlySlot, {
+      name: "removeBlock",
+      blockId: "col_m3n4",
+      shouldRemoveEmptyAncestors: true,
+      shouldKeepEmptyColumnSlots: true,
+    });
+    expect(doc.row_k1l2).toBeUndefined();
+  });
+
+  it("is ignored without the cascade flag, so it cannot change no-cascade replays", () => {
+    const document = createSampleDocument();
+    const singleColumn = applyOrThrow(document, REMOVE_LAST_IN_COLUMN_OP).doc;
+    const withoutCascade = applyOrThrow(singleColumn, {
+      name: "removeBlock",
+      blockId: "btn_t9u0",
+      shouldKeepEmptyColumnSlots: true,
+    }).doc;
+    expect((withoutCascade.col_p5q6 as ColumnBlock).childrenIds).toEqual([]);
+    expect(withoutCascade.row_k1l2).toBeDefined();
+  });
+});
+

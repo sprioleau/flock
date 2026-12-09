@@ -6,7 +6,7 @@ import {
   type BlockId,
   type BlockType,
 } from "@flock/email-sdk";
-import { createDefaultColumnsPreset, createDefaultSection } from "./block-defaults";
+import { createDefaultColumnsPreset, createDefaultLeafBlock, createDefaultSection } from "./block-defaults";
 
 /*
   The shell's OUTLINE STATE MACHINE, checked without a DOM (vitest.config.ts
@@ -111,7 +111,15 @@ function requireBlock(type: BlockType): Block {
 
 const row = requireBlock("row");
 const column = requireBlock("column");
-const leaf = requireBlock("spacer");
+/*
+  Preset columns are empty slots, so the leaf is built into the first one.
+*/
+const leaf = createDefaultLeafBlock({
+  type: "spacer",
+  id: "spc_aaaa",
+  parentId: column.id,
+  doc: createEmptyDocument(),
+});
 const everyLevel = [leaf, column, row, section];
 
 /*
@@ -119,7 +127,7 @@ const everyLevel = [leaf, column, row, section];
   parent, so the stub carries the preset's tree.
 */
 const stubDoc: Record<string, Block> = vi.hoisted(() => ({}));
-for (const block of [section, ...preset.blocks]) {
+for (const block of [section, ...preset.blocks, leaf]) {
   stubDoc[block.id] = block;
 }
 

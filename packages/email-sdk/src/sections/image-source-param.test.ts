@@ -171,6 +171,7 @@ describe("template image-gallery image sources", () => {
 const IMAGE_BEARING_TEMPLATE_IDS = [
   ...SINGLE_IMAGE_TEMPLATE_CASES.map((entry) => entry.templateId),
   "image-gallery",
+  "image-mosaic",
 ];
 
 describe("the image-source override changes nothing about the demo defaults", () => {

@@ -31,10 +31,12 @@ export function TestSendEmailDialogContent({
   control,
   activeDocumentId,
   renderState,
+  onRevealBlock,
 }: {
   control: SendTestEmailControl;
   activeDocumentId: string | null;
   renderState: TestSendEmailRenderState;
+  onRevealBlock?: () => void;
 }) {
   const isCurrentRender =
     renderState.status === "ok" && renderState.documentId === activeDocumentId;
@@ -42,7 +44,7 @@ export function TestSendEmailDialogContent({
   return (
     <div className="grid min-h-0 gap-5 md:grid-cols-2">
       <div className="min-w-0 overflow-y-auto pr-1">
-        <SendTestEmailForm control={control} />
+        <SendTestEmailForm control={control} onRevealBlock={onRevealBlock} />
       </div>
       <section
         aria-label="Rendered email preview"
@@ -188,6 +190,7 @@ export function SendTestEmailDialog({
           control={sendControl}
           activeDocumentId={activeDocumentId}
           renderState={renderState}
+          onRevealBlock={() => handleOpenChange(false)}
         />
       </DialogContent>
     </Dialog>

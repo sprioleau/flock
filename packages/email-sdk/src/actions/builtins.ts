@@ -140,9 +140,10 @@ export const restoreBlocksAction = defineContentOperationAction({
 /*
   removeBlock is the one content op with a resolveOperation hook on an
   Operation-shaped input: live removals default `shouldRemoveEmptyAncestors`
-  to true (empty columns/rows collapse, sibling widths re-equalize — one op,
-  one undo). The RESOLVED, explicit flag is what reaches the op log, so
-  historical un-flagged operations keep replaying without the cascade.
+  and `shouldKeepEmptyColumnSlots` to true (a column emptied beside sibling
+  columns stays as a drop zone; a row's only column collapses with the row —
+  one op, one undo). The RESOLVED, explicit flags are what reach the op log,
+  so historical operations keep replaying with the semantics they had.
 */
 export const removeBlockAction = defineEmailAction({
   name: "removeBlock",

@@ -37,10 +37,10 @@ describe("deleteBlockAndReselect", () => {
     expect(deleteAndReadSelection("txt_push").selectedBlockId).toBe("sec_urge");
   });
 
-  it("climbs to the nearest surviving ancestor when the removal drops an emptied column", () => {
+  it("keeps an emptied column as a drop zone and selects it", () => {
     const { store, selectedBlockId } = deleteAndReadSelection("txt_farm");
-    expect(store.getState().doc.col_left).toBeUndefined();
-    expect(selectedBlockId).toBe("row_cols");
+    expect(store.getState().doc.col_left?.childrenIds).toEqual([]);
+    expect(selectedBlockId).toBe("col_left");
   });
 
   it("refuses the email root and unknown ids without dispatching", () => {

@@ -274,7 +274,7 @@ export function attachImagesToSections({
     const params = { ...(section.params as Record<string, unknown>) };
     delete params.imageSrc;
 
-    if (section.templateId === "image-gallery") {
+    if (section.templateId === "image-gallery" || section.templateId === "image-mosaic") {
       const galleryImages = Array.isArray(params.images) ? params.images : [];
       return {
         ...section,

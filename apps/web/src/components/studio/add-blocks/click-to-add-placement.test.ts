@@ -83,10 +83,13 @@ describe("buildClickToAddPlan: leaf items", () => {
     expect(plan!.op).toMatchObject({ name: "addBlock", parentId: "sec_aaaa", index: 1 });
   });
 
-  it("selected column → appends to the column (after its seed spacer)", () => {
+  it("selected EMPTY column → the block becomes its first child (the drop-zone picker path)", () => {
     const { doc, firstColumnId } = buildFixtureDoc();
+    expect(doc[firstColumnId]?.childrenIds).toEqual([]);
     const plan = buildClickToAddPlan({ doc, item: textItem, selectedBlockId: firstColumnId });
-    expect(plan!.op).toMatchObject({ name: "addBlock", parentId: firstColumnId, index: 1 });
+    expect(plan!.op).toMatchObject({ name: "addBlock", parentId: firstColumnId, index: 0 });
+    const applied = apply(doc, plan!.op as Operation);
+    expect(applied[firstColumnId]?.childrenIds).toEqual([plan!.newBlockId]);
   });
 
   it("selected section → appends to the section", () => {
@@ -158,20 +161,19 @@ describe("buildClickToAddPlan: section items", () => {
     expect(plan!.op).toMatchObject({ name: "addSection", index: 2 });
   });
 
-  it("template click → scaffoldSection anchored after the ancestor section", () => {
+  it("template click → one addSection right after the ancestor section, new section selected", () => {
     const { doc } = buildFixtureDoc();
     const plan = buildClickToAddPlan({ doc, item: heroItem, selectedBlockId: id("btn_bbbb") });
-    expect(plan!.op).toEqual({
-      name: "scaffoldSection",
-      templateId: "hero",
-      position: { afterSectionId: "sec_bbbb" },
-    });
-    expect(plan!.newBlockId).toBeNull(); /* id known only after dispatch */
+    expect(plan!.op).toMatchObject({ name: "addSection", index: 2 });
+    if (plan!.op.name !== "addSection") return;
+    expect(plan!.newBlockId).toBe(plan!.op.section.id);
+    const applied = apply(doc, plan!.op);
+    expect(applied[id("root")]?.childrenIds).toEqual(["sec_aaaa", "sec_bbbb", plan!.newBlockId]);
   });
 
-  it("template click with no selection scaffolds at the bottom", () => {
+  it("template click with no selection and no footer appends at the bottom", () => {
     const { doc } = buildFixtureDoc();
     const plan = buildClickToAddPlan({ doc, item: heroItem, selectedBlockId: null });
-    expect(plan!.op).toMatchObject({ name: "scaffoldSection", position: "bottom" });
+    expect(plan!.op).toMatchObject({ name: "addSection", index: 2 });
   });
 });

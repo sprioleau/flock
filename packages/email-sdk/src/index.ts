@@ -151,6 +151,9 @@ export { createDemoDocument } from "./store/demo-document";
 export { inflate, deflate } from "./store/tree";
 export type { EmailTree, EmailTreeNode } from "./store/tree";
 
+/* --- Empty column slots (store/empty-slots) --- */
+export { findEmptyColumnIds, stripEmptyColumnSlots } from "./store/empty-slots";
+
 // --- Integrity (store/integrity) ----------------------------------------------------
 export { checkDocumentIntegrity, ALLOWED_CHILD_TYPES } from "./store/integrity";
 export type {

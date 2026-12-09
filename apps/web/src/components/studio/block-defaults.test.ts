@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyOperation,
   BLOCK_ID_PREFIXES,
   blockSchema,
+  createEmptyDocument,
   createSampleDocument,
   LEAF_BLOCK_TYPES,
+  type BlockId,
 } from "@flock/email-sdk";
 import {
+  createDefaultColumnsPreset,
   createDefaultLeafBlock,
+  createDefaultSection,
   DEFAULT_DIVIDER_PADDING_PX,
   DEFAULT_HEADING_LEVEL,
   DEFAULT_IMAGE_PADDING_PX,
@@ -96,5 +101,42 @@ describe("createDefaultLeafBlock", () => {
     if (code.type !== "code") throw new Error("expected code");
     expect(code.properties.code.length).toBeGreaterThan(0);
     expect(code.properties.language).toBe("javascript");
+  });
+});
+
+describe("createDefaultColumnsPreset", () => {
+  /*
+    Fresh columns are EMPTY slots (no seed content): the canvas renders each
+    one as a drop zone, and export leaves empty slots out of the email.
+  */
+  it.each([2, 3, 4] as const)("%i columns land as empty, equal-width slots in ONE op", (columnCount) => {
+    const sectionId = "sec_aaaa" as BlockId;
+    const base = applyOperation(createEmptyDocument(), {
+      name: "addSection",
+      section: createDefaultSection(sectionId),
+      index: 0,
+    });
+    if (!base.isOk) throw new Error("fixture section failed to apply");
+    const preset = createDefaultColumnsPreset({ columnCount, sectionId, doc: base.doc });
+    expect(preset.blocks.map((block) => block.type)).toEqual([
+      "row",
+      ...Array.from({ length: columnCount }, () => "column"),
+    ]);
+    const applied = applyOperation(base.doc, {
+      name: "restoreBlocks",
+      blocks: preset.blocks,
+      parentId: sectionId,
+      index: 0,
+    });
+    if (!applied.isOk) throw new Error(JSON.stringify(applied.errors));
+    const columnIds = applied.doc[preset.rowId]!.childrenIds as readonly BlockId[];
+    expect(columnIds).toHaveLength(columnCount);
+    let totalWidth = 0;
+    for (const columnId of columnIds) {
+      const column = applied.doc[columnId]!;
+      expect(column.childrenIds).toEqual([]);
+      totalWidth += column.type === "column" ? (column.properties.widthPercent ?? 0) : 0;
+    }
+    expect(totalWidth).toBeCloseTo(100, 2);
   });
 });

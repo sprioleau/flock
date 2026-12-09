@@ -266,6 +266,12 @@ export const removeBlockOperationSchema = z
       .describe(
         "When true, empty containers never persist: removing a column's last remaining child removes the column too (surviving sibling columns reset to an equal width split), and removing a row's last remaining column removes the whole row. Every live removal path sets this (see withRemoveBlockCascadeDefault); operations logged before the field existed omit it and replay without the cascade.",
       ),
+    shouldKeepEmptyColumnSlots: z
+      .boolean()
+      .optional()
+      .describe(
+        "Refines shouldRemoveEmptyAncestors: when both are true, removing a column's last remaining child leaves that column in place as an empty slot (a drop zone) as long as its row has other columns; a row's only column still collapses with the row. Removing a column block itself is unaffected. Every live removal path sets this (see withRemoveBlockCascadeDefault); operations logged before the field existed omit it and replay with the collapsing cascade.",
+      ),
   })
   .describe(
     "Removes a block and every block beneath it (cascading delete). With shouldRemoveEmptyAncestors, a column emptied by the removal collapses — and an emptied row with it — while surviving sibling columns re-equalize; still ONE operation and ONE undo step. The inverse is a restoreBlocks operation carrying the entire removed subtree (plus any stripped sibling widths).",
@@ -541,11 +547,29 @@ export type OperationName = (typeof OPERATION_NAMES)[number];
   (the action registry's resolveOperation and Convex applyOperations) — the
   explicit flag is what reaches the op log, so historical operations that
   predate the field keep replaying with their original no-cascade semantics.
+
+  The same entry point sets `shouldKeepEmptyColumnSlots` on every cascading
+  removal (explicit `shouldRemoveEmptyAncestors: true` included), so live
+  deletes leave an emptied column in a multi-column row as a drop zone. The
+  op log stores the resolved flags, and point-in-time reads REPLAY logged ops
+  from the nearest snapshot (convex/schema.ts), so ops logged with only
+  `shouldRemoveEmptyAncestors` must keep collapsing on replay: that is why
+  this is a second field rather than a change to the first one's meaning.
   Non-removeBlock operations pass through untouched.
 */
 export function withRemoveBlockCascadeDefault(operation: Operation): Operation {
-  if (operation.name !== "removeBlock" || operation.shouldRemoveEmptyAncestors !== undefined) {
+  if (operation.name !== "removeBlock") {
     return operation;
   }
-  return { ...operation, shouldRemoveEmptyAncestors: true };
+  const shouldRemoveEmptyAncestors = operation.shouldRemoveEmptyAncestors ?? true;
+  const shouldAddKeepSlots =
+    shouldRemoveEmptyAncestors && operation.shouldKeepEmptyColumnSlots === undefined;
+  if (operation.shouldRemoveEmptyAncestors !== undefined && !shouldAddKeepSlots) {
+    return operation;
+  }
+  return {
+    ...operation,
+    shouldRemoveEmptyAncestors,
+    ...(shouldAddKeepSlots ? { shouldKeepEmptyColumnSlots: true } : {}),
+  };
 }

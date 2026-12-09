@@ -335,6 +335,20 @@ function toTemplateParams({
     case "image-gallery":
       put("images", copy.imageAlts?.map((alt) => ({ alt })));
       break;
+    case "image-mosaic": {
+      /*
+        The mosaic has exactly three slots; extra alts are dropped and
+        missing ones reuse the headline so the params still parse.
+      */
+      put("heading", copy.headline);
+      const alts = copy.imageAlts ?? [];
+      const fallbackAlt = copy.headline ?? "Image";
+      put(
+        "images",
+        [0, 1, 2].map((index) => ({ alt: alts[index] ?? fallbackAlt })),
+      );
+      break;
+    }
     case "product":
       put("name", copy.name ?? copy.headline);
       put("description", copy.description ?? copy.body);

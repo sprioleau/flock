@@ -4,14 +4,17 @@ import { useMemo, type CSSProperties } from "react";
 import { PlusIcon } from "lucide-react";
 import { inflate, resolveRootBlockStyles, ROOT_BLOCK_ID } from "@flock/email-sdk";
 import { Button } from "@/components/ui/button";
-import { useEditorStore } from "@/lib/editor-store";
+import { useEditorStore, useEditorStoreApi } from "@/lib/editor-store";
 import { cn } from "@/lib/utils";
 import { createDefaultSection, generateUniqueBlockId } from "./block-defaults";
+import { resolveSectionInsertPosition } from "./add-blocks/section-insert-position";
+import { useSectionHoverPreviewStore } from "./add-blocks/section-hover-preview-store";
 import { CanvasNode } from "./CanvasNode";
 import { CommentPinsOverlay } from "./comments/CommentPinsOverlay";
 import { CommentsModeOverlay } from "./comments/CommentsModeOverlay";
 import { PersonaCursorOverlay } from "./presence/PersonaCursorOverlay";
 import { PointerPresenceOverlay } from "./presence/PointerPresenceOverlay";
+import { SectionHoverPreviewGhost } from "./section-preview/SectionHoverPreviewGhost";
 
 /*
   The editing canvas: the store's document inflated and rendered through the
@@ -31,10 +34,49 @@ export function EditorCanvas() {
   const selectBlock = useEditorStore((state) => state.selectBlock);
   const dispatch = useEditorStore((state) => state.dispatch);
   const documentId = useEditorStore((state) => state.documentId);
+  const editorStoreApi = useEditorStoreApi();
+  /*
+    The section gallery's hover preview, when it targets THIS frame's
+    document (the active one): a client-only ghost spliced in among the
+    real sections at the index a click would insert at. The selection is
+    read at hover time rather than subscribed to, so selection changes
+    never re-render the canvas for it.
+  */
+  const hoverPreviewTemplateId = useSectionHoverPreviewStore((state) =>
+    state.preview !== null && state.preview.documentId === documentId
+      ? state.preview.templateId
+      : null,
+  );
 
   const tree = useMemo(() => inflate(doc), [doc]);
   const rootStyles = resolveRootBlockStyles(tree.block);
   const globals = tree.block.properties.globals;
+
+  const hoverPreviewIndex = useMemo(
+    () =>
+      hoverPreviewTemplateId === null
+        ? null
+        : resolveSectionInsertPosition({
+            doc,
+            selectedBlockId: editorStoreApi.getState().selectedBlockId,
+            templateId: hoverPreviewTemplateId,
+          }).index,
+    [doc, editorStoreApi, hoverPreviewTemplateId],
+  );
+  const sectionNodes = tree.children.map((child) => (
+    <CanvasNode key={child.block.id} node={child} globals={globals} />
+  ));
+  if (hoverPreviewTemplateId !== null && hoverPreviewIndex !== null) {
+    sectionNodes.splice(
+      hoverPreviewIndex,
+      0,
+      <SectionHoverPreviewGhost
+        key="section-hover-preview"
+        templateId={hoverPreviewTemplateId}
+        globals={globals}
+      />,
+    );
+  }
 
   const addSection = () => {
     const root = doc[ROOT_BLOCK_ID];
@@ -109,9 +151,7 @@ export function EditorCanvas() {
         */
         data-canvas-document-id={documentId ?? undefined}
       >
-        {tree.children.map((child) => (
-          <CanvasNode key={child.block.id} node={child} globals={globals} />
-        ))}
+        {sectionNodes}
         <div className="flex flex-1 items-start justify-center py-6">
           <Button
             variant="outline"

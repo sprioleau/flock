@@ -119,7 +119,7 @@ const THEME_OWNED_PROPERTY_KEYS = [
 ] as const;
 
 describe("the section catalog", () => {
-  it("ships the eighteen v2 templates, in composition order with variations beside their base", () => {
+  it("ships the nineteen v2 templates, in composition order with variations beside their base", () => {
     expect(SECTION_TEMPLATE_IDS).toEqual([
       "header",
       "header-centered",
@@ -129,6 +129,7 @@ describe("the section catalog", () => {
       "feature-list",
       "article",
       "image-gallery",
+      "image-mosaic",
       "cta",
       "product",
       "pricing",
@@ -302,6 +303,41 @@ describe("template-specific structure", () => {
     });
     expect(built.children.filter((block) => block.type === "row")).toHaveLength(2);
     expect(built.children.filter((block) => block.type === "image")).toHaveLength(4);
+  });
+
+  it("image-mosaic: one large image at 60% beside two stacked images at 40%", () => {
+    const mosaic = getSectionTemplate("image-mosaic")!;
+    const built = mosaic.build({
+      params: mosaic.paramsSchema.parse({
+        images: [{ alt: "Lead" }, { alt: "Top" }, { alt: "Bottom" }],
+      }),
+      random: createSeededRandom(),
+    });
+    /*
+      No heading was given, so the section holds only the mosaic row.
+    */
+    expect(built.section.childrenIds).toHaveLength(1);
+    const blocksById = new Map(built.children.map((block) => [block.id, block]));
+    const row = blocksById.get(built.section.childrenIds[0]!)!;
+    expect(row.type).toBe("row");
+    const columns = row.childrenIds.map((columnId) => blocksById.get(columnId)!);
+    expect(
+      columns.map((column) => (column.properties as { widthPercent?: number }).widthPercent),
+    ).toEqual([60, 40]);
+    const altsByColumn = columns.map((column) =>
+      column.childrenIds.map((leafId) => (blocksById.get(leafId)!.properties as { alt: string }).alt),
+    );
+    expect(altsByColumn).toEqual([["Lead"], ["Top", "Bottom"]]);
+  });
+
+  it("image-mosaic: an optional heading leads the section, and the mosaic needs exactly three images", () => {
+    const mosaic = getSectionTemplate("image-mosaic")!;
+    const doc = scaffoldIntoEmptyDocument(mosaic);
+    expect(checkDocumentIntegrity(doc).errors).toEqual([]);
+    const section = Object.values(doc).find((block) => block.type === "section")!;
+    expect(doc[section.childrenIds[0]!]!.type).toBe("text");
+    expect(Object.values(doc).filter((block) => block.type === "image")).toHaveLength(3);
+    expect(mosaic.paramsSchema.safeParse({ images: [{ alt: "A" }, { alt: "B" }] }).success).toBe(false);
   });
 
   it("footer: unsubscribe defaults to the *|UNSUB|* merge tag", () => {

@@ -51,7 +51,7 @@ export const DEFAULT_IMAGE_PADDING_PX = 12;
 export const DEFAULT_DIVIDER_PADDING_PX = 24;
 
 /*
-  New spacers default to this height (px) — also the columns presets' seed content.
+  New spacers default to this height (px).
 */
 export const DEFAULT_SPACER_HEIGHT_PX = 24;
 
@@ -322,17 +322,15 @@ export interface DefaultColumnsPreset {
 }
 
 /*
-  Build the layout-palette columns preset: one row of N equal-width columns,
-  each seeded with ONE default spacer, assembled by the SDK's shared
-  `buildColumns` (the same row/column assembler every section template uses,
-  so width arithmetic can never drift). The spacer seeds are load-bearing:
-  the document auto-removes empty columns/rows (removeBlock's
-  empty-ancestor cascade), so a spacer makes each fresh column COUNT AS
-  CONTENT — the layout sticks around until the user deletes the spacers,
-  and deleting a column's last block collapses just that column (the last
-  column takes the whole row with it), with width re-equalization. Insert
-  with ONE `restoreBlocks` op ("valid to call directly" per its contract —
-  the duplicate button uses the same pattern), giving a single undo step.
+  Build the layout-palette columns preset: one row of N equal-width EMPTY
+  columns, assembled by the SDK's shared `buildColumns` (the same row/column
+  assembler every section template uses, so width arithmetic can never
+  drift). An empty column is a first-class slot: the canvas renders it as a
+  drop zone (click its plus or drop a block onto it), the document keeps it
+  when a sibling column still holds content, and the export renderers leave
+  empty slots out of the sent email. Insert with ONE `restoreBlocks` op
+  ("valid to call directly" per its contract — the duplicate button uses the
+  same pattern), giving a single undo step.
 */
 export function createDefaultColumnsPreset({
   columnCount,
@@ -340,19 +338,17 @@ export function createDefaultColumnsPreset({
   doc,
 }: CreateDefaultColumnsPresetInput): DefaultColumnsPreset {
   const usedIds = new Set<string>(Object.keys(doc));
-  const allocateId: BuildColumnsInput["allocateId"] = (type) => {
+  function allocateId(type: Parameters<BuildColumnsInput["allocateId"]>[0]): string {
     let id: string = generateBlockId(type);
     while (usedIds.has(id)) {
       id = generateBlockId(type);
     }
     usedIds.add(id);
     return id;
-  };
+  }
   const { rowId, blocks } = buildColumns({
     sectionId,
-    columns: Array.from({ length: columnCount }, () => ({
-      leaves: [{ kind: "spacer" as const, height: DEFAULT_SPACER_HEIGHT_PX }],
-    })),
+    columns: Array.from({ length: columnCount }, () => ({ leaves: [] })),
     allocateId,
   });
   return { rowId: rowId as BlockId, blocks };

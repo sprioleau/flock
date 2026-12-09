@@ -92,6 +92,18 @@ describe("buildColumns", () => {
     expect(columns.map((column) => column.properties.verticalAlign)).toEqual(["middle", "middle"]);
   });
 
+  it("builds a column with zero leaves as an empty slot, no filler block seeded", () => {
+    const allocateId = createIdAllocator(createSeededRandom());
+    const { blocks } = buildColumns({
+      sectionId: "sec_test",
+      columns: [{ leaves: [textLeaf] }, { leaves: [] }],
+      allocateId,
+    });
+    const columns = blocks.filter((block) => block.type === "column") as ColumnBlock[];
+    expect(columns.map((column) => column.childrenIds.length)).toEqual([1, 0]);
+    expect(blocks.filter((block) => block.parentId === columns[1]!.id)).toEqual([]);
+  });
+
   it("rejects explicit widths that do not sum to 100", () => {
     const allocateId = createIdAllocator(createSeededRandom());
     expect(() =>

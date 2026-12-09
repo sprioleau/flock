@@ -77,7 +77,11 @@ function useFitZoom(): { containerRef: React.RefObject<HTMLDivElement | null>; z
   return { containerRef, zoom: zoom ?? PREVIEW_FALLBACK_ZOOM };
 }
 
-function ReadOnlyNode({ node, globals }: { node: EmailTreeNode; globals: GlobalStyles | undefined }) {
+/*
+  Exported for the canvas's section hover preview, which renders one
+  section inline through the same non-interactive path.
+*/
+export function ReadOnlyNode({ node, globals }: { node: EmailTreeNode; globals: GlobalStyles | undefined }) {
   const { block } = node;
   const children = node.children.map((child) => (
     <ReadOnlyNode key={child.block.id} node={child} globals={globals} />

@@ -15,6 +15,9 @@ import {
 } from "../block-defaults";
 import type { BrandLogoSource, LeafBlockVariant } from "../block-defaults";
 import type { PaletteItem } from "./palette-items";
+import { EMPTY_PREVIEW_IMAGE_POOL, type PreviewImagePool } from "./preview-image-fill";
+import { buildSectionTemplateInsertOp } from "./section-template-build";
+import { resolveSectionInsertPosition } from "./section-insert-position";
 
 /*
   Click-to-add placement (the palette's no-drag path), selection-aware and
@@ -35,7 +38,8 @@ export interface ClickToAddPlan {
   /*
     The inserted subtree's root, to select + reveal — or null when the id is
     only known after dispatch (scaffoldSection resolves server-shaped: read
-    the resulting addSection op's section id from the dispatch result).
+    the resulting addSection op's section id from the dispatch result) —
+    only on the section-template fallback path.
   */
   newBlockId: BlockId | null;
 }
@@ -82,8 +86,13 @@ export function buildClickToAddPlan(args: {
     The confirmed brand logo for the Logo preset (null = placeholder).
   */
   brandLogo?: BrandLogoSource | null;
+  /*
+    The images the gallery preview filled from, so a template click inserts
+    the section the preview showed (none = the template's samples).
+  */
+  imagePool?: PreviewImagePool;
 }): ClickToAddPlan | null {
-  const { doc, item, selectedBlockId, brandLogo } = args;
+  const { doc, item, selectedBlockId, brandLogo, imagePool } = args;
   const selected = selectedBlockId === null ? undefined : doc[selectedBlockId];
   switch (item.kind) {
     case "leaf":
@@ -99,13 +108,35 @@ export function buildClickToAddPlan(args: {
     case "empty-section":
       return planEmptySectionAdd({ doc, selected });
     case "section-template": {
-      const anchorSection = selected === undefined ? null : findAncestorSection(doc, selected.id);
+      /*
+        Shared with the gallery's hover ghost, so a click lands exactly where
+        the preview showed the section (after the selection's section, else
+        above the footer).
+      */
+      const { index, position } = resolveSectionInsertPosition({
+        doc,
+        selectedBlockId: selected === undefined ? null : selected.id,
+        templateId: item.templateId,
+      });
+      /*
+        The preview's own build (sample copy + the pool's images), as one
+        plain addSection with fresh ids.
+      */
+      const op = buildSectionTemplateInsertOp({
+        doc,
+        templateId: item.templateId,
+        index,
+        imagePool: imagePool ?? EMPTY_PREVIEW_IMAGE_POOL,
+      });
+      if (op !== null) {
+        return { op, newBlockId: op.section.id as BlockId };
+      }
+      /*
+        Fallback: the template could not be built here, so let dispatch
+        resolve (and report on) a scaffoldSection intent as before.
+      */
       return {
-        op: {
-          name: "scaffoldSection",
-          templateId: item.templateId,
-          position: anchorSection === null ? "bottom" : { afterSectionId: anchorSection.id },
-        },
+        op: { name: "scaffoldSection", templateId: item.templateId, position },
         newBlockId: null,
       };
     }

@@ -210,7 +210,7 @@ export function HtmlPreviewDialog({ isIconTrigger = false }: { isIconTrigger?: b
         <PreviewDialogColumns
           form={
             <div className="pt-1" data-testid="html-preview-send-test">
-              <SendTestEmailForm control={sendControl} />
+              <SendTestEmailForm control={sendControl} onRevealBlock={() => handleOpenChange(false)} />
             </div>
           }
           preview={

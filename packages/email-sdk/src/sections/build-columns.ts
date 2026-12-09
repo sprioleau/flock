@@ -20,7 +20,9 @@ export interface ColumnSpec {
   */
   verticalAlign?: "top" | "middle" | "bottom";
   /*
-    The column's leaf blocks, top to bottom.
+    The column's leaf blocks, top to bottom. May be empty: an empty column
+    is a drop zone in the editor and is stripped from every export, so no
+    filler block is needed to keep it alive.
   */
   leaves: LeafSpec[];
 }

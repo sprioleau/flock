@@ -649,6 +649,17 @@ function applyRestoreBlocks(document: EmailDocument, op: RestoreBlocksOperation)
   delete gesture, one history row, one undo restoring the block, its
   containers, their position, and the row's exact previous widths.
 */
+/*
+  Does this column's row hold at least one other column?
+*/
+function hasSiblingColumns(document: EmailDocument, column: Block): boolean {
+  if (column.parentId === null || column.parentId === undefined) {
+    return false;
+  }
+  const row = document[column.parentId as BlockId];
+  return row !== undefined && row.type === "row" && row.childrenIds.length > 1;
+}
+
 function applyRemoveBlock(document: EmailDocument, op: RemoveBlockOperation): PerOpResult {
   if (op.blockId === ROOT_BLOCK_ID) {
     return fail({
@@ -668,7 +679,9 @@ function applyRemoveBlock(document: EmailDocument, op: RemoveBlockOperation): Pe
 
   /*
     Escalate the removal root while removing it would leave an empty column
-    (then an empty row). Sections and the root never collapse.
+    (then an empty row). Sections and the root never collapse. With
+    `shouldKeepEmptyColumnSlots`, a column whose row has other columns stops
+    the escalation: it survives empty, as a drop zone.
   */
   let removalRootId = op.blockId;
   if (op.shouldRemoveEmptyAncestors === true) {
@@ -683,6 +696,13 @@ function applyRemoveBlock(document: EmailDocument, op: RemoveBlockOperation): Pe
         ancestor.childrenIds.length === 1 && ancestor.childrenIds[0] === current.id;
       if (!isCollapsibleContainer || !isOnlyChild) {
         break;
+      }
+      if (
+        op.shouldKeepEmptyColumnSlots === true &&
+        ancestor.type === "column" &&
+        hasSiblingColumns(document, ancestor)
+      ) {
+        break; /* the emptied column stays as a drop zone beside its siblings */
       }
       removalRootId = ancestor.id;
       current = ancestor;

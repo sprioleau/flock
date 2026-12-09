@@ -26,6 +26,7 @@ import {
 } from "@/lib/editor-store";
 import type { PaletteItem } from "../add-blocks/palette-items";
 import { scrollBlockIntoView } from "../add-blocks/scroll-block-into-view";
+import { getLatestPreviewImagePool } from "../add-blocks/use-preview-image-pool";
 import { useConfirmedBrandLogo } from "../brand-kit/useConfirmedBrandLogo";
 import {
   parseCanvasDraggableId,
@@ -56,9 +57,8 @@ export interface CanvasDndContextProps {
   a completed drag dispatches exactly ONE store op:
   - existing blocks → reorderChildren / moveBlock (unchanged behavior);
   - palette items → addBlock / restoreBlocks / addSection with defaults
-    (section-template tiles → one scaffoldSection intent, resolved to a
-    single addSection inside dispatch), after which the new block is
-    selected and scrolled into view.
+    (section-template tiles → one addSection carrying the gallery preview's
+    build), after which the new block is selected and scrolled into view.
   Leaf blocks AND sections register via useDraggable in BlockShell with the
   grab handle in the block action row as activator (sections resolve to
   root-level gaps only — one root reorder per drop; the up/down arrows stay
@@ -195,6 +195,10 @@ export function CanvasDndContext({ children }: CanvasDndContextProps) {
       item: dragSource.item,
       dropTarget,
       brandLogo,
+      /*
+        The gallery preview's images, so a dropped template matches it.
+      */
+      imagePool: getLatestPreviewImagePool(),
     });
     if (insertion === null) {
       return;
@@ -204,8 +208,8 @@ export function CanvasDndContext({ children }: CanvasDndContextProps) {
       return;
     }
     /*
-      scaffoldSection resolves to an addSection op inside dispatch — the new
-      section's id is only known from the applied op in the result (the same
+      The scaffoldSection fallback resolves to an addSection op inside
+      dispatch — its section id is only known from the applied op (the same
       contract as the click path in use-click-to-add).
     */
     const appliedOp = result.op;

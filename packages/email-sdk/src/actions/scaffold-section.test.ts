@@ -184,6 +184,16 @@ describe("scaffoldSectionInputSchema", () => {
       "image-gallery",
       { images: [{ alt: "One", src: "https://storage.example.com/rehosted/a.png" }, { alt: "Two" }] },
     ],
+    [
+      "image-mosaic",
+      {
+        images: [
+          { alt: "One", src: "https://storage.example.com/rehosted/a.png" },
+          { alt: "Two" },
+          { alt: "Three" },
+        ],
+      },
+    ],
   ];
 
   it.each(IMAGE_SOURCE_PARAMS_BY_TEMPLATE_ID)(
