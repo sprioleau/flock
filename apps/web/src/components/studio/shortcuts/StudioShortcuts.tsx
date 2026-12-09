@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useTheme } from "next-themes";
 import { useHotkeys } from "react-hotkeys-hook";
-import { selectCanRedo, selectCanUndo, useEditorStore } from "@/lib/editor-store";
 import { focusChatComposer } from "../chat/composer-handoff";
 import { useCommentsModeStore } from "../comments/comments-mode-store";
 import { getPanelPreferences, updatePanelPreferences } from "../panel-preferences";
@@ -11,6 +10,7 @@ import { QuickAddLayer } from "./QuickAddLayer";
 import { QuickPromptOverlay } from "./QuickPromptOverlay";
 import { STUDIO_SHORTCUTS } from "./shortcut-keys";
 import { useBlockTreeKeyboard } from "./use-block-tree-keyboard";
+import { useCanvasKeyCommands } from "./use-canvas-key-commands";
 import { useHoldToQuickAdd } from "./use-hold-to-quick-add";
 import { useQuickPromptAnchor, type QuickPromptAnchor } from "./use-quick-prompt-anchor";
 
@@ -26,8 +26,9 @@ import { useQuickPromptAnchor, type QuickPromptAnchor } from "./use-quick-prompt
     fields — they carry a modifier, collide with nothing native there, and
     "⌘K from the composer" must work — but NEVER in contenteditable, where
     the inline text editor owns ⌘-combos (⌘B = bold).
-  - UNDO/REDO fire only outside all text-editing contexts: form fields keep
-    native text undo, the inline editor keeps its collab undo.
+  - UNDO/REDO and DELETE (useCanvasKeyCommands) fire only outside all
+    text-editing contexts and overlays: form fields keep native text undo,
+    the inline editor keeps its collab undo.
   - SINGLE-KEY gestures ("/", hold-A, "c") fire only outside all typing
     contexts.
 */
@@ -50,6 +51,12 @@ export function StudioShortcuts() {
     on the canvas itself, never in a field, menu, dialog or the text editor.
   */
   useBlockTreeKeyboard();
+  /*
+    Delete / Backspace remove the selected block; undo and redo walk the
+    server history. Hand-rolled too (see canvas-key-commands.ts for why the
+    library's ⌘/Ctrl detection and guards were not enough).
+  */
+  useCanvasKeyCommands();
 
   useHotkeys(
     STUDIO_SHORTCUTS.toggleChatPanel.combo,
@@ -77,28 +84,6 @@ export function StudioShortcuts() {
       focusChatComposer();
     },
     { preventDefault: true, enableOnFormTags: true },
-  );
-
-  useHotkeys(
-    STUDIO_SHORTCUTS.undo.combo,
-    () => {
-      const state = useEditorStore.getState();
-      if (selectCanUndo(state)) {
-        void state.undo();
-      }
-    },
-    { preventDefault: true },
-  );
-
-  useHotkeys(
-    STUDIO_SHORTCUTS.redo.combo,
-    () => {
-      const state = useEditorStore.getState();
-      if (selectCanRedo(state)) {
-        void state.redo();
-      }
-    },
-    { preventDefault: true },
   );
 
   useHotkeys(

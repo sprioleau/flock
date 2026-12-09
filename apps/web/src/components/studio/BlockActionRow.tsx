@@ -17,8 +17,9 @@ import type { BlockId } from "@flock/email-sdk";
 import { api } from "@convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
+import { deleteBlockAndReselect } from "@/lib/block-deletion";
 import { buildDuplicateBlockOperation } from "@/lib/duplicate-block";
-import { useEditorStore } from "@/lib/editor-store";
+import { useEditorStore, useEditorStoreApi } from "@/lib/editor-store";
 import { collectSectionSubtree, seedNameFromSectionSubtree } from "@/lib/saved-sections";
 import { SavedSectionsManagerDialog } from "./add-blocks/SavedSectionsManagerDialog";
 
@@ -48,7 +49,8 @@ export interface BlockActionRowProps {
   "what's selected" cue. The header positions this row top-right above the
   block and draws it at screen size, so it carries no positioning itself. Move = a reorderChildren op on the parent
   (adjacent swap); duplicate = a restoreBlocks op carrying a fresh-id clone
-  of the subtree (see lib/duplicate-block.ts); delete = a removeBlock op.
+  of the subtree (see lib/duplicate-block.ts); delete = a removeBlock op
+  through lib/block-deletion.ts, shared with the Delete key.
   All flow through the store's dispatch (§7 invariant); drops dispatch
   their single op from CanvasDndContext.
 
@@ -66,6 +68,7 @@ export function BlockActionRow({
 }: BlockActionRowProps) {
   const doc = useEditorStore((state) => state.doc);
   const dispatch = useEditorStore((state) => state.dispatch);
+  const editorStore = useEditorStoreApi();
   const sessionId = useEditorStore((state) => state.authorId);
   const saveSavedSection = useMutation(api.savedSections.save);
   /*
@@ -242,7 +245,7 @@ export function BlockActionRow({
         size="icon-sm"
         aria-label="Delete block"
         className="text-destructive hover:text-destructive"
-        onClick={stopThen(() => dispatch({ name: "removeBlock", blockId }))}
+        onClick={stopThen(() => deleteBlockAndReselect({ state: editorStore.getState(), blockId }))}
       >
         <Trash2Icon />
       </Button>

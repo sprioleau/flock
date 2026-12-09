@@ -41,6 +41,7 @@ import {
   useInlineToolbarFollowsScroll,
 } from "./inline-toolbar-layer";
 import { ColorControl, FontControl, MoreTextStylesControl } from "./span-style-controls";
+import { createSessionTextHistoryExtension } from "./session-text-history";
 import { createTextBlockExtensions } from "./text-block-extensions";
 
 export interface InlineTextEditorProps {
@@ -69,7 +70,8 @@ export interface InlineTextEditorProps {
   `block.properties.text` (it may lag or lead the live doc).
 
   Commit semantics (one undo step per session — "session op + mirror"): the
-  editor's own history stays disabled; on close (Escape, outside pointerdown,
+  editor keeps only a session-local text undo (session-text-history.ts),
+  never a document history; on close (Escape, outside pointerdown,
   or unmount — e.g. another block's editor opening) the session commits AT
   MOST ONE `updateText` op: normalize getJSON() → validate with
   textDocSchema → dispatch only if the doc changed since the session opened.
@@ -432,14 +434,17 @@ function SyncedTextEditor({
   );
 
   /*
-    PM history stays disabled inside createTextBlockExtensions (single
-    history authority: the store's session op); the sync extension carries
-    the collab plugin. The presence extensions are pure view-layer
+    The kit's own UndoRedo stays disabled inside createTextBlockExtensions
+    (single history authority for the DOCUMENT: the store's session op).
+    createSessionTextHistoryExtension adds text undo for the open session's
+    uncommitted keystrokes only (see session-text-history.ts). The sync
+    extension carries the collab plugin. The presence extensions are pure view-layer
     decoration plugins — no schema or content behavior.
   */
   const extensions = useMemo(
     () => [
       ...createTextBlockExtensions(),
+      createSessionTextHistoryExtension(),
       syncExtension,
       createRemoteCursorsExtension(),
       createAgentPulseExtension({ resolveClientIds }),

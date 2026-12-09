@@ -27,7 +27,15 @@ declare global {
         canvasId: string | null;
         selectedBlockId: string | null;
         pendingOps: readonly unknown[];
-        doc: Record<string, { id: string; type: string; properties: Record<string, unknown> }>;
+        doc: Record<
+          string,
+          {
+            id: string;
+            type: string;
+            childrenIds: readonly string[];
+            properties: Record<string, unknown>;
+          }
+        >;
       };
     };
   }

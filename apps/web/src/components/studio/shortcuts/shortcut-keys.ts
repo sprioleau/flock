@@ -14,6 +14,11 @@ export const STUDIO_SHORTCUTS = {
   toggleRightRail: { combo: "mod+backslash", label: "Toggle blocks & properties" },
   focusChatComposer: { combo: "mod+k", label: "Write in chat" },
   quickPrompt: { combo: "slash", label: "Quick prompt" },
+  /*
+    Undo and redo are bound by useCanvasKeyCommands (canvas-key-commands.ts),
+    which also takes Ctrl+Y for redo and accepts ⌘ or Ctrl on any platform.
+    These entries are what the toolbar tooltips display.
+  */
   undo: { combo: "mod+z", label: "Undo" },
   redo: { combo: "mod+shift+z", label: "Redo" },
   cycleTheme: { combo: "mod+shift+l", label: "Switch theme" },
