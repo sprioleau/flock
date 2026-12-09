@@ -12,6 +12,16 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.2.0 (2026-12-09)
+
+Thirteen new tools (46 in all) and preview links. Every 1.1 call still works.
+
+- Import: `import_email` turns email HTML or a view-in-browser link into an editable draft and lists anything that could not be carried over.
+- Review: `list_personas`, `review_email` (1 credit, confirmed first), `list_findings` and `resolve_finding`. Findings carry `suggestedEdits` that `edit_email` accepts as they are. The editor and the MCP share one review runner.
+- Versions: `list_versions`, `preview_version`, `undo_edit` and `restore_version` (confirmed first; restoring adds versions and never deletes history).
+- Comments: `list_comments`, `add_comment`, `reply_to_comment` and `resolve_comment`. Replies are marked as from Claude.
+- Every result that shows an email also returns `previewUrl`, a private 7-day link that opens the current draft in a browser, for clients that cannot show images. Needs `FLOCK_PREVIEW_LINK_SECRET` on the web app.
+
 ## 1.1.0 (2026-12-09)
 
 Sign-in and the rest of the Flock surface: 33 tools, up from 12. Every 1.0 call still works.
