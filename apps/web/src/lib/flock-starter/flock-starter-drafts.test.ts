@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { checkDocumentIntegrity, emailDocumentSchema, type Block } from "@flock/email-sdk";
 import { describe, expect, it } from "vitest";
@@ -8,11 +8,14 @@ const drafts = buildFlockStarterDrafts();
 const publicDir = path.resolve(__dirname, "../../../public/flock-demo");
 
 /*
-  The pixel size of a PNG or baseline/progressive JPEG, read from its
-  header, so the declared sizes can be checked against the real files.
+  The pixel size of a PNG, GIF or baseline/progressive JPEG, read from
+  its header, so the declared sizes can be checked against the real files.
 */
 function readImageSize(file: string): { width: number; height: number } {
   const bytes = readFileSync(file);
+  if (bytes.toString("ascii", 0, 4) === "GIF8") {
+    return { width: bytes.readUInt16LE(6), height: bytes.readUInt16LE(8) };
+  }
   if (bytes.readUInt32BE(0) === 0x89504e47) {
     return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
   }
@@ -131,6 +134,18 @@ describe("buildFlockStarterDrafts", () => {
   it("declares the real pixel size of every shot", () => {
     for (const image of Object.values(FLOCK_STARTER_IMAGES)) {
       expect(readImageSize(path.join(publicDir, image.file))).toEqual({ width: image.width, height: image.height });
+    }
+  });
+
+  /*
+    The animated shots load in the inbox before anyone scrolls, so each
+    stays under 1MB.
+  */
+  it("keeps every animated shot under 1MB", () => {
+    const gifs = Object.values(FLOCK_STARTER_IMAGES).filter((image) => image.file.endsWith(".gif"));
+    expect(gifs.length).toBeGreaterThan(0);
+    for (const image of gifs) {
+      expect(statSync(path.join(publicDir, image.file)).size).toBeLessThan(1024 * 1024);
     }
   });
 });

@@ -25,8 +25,10 @@ import {
                           the Brand step as two-up cards with a closing
                           checklist.
 
-  Every shot is of the light theme, taken as an element screenshot of the
-  exact UI it shows and framed on a gradient by e2e/audit/flock-demo-shots.
+  Every shot is of the light theme, taken from the exact UI it shows and
+  set on one soft gradient per email by e2e/audit/flock-demo-shots. The
+  three heroes and the toolbar shot are looping GIFs whose first frame is
+  the finished state, since Outlook on Windows shows only that frame.
 
   The rounded corners of the smaller shots are baked into the files over
   the colour of the band they sit on, because Outlook drops border-radius.
@@ -86,19 +88,19 @@ export const FLOCK_STARTER_IMAGES = {
   logoWhite: { file: "flock-logo-white.png", alt: "Flock logo", width: 862, height: 224 },
   heroCanvas: {
     file: "hero-canvas.jpg",
-    alt: "A Flows launch email open on the Flock canvas with the headline One brief, every asset and a Build your first flow button",
+    alt: "The Flows launch email on the Flock canvas with its button selected and the Properties panel showing the button label and link",
     width: 1200,
-    height: 880,
+    height: 800,
   },
   blocksPanel: {
     file: "feature-blocks.jpg",
-    alt: "The Blocks panel with Text, Heading, Button, Image, Logo and Divider blocks",
+    alt: "The Blocks panel with Text, Heading, Button and Image blocks to drag onto a draft",
     width: 1040,
     height: 800,
   },
   textToolbar: {
-    file: "feature-toolbar.jpg",
-    alt: "The formatting toolbar floating above a selected headline in a draft",
+    file: "feature-toolbar.gif",
+    alt: "The formatting toolbar with style, bold, italic, size and color controls above a selected headline",
     width: 1040,
     height: 800,
   },
@@ -109,28 +111,28 @@ export const FLOCK_STARTER_IMAGES = {
     height: 800,
   },
   heroAgents: {
-    file: "hero-agents.jpg",
-    alt: "Agent cursors for Tone Police and Styling Recommender reviewing the headline and intro of a draft",
+    file: "hero-agents.gif",
+    alt: "The Tone Police agent cursor on a draft, outlining the intro it suggested edits for after moving down from the headline",
     width: 1200,
-    height: 840,
+    height: 800,
   },
   suggestions: {
     file: "feature-suggestions.jpg",
-    alt: "Two suggestion cards, one from Styling Recommender and one from QA Reviewer, each with a fix and why it matters",
+    alt: "Two suggestion cards, one from Styling Recommender and one from QA Reviewer, over a draft the agents are reviewing",
     width: 1040,
     height: 800,
   },
   chat: {
     file: "feature-chat.jpg",
-    alt: "The Flock chat box with a selected headline attached and a request to make it warmer and shorter",
+    alt: "The Flock chat box with the selected headline attached and a request to make it warmer and shorter",
     width: 1040,
     height: 800,
   },
   heroFlow: {
-    file: "hero-flow.jpg",
-    alt: "A flow on the Flows canvas where a brief and the Flock brand kit feed a Subject lines step that wrote five subject lines",
+    file: "hero-flow.gif",
+    alt: "A flow where a brief and the Flock brand kit feed a Subject lines step, with its Output showing five subject lines",
     width: 1200,
-    height: 880,
+    height: 800,
   },
   flowRecipe: {
     file: "feature-flow-recipe.jpg",
@@ -140,7 +142,7 @@ export const FLOCK_STARTER_IMAGES = {
   },
   brandNode: {
     file: "feature-brand-node.jpg",
-    alt: "The Brand step of a flow with the Flock logo and six brand colors",
+    alt: "The Brand step of a flow with the Flock logo and six brand colors wired into the next step",
     width: 1040,
     height: 800,
   },

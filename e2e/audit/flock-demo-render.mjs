@@ -22,7 +22,7 @@ const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: Number(widthArg), height: 900 }, deviceScaleFactor: 2 });
 await page.route("https://flockto.email/flock-demo/**", (route) => {
   const file = new URL(route.request().url()).pathname;
-  route.fulfill({ body: readFileSync(path.join(PUBLIC, file)), contentType: file.endsWith(".png") ? "image/png" : "image/jpeg" });
+  route.fulfill({ body: readFileSync(path.join(PUBLIC, file)), contentType: { png: "image/png", gif: "image/gif" }[file.split(".").pop()] ?? "image/jpeg" });
 });
 for (const [index, draft] of drafts.entries()) {
   const payload = await convex.query(anyApi.documents.getDocument, { documentId: draft._id });

@@ -6,16 +6,21 @@
     (seed the Flock brand kit: src/_seed-flock-kit, a throwaway vitest file)
     node ../../e2e/audit/flock-demo-shots.mjs library  uploads the shots to the library
     node ../../e2e/audit/flock-demo-shots.mjs capture [state...]
+    node ../../e2e/audit/flock-demo-shots.mjs record [shot...]
     node ../../e2e/audit/flock-demo-shots.mjs compose [shot...]
 
-  `capture` drives the studio (light theme) into each state and takes a 3x
-  element screenshot of the exact DOM node each shot shows. `compose` puts
-  each element capture on a gradient frame as a rounded card, fully inside
-  or running off one edge or corner, and writes the 2x JPEG the emails use
+  `capture` drives the studio (light theme) into each state and takes 2x
+  screenshots of the exact UI each still shows. `record` does the same for
+  the animated shots, screenshotting a region many times a second while
+  the real app moves. `compose` lays the captures on one gradient card per
+  email (style notes: ~/dev/sprioleau.dev/.flock-audit-round2/v2/
+  style-notes.md) and writes the 2x JPEGs and looping GIFs the emails use
   into public/flock-demo. Agent presence is driven through the public
-  mutations the persona runner uses, so no model is called.
+  mutations the persona runner uses and the flow run is stubbed, so no
+  model is called.
 */
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "@playwright/test";
@@ -34,7 +39,7 @@ const APP = "http://localhost:3120";
 const convex = new ConvexHttpClient("http://127.0.0.1:3212");
 const AGENTS = ["builtin/tone-police", "builtin/qa-reviewer", "builtin/styling-recommender"];
 const FINDING_PREFIX = "flock-demo-shot-";
-const DPR = 3;
+const DPR = 2;
 
 function readMeta() {
   return existsSync(META_FILE) ? JSON.parse(readFileSync(META_FILE, "utf8")) : {};
@@ -52,7 +57,7 @@ async function routeAssets(context) {
     }
     route.fulfill({
       body: readFileSync(path.join(PUBLIC, file)),
-      contentType: file.endsWith(".png") ? "image/png" : "image/jpeg",
+      contentType: { png: "image/png", gif: "image/gif" }[file.split(".").pop()] ?? "image/jpeg",
     });
   });
 }
@@ -215,10 +220,10 @@ async function library(browser) {
     shows file names.
   */
   const files = {
-    "spring-launch-hero.jpg": "hero-agents.jpg",
+    "spring-launch-hero.jpg": "hero-canvas.jpg",
     "product-tour.jpg": "feature-drafts.jpg",
-    "brand-refresh.jpg": "hero-brand.jpg",
-    "editor-closeup.jpg": "feature-toolbar.jpg",
+    "brand-refresh.jpg": "feature-brand-node.jpg",
+    "editor-closeup.jpg": "feature-suggestions.jpg",
     "blocks-panel.jpg": "feature-blocks.jpg",
     "chat-preview.jpg": "feature-chat.jpg",
   };
@@ -230,7 +235,7 @@ async function library(browser) {
     })),
   );
   await page.waitForTimeout(8000);
-  console.log("uploaded", files.length);
+  console.log("uploaded", Object.keys(files).length);
   await context.close();
 }
 
@@ -323,7 +328,7 @@ const FLOW_LAYOUT = {
   brief: { x: 0, y: 0 },
   brand: { x: 0, y: 250 },
   subjects: { x: 340, y: 0 },
-  "subjects-out": { x: 680, y: 40 },
+  "subjects-out": { x: 800, y: 40 },
 };
 
 async function dispatchFlow(flowId, name, input) {
@@ -331,9 +336,10 @@ async function dispatchFlow(flowId, name, input) {
   if (!result.isOk) throw new Error(`${name}: ${result.message}`);
 }
 
-async function ensureFlow(page) {
-  const meta = readMeta();
-  if (meta.subjectLinesFlowId) return meta.subjectLinesFlowId;
+/*
+  A new copy of the recipe, trimmed and laid out, with no run yet.
+*/
+async function createSubjectLinesFlow(page) {
   await page.goto(`${APP}/flows`, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Try Campaign copy kit" }).click({ timeout: 60_000 });
   await page.waitForURL(/\/flows\/[a-z0-9]+$/, { timeout: 60_000 });
@@ -343,6 +349,10 @@ async function ensureFlow(page) {
     moves: Object.entries(FLOW_LAYOUT).map(([id, position]) => ({ id, position })),
   });
   await convex.mutation(anyApi.flows.renameFlow, { flowId, title: "Winter sale subject lines" });
+  return flowId;
+}
+
+async function recordSubjectLines(flowId) {
   await convex.mutation(anyApi.flows.recordRun, {
     flowId,
     nodeId: "subjects",
@@ -353,6 +363,13 @@ async function ensureFlow(page) {
     isMockRun: true,
     creditCost: 0,
   });
+}
+
+async function ensureFlow(page) {
+  const meta = readMeta();
+  if (meta.subjectLinesFlowId) return meta.subjectLinesFlowId;
+  const flowId = await createSubjectLinesFlow(page);
+  await recordSubjectLines(flowId);
   writeFileSync(META_FILE, JSON.stringify({ ...meta, subjectLinesFlowId: flowId }, null, 2));
   return flowId;
 }
@@ -383,43 +400,59 @@ async function panFlowTo(page, locator, target) {
   await page.waitForTimeout(600);
 }
 
+/*
+  Selects the active draft's first button, which opens the Properties tab.
+*/
+async function selectButton(page) {
+  await activeFrame(page).locator("[data-block-type=button]").first().click();
+  await page.waitForTimeout(1200);
+  await page.mouse.move(20, 880);
+  await page.waitForTimeout(300);
+}
+
+/*
+  The open right rail (Blocks or Properties), as a page clip from its top.
+*/
+async function railClip(page, height) {
+  const rail = await box(page.getByTestId("right-rail-collapse").locator("xpath=ancestor::aside[1]"));
+  return { x: rail.x, y: rail.y, width: rail.width, height };
+}
+
+/*
+  The active draft and the studio canvas to its right, as a page clip.
+*/
+async function wideCanvasClip(page, height) {
+  const canvas = await box(emailCanvas(page));
+  return { x: canvas.x, y: canvas.y, width: 900, height };
+}
+
 const CAPTURES = {
+  /*
+    Email 1 hero: the Flows draft with its button selected and the
+    Properties panel open beside it. Email 1 opens on Meet Flock, so its
+    hero shows a different draft instead of echoing the copy above it.
+  */
   hero: {
-    panels: { isChatOpen: false, isRailOpen: false },
-    /*
-      Email 1 opens on Meet Flock, so its hero shows a different draft (the
-      Flows email) instead of echoing the copy above it.
-    */
+    panels: { isChatOpen: false, isRailOpen: true },
     draftIndex: 2,
     async run(page) {
       await setCanvasZoom(page, 100);
       await scrollFrameToTop(page);
-      return { shots: { "hero-canvas": emailCanvas(page) } };
-    },
-  },
-  agents: {
-    panels: { isChatOpen: true, isRailOpen: false },
-    async run(page, documentId) {
-      await setCanvasZoom(page, 100);
-      await scrollFrameToTop(page);
-      await stageAgents(page, documentId);
-      const shots = {
-        "hero-agents": await snap(emailCanvas(page), "hero-agents"),
-        "feature-suggestions": await snap(page.getByTestId("suggestions-tray"), "feature-suggestions"),
-      };
+      await selectButton(page);
+      const panel = await snapClip(page, await railClip(page, 480), "hero-canvas.panel");
       /*
-        Selecting the headline attaches it to the chat, so the request
-        reads as being about that block.
+        The rail folds away for the canvas shot so the studio canvas runs
+        on past the draft, which lets the card bleed off the frame.
       */
-      await activeFrame(page).locator("[data-block-type=text]").nth(2).click();
-      await page.waitForTimeout(800);
-      const composer = page.getByTestId("chat-composer").getByRole("textbox").first();
-      await composer.click();
-      await composer.fill("Make this headline warmer and a little shorter");
-      await page.mouse.move(1000, 880);
-      await page.waitForTimeout(600);
-      shots["feature-chat"] = await snap(page.getByTestId("chat-composer"), "feature-chat");
-      return { shots };
+      await page.getByTestId("right-rail-collapse").click();
+      await page.waitForTimeout(1200);
+      await page.mouse.move(20, 880);
+      return {
+        shots: {
+          "hero-canvas.canvas": await snapClip(page, await wideCanvasClip(page, 640), "hero-canvas.canvas"),
+          "hero-canvas.panel": panel,
+        },
+      };
     },
   },
   blocks: {
@@ -427,52 +460,7 @@ const CAPTURES = {
     async run(page) {
       await page.getByTestId("right-rail-tab-blocks").click().catch(() => {});
       await page.waitForTimeout(600);
-      const group = page.getByTestId("palette-tile-text").locator("xpath=ancestor::section[1]");
-      /*
-        Where the third row of tiles ends, plus half the gap below it, so
-        compose can end the card between rows.
-      */
-      const groupBox = await box(group);
-      const thirdRow = await box(page.getByTestId("palette-tile-logo"));
-      const cutAt = thirdRow.y + thirdRow.height - groupBox.y + 3;
-      return { shots: { "feature-blocks": group }, extra: { cutAt } };
-    },
-  },
-  toolbar: {
-    panels: { isChatOpen: false, isRailOpen: false },
-    /*
-      Tall enough that the whole section is on screen, so the screenshot
-      never scrolls the canvas out from under the floating toolbar.
-    */
-    viewport: { width: 1440, height: 1100 },
-    async run(page) {
-      await setCanvasZoom(page, 100);
-      /*
-        The mobile viewport keeps the section narrow, so the toolbar is
-        large enough to read in a 252px column.
-      */
-      await activeFrame(page).getByRole("radio", { name: "Mobile viewport" }).click().catch(async () => {
-        await activeFrame(page).getByLabel("Mobile viewport").click();
-      });
-      await page.waitForTimeout(1200);
-      await scrollFrameToTop(page);
-      const heading = activeFrame(page).locator("[data-block-type=text]").nth(2);
-      await heading.click();
-      await page.waitForTimeout(400);
-      const line = heading.locator("h1").first();
-      await line.dblclick();
-      await page.waitForTimeout(500);
-      await line.getByText("Your").dblclick().catch(() => {});
-      await page.waitForTimeout(900);
-      const section = heading.locator("xpath=ancestor::*[@data-block-type='section'][1]");
-      /*
-        Freezing animations makes the floating toolbar jump back to a stale
-        position, so this one is taken live.
-      */
-      return {
-        shots: { "feature-toolbar": await snap(section, "feature-toolbar", { shouldFreezeAnimations: false }) },
-        extra: { toolbar: await box(page.locator("[data-re-bubble-menu]")), section: await box(section) },
-      };
+      return { shots: { "feature-blocks.panel": await snapClip(page, await railClip(page, 420), "feature-blocks.panel") } };
     },
   },
   overview: {
@@ -485,55 +473,89 @@ const CAPTURES = {
     async run(page) {
       await setCanvasZoom(page, 60);
       await page.evaluate(() => {
-        document
-          .querySelector('[data-testid="draft-frame"]')
-          ?.scrollIntoView({ block: "start", inline: "start" });
+        document.querySelector('[data-testid="draft-frame"]')?.scrollIntoView({ block: "start", inline: "start" });
       });
       await page.waitForTimeout(800);
       await hideChrome(page);
-      return { shots: { "feature-drafts": page.getByTestId("draft-frames-canvas") } };
+      return { shots: { "feature-drafts.canvas": page.getByTestId("draft-frames-canvas") } };
+    },
+  },
+  agents: {
+    panels: { isChatOpen: true, isRailOpen: false },
+    async run(page, documentId) {
+      await setCanvasZoom(page, 100);
+      await scrollFrameToTop(page);
+      await stageAgents(page, documentId);
+      const shots = {
+        "feature-suggestions.canvas": await snapClip(page, await wideCanvasClip(page, 560), "feature-suggestions.canvas"),
+        "feature-suggestions.panel": await snap(page.getByTestId("suggestions-tray"), "feature-suggestions.panel"),
+      };
+      await clearFindings(documentId);
+      await page.waitForTimeout(1500);
+      /*
+        Selecting the headline attaches it to the chat, so the request
+        reads as being about that block.
+      */
+      await activeFrame(page).locator("[data-block-type=text]").nth(2).click();
+      await page.waitForTimeout(800);
+      const composer = page.getByTestId("chat-composer").getByRole("textbox").first();
+      await composer.click();
+      await composer.fill("Make this headline warmer and a little shorter");
+      await page.mouse.move(1000, 880);
+      await page.waitForTimeout(600);
+      shots["feature-chat.canvas"] = await snapClip(page, await wideCanvasClip(page, 560), "feature-chat.canvas");
+      shots["feature-chat.panel"] = await snap(page.getByTestId("chat-composer"), "feature-chat.panel");
+      return { shots };
     },
   },
   flow: {
     panels: { isChatOpen: false, isRailOpen: false },
-    /*
-      Big enough that Fit to screen lands at its 100% cap, so every node is
-      at its real size; the canvas is then panned so the brief sits just
-      right of the node palette.
-    */
     viewport: { width: 1640, height: 960 },
     isStudio: false,
     async run(page) {
       await page.goto(`${APP}/flows`, { waitUntil: "domcontentloaded" });
-      const recipe = page.getByTestId("flow-recipe-hero-banner");
-      await recipe.waitFor({ timeout: 60_000 });
+      const gallery = page.getByTestId("flow-recipe-hero-banner");
+      await gallery.waitFor({ timeout: 60_000 });
       await hideChrome(page);
+      await gallery.evaluate((element) => element.scrollIntoView({ block: "center" }));
       await page.waitForTimeout(1200);
-      const recipeShot = await snap(recipe, "feature-flow-recipe");
+      const recipe = await box(gallery);
+      const recipeShot = await snapClip(
+        page,
+        { x: recipe.x - 20, y: recipe.y - 20, width: 760, height: 460 },
+        "feature-flow-recipe.gallery",
+      );
       const flowId = await ensureFlow(page);
-      await page.goto(`${APP}/flows/${flowId}`, { waitUntil: "domcontentloaded" });
-      await page.getByTestId("flow-node-subjects").waitFor({ timeout: 60_000 });
-      await page.waitForTimeout(2500);
-      await hideChrome(page);
-      await page.getByRole("button", { name: "Fit to screen" }).click();
-      await page.waitForTimeout(1000);
-      const zoom = await page.getByRole("button", { name: /Zoom percentage/ }).textContent();
-      const canvas = page.locator(".react-flow").first();
-      const canvasBox = await canvas.boundingBox();
-      await panFlowTo(page, page.getByTestId("flow-node-brief"), { x: canvasBox.x + 132, y: canvasBox.y + 92 });
-      await page.mouse.move(canvasBox.x + canvasBox.width - 20, canvasBox.y + canvasBox.height / 2);
-      await page.waitForTimeout(800);
+      await openFlow(page, flowId);
+      const brand = await box(page.getByTestId("flow-node-brand"));
       return {
         shots: {
-          "hero-flow": canvas,
-          "feature-flow-recipe": recipeShot,
-          "feature-brand-node": page.getByTestId("flow-node-brand"),
+          "feature-flow-recipe.gallery": recipeShot,
+          "feature-brand-node.canvas": await snapClip(
+            page,
+            { x: brand.x - 40, y: brand.y - 40, width: 640, height: 420 },
+            "feature-brand-node.canvas",
+          ),
         },
-        extra: { zoom },
       };
     },
   },
 };
+
+async function openFlow(page, flowId) {
+  await page.goto(`${APP}/flows/${flowId}`, { waitUntil: "domcontentloaded" });
+  await page.getByTestId("flow-node-subjects").waitFor({ timeout: 60_000 });
+  await page.waitForTimeout(2500);
+  await hideChrome(page);
+  await page.getByRole("button", { name: "Fit to screen" }).click();
+  await page.waitForTimeout(1000);
+  const canvas = page.locator(".react-flow").first();
+  const canvasBox = await canvas.boundingBox();
+  await panFlowTo(page, page.getByTestId("flow-node-brief"), { x: canvasBox.x + 132, y: canvasBox.y + 92 });
+  await page.mouse.move(canvasBox.x + canvasBox.width - 20, canvasBox.y + canvasBox.height / 2);
+  await page.waitForTimeout(800);
+  return canvasBox;
+}
 
 /*
   Shots taken mid-run (before the state changes again) are saved at once
@@ -542,7 +564,13 @@ const CAPTURES = {
 async function snap(locator, name, { shouldFreezeAnimations = true } = {}) {
   const file = path.join(STATES, `${name}.png`);
   await locator.first().screenshot({ path: file, ...(shouldFreezeAnimations ? { animations: "disabled" } : {}) });
-  return { file, box: await box(locator) };
+  return { file };
+}
+
+async function snapClip(page, clip, name) {
+  const file = path.join(STATES, `${name}.png`);
+  await page.screenshot({ path: file, clip, animations: "disabled" });
+  return { file };
 }
 
 async function box(locator) {
@@ -555,32 +583,39 @@ async function box(locator) {
   };
 }
 
-async function capture(browser) {
+/*
+  The CSS size of a capture, read from the PNG so it always matches the
+  pixels (the canvas can be zoomed, so the DOM box is not it).
+*/
+function readCaptureSize(file) {
+  const png = readFileSync(file);
+  return { width: png.readUInt32BE(16) / DPR, height: png.readUInt32BE(20) / DPR };
+}
+
+async function openCaptureContext(browser, spec) {
+  const context = await newContext(browser, spec.panels, spec.viewport);
+  const page = await context.newPage();
   const { documentId } = readMeta();
+  let draftId = documentId;
+  if (spec.draftIndex !== undefined) {
+    const drafts = await convex.query(anyApi.documents.listDocumentsByCanvas, { canvasId: readMeta().canvasId });
+    draftId = drafts[spec.draftIndex]._id;
+  }
+  if (spec.isStudio !== false) await openStudio(page, draftId);
+  return { context, page, draftId };
+}
+
+async function capture(browser) {
   const boxesFile = path.join(STATES, "boxes.json");
   const boxes = existsSync(boxesFile) ? JSON.parse(readFileSync(boxesFile, "utf8")) : {};
   for (const [name, spec] of Object.entries(CAPTURES)) {
     if (only.length > 0 && !only.includes(name)) continue;
-    const context = await newContext(browser, spec.panels, spec.viewport);
-    const page = await context.newPage();
+    const { context, page, draftId } = await openCaptureContext(browser, spec);
     try {
-      let draftId = documentId;
-      if (spec.draftIndex !== undefined) {
-        const drafts = await convex.query(anyApi.documents.listDocumentsByCanvas, { canvasId: readMeta().canvasId });
-        draftId = drafts[spec.draftIndex]._id;
-      }
-      if (spec.isStudio !== false) await openStudio(page, draftId);
-      const { shots, extra = {} } = await spec.run(page, draftId);
+      const { shots } = await spec.run(page, draftId);
       for (const [shot, target] of Object.entries(shots)) {
         const taken = target.file ? target : await snap(target, shot);
-        /*
-          The element's CSS size, read from the PNG so it always matches
-          the pixels (the canvas can be zoomed, so the DOM box is not it).
-        */
-        const png = readFileSync(taken.file);
-        const width = png.readUInt32BE(16) / DPR;
-        const height = png.readUInt32BE(20) / DPR;
-        boxes[shot] = { width, height, ...extra };
+        boxes[shot] = readCaptureSize(taken.file);
         console.log(name, shot, JSON.stringify(boxes[shot]));
       }
     } catch (error) {
@@ -590,122 +625,473 @@ async function capture(browser) {
     }
   }
   writeFileSync(boxesFile, JSON.stringify(boxes, null, 2));
-  await clearFindings(documentId);
+  await clearFindings(readMeta().documentId);
 }
 
 /*
   ---------------------------------------------------------------------------
-  compose: each element capture on a gradient frame, as a rounded card with
-  one padding, radius and shadow for every shot. A card either sits fully
-  inside the frame (fit) or runs off exactly one edge or corner:
-    fit           whole element, centered, at least PAD on every side
-    bleed-bottom  centered, PAD from the top, runs off the bottom edge;
-                  `cutAt` (element px) lands the frame edge there instead
-    bleed-corner  PAD from the top and left, runs off the right and bottom
+  record: the animated shots. A page region is screenshotted over and over
+  (about 30 to 50 a second at 2x) while the real app moves, each frame
+  stamped with its wall-clock time; the steps call mark(name) so compose
+  can cut the timeline by event. Frames land in states/<shot>/.
   ---------------------------------------------------------------------------
 */
-const PAD = 40;
-const CARD_RADIUS = 14;
-const FRAME_RADIUS = 18;
-const MAX_SCALE = 1.6;
+async function recordRegion(page, { name, clip }, steps) {
+  const dir = path.join(STATES, name);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const client = await page.context().newCDPSession(page);
+  const frames = [];
+  const marks = {};
+  let isRecording = true;
+  const loop = (async () => {
+    while (isRecording) {
+      const t = Date.now() / 1000;
+      const { data } = await client.send("Page.captureScreenshot", {
+        format: "png",
+        clip: { ...clip, scale: DPR },
+        optimizeForSpeed: true,
+      });
+      const file = path.join(dir, `f${String(frames.length).padStart(4, "0")}.png`);
+      writeFileSync(file, Buffer.from(data, "base64"));
+      frames.push({ file, t });
+    }
+  })();
+  await steps((mark) => {
+    marks[mark] = Date.now() / 1000;
+  });
+  isRecording = false;
+  await loop;
+  await client.detach();
+  writeFileSync(path.join(dir, "timeline.json"), JSON.stringify({ clip, frames, marks }, null, 1));
+  console.log("recorded", name, frames.length, "frames", JSON.stringify(marks));
+}
+
+const RECORDINGS = {
+  /*
+    Email 2 hero: Tone Police posts a finding on the headline, then a
+    second on the intro, so its cursor glides down, its outline follows
+    and its label changes as it settles.
+  */
+  "hero-agents": {
+    panels: { isChatOpen: false, isRailOpen: false },
+    async run(page, documentId) {
+      await setCanvasZoom(page, 100);
+      await scrollFrameToTop(page);
+      await clearFindings(documentId);
+      await page.waitForTimeout(1500);
+      const ids = await page.evaluate(() => {
+        const frame = document.querySelector('[data-testid="draft-frame"][data-active="true"]');
+        const texts = [...frame.querySelectorAll("[data-block-type=text]")];
+        return { headline: texts[2]?.getAttribute("data-block-id"), intro: texts[3]?.getAttribute("data-block-id") };
+      });
+      const tonePolice = { slug: AGENTS[0], name: "Tone Police", color: "#e11d48" };
+      await recordRegion(page, { name: "hero-agents", clip: await wideCanvasClip(page, 560) }, async (mark) => {
+        await page.waitForTimeout(300);
+        await recordFinding(documentId, {
+          ...tonePolice,
+          blockId: ids.headline,
+          title: "Warm up the headline",
+          description: "Lead with what the reader gets.",
+        });
+        await page.waitForTimeout(3400);
+        mark("second");
+        await recordFinding(documentId, {
+          ...tonePolice,
+          blockId: ids.intro,
+          title: "Shorten the intro",
+          description: "One line keeps the button above the fold.",
+        });
+        await page.waitForTimeout(3600);
+        mark("end");
+      });
+      await clearFindings(documentId);
+    },
+  },
+  /*
+    Email 1 feature: a word in the headline is selected and the formatting
+    toolbar is up; the selection collapses (the toolbar goes), then the
+    word is selected again and the toolbar comes back.
+  */
+  "feature-toolbar": {
+    panels: { isChatOpen: false, isRailOpen: false },
+    viewport: { width: 1440, height: 1100 },
+    async run(page) {
+      await setCanvasZoom(page, 100);
+      await scrollFrameToTop(page);
+      const heading = activeFrame(page).locator("[data-block-type=text]").nth(2);
+      const toolbar = page.locator("[data-re-bubble-menu]");
+      const line = heading.locator("h1").first();
+      const word = line.getByText("Your");
+      async function selectWord() {
+        await word.dblclick();
+        await toolbar.waitFor({ state: "visible", timeout: 5000 }).catch(() => console.log("no toolbar"));
+      }
+      await heading.click();
+      await page.waitForTimeout(400);
+      await line.dblclick();
+      await page.waitForTimeout(500);
+      await selectWord();
+      await page.waitForTimeout(900);
+      const section = await box(heading.locator("xpath=ancestor::*[@data-block-type='section'][1]"));
+      const lineBox = await box(line);
+      await recordRegion(page, { name: "feature-toolbar", clip: { ...section, height: section.height + 80 } }, async (mark) => {
+        mark("start");
+        await page.waitForTimeout(1300);
+        /*
+          A click past the end of the last line collapses the selection.
+        */
+        mark("collapse");
+        await page.mouse.click(lineBox.x + lineBox.width - 4, lineBox.y + lineBox.height - 12);
+        await page.waitForTimeout(900);
+        mark("reselect");
+        await selectWord();
+        await page.waitForTimeout(1300);
+        mark("end");
+      });
+    },
+  },
+  /*
+    Email 3 hero: a fresh copy of the subject line flow, run for real with
+    the model call stubbed, so the step glows, its inputs animate and the
+    five subject lines land in the step and its Output.
+  */
+  "hero-flow": {
+    panels: { isChatOpen: false, isRailOpen: false },
+    viewport: { width: 1640, height: 960 },
+    isStudio: false,
+    async run(page) {
+      const flowId = await createSubjectLinesFlow(page);
+      await page.route("**/api/flows/run", async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 1400));
+        await recordSubjectLines(flowId);
+        await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+      });
+      const canvasBox = await openFlow(page, flowId);
+      const clip = { x: canvasBox.x, y: canvasBox.y, width: 1260, height: 640 };
+      await recordRegion(page, { name: "hero-flow", clip }, async (mark) => {
+        await page.waitForTimeout(400);
+        mark("run");
+        await page.getByRole("button", { name: "Run flow" }).click();
+        await page.getByTestId("flow-node-subjects-out").getByText(FLOW_SUBJECT_LINES[0]).first()
+          .waitFor({ timeout: 20_000 })
+          .catch(() => {});
+        mark("filled");
+        await page.waitForTimeout(1500);
+        mark("end");
+      });
+      const subjects = await box(page.getByTestId("flow-node-subjects"));
+      const output = await box(page.getByTestId("flow-node-subjects-out"));
+      const timelineFile = path.join(STATES, "hero-flow", "timeline.json");
+      const timeline = JSON.parse(readFileSync(timelineFile, "utf8"));
+      timeline.boxes = {
+        subjects: { ...subjects, x: subjects.x - clip.x, y: subjects.y - clip.y },
+        output: { ...output, x: output.x - clip.x, y: output.y - clip.y },
+      };
+      writeFileSync(timelineFile, JSON.stringify(timeline, null, 1));
+    },
+  },
+};
+
+async function record(browser) {
+  for (const [name, spec] of Object.entries(RECORDINGS)) {
+    if (only.length > 0 && !only.includes(name)) continue;
+    const { context, page, draftId } = await openCaptureContext(browser, spec);
+    try {
+      await spec.run(page, draftId);
+    } catch (error) {
+      console.log(name, "FAILED", String(error).split("\n")[0]);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
+/*
+  ---------------------------------------------------------------------------
+  compose: every shot is one gradient card per email (a single hue with a
+  lighter radial bloom and a little grain) holding the real UI as cards
+  with thin borders and a soft shadow. The first card sits INSET from the
+  top and left and runs off the right and bottom edges; a second, smaller
+  card can overlap it to tell the story. Animated shots composite every
+  frame onto the same static frame and are encoded as a looping GIF.
+  ---------------------------------------------------------------------------
+*/
+const FRAME_RADIUS = 20;
+const CARD_RADIUS = 12;
+const GIF_FPS = 15;
 
 const GRADIENTS = {
-  lime: "linear-gradient(145deg, #ecfccb 0%, #a3e635 38%, #2dd4bf 78%, #0f766e 100%)",
-  magenta: "linear-gradient(140deg, #f0abfc 0%, #d946ef 30%, #6366f1 68%, #2563eb 100%)",
-  indigo: "linear-gradient(150deg, #c7d2fe 0%, #818cf8 35%, #6d28d9 75%, #3b0764 100%)",
-  sunset: "linear-gradient(140deg, #fed7aa 0%, #fb7185 45%, #c026d3 80%, #7e22ce 100%)",
-  sky: "linear-gradient(150deg, #e0f2fe 0%, #7dd3fc 35%, #6366f1 80%, #4338ca 100%)",
-  mint: "linear-gradient(145deg, #f0fdf4 0%, #86efac 35%, #22d3ee 75%, #4f46e5 100%)",
+  indigo:
+    "radial-gradient(85% 75% at 20% 6%, rgba(238,242,255,.95) 0%, rgba(199,210,254,.72) 26%, rgba(129,140,248,0) 66%), linear-gradient(158deg, #a5b4fc 0%, #6366f1 46%, #4f46e5 76%, #4338ca 100%)",
+  lime:
+    "radial-gradient(85% 75% at 20% 6%, rgba(255,255,255,.92) 0%, rgba(247,254,231,.75) 26%, rgba(217,249,157,0) 66%), linear-gradient(158deg, #ecfccb 0%, #d9f99d 34%, #bef264 70%, #a3e635 100%)",
+  lavender:
+    "radial-gradient(80% 70% at 20% 6%, rgba(245,243,255,.9) 0%, rgba(221,214,254,.62) 28%, rgba(196,181,253,0) 66%), linear-gradient(158deg, #c4b5fd 0%, #a78bfa 48%, #8b5cf6 82%, #7c3aed 100%)",
 };
 
 /*
-  frame: CSS size of the output (written at 2x). matte: the colour behind
-  the frame's rounded corners, the surface the image sits on in the email.
-  scale: element px to frame px, where the layout does not derive it.
+  Fine monochrome noise, laid over the gradient only (never the UI).
+*/
+const GRAIN = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>',
+)}")`;
+
+/*
+  A layer is one card: `source` is a capture name (or "frame" for the
+  current frame of a recording), `crop` the window of it shown in CSS px,
+  `scale` CSS px to frame px and `at` the card's top-left in frame px.
+  `inset` pads the card with the element's own surface colour.
 */
 const SHOTS = {
-  "hero-canvas": { frame: [600, 440], gradient: "indigo", matte: "#ffffff", layout: "bleed-bottom" },
-  "feature-blocks": { frame: [520, 400], gradient: "lime", matte: "#f3f1ff", layout: "bleed-bottom", inset: 20 },
-  "feature-toolbar": { frame: [520, 400], gradient: "sunset", matte: "#f3f1ff", layout: "bleed-bottom" },
-  "feature-drafts": { frame: [520, 400], gradient: "sky", matte: "#f3f1ff", layout: "fit" },
-  "hero-agents": { frame: [600, 420], gradient: "magenta", matte: "#12111f", layout: "bleed-bottom" },
-  "feature-chat": { frame: [520, 400], gradient: "mint", matte: "#ffffff", layout: "fit" },
-  "feature-suggestions": { frame: [520, 400], gradient: "indigo", matte: "#ffffff", layout: "fit", inset: 20 },
-  "hero-flow": { frame: [600, 440], gradient: "lime", matte: "#f3f1ff", layout: "bleed-corner", scale: 0.62 },
-  "feature-flow-recipe": { frame: [520, 400], gradient: "sky", matte: "#ffffff", layout: "fit" },
-  "feature-brand-node": { frame: [520, 400], gradient: "sunset", matte: "#ffffff", layout: "fit", inset: 20 },
+  "hero-canvas": {
+    frame: [600, 400],
+    gradient: "indigo",
+    matte: "#ffffff",
+    layers: [
+      { source: "hero-canvas.canvas", crop: { x: 0, y: 0, width: 900, height: 640 }, scale: 0.72, at: [36, 36] },
+      { source: "hero-canvas.panel", crop: { x: 0, y: 48, width: 280, height: 300 }, scale: 0.8, at: [366, 222], isFloating: true },
+    ],
+  },
+  "feature-blocks": {
+    frame: [520, 400],
+    gradient: "indigo",
+    matte: "#f3f1ff",
+    layers: [
+      { source: "feature-blocks.panel", crop: { x: 0, y: 48, width: 280, height: 372 }, scale: 1.42, at: [31, 31] },
+    ],
+  },
+  "feature-toolbar": {
+    frame: [520, 400],
+    gradient: "indigo",
+    matte: "#f3f1ff",
+    recording: "feature-toolbar",
+    layers: [{ source: "frame", crop: { x: 70, y: 20, width: 624, height: 467 }, scale: 0.92, at: [31, 31] }],
+    timeline(marks) {
+      return [{ play: [marks.start, marks.end] }];
+    },
+  },
+  "feature-drafts": {
+    frame: [520, 400],
+    gradient: "indigo",
+    matte: "#f3f1ff",
+    layers: [{ source: "feature-drafts.canvas", crop: { x: 0, y: 0, width: 856, height: 624 }, scale: 0.68, at: [31, 31] }],
+  },
+  "hero-agents": {
+    frame: [600, 400],
+    gradient: "lime",
+    matte: "#12111f",
+    recording: "hero-agents",
+    layers: [{ source: "frame", crop: { x: 0, y: 30, width: 900, height: 530 }, scale: 0.76, at: [36, 36] }],
+    /*
+      Starts on the settled end state, so the first frame (all Outlook
+      shows) is the finished story, then fades back to the start and plays
+      the glide again, ending where the loop began.
+    */
+    timeline(marks) {
+      const end = marks.end - 0.05;
+      return [
+        { hold: end, duration: 0.6 },
+        { fade: [end, marks.second - 0.1], duration: 0.3 },
+        { play: [marks.second - 0.1, end - 0.6] },
+        { hold: end, duration: 0.01 },
+      ];
+    },
+  },
+  "feature-chat": {
+    frame: [520, 400],
+    gradient: "lime",
+    matte: "#ffffff",
+    layers: [
+      { source: "feature-chat.canvas", crop: { x: 0, y: 96, width: 900, height: 464 }, scale: 0.8, at: [31, 31] },
+      { source: "feature-chat.panel", scale: 1.16, at: [56, 216], isFloating: true },
+    ],
+  },
+  "feature-suggestions": {
+    frame: [520, 400],
+    gradient: "lime",
+    matte: "#ffffff",
+    layers: [
+      { source: "feature-suggestions.canvas", crop: { x: 0, y: 0, width: 900, height: 560 }, scale: 0.68, at: [31, 31] },
+      { source: "feature-suggestions.panel", scale: 1.05, at: [196, 196], isFloating: true },
+    ],
+  },
+  "hero-flow": {
+    frame: [600, 400],
+    gradient: "lavender",
+    matte: "#f3f1ff",
+    recording: "hero-flow",
+    layers: [
+      { source: "frame", crop: { x: 0, y: 0, width: 900, height: 640 }, scale: 0.66, at: [36, 36] },
+      { source: "frame", crop: "output", scale: 0.8, at: [424, 196], isFloating: true },
+    ],
+    timeline(marks) {
+      const end = marks.filled + 1;
+      return [
+        { hold: end, duration: 0.8 },
+        { fade: [end, marks.run], duration: 0.3 },
+        { play: [marks.run, end] },
+      ];
+    },
+  },
+  "feature-flow-recipe": {
+    frame: [520, 400],
+    gradient: "lavender",
+    matte: "#ffffff",
+    layers: [{ source: "feature-flow-recipe.gallery", crop: { x: 8, y: 14, width: 706, height: 405 }, scale: 1.3, at: [31, 31] }],
+  },
+  "feature-brand-node": {
+    frame: [520, 400],
+    gradient: "lavender",
+    matte: "#ffffff",
+    layers: [{ source: "feature-brand-node.canvas", scale: 1.0, at: [31, 31] }],
+  },
 };
 
-/*
-  Where the card sits and how much the element is scaled. `inset` is a
-  margin of the element's own surface inside the card, for elements that
-  have no padding of their own (a tile grid, a tray, a node).
-*/
-function placeCard(spec, element) {
+function layerHtml(layer, { size, src, index }) {
+  const crop = layer.crop ?? { x: 0, y: 0, width: size.width, height: size.height };
+  const [left, top] = layer.at;
+  return `<div class="card${layer.isFloating ? " floating" : ""}" style="left:${left}px;top:${top}px;width:${crop.width * layer.scale}px;height:${crop.height * layer.scale}px;z-index:${index + 1}">
+    <img data-layer="${index}" src="${src}" style="left:${-crop.x * layer.scale}px;top:${-crop.y * layer.scale}px;width:${size.width * layer.scale}px;height:${size.height * layer.scale}px">
+    <img data-layer-next="${index}" src="${src}" style="opacity:0;left:${-crop.x * layer.scale}px;top:${-crop.y * layer.scale}px;width:${size.width * layer.scale}px;height:${size.height * layer.scale}px">
+  </div>`;
+}
+
+function frameHtml(spec, layers) {
   const [frameWidth, frameHeight] = spec.frame;
-  const inset = spec.inset ?? 0;
-  if (spec.layout === "fit") {
-    const scale = Math.min(
-      (frameWidth - 2 * PAD - 2 * inset) / element.width,
-      (frameHeight - 2 * PAD - 2 * inset) / element.height,
-      MAX_SCALE,
+  return `<!doctype html><html><head><style>
+    html,body{margin:0;background:${spec.matte}}
+    .frame{position:relative;width:${frameWidth}px;height:${frameHeight}px;overflow:hidden;
+      background:${GRADIENTS[spec.gradient]};border-radius:${FRAME_RADIUS}px}
+    .frame::before{content:"";position:absolute;inset:0;background-image:${GRAIN};background-size:240px;
+      opacity:.16;mix-blend-mode:soft-light}
+    .card{position:absolute;overflow:hidden;border-radius:${CARD_RADIUS}px;background:#fff;
+      box-shadow:0 22px 44px -18px rgba(24,18,64,.42),0 2px 6px rgba(24,18,64,.08)}
+    .card.floating{box-shadow:0 26px 56px -16px rgba(24,18,64,.5),0 4px 12px rgba(24,18,64,.12)}
+    .card::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+      box-shadow:inset 0 0 0 1px rgba(17,16,36,.12)}
+    .card img{position:absolute;display:block}
+  </style></head><body><div class="frame">${layers.join("")}</div></body></html>`;
+}
+
+/*
+  Resolves a recording's crop names ("output") against the boxes it saved,
+  padded so the node's own border and shadow sit inside the card.
+*/
+function resolveCrop(layer, timeline) {
+  if (typeof layer.crop !== "string") return layer;
+  const found = timeline.boxes[layer.crop];
+  return { ...layer, crop: { x: found.x - 1, y: found.y - 1, width: found.width + 2, height: found.height + 2 } };
+}
+
+/*
+  The recording's timeline as output frames at GIF_FPS: each is the frame
+  file shown (and, while fading, the next one and its opacity) and how
+  long it stays up. Holds are one frame with a long duration.
+*/
+function planFrames(segments, frames) {
+  function frameAt(t) {
+    let found = frames[0];
+    for (const frame of frames) {
+      if (frame.t <= t) found = frame;
+    }
+    return found.file;
+  }
+  const step = 1 / GIF_FPS;
+  const planned = [];
+  for (const segment of segments) {
+    if (segment.hold !== undefined) {
+      planned.push({ file: frameAt(segment.hold), duration: segment.duration });
+    } else if (segment.fade !== undefined) {
+      const count = Math.max(2, Math.round(segment.duration / step));
+      for (let index = 1; index <= count; index += 1) {
+        planned.push({
+          file: frameAt(segment.fade[0]),
+          next: frameAt(segment.fade[1]),
+          mix: index / count,
+          duration: segment.duration / count,
+        });
+      }
+    } else {
+      for (let t = segment.play[0]; t <= segment.play[1]; t += step) {
+        planned.push({ file: frameAt(t), duration: step });
+      }
+    }
+  }
+  return planned;
+}
+
+async function renderFrame(page, { spec, html, file }) {
+  const htmlFile = path.join(ROOT, `compose-${spec.name}.html`);
+  writeFileSync(htmlFile, html);
+  await page.setViewportSize({ width: spec.frame[0], height: spec.frame[1] });
+  await page.goto(`file://${htmlFile}`);
+  await page.evaluate(() => Promise.all([...document.images].map((image) => image.decode())));
+  await page.locator(".frame").screenshot({ path: file, ...(file.endsWith(".jpg") ? { type: "jpeg", quality: 90 } : {}) });
+}
+
+async function composeStill(page, { spec, boxes }) {
+  const layers = spec.layers.map((layer, index) =>
+    layerHtml(layer, { size: boxes[layer.source], src: `file://${path.join(STATES, `${layer.source}.png`)}`, index }),
+  );
+  const file = path.join(SHOTS_OUT, `${spec.name}.jpg`);
+  await renderFrame(page, { spec, html: frameHtml(spec, layers), file });
+  console.log("composed", spec.name);
+}
+
+async function composeAnimation(page, { spec }) {
+  const timeline = JSON.parse(readFileSync(path.join(STATES, spec.recording, "timeline.json"), "utf8"));
+  const size = { width: timeline.clip.width, height: timeline.clip.height };
+  const planned = planFrames(spec.timeline(timeline.marks), timeline.frames);
+  const dir = path.join(STATES, `${spec.name}-composed`);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const layers = spec.layers.map((layer) => resolveCrop(layer, timeline));
+  const list = [];
+  for (const [index, frame] of planned.entries()) {
+    const html = frameHtml(
+      spec,
+      layers.map((layer, layerIndex) => {
+        const src = layer.source === "frame" ? frame.file : path.join(STATES, `${layer.source}.png`);
+        const card = layerHtml(layer, { size: layer.source === "frame" ? size : readCaptureSize(src), src: `file://${src}`, index: layerIndex });
+        if (frame.next === undefined || layer.source !== "frame") return card;
+        return card
+          .replace(`data-layer-next="${layerIndex}" src="file://${src}" style="opacity:0;`, `data-layer-next="${layerIndex}" src="file://${frame.next}" style="opacity:${frame.mix};`);
+      }),
     );
-    const width = element.width * scale + 2 * inset;
-    const height = element.height * scale + 2 * inset;
-    return { scale, inset, left: (frameWidth - width) / 2, top: (frameHeight - height) / 2, width, height };
+    const file = path.join(dir, `c${String(index).padStart(4, "0")}.png`);
+    await renderFrame(page, { spec, html, file });
+    list.push(`file '${file}'`, `duration ${frame.duration.toFixed(4)}`);
   }
-  if (spec.layout === "bleed-bottom") {
-    const scale =
-      spec.scale ??
-      (element.cutAt !== undefined
-        ? (frameHeight - PAD - inset) / element.cutAt
-        : Math.min((frameWidth - 2 * PAD - 2 * inset) / element.width, MAX_SCALE));
-    const width = element.width * scale + 2 * inset;
-    const height = element.cutAt !== undefined ? frameHeight - PAD : element.height * scale + 2 * inset;
-    return { scale, inset, left: (frameWidth - width) / 2, top: PAD, width, height };
-  }
-  const scale = spec.scale;
-  return {
-    scale,
-    inset,
-    left: PAD,
-    top: PAD,
-    width: element.width * scale + 2 * inset,
-    height: element.height * scale + 2 * inset,
-  };
+  /*
+    The concat demuxer drops the last entry's duration unless the file is
+    listed once more.
+  */
+  list.push(list.at(-2));
+  writeFileSync(path.join(dir, "list.txt"), list.join("\n"));
+  const gif = path.join(SHOTS_OUT, `${spec.name}.gif`);
+  execFileSync("/opt/homebrew/bin/ffmpeg", [
+    "-loglevel", "error", "-y",
+    "-f", "concat", "-safe", "0", "-i", path.join(dir, "list.txt"),
+    "-vf", "split[a][b];[a]palettegen=max_colors=256:stats_mode=full[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle",
+    "-fps_mode", "passthrough", "-loop", "0", gif,
+  ]);
+  const total = planned.reduce((sum, frame) => sum + frame.duration, 0);
+  console.log("composed", spec.name, `${planned.length} frames`, `${total.toFixed(2)}s`, `${(statSync(gif).size / 1024).toFixed(0)}KB`);
 }
 
 async function compose(browser) {
   const boxes = JSON.parse(readFileSync(path.join(STATES, "boxes.json"), "utf8"));
   const page = await browser.newPage({ deviceScaleFactor: 2 });
-  for (const [name, spec] of Object.entries(SHOTS)) {
+  for (const [name, shot] of Object.entries(SHOTS)) {
     if (only.length > 0 && !only.includes(name)) continue;
-    const element = boxes[name];
-    if (!element) {
-      console.log("no capture for", name);
-      continue;
+    const spec = { ...shot, name };
+    try {
+      if (spec.recording) await composeAnimation(page, { spec });
+      else await composeStill(page, { spec, boxes });
+    } catch (error) {
+      console.log(name, "FAILED", String(error).split("\n")[0]);
     }
-    const card = placeCard(spec, element);
-    const [frameWidth, frameHeight] = spec.frame;
-    const html = `<!doctype html><html><head><style>
-      html,body{margin:0;background:${spec.matte}}
-      .frame{position:relative;width:${frameWidth}px;height:${frameHeight}px;overflow:hidden;
-        background:${GRADIENTS[spec.gradient]};border-radius:${FRAME_RADIUS}px}
-      .frame::after{content:"";position:absolute;inset:0;pointer-events:none;
-        background:radial-gradient(120% 80% at 0% 0%,rgba(255,255,255,.35),transparent 55%)}
-      .card{position:absolute;left:${card.left}px;top:${card.top}px;width:${card.width}px;height:${card.height}px;
-        border-radius:${CARD_RADIUS}px;overflow:hidden;z-index:1;background:${spec.surface ?? "#fff"};
-        box-sizing:border-box;padding:${card.inset}px;
-        box-shadow:0 30px 60px -12px rgba(15,10,40,.45),0 0 0 1px rgba(15,10,40,.08)}
-      .card img{display:block;width:${element.width * card.scale}px;height:${element.height * card.scale}px}
-    </style></head><body><div class="frame"><div class="card"><img src="file://${path.join(STATES, `${name}.png`)}"></div></div></body></html>`;
-    const htmlFile = path.join(ROOT, `compose-${name}.html`);
-    writeFileSync(htmlFile, html);
-    await page.setViewportSize({ width: frameWidth, height: frameHeight });
-    await page.goto(`file://${htmlFile}`);
-    await page.waitForTimeout(300);
-    await page.locator(".frame").screenshot({ path: path.join(SHOTS_OUT, `${name}.jpg`), type: "jpeg", quality: 88 });
-    console.log("composed", name, `${frameWidth * 2}x${frameHeight * 2}`, `scale ${card.scale.toFixed(2)}`);
   }
   await page.close();
 }
@@ -715,8 +1101,9 @@ try {
   if (stage === "boot") await boot(browser);
   else if (stage === "library") await library(browser);
   else if (stage === "capture") await capture(browser);
+  else if (stage === "record") await record(browser);
   else if (stage === "compose") await compose(browser);
-  else console.log("stage: boot | library | capture | compose");
+  else console.log("stage: boot | library | capture | record | compose");
 } finally {
   await browser.close();
 }
