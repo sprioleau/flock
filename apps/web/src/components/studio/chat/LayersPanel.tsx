@@ -1,167 +1,218 @@
 "use client";
 
-import {
-  ChevronRightIcon,
-  CodeIcon,
-  Columns2Icon,
-  Columns3Icon,
-  Columns4Icon,
-  HeadingIcon,
-  HexagonIcon,
-  ImageIcon,
-  LinkIcon,
-  MinusIcon,
-  RectangleHorizontalIcon,
-  RectangleVerticalIcon,
-  SquareMousePointerIcon,
-  TypeIcon,
-  UnfoldVerticalIcon,
-  type LucideIcon,
-} from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { BlockId } from "@flock/email-sdk";
-import { rowStateClassName } from "@/components/app-shell/nav-styles";
 import { scrollBlockIntoView } from "@/components/studio/add-blocks/scroll-block-into-view";
-import { getBlockLevelTextClassName, getLevelForKind } from "@/lib/block-level-accent";
-import { buildLayerTree, type Layer, type LayerKind } from "@/lib/block-layers";
-import { useEditorStore } from "@/lib/editor-store";
+import { buildLayerTree } from "@/lib/block-layers";
+import { useEditorStore, useEditorStoreApi } from "@/lib/editor-store";
 import { getAncestorIds } from "@/lib/get-ancestor-ids";
-import { cn } from "@/lib/utils";
+import { layersPreferences, parseCollapsedLayerIds } from "./layers/layers-preferences";
+import {
+  collapseToSections,
+  filterLayers,
+  flattenVisibleLayers,
+  getContainerLayerIds,
+  type LayerRow,
+} from "./layers/layers-tree-model";
+import { LayersToolbar } from "./layers/LayersToolbar";
+import { LayersTreeView } from "./layers/LayersTreeView";
 
-/*
-  The same icons the Blocks tab uses for each kind, so a block looks the
-  same where it is added and where it is listed.
-*/
-const LAYER_ICONS: Record<Exclude<LayerKind, "row">, LucideIcon> = {
-  section: RectangleHorizontalIcon,
-  column: RectangleVerticalIcon,
-  text: TypeIcon,
-  heading: HeadingIcon,
-  button: SquareMousePointerIcon,
-  image: ImageIcon,
-  logo: HexagonIcon,
-  divider: MinusIcon,
-  link: LinkIcon,
-  code: CodeIcon,
-  spacer: UnfoldVerticalIcon,
-};
-
-function layerIcon(layer: Layer): LucideIcon {
-  if (layer.kind === "row") {
-    return layer.children.length >= 4 ? Columns4Icon : layer.children.length === 3 ? Columns3Icon : Columns2Icon;
-  }
-  return LAYER_ICONS[layer.kind];
+function getIsFollowingSelectionOnServer(): boolean {
+  return true;
 }
 
-const INDENT_PX = 14;
+function getNothingCollapsedOnServer(): string | null {
+  return null;
+}
 
 /*
-  The active draft's blocks as a tree. Clicking a row selects that block
-  on the canvas and scrolls to it; pointing at a row outlines the block,
-  the same preview the canvas's ancestor chips give.
+  The row that holds the tree's single tab stop: the focused row, or the
+  nearest ancestor still showing when it was folded away, or the first row.
+*/
+function getTabStopId({
+  rows,
+  candidateIds,
+}: {
+  rows: LayerRow[];
+  candidateIds: BlockId[];
+}): BlockId | null {
+  const visibleIds = new Set(rows.map((row) => row.id));
+  return candidateIds.find((id) => visibleIds.has(id)) ?? rows[0]?.id ?? null;
+}
+
+/*
+  The active draft's blocks as a keyboard-navigable tree. Clicking a row
+  (or arrowing to it) selects that block on the canvas and scrolls to it;
+  pointing at a row outlines the block, the same preview the canvas's
+  ancestor chips give. Folded rows are remembered per draft.
 */
 export function LayersPanel({ isVisible }: { isVisible: boolean }) {
   const doc = useEditorStore((state) => state.doc);
+  const documentId = useEditorStore((state) => state.documentId);
   const selectedBlockId = useEditorStore((state) => state.selectedBlockId);
   const selectBlock = useEditorStore((state) => state.selectBlock);
   const setHoverPreviewBlock = useEditorStore((state) => state.setHoverPreviewBlock);
+  const editorStore = useEditorStoreApi();
   const layers = useMemo(() => buildLayerTree(doc), [doc]);
-  const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<BlockId>>(new Set());
-  const listRef = useRef<HTMLDivElement | null>(null);
+
+  const collapsedRaw = useSyncExternalStore(
+    layersPreferences.subscribe,
+    () => layersPreferences.readCollapsedRaw(documentId),
+    getNothingCollapsedOnServer,
+  );
+  const storedCollapsedIds = useMemo(() => parseCollapsedLayerIds(collapsedRaw), [collapsedRaw]);
+  const isFollowingSelection = useSyncExternalStore(
+    layersPreferences.subscribe,
+    layersPreferences.readIsFollowingSelection,
+    getIsFollowingSelectionOnServer,
+  );
 
   /*
-    A block picked on the canvas opens its parents here and comes into view.
+    While filtering, everything that matches starts open; folding a row
+    then only lasts until the query changes, and leaves the draft's saved
+    fold state alone.
   */
-  const [lastSelectedId, setLastSelectedId] = useState<BlockId | null>(null);
+  const [query, setQuery] = useState("");
+  const [filterCollapsedIds, setFilterCollapsedIds] = useState<ReadonlySet<BlockId>>(new Set());
+  const isFiltering = query.trim().length > 0;
+  const shownLayers = useMemo(() => filterLayers({ layers, query }), [layers, query]);
+  const collapsedIds = isFiltering ? filterCollapsedIds : storedCollapsedIds;
+  const rows = useMemo(
+    () => flattenVisibleLayers({ layers: shownLayers, collapsedIds }),
+    [shownLayers, collapsedIds],
+  );
+
+  function setCollapsedIds(next: ReadonlySet<BlockId>) {
+    if (isFiltering) {
+      setFilterCollapsedIds(next);
+    } else {
+      layersPreferences.writeCollapsed({ documentId, ids: next });
+    }
+  }
+
+  /*
+    The keyboard's place in the tree follows the canvas selection.
+  */
+  const [focusedId, setFocusedId] = useState<BlockId | null>(selectedBlockId);
+  const [lastSelectedId, setLastSelectedId] = useState<BlockId | null>(selectedBlockId);
   if (selectedBlockId !== lastSelectedId) {
     setLastSelectedId(selectedBlockId);
     if (selectedBlockId !== null) {
-      const ancestors = getAncestorIds({ doc, blockId: selectedBlockId });
-      if (ancestors.some((id) => collapsedIds.has(id))) {
-        setCollapsedIds(new Set([...collapsedIds].filter((id) => !ancestors.includes(id))));
-      }
+      setFocusedId(selectedBlockId);
     }
   }
+  const tabStopId = getTabStopId({
+    rows,
+    candidateIds:
+      focusedId === null ? [] : [focusedId, ...getAncestorIds({ doc, blockId: focusedId }).reverse()],
+  });
+
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const pendingFocusIdRef = useRef<BlockId | null>(null);
+
+  function findRowElement(id: BlockId): HTMLElement | null {
+    return scrollerRef.current?.querySelector<HTMLElement>(`[data-layer-id="${CSS.escape(id)}"]`) ?? null;
+  }
+
+  /*
+    A keyboard move lands DOM focus on its row once that row has rendered.
+  */
   useEffect(() => {
-    if (!isVisible || selectedBlockId === null) {
+    const id = pendingFocusIdRef.current;
+    if (id === null) {
       return;
     }
-    listRef.current
-      ?.querySelector(`[data-layer-id="${CSS.escape(selectedBlockId)}"]`)
-      ?.scrollIntoView({ block: "nearest" });
-  }, [isVisible, selectedBlockId]);
+    pendingFocusIdRef.current = null;
+    scrollerRef.current?.querySelector<HTMLElement>(`[data-layer-id="${CSS.escape(id)}"]`)?.focus();
+  });
 
-  function toggleCollapsed(id: BlockId) {
-    const next = new Set(collapsedIds);
-    if (next.has(id)) {
-      next.delete(id);
-    } else {
-      next.add(id);
+  /*
+    Follow selection: a block picked on the canvas opens its parents here
+    and its row comes into view.
+  */
+  useEffect(() => {
+    if (!isVisible || !isFollowingSelection || selectedBlockId === null) {
+      return;
     }
-    setCollapsedIds(next);
+    const ancestorIds = getAncestorIds({ doc: editorStore.getState().doc, blockId: selectedBlockId });
+    const saved = parseCollapsedLayerIds(layersPreferences.readCollapsedRaw(documentId));
+    if (ancestorIds.some((id) => saved.has(id))) {
+      layersPreferences.writeCollapsed({
+        documentId,
+        ids: [...saved].filter((id) => !ancestorIds.includes(id)),
+      });
+    }
+    const frame = requestAnimationFrame(() => {
+      scrollerRef.current
+        ?.querySelector(`[data-layer-id="${CSS.escape(selectedBlockId)}"]`)
+        ?.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isVisible, isFollowingSelection, selectedBlockId, documentId, editorStore]);
+
+  function selectRow(id: BlockId) {
+    selectBlock(id);
+    scrollBlockIntoView(id);
   }
 
-  function renderLayer(layer: Layer, depth: number) {
-    const Icon = layerIcon(layer);
-    const hasChildren = layer.children.length > 0;
-    const isCollapsed = collapsedIds.has(layer.id);
-    const isSelected = layer.id === selectedBlockId;
-    return (
-      <li key={layer.id} role="treeitem" aria-selected={isSelected} aria-expanded={hasChildren ? !isCollapsed : undefined}>
-        <div
-          data-layer-id={layer.id}
-          className={cn("group/layer flex h-8 items-center gap-1 rounded-md pr-2 text-sm", rowStateClassName(isSelected))}
-          style={{ paddingLeft: 4 + depth * INDENT_PX }}
-          onPointerEnter={() => setHoverPreviewBlock(layer.id)}
-          onPointerLeave={() => setHoverPreviewBlock(null)}
-        >
-          {hasChildren ? (
-            <button
-              type="button"
-              aria-label={isCollapsed ? `Expand ${layer.label}` : `Collapse ${layer.label}`}
-              className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground"
-              onClick={() => toggleCollapsed(layer.id)}
-            >
-              <ChevronRightIcon className={cn("size-3.5 transition-transform", !isCollapsed && "rotate-90")} />
-            </button>
-          ) : (
-            <span className="size-5 shrink-0" aria-hidden />
-          )}
-          <button
-            type="button"
-            className="flex min-w-0 flex-1 items-center gap-2 self-stretch text-left outline-none focus-visible:underline"
-            onClick={() => {
-              selectBlock(layer.id);
-              scrollBlockIntoView(layer.id);
-            }}
-          >
-            <Icon
-              className={cn("size-4 shrink-0", getBlockLevelTextClassName({ level: getLevelForKind({ kind: layer.kind }) }))}
-              data-level={getLevelForKind({ kind: layer.kind })}
-              aria-hidden
-            />
-            <span className="shrink-0">{layer.label}</span>
-            {layer.detail !== null && (
-              <span className="min-w-0 truncate text-xs text-muted-foreground">{layer.detail}</span>
-            )}
-          </button>
-        </div>
-        {hasChildren && !isCollapsed && (
-          <ul role="group" className="mt-0.5 flex flex-col gap-0.5">{layer.children.map((child) => renderLayer(child, depth + 1))}</ul>
-        )}
-      </li>
-    );
+  function focusTree() {
+    if (tabStopId !== null) {
+      findRowElement(tabStopId)?.focus();
+    }
   }
 
   return (
-    <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-2" data-testid="layers-panel">
-      {layers.length === 0 ? (
-        <p className="px-2 py-6 text-center text-sm text-muted-foreground">This draft has no blocks yet.</p>
-      ) : (
-        <ul role="tree" aria-label="Layers" className="flex flex-col gap-0.5">
-          {layers.map((layer) => renderLayer(layer, 0))}
-        </ul>
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="layers-panel">
+      {layers.length > 0 && (
+        <LayersToolbar
+          state={{ query, isFollowingSelection }}
+          actions={{
+            onQueryChange: (nextQuery) => {
+              setQuery(nextQuery);
+              setFilterCollapsedIds(new Set());
+            },
+            onEnterTree: focusTree,
+            onExpandAll: () => setCollapsedIds(new Set()),
+            onCollapseAll: () => setCollapsedIds(new Set(getContainerLayerIds(shownLayers))),
+            onCollapseToSections: () => setCollapsedIds(collapseToSections({ layers: shownLayers, collapsedIds })),
+            onFollowSelectionChange: (isFollowing) => layersPreferences.writeIsFollowingSelection(isFollowing),
+          }}
+        />
       )}
+      <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto p-2">
+        {layers.length === 0 ? (
+          <p className="px-2 py-6 text-center text-sm text-muted-foreground">This draft has no blocks yet.</p>
+        ) : rows.length === 0 ? (
+          <p className="px-2 py-6 text-center text-sm text-muted-foreground">No layers match</p>
+        ) : (
+          <LayersTreeView
+            rows={rows}
+            view={{
+              selectedBlockId,
+              tabStopId,
+              actions: {
+                onFocusRow: setFocusedId,
+                onActivateRow: selectRow,
+                onMoveToRow: (id) => {
+                  setFocusedId(id);
+                  pendingFocusIdRef.current = id;
+                  selectRow(id);
+                },
+                onSetExpanded: ({ id, isExpanded }) => {
+                  const next = new Set(collapsedIds);
+                  if (isExpanded) {
+                    next.delete(id);
+                  } else {
+                    next.add(id);
+                  }
+                  setCollapsedIds(next);
+                },
+                onPreviewRow: setHoverPreviewBlock,
+              },
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 }

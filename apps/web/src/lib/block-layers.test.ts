@@ -75,6 +75,12 @@ describe("buildLayerTree", () => {
     expect(detail.endsWith("…")).toBe(true);
   });
 
+  it("keeps the whole text for searching when the detail is shortened", () => {
+    const body = buildLayerTree(draft())[1]?.children[1];
+    expect(body?.fullText).toBe("Our warmest layers are on sale through Sunday, so find your fit.");
+    expect(buildLayerTree(draft())[0]?.fullText).toBe("");
+  });
+
   it("covers every block of a real starter document", () => {
     const doc = createSampleDocument();
     const ids: string[] = [];

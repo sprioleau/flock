@@ -14,6 +14,11 @@ export type Layer = {
   kind: LayerKind;
   label: string;
   detail: string | null;
+  /*
+    Everything the block says, untruncated and on one line, so the Layers
+    filter can match words the short detail cuts off.
+  */
+  fullText: string;
   children: Layer[];
 };
 
@@ -27,8 +32,12 @@ function collectText(nodes: TextNode[] | undefined): string {
     .join(" ");
 }
 
+function flatten(text: string | undefined): string {
+  return (text ?? "").replace(/\s+/g, " ").trim();
+}
+
 function shorten(text: string | undefined): string | null {
-  const flat = (text ?? "").replace(/\s+/g, " ").trim();
+  const flat = flatten(text);
   if (flat.length === 0) {
     return null;
   }
@@ -43,23 +52,27 @@ function isHeadingText(block: Block): boolean {
   return nodes.length > 0 && nodes.every((node) => node.type === "heading");
 }
 
-function describeBlock(block: Block): Omit<Layer, "id" | "children"> {
+type BlockDescription = Omit<Layer, "id" | "children" | "fullText"> & { text?: string };
+
+function describeBlock(block: Block): BlockDescription {
   switch (block.type) {
     case "text": {
       const isHeading = isHeadingText(block);
+      const text = collectText(block.properties.text.content as TextNode[]);
       return {
         kind: isHeading ? "heading" : "text",
         label: isHeading ? "Heading" : "Text",
-        detail: shorten(collectText(block.properties.text.content as TextNode[])),
+        detail: shorten(text),
+        text,
       };
     }
     case "button":
-      return { kind: "button", label: "Button", detail: shorten(block.properties.label) };
+      return { kind: "button", label: "Button", detail: shorten(block.properties.label), text: block.properties.label };
     case "link":
-      return { kind: "link", label: "Link", detail: shorten(block.properties.text) };
+      return { kind: "link", label: "Link", detail: shorten(block.properties.text), text: block.properties.text };
     case "image": {
       const isLogo = block.properties.role === "logo";
-      return { kind: isLogo ? "logo" : "image", label: getBlockDisplayLabel({ block }), detail: shorten(block.properties.alt) };
+      return { kind: isLogo ? "logo" : "image", label: getBlockDisplayLabel({ block }), detail: shorten(block.properties.alt), text: block.properties.alt };
     }
     case "row":
       return { kind: "row", label: `${block.childrenIds.length} columns`, detail: null };
@@ -76,7 +89,15 @@ export function buildLayerTree(doc: EmailDocument): Layer[] {
     if (block === undefined) {
       return [];
     }
-    return [{ id, ...describeBlock(block), children: block.childrenIds.flatMap((childId) => toLayer(childId)) }];
+    const { text, ...description } = describeBlock(block);
+    return [
+      {
+        id,
+        ...description,
+        fullText: flatten(text),
+        children: block.childrenIds.flatMap((childId) => toLayer(childId)),
+      },
+    ];
   }
   return doc[ROOT_BLOCK_ID]?.childrenIds.flatMap((id) => toLayer(id)) ?? [];
 }

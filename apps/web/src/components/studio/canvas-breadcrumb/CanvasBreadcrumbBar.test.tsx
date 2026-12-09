@@ -122,14 +122,13 @@ describe("CanvasBreadcrumbBarView", () => {
     expect(onPreviewStep).toHaveBeenLastCalledWith("sec_a");
   });
 
-  it("shows a muted prompt and the keyboard hints with nothing selected", () => {
+  it("shows a muted prompt and no keyboard hints with nothing selected", () => {
     const markup = renderToStaticMarkup(
       <CanvasBreadcrumbBarView path={[]} onSelectStep={() => {}} onPreviewStep={() => {}} />,
     );
     expect(markup).toContain("Select a block");
-    expect(markup).toContain("Child");
-    expect(markup).toContain("Parent");
-    expect(markup).toContain("Siblings");
+    expect(markup).not.toContain("<kbd");
+    expect(markup).not.toContain("Siblings");
   });
 });
 

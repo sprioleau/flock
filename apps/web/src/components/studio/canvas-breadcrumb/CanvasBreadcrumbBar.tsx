@@ -199,48 +199,14 @@ function Chevron() {
   return <ChevronRightIcon aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />;
 }
 
-function KeyCap({ children }: { children: string }) {
-  return (
-    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[6px] border bg-background px-1 font-sans text-xs font-semibold text-foreground">
-      {children}
-    </kbd>
-  );
-}
-
-/*
-  The keyboard hints on the right. Hidden below a 40rem container so the
-  path keeps the room on narrow canvases.
-*/
-function KeyboardHints() {
-  return (
-    <div
-      className="ml-auto hidden shrink-0 items-center gap-3 text-xs text-muted-foreground @min-[40rem]:flex"
-      aria-label="Keyboard shortcuts"
-      data-testid="canvas-breadcrumb-hints"
-    >
-      <span className="inline-flex items-center gap-1">
-        <KeyCap>⏎</KeyCap> Child
-      </span>
-      <span className="inline-flex items-center gap-1">
-        <KeyCap>⇧</KeyCap>
-        <KeyCap>⏎</KeyCap> Parent
-      </span>
-      <span className="inline-flex items-center gap-1">
-        <KeyCap>←</KeyCap>
-        <KeyCap>→</KeyCap> Siblings
-      </span>
-    </div>
-  );
-}
-
 /*
   Presentational bar (no store access). Layout-agnostic: it fills its
   parent's width at a fixed 48px height and carries no positioning, so the
   bottom lane that hosts it decides where it sits.
 
   Narrow containers: below 30rem the steps between the email and the
-  selected block's parent fold into a "…" menu; below 40rem the keyboard
-  hints hide.
+  selected block's parent fold into a "…" menu. The bar carries no
+  keyboard hints: the path gets the whole width.
 */
 /*
   The first segment: the active draft's group, opening a picker to switch
@@ -463,7 +429,6 @@ export function CanvasBreadcrumbBarView({
           </ol>
         </nav>
       )}
-      <KeyboardHints />
     </div>
   );
 }
