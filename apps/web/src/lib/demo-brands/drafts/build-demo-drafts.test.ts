@@ -1,7 +1,9 @@
 import {
   checkDocumentIntegrity,
   DEFAULT_GLOBAL_STYLES,
+  DISPLAY_HEADLINE_FLOOR_FONT_SIZE,
   emailDocumentSchema,
+  estimateHeadlineLineCount,
   type Block,
   type EmailDocument,
 } from "@flock/email-sdk";
@@ -430,9 +432,16 @@ describe("buildDemoDrafts", () => {
           }
           const size = Math.max(...runSizesOf(headline));
           /*
-            About 3x the 16px body.
+            At least the display floor (about 2x the 16px body), and fitted
+            so it holds three lines in the narrowest headline column the
+            drafts use (600px less 48px a side).
           */
-          expect(size, draft.name).toBeGreaterThanOrEqual(48);
+          expect(size, draft.name).toBeGreaterThanOrEqual(DISPLAY_HEADLINE_FLOOR_FONT_SIZE);
+          const text = headline.properties.text.content
+            .flatMap((node) => node.content ?? [])
+            .map((inline) => (inline.type === "text" ? inline.text : ""))
+            .join("");
+          expect(estimateHeadlineLineCount({ text, fontSize: size, measure: 504 }), draft.name).toBeLessThanOrEqual(3);
           expect(headline.properties.lineHeight ?? 1.3, draft.name).toBeLessThanOrEqual(1.15);
         }
       });
@@ -521,6 +530,29 @@ describe("buildDemoDrafts", () => {
       block.type === "image" ? [block.properties.src] : [],
     );
     expect(sources.every((src) => src.startsWith("/demo-brands/tidewater/"))).toBe(true);
+  });
+
+  it("steps a long product-name headline down from 48px, and keeps short ones at full size", () => {
+    function headlineSizeOf(doc: EmailDocument): number {
+      const headline = blocksOfType(doc, "text").find(
+        (block) =>
+          block.type === "text" &&
+          block.properties.text.content.some((node) => node.type === "heading" && node.attrs.level === 1),
+      );
+      return headline === undefined ? 0 : Math.max(...runSizesOf(headline));
+    }
+    const patagonia = DEMO_BRAND_KITS.find((kit) => kit.slug === "patagonia");
+    expect(patagonia).toBeDefined();
+    if (patagonia === undefined) {
+      return;
+    }
+    const [, journal, sale] = buildDemoDrafts(patagonia, { assetOrigin: ASSET_ORIGIN });
+    /*
+      "The making of Lightweight Synchilla® Snap-T® Pullover" ran to four
+      lines at 48px.
+    */
+    expect(headlineSizeOf(journal.doc)).toBeLessThan(48);
+    expect(headlineSizeOf(sale.doc)).toBe(64);
   });
 
   it("gives different brands different block ids", () => {

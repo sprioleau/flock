@@ -491,6 +491,15 @@ export type {
   SectionListRequirement,
   ContentFittingTemplate,
 } from "./sections/content-fit";
+// --- Sections: display headline fit — a deterministic size for any headline length (sections/headline-fit)
+export {
+  DEFAULT_DISPLAY_HEADLINE_MEASURE,
+  DISPLAY_HEADLINE_FLOOR_FONT_SIZE,
+  DISPLAY_HEADLINE_MAX_LINES,
+  DISPLAY_HEADLINE_SIZE_STEPS,
+  estimateHeadlineLineCount,
+  fitDisplayHeadlineFontSize,
+} from "./sections/headline-fit";
 export { buildColumns, computeEqualColumnWidths } from "./sections/build-columns";
 export type { BuildColumnsInput, BuildColumnsResult, ColumnSpec } from "./sections/build-columns";
 

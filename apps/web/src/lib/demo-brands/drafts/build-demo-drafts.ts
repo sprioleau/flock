@@ -1,4 +1,4 @@
-import { isSafeBackgroundImageUrl, type GlobalStyles } from "@flock/email-sdk";
+import { fitDisplayHeadlineFontSize, isSafeBackgroundImageUrl, type GlobalStyles } from "@flock/email-sdk";
 import { SOCIAL_PLATFORM_LABELS } from "@/lib/social-links";
 import {
   buildFieldJournalCopy,
@@ -475,12 +475,21 @@ function addEyebrow(builder: DocumentBuilder, spec: TypeSpec) {
   });
 }
 
-function addDisplayHeadline(builder: DocumentBuilder, spec: TypeSpec & { size: number; font?: string; isItalic?: boolean }) {
+/*
+  `size` is the size a short headline gets; a long one (a scraped product
+  name, say) steps down the shared display ladder until it holds three lines
+  in `measure`, the width the headline actually sits in.
+*/
+function addDisplayHeadline(
+  builder: DocumentBuilder,
+  spec: TypeSpec & { size: number; measure: number; font?: string; isItalic?: boolean },
+) {
+  const size = fitDisplayHeadlineFontSize({ text: spec.text, maxFontSize: spec.size, measure: spec.measure });
   builder.addText(spec.parentId, {
     text: textDoc(
       heading({ level: 1 }, [
         run(spec.text, {
-          size: spec.size,
+          size,
           color: spec.color,
           ...(spec.font !== undefined ? { font: spec.font } : {}),
           ...(spec.isItalic === true ? { isItalic: true } : {}),
@@ -590,6 +599,7 @@ function addOverlayHero(
     parentId: sectionId,
     text: headline,
     size: 52,
+    measure: context.contentWidth - 96,
     color: ink,
     align: "center",
     paddingLeft: 48,
@@ -857,7 +867,14 @@ function buildFieldJournal(context: DraftContext, seed: string): DemoDraft {
     paddingRight: 48,
   });
   addEyebrow(builder, { parentId: titleId, text: copy.kicker, color: page.accent, paddingBottom: 16 });
-  addDisplayHeadline(builder, { parentId: titleId, text: copy.headline, size: 48, color: page.heading, paddingBottom: 20 });
+  addDisplayHeadline(builder, {
+    parentId: titleId,
+    text: copy.headline,
+    size: 48,
+    measure: context.contentWidth - 96,
+    color: page.heading,
+    paddingBottom: 20,
+  });
   builder.addText(titleId, {
     text: textDoc(
       paragraph([run(copy.lede, { size: 19, isItalic: true, color: page.muted, font: palette.headingFont })]),
@@ -1110,6 +1127,7 @@ function buildSeasonSale(context: DraftContext, seed: string): DemoDraft {
     parentId: leadId,
     text: copy.headline,
     size: 64,
+    measure: context.contentWidth - 64,
     color: page.heading,
     align: "center",
     paddingBottom: 32,

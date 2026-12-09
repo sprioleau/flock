@@ -28,6 +28,7 @@ import type {
 } from "../schema/text";
 import type { ColumnSpec } from "./build-columns";
 import { buildColumns } from "./build-columns";
+import { DEFAULT_DISPLAY_HEADLINE_MEASURE, fitDisplayHeadlineFontSize } from "./headline-fit";
 import type { SectionBuildResult } from "./types";
 
 /*
@@ -469,14 +470,19 @@ export function eyebrowLeaf({ content, textAlign, textColor }: TypeLeafInput): L
 }
 
 /*
-  A level-1 headline at display size with tight leading and slightly tight tracking.
+  A level-1 headline at display size with tight leading and slightly tight
+  tracking. fontSize is the size a short headline gets; a longer one steps
+  down the display ladder until it holds three lines in `measure`, the
+  column width the headline sits in (see headline-fit).
 */
 export function displayHeadlineLeaf({
   content,
   textAlign,
   textColor,
-  fontSize = DISPLAY_HEADLINE_FONT_SIZE,
-}: TypeLeafInput & { fontSize?: number }): LeafSpec {
+  fontSize: maxFontSize = DISPLAY_HEADLINE_FONT_SIZE,
+  measure = DEFAULT_DISPLAY_HEADLINE_MEASURE,
+}: TypeLeafInput & { fontSize?: number; measure?: number }): LeafSpec {
+  const fontSize = fitDisplayHeadlineFontSize({ text: content, maxFontSize, measure });
   return {
     kind: "text",
     text: textDocOf([
