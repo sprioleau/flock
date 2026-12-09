@@ -5,6 +5,7 @@ import { z } from "zod";
 import { IMAGE_ASPECT_RATIOS, IMAGE_GENERATION_CREDIT_COST } from "@/app/api/generate-image/constants";
 import type { McpCaller } from "./caller";
 import { applyImage, generateImages, uploadImage } from "./images";
+import { registerStudioTools } from "./tools-studio";
 import { MCP_SERVER_NAME, MCP_SERVER_VERSION } from "./config";
 import { createProgress, errorResult, screenshotBlocks, type RegisterTools } from "./tool-kit";
 
@@ -12,7 +13,7 @@ import { createProgress, errorResult, screenshotBlocks, type RegisterTools } fro
   Tool areas that live in their own modules (./tools-<area>.ts). Each
   exports a RegisterTools function; add it here to serve its tools.
 */
-const TOOL_AREAS: RegisterTools[] = [];
+const TOOL_AREAS: RegisterTools[] = [registerStudioTools];
 import {
   createDrafts,
   editDraft,
@@ -422,7 +423,7 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
     {
       title: "Apply an image",
       description:
-        "Put the image the person picked into an image block. A candidateId from generate_images is saved to their content studio now (the only time it is stored); an imageUrl already in their content studio is used as is. Returns a fresh screenshot.",
+        "Put the image the person picked into an image block. A candidateId from generate_images is saved to their content studio now (the only time it is stored); an imageUrl already in their content studio is used as is (call list_images to find content studio URLs to pass as imageUrl). Returns a fresh screenshot.",
       inputSchema: z.object({
         documentId: z.string().min(1),
         blockId: z.string().min(1).describe("An image block id from get_email_outline."),
