@@ -664,6 +664,35 @@ export function resolveBlockStyles<TBlock extends Block>(
 }
 
 /*
+  Section styles that depend on the section above. Two neighbouring sections
+  on the same band or inverse surface read as one band, and the section above
+  already closes with its own bottom inset, so the continuing section starts
+  flush. Without this the seam between them gets both insets and the shared
+  band looks unevenly spaced. Only applies when neither section overrides its
+  background color and the continuing one sets no explicit top padding.
+*/
+export function resolveSectionStylesInFlow({
+  globals,
+  section,
+  previousSection,
+}: {
+  globals: GlobalStyles | undefined;
+  section: SectionBlock;
+  previousSection: SectionBlock | undefined;
+}): ResolvedSectionStyles {
+  const resolved = resolveSectionStyles(resolveGlobalStyles(globals), section);
+  const surface = section.properties.surface;
+  const isContinuedBand =
+    previousSection !== undefined &&
+    (surface === "band" || surface === "inverse") &&
+    previousSection.properties.surface === surface &&
+    section.properties.innerBackgroundColor === undefined &&
+    previousSection.properties.innerBackgroundColor === undefined &&
+    section.properties.paddingTop === undefined;
+  return isContinuedBand ? { ...resolved, paddingTop: 0 } : resolved;
+}
+
+/*
   Cast-free convenience: root styles straight from a root block.
 */
 export function resolveRootBlockStyles(root: RootBlock): ResolvedRootStyles {

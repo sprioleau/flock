@@ -2,7 +2,7 @@
 
 import { useMemo, type CSSProperties } from "react";
 import { PlusIcon } from "lucide-react";
-import { inflate, resolveRootBlockStyles, ROOT_BLOCK_ID } from "@flock/email-sdk";
+import { inflate, previousSectionOf, resolveRootBlockStyles, ROOT_BLOCK_ID } from "@flock/email-sdk";
 import { Button } from "@/components/ui/button";
 import { useEditorStore, useEditorStoreApi } from "@/lib/editor-store";
 import { cn } from "@/lib/utils";
@@ -63,8 +63,13 @@ export function EditorCanvas() {
           }).index,
     [doc, editorStoreApi, hoverPreviewTemplateId],
   );
-  const sectionNodes = tree.children.map((child) => (
-    <CanvasNode key={child.block.id} node={child} globals={globals} />
+  const sectionNodes = tree.children.map((child, index) => (
+    <CanvasNode
+      key={child.block.id}
+      node={child}
+      globals={globals}
+      previousSection={previousSectionOf(tree.children, index)}
+    />
   ));
   if (hoverPreviewTemplateId !== null && hoverPreviewIndex !== null) {
     sectionNodes.splice(

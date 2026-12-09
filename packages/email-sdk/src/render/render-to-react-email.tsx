@@ -5,8 +5,9 @@ import { stripEmptyColumnSlots } from "../store/empty-slots";
 import { checkDocumentIntegrity } from "../store/integrity";
 import { inflate, type EmailTreeNode } from "../store/tree";
 import type { GlobalStyles } from "../schema/globals";
+import type { SectionBlock } from "../schema/blocks";
 import { DocumentIntegrityError } from "./errors";
-import { resolveBlockStyles } from "./styles";
+import { resolveBlockStyles, resolveSectionStylesInFlow } from "./styles";
 import { resolveSurfaceGlobals } from "./surface";
 import { buildBlockAnnotation } from "./blocks/shared";
 import { SectionBlockView } from "./blocks/SectionBlockView";
@@ -29,20 +30,38 @@ interface RenderTreeNodeOptions {
   node: EmailTreeNode;
   globals: GlobalStyles | undefined;
   /*
+    The section directly above this one, so a band that continues the band
+    above can start flush. Undefined for everything but a root's sections.
+  */
+  previousSection?: SectionBlock;
+  /*
     Stamp each block's outermost element with its id — analysis renders only.
   */
   isBlockAnnotated: boolean;
 }
 
-function renderTreeNode({ node, globals, isBlockAnnotated }: RenderTreeNodeOptions): ReactElement {
+/*
+  The section block just before `index` among siblings, if both are sections.
+*/
+export function previousSectionOf(siblings: readonly EmailTreeNode[], index: number): SectionBlock | undefined {
+  const previous = index > 0 ? siblings[index - 1]?.block : undefined;
+  return previous?.type === "section" && siblings[index]?.block.type === "section" ? previous : undefined;
+}
+
+function renderTreeNode({ node, globals, isBlockAnnotated, previousSection }: RenderTreeNodeOptions): ReactElement {
   const { block } = node;
   /*
     A section on a band or inverse surface hands its children globals
     recolored for that surface; every other block passes its globals through.
   */
   const childGlobals = block.type === "section" ? resolveSurfaceGlobals({ globals, section: block }) : globals;
-  const children = node.children.map((child) =>
-    renderTreeNode({ node: child, globals: childGlobals, isBlockAnnotated }),
+  const children = node.children.map((child, index) =>
+    renderTreeNode({
+      node: child,
+      globals: childGlobals,
+      isBlockAnnotated,
+      previousSection: previousSectionOf(node.children, index),
+    }),
   );
   /*
     Off by default, so the email a subscriber receives is unchanged. On, this
@@ -59,7 +78,7 @@ function renderTreeNode({ node, globals, isBlockAnnotated }: RenderTreeNodeOptio
           key={block.id}
           annotation={annotation}
           block={block}
-          resolvedStyles={resolveBlockStyles(globals, block)}
+          resolvedStyles={resolveSectionStylesInFlow({ globals, section: block, previousSection })}
         >
           {children}
         </SectionBlockView>
@@ -192,11 +211,12 @@ export function renderToReactEmail(
       <Head>{subject ? <title>{subject}</title> : null}</Head>
       {previewText ? <Preview useTitleTag={false}>{previewText}</Preview> : null}
       <Body style={{ backgroundColor: rootStyles.emailBackgroundColor, margin: 0, padding: 0 }}>
-        {tree.children.map((child) =>
+        {tree.children.map((child, index) =>
           renderTreeNode({
             node: child,
             globals,
             isBlockAnnotated: options.isBlockAnnotated ?? false,
+            previousSection: previousSectionOf(tree.children, index),
           }),
         )}
       </Body>

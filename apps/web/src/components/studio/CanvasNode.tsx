@@ -5,13 +5,16 @@ import {
   ColumnBlockView,
   DividerBlockView,
   LinkBlockView,
+  previousSectionOf,
   resolveBlockStyles,
+  resolveSectionStylesInFlow,
   resolveSurfaceGlobals,
   RowBlockView,
   SectionBlockView,
   SpacerBlockView,
   type EmailTreeNode,
   type GlobalStyles,
+  type SectionBlock,
 } from "@flock/email-sdk";
 import { BlockShell } from "./BlockShell";
 import { EmptyColumnDropZone } from "./drop-zone/EmptyColumnDropZone";
@@ -22,6 +25,11 @@ import { TextBlockCanvasSlot } from "./text-editor/TextBlockCanvasSlot";
 export interface CanvasNodeProps {
   node: EmailTreeNode;
   globals: GlobalStyles | undefined;
+  /*
+    The section directly above, so a continuing band starts flush exactly as
+    the HTML renderer draws it.
+  */
+  previousSection?: SectionBlock;
 }
 
 /*
@@ -33,15 +41,20 @@ export interface CanvasNodeProps {
   the cell around the column's content (or around its drop zone when the
   column is empty).
 */
-export function CanvasNode({ node, globals }: CanvasNodeProps) {
+export function CanvasNode({ node, globals, previousSection }: CanvasNodeProps) {
   const { block } = node;
   /*
     A band or inverse section recolors its subtree for its surface, exactly
     as the HTML renderer does.
   */
   const childGlobals = block.type === "section" ? resolveSurfaceGlobals({ globals, section: block }) : globals;
-  const children = node.children.map((child) => (
-    <CanvasNode key={child.block.id} node={child} globals={childGlobals} />
+  const children = node.children.map((child, index) => (
+    <CanvasNode
+      key={child.block.id}
+      node={child}
+      globals={childGlobals}
+      previousSection={previousSectionOf(node.children, index)}
+    />
   ));
 
   switch (block.type) {
@@ -53,7 +66,7 @@ export function CanvasNode({ node, globals }: CanvasNodeProps) {
             (drag in or click-to-add) — the old per-section ghost
             "+ Add block" menu is gone (owner decision 2026-07-30).
           */}
-          <SectionBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)}>
+          <SectionBlockView block={block} resolvedStyles={resolveSectionStylesInFlow({ globals, section: block, previousSection })}>
             {children}
           </SectionBlockView>
         </BlockShell>

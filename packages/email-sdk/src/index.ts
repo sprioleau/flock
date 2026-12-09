@@ -173,6 +173,7 @@ export {
   resolveGlobalStyles,
   resolveBlockStyles,
   resolveRootBlockStyles,
+  resolveSectionStylesInFlow,
 } from "./render/styles";
 export {
   BAND_MIN_CONTRAST,
@@ -203,7 +204,7 @@ export type {
   ResolvedBlockStyles,
 } from "./render/styles";
 export { DocumentIntegrityError } from "./render/errors";
-export { renderToReactEmail } from "./render/render-to-react-email";
+export { previousSectionOf, renderToReactEmail } from "./render/render-to-react-email";
 export { renderToHTML } from "./render/render-to-html";
 export { applyShapeCrops, getActiveImageCrop, getShapeCropAspect } from "./render/shape-crop";
 export type { ShapeCropAspect, ShapeCropPreset, ShapeCropSrcResolver } from "./render/shape-crop";

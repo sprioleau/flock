@@ -902,3 +902,36 @@ describe("chrome the caller did not supply is left out, not invented", () => {
     expect(withDocs.children.some((block) => block.type === "link")).toBe(true);
   });
 });
+
+describe("neighbouring band sections", () => {
+  function scaffoldSequence(templateIds: readonly string[]): EmailDocument {
+    let doc = createEmptyDocument();
+    templateIds.forEach((templateId, index) => {
+      const template = getSectionTemplate(templateId);
+      if (template === undefined) throw new Error(`missing template ${templateId}`);
+      const built = template.build({ params: parseDemoParams(template, {}), random: createSeededRandom(index + 3) });
+      const result = applyOperation(doc, {
+        name: "addSection",
+        section: built.section,
+        index,
+        children: built.children,
+      });
+      if (!result.isOk) throw new Error("unreachable");
+      doc = result.doc;
+    });
+    return withGlobals(doc, CLASSIC_LIGHT);
+  }
+
+  /*
+    The roomy band's section container: top padding dropped to 0 only when
+    it continues the band above, so the shared band keeps one even inset.
+  */
+  const FLUSH_BAND_CONTAINER = "padding-top:0px;padding-bottom:24px;padding-left:24px";
+
+  it("start the continuing band flush in the rendered email, and leave a lone band its full inset", async () => {
+    const joined = await renderToHTML(scaffoldSequence(["quote-band", "stats"]));
+    const alone = await renderToHTML(scaffoldSequence(["stats"]));
+    expect(joined).toContain(FLUSH_BAND_CONTAINER);
+    expect(alone).not.toContain(FLUSH_BAND_CONTAINER);
+  });
+});
