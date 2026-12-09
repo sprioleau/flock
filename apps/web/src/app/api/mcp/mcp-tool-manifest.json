@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "tools": {
+    "apply_image": "3caf7de5fbc07031",
+    "create_email_drafts": "a6554d72d8f1f2a7",
+    "edit_email": "18f7fe54d2088f65",
+    "generate_images": "70b950d53529a007",
+    "get_edit_schema": "51436bba8542c220",
+    "get_email_outline": "b44dc7929251204f",
+    "list_section_templates": "b2781d24c456a1b0",
+    "preview_email": "7c82465f07f8ae9d",
+    "read_web_page": "3227d83b80ba9439",
+    "scrape_brand": "96ee5cd3ac6f96d7",
+    "send_test_email": "a6f93827e90e66bc",
+    "upload_image": "32755cb74accb3ba"
+  }
+}

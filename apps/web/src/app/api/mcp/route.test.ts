@@ -1,4 +1,8 @@
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MCP_SERVER_VERSION } from "@/lib/mcp/config";
 
 const { resolveMcpCallerMock } = vi.hoisted(() => ({ resolveMcpCallerMock: vi.fn() }));
 
@@ -57,8 +61,8 @@ describe("/api/mcp", () => {
     vi.unstubAllEnvs();
   });
 
-  it("does not exist while the flag is off, and never looks at credentials", async () => {
-    vi.stubEnv("FLOCK_MCP_ENABLED", "");
+  it("does not exist once the kill switch is thrown, and never looks at credentials", async () => {
+    vi.stubEnv("FLOCK_MCP_ENABLED", "false");
     const post = await POST(rpc(initialize));
     const get = await GET(new Request("http://localhost:3300/api/mcp"));
     expect(post.status).toBe(404);
@@ -103,5 +107,45 @@ describe("/api/mcp", () => {
         "upload_image",
       ]),
     );
+  });
+
+  it("is on without any configuration", async () => {
+    vi.stubEnv("FLOCK_MCP_ENABLED", "");
+    resolveMcpCallerMock.mockResolvedValue({ isOk: false, status: 401, message: "Sign in at /mcp/connect" });
+    expect((await POST(rpc(initialize))).status).toBe(401);
+  });
+
+  /*
+    The version contract (see MCP_SERVER_VERSION in lib/mcp/config.ts): the
+    tool surface may only change together with the manifest, which records
+    the version it belongs to. Regenerate it after bumping the version with
+    UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
+  */
+  it("reports a version whose tool surface matches the committed manifest", async () => {
+    resolveMcpCallerMock.mockResolvedValue({
+      isOk: true,
+      caller: { convex: {}, userId: "u1", email: "a@b.co", name: "A", isAnonymous: false, sessionId: "u1" },
+    });
+    const init = await readRpcResult(await POST(rpc(initialize)));
+    expect(init.result?.serverInfo).toMatchObject({ version: MCP_SERVER_VERSION });
+
+    const listed = await readRpcResult(
+      await POST(rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" }, { "mcp-protocol-version": "2025-06-18" })),
+    );
+    const tools = Object.fromEntries(
+      (listed.result?.tools as Array<{ name: string; inputSchema: unknown }>)
+        .map((tool) => [tool.name, createHash("sha256").update(JSON.stringify(tool.inputSchema)).digest("hex").slice(0, 16)] as const)
+        .sort(([left], [right]) => left.localeCompare(right)),
+    );
+    const manifestPath = join(__dirname, "mcp-tool-manifest.json");
+    const current = { version: MCP_SERVER_VERSION, tools };
+    if (process.env.UPDATE_MCP_MANIFEST === "1") {
+      writeFileSync(manifestPath, `${JSON.stringify(current, null, 2)}\n`);
+    }
+    const committed = JSON.parse(readFileSync(manifestPath, "utf8")) as typeof current;
+    expect(
+      committed,
+      "The MCP tool surface changed. Bump MCP_SERVER_VERSION, add a CHANGELOG.md entry, then regenerate the manifest.",
+    ).toEqual(current);
   });
 });
