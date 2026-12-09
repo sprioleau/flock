@@ -352,7 +352,7 @@ export function ImageCropCanvas({
                 role="presentation"
                 data-crop-handle={handle}
                 className={cn(
-                  "absolute z-10 flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center touch-none",
+                  "absolute z-10 flex size-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center touch-none",
                   HANDLE_CURSORS[handle],
                 )}
                 style={HANDLE_POSITIONS[handle]}
@@ -363,8 +363,8 @@ export function ImageCropCanvas({
               >
                 <span
                   className={cn(
-                    "block rounded-[2px] border border-black/30 bg-white shadow-sm",
-                    handle.length === 2 ? "size-3" : handle === "n" || handle === "s" ? "h-1.5 w-5" : "h-5 w-1.5",
+                    "block rounded-[3px] border-2 border-primary bg-white shadow-sm",
+                    handle.length === 2 ? "size-6" : handle === "n" || handle === "s" ? "h-3 w-10" : "h-10 w-3",
                   )}
                 />
               </div>
