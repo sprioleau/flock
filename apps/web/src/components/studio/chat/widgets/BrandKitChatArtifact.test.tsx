@@ -35,7 +35,7 @@ describe("BrandKitChatArtifact", () => {
     expect(markup).toContain('aria-label="Brand color palette"');
     expect(markup).toContain("group-hover/artifact");
     expect(markup.match(/bg-white object-cover/g)).toHaveLength(5);
-    expect(markup).toContain("left-1/2 top-9");
+    expect(markup).toContain("--arc-x:0px;--arc-top:36px;--arc-rotate:0deg");
     expect(markup).toContain('class="flex h-4 overflow-hidden"');
     expect(markup).toContain('aria-label="Brand kit scan progress"');
     expect(markup).toContain("Opened the website");

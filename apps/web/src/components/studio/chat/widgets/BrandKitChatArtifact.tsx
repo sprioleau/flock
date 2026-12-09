@@ -2,12 +2,14 @@
 
 /* eslint-disable @next/next/no-img-element -- verified external brand assets have arbitrary hosts */
 
+import type { CSSProperties } from "react";
 import { ArrowUpRightIcon, PaletteIcon, TriangleAlertIcon } from "lucide-react";
 import type { BrandKit } from "@/lib/brand-kit";
 import { getBrandKitPalette } from "@/lib/brand-kit";
 import { requestUiSurfaceOpen } from "@/lib/ui-surfaces";
 import { cn } from "@/lib/utils";
 import { ArtifactProgressSteps } from "./ArtifactProgressSteps";
+import { getBrandImageArcPlacements, type BrandImageArcPlacement } from "./brand-image-arc";
 
 export interface BrandKitGenerationJobView {
   sourceUrl: string;
@@ -32,13 +34,24 @@ const STEP_INDEX: Record<BrandKitGenerationJobView["step"], number> = {
   complete: 4,
 };
 
-const IMAGE_POSITIONS = [
-  "left-[15%] top-16 -rotate-12 z-10 group-hover/artifact:left-[2%] group-hover/artifact:top-20 group-hover/artifact:-rotate-[18deg]",
-  "left-[27%] top-11 -rotate-6 z-20 group-hover/artifact:left-[20%] group-hover/artifact:top-12 group-hover/artifact:-rotate-9",
-  "left-1/2 top-9 -translate-x-1/2 z-40 group-hover/artifact:top-5",
-  "right-[27%] top-11 rotate-6 z-20 group-hover/artifact:right-[20%] group-hover/artifact:top-12 group-hover/artifact:rotate-9",
-  "right-[15%] top-16 rotate-12 z-10 group-hover/artifact:right-[2%] group-hover/artifact:top-20 group-hover/artifact:rotate-[18deg]",
-] as const;
+/*
+  Each image sits at its own arc placement, passed in as CSS variables so the
+  card's hover can spread the fan wider without a class per position.
+*/
+const ARC_IMAGE_CLASS =
+  "left-1/2 top-[var(--arc-top)] [transform:translateX(calc(-50%_+_var(--arc-x)))_rotate(var(--arc-rotate))] group-hover/artifact:top-[var(--arc-hover-top)] group-hover/artifact:[transform:translateX(calc(-50%_+_var(--arc-hover-x)))_rotate(var(--arc-hover-rotate))]";
+
+function getArcImageStyle(placement: BrandImageArcPlacement): CSSProperties {
+  return {
+    "--arc-x": `${placement.offsetXPx}px`,
+    "--arc-top": `${placement.topPx}px`,
+    "--arc-rotate": `${placement.rotateDeg}deg`,
+    "--arc-hover-x": `${placement.hoverOffsetXPx}px`,
+    "--arc-hover-top": `${placement.hoverTopPx}px`,
+    "--arc-hover-rotate": `${placement.hoverRotateDeg}deg`,
+    zIndex: placement.zIndex,
+  } as CSSProperties;
+}
 
 function IdentityImage({ label, url }: { label: string; url: string | undefined }) {
   if (url === undefined) {
@@ -78,6 +91,7 @@ export function BrandKitChatArtifact({
     }
   })();
   const sourceImages = brandKit?.sourceImages?.slice(0, 5) ?? [];
+  const arcPlacements = getBrandImageArcPlacements(sourceImages.length);
   const palette = brandKit === undefined ? [] : getBrandKitPalette(brandKit).slice(0, 7);
   const hasCompletedKit = job.status === "succeeded" && brandKit !== undefined;
 
@@ -133,9 +147,10 @@ export function BrandKitChatArtifact({
                     alt={image.alt ?? `Brand image ${index + 1}`}
                     className={cn(
                       "absolute size-[74px] rounded-xl border-2 border-background bg-white object-cover shadow-md",
-                      "transition-all duration-300 ease-out hover:-translate-y-1.5 hover:scale-105 hover:z-50",
-                      IMAGE_POSITIONS[index],
+                      "transition-all duration-300 ease-out hover:-translate-y-1.5 hover:scale-105 hover:z-50!",
+                      ARC_IMAGE_CLASS,
                     )}
+                    style={getArcImageStyle(arcPlacements[index])}
                   />
                 ))}
               </div>
