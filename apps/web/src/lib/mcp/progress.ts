@@ -56,6 +56,10 @@ export const PROGRESS_STEPS = {
   "flow.editing": "Applying change {index} of {count}: {action}",
   "flow.arranging": "Arranging the flow into columns",
   "flow.running": "Running step {index} of {count}: {name}",
+  /*
+    Comments
+  */
+  "comments.reading": "Reading the comments on your emails",
 } as const;
 
 export type ProgressStep = keyof typeof PROGRESS_STEPS;
