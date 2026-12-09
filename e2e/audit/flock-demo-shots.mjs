@@ -10,14 +10,15 @@
     node ../../e2e/audit/flock-demo-shots.mjs compose [shot...]
 
   `capture` drives the studio (light theme) into each state and takes 2x
-  screenshots of the exact UI each still shows. `record` does the same for
-  the animated shots, screenshotting a region many times a second while
-  the real app moves. `compose` lays the captures on one gradient card per
-  email (style notes: ~/dev/sprioleau.dev/.flock-audit-round2/v2/
-  style-notes.md) and writes the 2x JPEGs and looping GIFs the emails use
-  into public/flock-demo. Agent presence is driven through the public
-  mutations the persona runner uses and the flow run is stubbed, so no
-  model is called.
+  screenshots of the exact UI each still shows. `record` screencasts the
+  real app at 2x while it moves (agent cursors, the inbox hand-off, the
+  toolbar, a stubbed Run flow). `compose` lays the captures on one
+  gradient card per email (style notes: ~/dev/sprioleau.dev/
+  .flock-audit-round2/v2/style-notes.md) and writes the 2x JPEGs, and for
+  the recordings crops, scales and overlays the video on the same still
+  frame with ffmpeg into looping GIFs, all into public/flock-demo. Agent
+  presence is driven through the public mutations the persona runner uses
+  and the flow run is stubbed, so no model is called.
 */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -286,11 +287,25 @@ const FLOW_SUBJECT_LINES = [
   "Warm up for less this weekend",
   "Last call on 20% off jackets",
 ];
+/*
+  The lines the recorded re-run writes over the first set.
+*/
+const FLOW_RERUN_LINES = [
+  "Jackets are 20% off until Sunday",
+  "Stay warm for less with 20% off",
+  "20% off every jacket this week",
+  "Your next jacket costs 20% less",
+  "Final days for 20% off jackets",
+];
+/*
+  Three columns with room for the wires and nothing overlapping: the brief
+  over the brand kit, the step, then its Output.
+*/
 const FLOW_LAYOUT = {
   brief: { x: 0, y: 0 },
   brand: { x: 0, y: 250 },
   subjects: { x: 340, y: 0 },
-  "subjects-out": { x: 800, y: 40 },
+  "subjects-out": { x: 690, y: 0 },
 };
 
 async function dispatchFlow(flowId, name, input) {
@@ -314,13 +329,13 @@ async function createSubjectLinesFlow(page) {
   return flowId;
 }
 
-async function recordSubjectLines(flowId) {
+async function recordSubjectLines(flowId, lines = FLOW_SUBJECT_LINES) {
   await convex.mutation(anyApi.flows.recordRun, {
     flowId,
     nodeId: "subjects",
     status: "succeeded",
     resolvedPrompt: "",
-    outputItems: FLOW_SUBJECT_LINES.map((value) => ({ value })),
+    outputItems: lines.map((value) => ({ value })),
     modelId: "flock-demo",
     isMockRun: true,
     creditCost: 0,
@@ -497,7 +512,7 @@ const CAPTURES = {
           "feature-flow-recipe.gallery": recipeShot,
           "feature-brand-node.canvas": await snapClip(
             page,
-            { x: brand.x - 40, y: brand.y - 40, width: 640, height: 420 },
+            { x: brand.x - 120, y: brand.y - 40, width: 640, height: 420 },
             "feature-brand-node.canvas",
           ),
         },
@@ -594,40 +609,41 @@ async function capture(browser) {
 
 /*
   ---------------------------------------------------------------------------
-  record: the animated shots. A page region is screenshotted over and over
-  (about 30 to 50 a second at 2x) while the real app moves, each frame
-  stamped with its wall-clock time; the steps call mark(name) so compose
-  can cut the timeline by event. Frames land in states/<shot>/.
+  record: the animated shots, as real video. A CDP screencast of the whole
+  window (2x: the browser is launched with a forced device scale factor)
+  runs while the real app moves; every frame is stamped with the time the
+  browser painted it, and the steps call mark(name) so compose can cut the
+  video by event. Frames land in states/<shot>/.
   ---------------------------------------------------------------------------
 */
-async function recordRegion(page, { name, clip }, steps) {
+async function recordScreencast(page, { name, clip }, steps) {
   const dir = path.join(STATES, name);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   const client = await page.context().newCDPSession(page);
   const frames = [];
   const marks = {};
-  let isRecording = true;
-  const loop = (async () => {
-    while (isRecording) {
-      const t = Date.now() / 1000;
-      const { data } = await client.send("Page.captureScreenshot", {
-        format: "png",
-        clip: { ...clip, scale: DPR },
-        optimizeForSpeed: true,
-      });
-      const file = path.join(dir, `f${String(frames.length).padStart(4, "0")}.png`);
-      writeFileSync(file, Buffer.from(data, "base64"));
-      frames.push({ file, t });
-    }
-  })();
+  client.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {
+    const file = path.join(dir, `f${String(frames.length).padStart(5, "0")}.jpg`);
+    writeFileSync(file, Buffer.from(data, "base64"));
+    frames.push({ file, t: metadata.timestamp });
+    client.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+  });
+  /*
+    A headless page is never focused, so text selections paint in the
+    pale inactive color; emulating focus paints them as a person sees them.
+  */
+  await client.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await client.send("Page.startScreencast", { format: "jpeg", quality: 92 });
+  await page.waitForTimeout(300);
   await steps((mark) => {
     marks[mark] = Date.now() / 1000;
   });
-  isRecording = false;
-  await loop;
+  await client.send("Page.stopScreencast");
+  await page.waitForTimeout(200);
   await client.detach();
-  writeFileSync(path.join(dir, "timeline.json"), JSON.stringify({ clip, frames, marks }, null, 1));
+  const viewport = page.viewportSize();
+  writeFileSync(path.join(dir, "timeline.json"), JSON.stringify({ clip, viewport, frames, marks }, null, 1));
   console.log("recorded", name, frames.length, "frames", JSON.stringify(marks));
 }
 
@@ -650,7 +666,7 @@ const RECORDINGS = {
         return { headline: texts[2]?.getAttribute("data-block-id"), intro: texts[3]?.getAttribute("data-block-id") };
       });
       const tonePolice = { slug: AGENTS[0], name: "Tone Police", color: "#e11d48" };
-      await recordRegion(page, { name: "hero-agents", clip: await wideCanvasClip(page, 560) }, async (mark) => {
+      await recordScreencast(page, { name: "hero-agents", clip: await wideCanvasClip(page, 560) }, async (mark) => {
         await page.waitForTimeout(300);
         await recordFinding(documentId, {
           ...tonePolice,
@@ -658,7 +674,11 @@ const RECORDINGS = {
           title: "Warm up the headline",
           description: "Lead with what the reader gets.",
         });
-        await page.waitForTimeout(3400);
+        /*
+          Long enough for the cursor to settle in its corner pose, which
+          is where the loop starts.
+        */
+        await page.waitForTimeout(4400);
         mark("second");
         await recordFinding(documentId, {
           ...tonePolice,
@@ -666,7 +686,7 @@ const RECORDINGS = {
           title: "Shorten the intro",
           description: "One line keeps the button above the fold.",
         });
-        await page.waitForTimeout(3600);
+        await page.waitForTimeout(3800);
         mark("end");
       });
       await clearFindings(documentId);
@@ -699,7 +719,7 @@ const RECORDINGS = {
       await page.waitForTimeout(900);
       const section = await box(heading.locator("xpath=ancestor::*[@data-block-type='section'][1]"));
       const lineBox = await box(line);
-      await recordRegion(page, { name: "feature-toolbar", clip: { ...section, height: section.height + 80 } }, async (mark) => {
+      await recordScreencast(page, { name: "feature-toolbar", clip: { ...section, height: section.height + 80 } }, async (mark) => {
         mark("start");
         await page.waitForTimeout(1300);
         /*
@@ -716,11 +736,13 @@ const RECORDINGS = {
     },
   },
   /*
-    Email 2 feature: two suggestions are already in the inbox; Tone Police
-    finds a third on the headline, and once its card is ready the cursor
-    flies from the block to the toolbar inbox, the button wiggles and the
-    badge ticks from 2 to 3. A narrow window keeps the headline and the
-    inbox close enough to share one shot.
+    Email 2 feature: three suggestions are in the inbox and the Styling
+    Recommender is parked on the intro after handing in the third. It
+    finds a fourth on the headline, glides up to it, and once the card is
+    ready its pointer flies up to the toolbar inbox, the button wiggles and
+    the badge ticks from 3 to 4. (A different agent, block and direction
+    from the email's hero.) A narrow window keeps the blocks and the inbox
+    close enough to share one shot.
   */
   "feature-inbox": {
     panels: { isChatOpen: false, isRailOpen: false },
@@ -747,12 +769,12 @@ const RECORDINGS = {
         description: "Design my first email tells the reader what happens next.",
       });
       await recordFinding(documentId, {
-        slug: AGENTS[2],
-        name: "Styling Recommender",
-        color: "#0f766e",
-        blockId: ids.intro,
-        title: "Tighten the intro",
-        description: "One line keeps the button higher on a phone.",
+        slug: AGENTS[0],
+        name: "Tone Police",
+        color: "#e11d48",
+        blockId: ids.headline,
+        title: "Warm up the headline",
+        description: "Lead with what the reader gets.",
       });
       const inbox = page.getByTestId("suggestion-inbox-button");
       await page.waitForFunction(
@@ -764,32 +786,42 @@ const RECORDINGS = {
         The earlier cursors fade once their presentation window closes.
       */
       await page.waitForTimeout(9000);
-      await blocks.nth(2).evaluate((element) => element.scrollIntoView({ block: "center", inline: "center" }));
+      await blocks.nth(3).evaluate((element) => element.scrollIntoView({ block: "center", inline: "center" }));
       await page.waitForTimeout(800);
       await hideChrome(page);
       await page.mouse.move(5, 700);
       const inboxBox = await box(inbox);
-      const headline = await box(blocks.nth(2));
+      const intro = await box(blocks.nth(3));
       const right = inboxBox.x + inboxBox.width + 48;
-      const clip = { x: right - 660, y: 0, width: 700, height: Math.min(760, headline.y + headline.height + 150) };
-      await recordRegion(page, { name: "feature-inbox", clip }, async (mark) => {
-        await page.waitForTimeout(200);
-        mark("found");
-        await recordFinding(documentId, {
-          slug: AGENTS[0],
-          name: "Tone Police",
-          color: "#e11d48",
-          blockId: ids.headline,
-          title: "Warm up the headline",
-          description: "Lead with what the reader gets.",
-        });
-        await page.waitForFunction(
-          () => document.querySelector('[data-testid="suggestion-inbox-button"]')?.getAttribute("aria-label")?.includes("3 pending"),
-          null,
+      const clip = { x: right - 660, y: 0, width: 700, height: Math.min(760, intro.y + intro.height + 80) };
+      const stylist = { slug: AGENTS[2], name: "Styling Recommender", color: "#0f766e" };
+      function waitForCount(count) {
+        return page.waitForFunction(
+          (pending) =>
+            document.querySelector('[data-testid="suggestion-inbox-button"]')?.getAttribute("aria-label")?.includes(pending),
+          `${count} pending`,
           { timeout: 30_000 },
         );
+      }
+      await recordScreencast(page, { name: "feature-inbox", clip }, async (mark) => {
+        await recordFinding(documentId, {
+          ...stylist,
+          blockId: ids.intro,
+          title: "Tighten the intro",
+          description: "One line keeps the button higher on a phone.",
+        });
+        await waitForCount(3);
+        await page.waitForTimeout(900);
+        mark("next");
+        await recordFinding(documentId, {
+          ...stylist,
+          blockId: ids.headline,
+          title: "Give the headline room",
+          description: "More space above it lets the headline lead.",
+        });
+        await waitForCount(4);
         mark("landed");
-        await page.waitForTimeout(1200);
+        await page.waitForTimeout(900);
         mark("end");
       });
       await clearFindings(documentId);
@@ -797,8 +829,8 @@ const RECORDINGS = {
   },
   /*
     Email 3 hero: a fresh copy of the subject line flow, run for real with
-    the model call stubbed, so the step glows, its inputs animate and the
-    five subject lines land in the step and its Output.
+    the model call stubbed, so the step glows, its wires animate and a new
+    set of five subject lines lands in the step and its Output.
   */
   "hero-flow": {
     panels: { isChatOpen: false, isRailOpen: false },
@@ -806,33 +838,30 @@ const RECORDINGS = {
     isStudio: false,
     async run(page) {
       const flowId = await createSubjectLinesFlow(page);
+      /*
+        A first run is already in, so the loop opens on a finished flow;
+        the recorded run writes a second set of lines over it.
+      */
+      await recordSubjectLines(flowId, FLOW_SUBJECT_LINES);
       await page.route("**/api/flows/run", async (route) => {
         await new Promise((resolve) => setTimeout(resolve, 1400));
-        await recordSubjectLines(flowId);
+        await recordSubjectLines(flowId, FLOW_RERUN_LINES);
         await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
       });
-      const canvasBox = await openFlow(page, flowId);
-      const clip = { x: canvasBox.x, y: canvasBox.y, width: 1260, height: 640 };
-      await recordRegion(page, { name: "hero-flow", clip }, async (mark) => {
-        await page.waitForTimeout(400);
+      await openFlow(page, flowId);
+      const brief = await box(page.getByTestId("flow-node-brief"));
+      const clip = { x: brief.x - 18, y: brief.y - 18, width: 1040, height: 680 };
+      await recordScreencast(page, { name: "hero-flow", clip }, async (mark) => {
+        await page.waitForTimeout(700);
         mark("run");
         await page.getByRole("button", { name: "Run flow" }).click();
-        await page.getByTestId("flow-node-subjects-out").getByText(FLOW_SUBJECT_LINES[0]).first()
+        await page.getByTestId("flow-node-subjects-out").getByText(FLOW_RERUN_LINES[0]).first()
           .waitFor({ timeout: 20_000 })
           .catch(() => {});
         mark("filled");
-        await page.waitForTimeout(1500);
+        await page.waitForTimeout(1400);
         mark("end");
       });
-      const subjects = await box(page.getByTestId("flow-node-subjects"));
-      const output = await box(page.getByTestId("flow-node-subjects-out"));
-      const timelineFile = path.join(STATES, "hero-flow", "timeline.json");
-      const timeline = JSON.parse(readFileSync(timelineFile, "utf8"));
-      timeline.boxes = {
-        subjects: { ...subjects, x: subjects.x - clip.x, y: subjects.y - clip.y },
-        output: { ...output, x: output.x - clip.x, y: output.y - clip.y },
-      };
-      writeFileSync(timelineFile, JSON.stringify(timeline, null, 1));
     },
   },
 };
@@ -863,7 +892,11 @@ async function record(browser) {
 */
 const FRAME_RADIUS = 20;
 const CARD_RADIUS = 12;
-const GIF_FPS = 15;
+/*
+  Every GIF stays under this, so the email loads fast on a phone.
+*/
+const GIF_BUDGET_BYTES = 500 * 1024;
+const GIF_MAX_SECONDS = 4;
 
 const GRADIENTS = {
   indigo:
@@ -882,10 +915,11 @@ const GRAIN = `url("data:image/svg+xml,${encodeURIComponent(
 )}")`;
 
 /*
-  A layer is one card: `source` is a capture name (or "frame" for the
-  current frame of a recording), `crop` the window of it shown in CSS px,
-  `scale` CSS px to frame px and `at` the card's top-left in frame px.
-  `inset` pads the card with the element's own surface colour.
+  A layer is one card: `source` is a capture name, `crop` the window of it
+  shown in CSS px, `scale` CSS px to frame px and `at` the card's top-left
+  in frame px. An animated shot has one `video` card instead, cropped from
+  its recording (crop is relative to the recorded clip), and a `window` of
+  the recording to loop.
 */
 const SHOTS = {
   "hero-canvas": {
@@ -910,9 +944,12 @@ const SHOTS = {
     gradient: "indigo",
     matte: "#f3f1ff",
     recording: "feature-toolbar",
-    layers: [{ source: "frame", crop: { x: 70, y: 20, width: 624, height: 467 }, scale: 0.92, at: [31, 31] }],
-    timeline(marks) {
-      return [{ play: [marks.start, marks.end] }];
+    video: { crop: { x: 70, y: 20, width: 624, height: 467 }, scale: 0.92, at: [31, 31] },
+    /*
+      Opens and ends on the toolbar up, so the loop has no seam.
+    */
+    window(marks) {
+      return [marks.start, marks.end];
     },
   },
   "feature-drafts": {
@@ -926,20 +963,18 @@ const SHOTS = {
     gradient: "lime",
     matte: "#12111f",
     recording: "hero-agents",
-    layers: [{ source: "frame", crop: { x: 0, y: 30, width: 900, height: 530 }, scale: 0.76, at: [36, 36] }],
     /*
-      Starts on the settled end state, so the first frame (all Outlook
-      shows) is the finished story, then fades back to the start and plays
-      the glide again, ending where the loop began.
+      The draft with its side toolbar, stopping just short of the next
+      draft, so the agent's longest label still fits inside the frame.
     */
-    timeline(marks) {
-      const end = marks.end - 0.05;
-      return [
-        { hold: end, duration: 0.6 },
-        { fade: [end, marks.second - 0.1], duration: 0.3 },
-        { play: [marks.second - 0.1, end - 0.6] },
-        { hold: end, duration: 0.01 },
-      ];
+    video: { crop: { x: 16, y: 40, width: 742, height: 520 }, scale: 0.76, at: [36, 36] },
+    /*
+      Opens on the cursor settled on the headline (all Outlook shows),
+      then the glide down to the intro as the second finding lands, and
+      cuts back once the agent is at work there.
+    */
+    window(marks) {
+      return [marks.second - 0.9, marks.second + 2.6];
     },
   },
   "feature-chat": {
@@ -956,18 +991,17 @@ const SHOTS = {
     gradient: "lime",
     matte: "#ffffff",
     recording: "feature-inbox",
-    layers: [{ source: "frame", crop: { x: 0, y: 0, width: 700, height: 557 }, scale: 0.76, at: [31, 31] }],
+    video: { crop: { x: 0, y: 0, width: 700, height: 557 }, scale: 0.76, at: [31, 31] },
     /*
-      Opens on the badge at 3 with the cursor back on the headline, fades
-      to the cursor settling there, then plays the flight to the inbox.
+      Opens on the badge at 3 with the Styling Recommender parked on the
+      intro, then the glide up to the headline, the flight up to the inbox
+      and the badge at 4. The agent's dwell before it hands a finding in
+      makes this 4.4s in real time, so it plays a little faster to stay
+      inside the size budget.
     */
-    timeline(marks) {
-      const end = marks.landed + 0.7;
-      return [
-        { hold: end, duration: 0.6 },
-        { fade: [end, marks.found + 1.6], duration: 0.3 },
-        { play: [marks.found + 1.6, end] },
-      ];
+    maxSeconds: 3.5,
+    window(marks) {
+      return [marks.next - 0.1, marks.landed + 0.4];
     },
   },
   "hero-flow": {
@@ -975,17 +1009,13 @@ const SHOTS = {
     gradient: "lavender",
     matte: "#f3f1ff",
     recording: "hero-flow",
-    layers: [
-      { source: "frame", crop: { x: 0, y: 0, width: 900, height: 640 }, scale: 0.74, at: [36, 36] },
-      { source: "frame", crop: "output", scale: 0.88, at: [404, 196], isFloating: true },
-    ],
-    timeline(marks) {
-      const end = marks.filled + 1;
-      return [
-        { hold: end, duration: 0.8 },
-        { fade: [end, marks.run], duration: 0.3 },
-        { play: [marks.run, end] },
-      ];
+    video: { crop: { x: 0, y: 0, width: 1040, height: 680 }, scale: 0.56, at: [36, 36] },
+    /*
+      Opens on the finished first run, then Run flow: the step glows, its
+      wires animate and the new lines land.
+    */
+    window(marks) {
+      return [marks.run - 0.5, marks.filled + 1.1];
     },
   },
   "feature-flow-recipe": {
@@ -998,7 +1028,11 @@ const SHOTS = {
     frame: [520, 360],
     gradient: "lavender",
     matte: "#ffffff",
-    layers: [{ source: "feature-brand-node.canvas", scale: 1.0, at: [31, 31] }],
+    /*
+      Just the brand node and its wire heading off to the step, which sits
+      past the card's right edge so no node is cut in half.
+    */
+    layers: [{ source: "feature-brand-node.canvas", scale: 1.08, at: [31, 31] }],
   },
 };
 
@@ -1028,53 +1062,6 @@ function frameHtml(spec, layers) {
   </style></head><body><div class="frame">${layers.join("")}</div></body></html>`;
 }
 
-/*
-  Resolves a recording's crop names ("output") against the boxes it saved,
-  padded so the node's own border and shadow sit inside the card.
-*/
-function resolveCrop(layer, timeline) {
-  if (typeof layer.crop !== "string") return layer;
-  const found = timeline.boxes[layer.crop];
-  return { ...layer, crop: { x: found.x - 1, y: found.y - 1, width: found.width + 2, height: found.height + 2 } };
-}
-
-/*
-  The recording's timeline as output frames at GIF_FPS: each is the frame
-  file shown (and, while fading, the next one and its opacity) and how
-  long it stays up. Holds are one frame with a long duration.
-*/
-function planFrames(segments, frames) {
-  function frameAt(t) {
-    let found = frames[0];
-    for (const frame of frames) {
-      if (frame.t <= t) found = frame;
-    }
-    return found.file;
-  }
-  const step = 1 / GIF_FPS;
-  const planned = [];
-  for (const segment of segments) {
-    if (segment.hold !== undefined) {
-      planned.push({ file: frameAt(segment.hold), duration: segment.duration });
-    } else if (segment.fade !== undefined) {
-      const count = Math.max(2, Math.round(segment.duration / step));
-      for (let index = 1; index <= count; index += 1) {
-        planned.push({
-          file: frameAt(segment.fade[0]),
-          next: frameAt(segment.fade[1]),
-          mix: index / count,
-          duration: segment.duration / count,
-        });
-      }
-    } else {
-      for (let t = segment.play[0]; t <= segment.play[1]; t += step) {
-        planned.push({ file: frameAt(t), duration: step });
-      }
-    }
-  }
-  return planned;
-}
-
 async function renderFrame(page, { spec, html, file }) {
   const htmlFile = path.join(ROOT, `compose-${spec.name}.html`);
   writeFileSync(htmlFile, html);
@@ -1093,45 +1080,142 @@ async function composeStill(page, { spec, boxes }) {
   console.log("composed", spec.name);
 }
 
+/*
+  The three stills an animated shot is composited with: the frame with an
+  empty card (background), the card's rounded shape inside the frame's
+  rounded corners (alpha mask for the video) and the card's 1px border
+  (drawn over the video).
+*/
+async function renderVideoPlates(page, { spec, card, dir }) {
+  const [frameWidth, frameHeight] = spec.frame;
+  const cardStyle = `left:${card.left}px;top:${card.top}px;width:${card.width}px;height:${card.height}px`;
+  await renderFrame(page, {
+    spec,
+    html: frameHtml(spec, [`<div class="card" style="${cardStyle};z-index:1"></div>`]),
+    file: path.join(dir, "background.png"),
+  });
+  const plates = {
+    mask: `<div style="position:relative;width:${frameWidth}px;height:${frameHeight}px;overflow:hidden;border-radius:${FRAME_RADIUS}px;background:#000">
+      <div style="position:absolute;${cardStyle};border-radius:${CARD_RADIUS}px;background:#fff"></div></div>`,
+    border: `<div style="position:relative;width:${frameWidth}px;height:${frameHeight}px;overflow:hidden;border-radius:${FRAME_RADIUS}px">
+      <div style="position:absolute;${cardStyle};border-radius:${CARD_RADIUS}px;box-shadow:inset 0 0 0 1px rgba(17,16,36,.12)"></div></div>`,
+  };
+  for (const [name, body] of Object.entries(plates)) {
+    await page.setContent(`<!doctype html><html><body style="margin:0;background:${name === "mask" ? "#000" : "transparent"}">${body}</body></html>`);
+    await page.screenshot({
+      path: path.join(dir, `${name}.png`),
+      clip: { x: 0, y: 0, width: frameWidth, height: frameHeight },
+      omitBackground: name === "border",
+    });
+  }
+}
+
+/*
+  The recorded frames inside the loop window as an ffmpeg concat list,
+  each shown until the browser painted the next, so the video keeps the
+  app's real timing.
+*/
+function writeConcatList({ frames, from, to, file }) {
+  const inWindow = frames.filter((frame) => frame.t > from && frame.t < to);
+  const first = [...frames].reverse().find((frame) => frame.t <= from) ?? frames[0];
+  const shown = [{ ...first, t: from }, ...inWindow];
+  const lines = shown.flatMap((frame, index) => {
+    const next = shown[index + 1]?.t ?? to;
+    return [`file '${frame.file}'`, `duration ${(next - frame.t).toFixed(4)}`];
+  });
+  lines.push(lines.at(-2));
+  writeFileSync(file, lines.join("\n"));
+}
+
+/*
+  The recording cropped to its card, scaled, masked to the card's rounded
+  shape and laid on the still frame, then encoded at the best quality that
+  fits the budget: dithers from finest down, then a lower frame rate.
+*/
 async function composeAnimation(page, { spec }) {
   const timeline = JSON.parse(readFileSync(path.join(STATES, spec.recording, "timeline.json"), "utf8"));
-  const size = { width: timeline.clip.width, height: timeline.clip.height };
-  const planned = planFrames(spec.timeline(timeline.marks), timeline.frames);
   const dir = path.join(STATES, `${spec.name}-composed`);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  const layers = spec.layers.map((layer) => resolveCrop(layer, timeline));
-  const list = [];
-  for (const [index, frame] of planned.entries()) {
-    const html = frameHtml(
-      spec,
-      layers.map((layer, layerIndex) => {
-        const src = layer.source === "frame" ? frame.file : path.join(STATES, `${layer.source}.png`);
-        const card = layerHtml(layer, { size: layer.source === "frame" ? size : readCaptureSize(src), src: `file://${src}`, index: layerIndex });
-        if (frame.next === undefined || layer.source !== "frame") return card;
-        return card
-          .replace(`data-layer-next="${layerIndex}" src="file://${src}" style="opacity:0;`, `data-layer-next="${layerIndex}" src="file://${frame.next}" style="opacity:${frame.mix};`);
-      }),
-    );
-    const file = path.join(dir, `c${String(index).padStart(4, "0")}.png`);
-    await renderFrame(page, { spec, html, file });
-    list.push(`file '${file}'`, `duration ${frame.duration.toFixed(4)}`);
+  const { crop, scale, at } = spec.video;
+  const [frameWidth, frameHeight] = spec.frame;
+  const card = { left: at[0], top: at[1], width: crop.width * scale, height: crop.height * scale };
+  await renderVideoPlates(page, { spec, card, dir });
+  const [from, to] = spec.window(timeline.marks);
+  const speed = Math.max(1, (to - from) / (spec.maxSeconds ?? GIF_MAX_SECONDS));
+  const duration = (to - from) / speed;
+  const listFile = path.join(dir, "list.txt");
+  writeConcatList({ frames: timeline.frames, from, to, file: listFile });
+  const source = {
+    x: Math.round((timeline.clip.x + crop.x) * DPR),
+    y: Math.round((timeline.clip.y + crop.y) * DPR),
+    width: Math.round(crop.width * DPR),
+    height: Math.round(crop.height * DPR),
+  };
+  const scaled = { width: Math.round(card.width * 2), height: Math.round(card.height * 2) };
+  const visible = {
+    width: Math.min(scaled.width, frameWidth * 2 - at[0] * 2),
+    height: Math.min(scaled.height, frameHeight * 2 - at[1] * 2),
+  };
+  const gif = path.join(SHOTS_OUT, `${spec.name}.gif`);
+  const palette = path.join(dir, "palette.png");
+  /*
+    Three passes (composite, palette, encode) instead of one split graph,
+    which holds every frame in memory at once.
+  */
+  function runFfmpeg(args) {
+    execFileSync("ffmpeg", ["-loglevel", "error", "-y", ...args]);
   }
   /*
-    The concat demuxer drops the last entry's duration unless the file is
-    listed once more.
+    Best first: full 2x, then fewer frames a second, fewer colors and, for
+    the busiest shots, a smaller GIF (1.5x still reads sharp on a phone).
+    Each dither is tried at every step.
   */
-  list.push(list.at(-2));
-  writeFileSync(path.join(dir, "list.txt"), list.join("\n"));
-  const gif = path.join(SHOTS_OUT, `${spec.name}.gif`);
-  execFileSync("/opt/homebrew/bin/ffmpeg", [
-    "-loglevel", "error", "-y",
-    "-f", "concat", "-safe", "0", "-i", path.join(dir, "list.txt"),
-    "-vf", "split[a][b];[a]palettegen=max_colors=256:stats_mode=full[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle",
-    "-fps_mode", "passthrough", "-loop", "0", gif,
-  ]);
-  const total = planned.reduce((sum, frame) => sum + frame.duration, 0);
-  console.log("composed", spec.name, `${planned.length} frames`, `${total.toFixed(2)}s`, `${(statSync(gif).size / 1024).toFixed(0)}KB`);
+  const attempts = [2, 1.75, 1.5].flatMap((density) =>
+    [20, 15].flatMap((fps) =>
+      [256, 128].flatMap((colors) =>
+        ["sierra2_4a", "bayer:bayer_scale=5", "bayer:bayer_scale=4", "none"].map((dither) => ({ density, fps, colors, dither })),
+      ),
+    ),
+  );
+  const composites = new Set();
+  for (const { density, fps, colors, dither } of attempts) {
+    const composite = path.join(dir, `composite-${fps}.mkv`);
+    if (!composites.has(fps)) {
+      composites.add(fps);
+      runFfmpeg([
+        "-f", "concat", "-safe", "0", "-i", listFile,
+        "-framerate", String(fps), "-loop", "1", "-i", path.join(dir, "background.png"),
+        "-framerate", String(fps), "-loop", "1", "-i", path.join(dir, "mask.png"),
+        "-framerate", String(fps), "-loop", "1", "-i", path.join(dir, "border.png"),
+        "-filter_complex", [
+          `[0]setpts=PTS/${speed.toFixed(4)},fps=${fps},crop=${source.width}:${source.height}:${source.x}:${source.y},`
+            + `scale=${scaled.width}:${scaled.height}:flags=lanczos,crop=${visible.width}:${visible.height}:0:0,`
+            + `pad=${frameWidth * 2}:${frameHeight * 2}:${at[0] * 2}:${at[1] * 2}:color=black,format=rgba[video]`,
+          "[2]format=gray[mask]",
+          "[video][mask]alphamerge[card]",
+          "[1][card]overlay=0:0:shortest=1[laid]",
+          `[laid][3]overlay=0:0:shortest=1,fps=${fps},format=rgb24`,
+        ].join(";"),
+        "-t", duration.toFixed(3), "-c:v", "ffv1", composite,
+      ]);
+    }
+    const resize = `scale=${Math.round(frameWidth * density)}:${Math.round(frameHeight * density)}:flags=lanczos`;
+    runFfmpeg(["-i", composite, "-vf", `${resize},palettegen=max_colors=${colors}:stats_mode=diff`, palette]);
+    runFfmpeg([
+      "-i", composite, "-i", palette,
+      "-lavfi", `[0]${resize}[video];[video][1]paletteuse=dither=${dither}:diff_mode=rectangle`,
+      "-loop", "0", gif,
+    ]);
+    const size = statSync(gif).size;
+    const label = `${density}x ${fps}fps ${colors} colors ${dither}`;
+    console.log("  tried", spec.name, label, `${(size / 1024).toFixed(0)}KB`);
+    if (size < GIF_BUDGET_BYTES) {
+      console.log("composed", spec.name, label, `${duration.toFixed(2)}s`, speed > 1 ? `x${speed.toFixed(2)}` : "", `${(size / 1024).toFixed(0)}KB`);
+      return;
+    }
+  }
+  console.log("OVER BUDGET", spec.name);
 }
 
 async function compose(browser) {
@@ -1144,13 +1228,17 @@ async function compose(browser) {
       if (spec.recording) await composeAnimation(page, { spec });
       else await composeStill(page, { spec, boxes });
     } catch (error) {
-      console.log(name, "FAILED", String(error).split("\n")[0]);
+      console.log(name, "FAILED", error.signal ?? "", String(error.stderr ?? error).split("\n").slice(0, 3).join(" "));
     }
   }
   await page.close();
 }
 
-const browser = await chromium.launch();
+/*
+  Recordings use the CDP screencast, which paints at the browser's own
+  scale factor rather than the context's, so force 2x for those.
+*/
+const browser = await chromium.launch(stage === "record" ? { args: [`--force-device-scale-factor=${DPR}`] } : {});
 try {
   if (stage === "boot") await boot(browser);
   else if (stage === "library") await library(browser);

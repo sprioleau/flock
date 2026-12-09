@@ -114,15 +114,15 @@ export const FLOCK_STARTER_IMAGES = {
   },
   heroAgents: {
     file: "hero-agents.gif",
-    alt: "The Tone Police agent cursor on a draft, outlining the intro it suggested edits for after moving down from the headline",
-    width: 1200,
-    height: 800,
+    alt: "The Tone Police agent cursor on a draft, moving from the headline it suggested an edit for down to the intro",
+    width: 900,
+    height: 600,
   },
   inbox: {
     file: "feature-inbox.gif",
-    alt: "The toolbar inbox showing 3 suggestions after the Tone Police cursor carried its headline fix up to it",
-    width: 1040,
-    height: 720,
+    alt: "The Styling Recommender cursor moving from the intro to the headline, then carrying its fix up to the toolbar inbox as the count goes from 3 to 4",
+    width: 780,
+    height: 540,
   },
   chat: {
     file: "feature-chat.jpg",
@@ -132,7 +132,7 @@ export const FLOCK_STARTER_IMAGES = {
   },
   heroFlow: {
     file: "hero-flow.gif",
-    alt: "A flow where a brief and the Flock brand kit feed a Subject lines step, with its Output showing five subject lines",
+    alt: "A flow where a brief and the Flock brand kit feed a Subject lines step that runs and writes five new subject lines into its Output",
     width: 1200,
     height: 800,
   },

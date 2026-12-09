@@ -139,13 +139,13 @@ describe("buildFlockStarterDrafts", () => {
 
   /*
     The animated shots load in the inbox before anyone scrolls, so each
-    stays under 1MB.
+    stays under 500KB.
   */
-  it("keeps every animated shot under 1MB", () => {
+  it("keeps every animated shot under 500KB", () => {
     const gifs = Object.values(FLOCK_STARTER_IMAGES).filter((image) => image.file.endsWith(".gif"));
     expect(gifs.length).toBeGreaterThan(0);
     for (const image of gifs) {
-      expect(statSync(path.join(publicDir, image.file)).size).toBeLessThan(1024 * 1024);
+      expect(statSync(path.join(publicDir, image.file)).size).toBeLessThan(500 * 1024);
     }
   });
 });
