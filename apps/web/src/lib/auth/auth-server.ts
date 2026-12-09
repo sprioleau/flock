@@ -17,8 +17,8 @@ import { AUTH_BASE_PATH } from "./config";
 */
 const { convexUrl, convexSiteUrl } = readConvexUrls();
 
-export const {
-  handler,
+const {
+  handler: forwardToConvex,
   getToken,
   isAuthenticated,
   preloadAuthQuery,
@@ -30,6 +30,48 @@ export const {
   convexSiteUrl,
   basePath: AUTH_BASE_PATH,
 });
+
+export { getToken, isAuthenticated, preloadAuthQuery, fetchAuthQuery, fetchAuthMutation, fetchAuthAction };
+
+/*
+  The `/api/auth/[...all]` proxy, with one repair for OAuth navigations.
+
+  Server-side `fetch` (undici) always sends `Sec-Fetch-Mode: cors`, so the
+  forwarded request looks to Better Auth like a script's fetch. Its OAuth
+  provider then answers a browser's top-level GET /oauth2/authorize with
+  JSON (`{ redirect: true, url }`) instead of a 302, and the person sees a
+  JSON page instead of the sign-in screen. When the ORIGINAL request was not
+  a script's fetch, that JSON is turned back into the redirect it stands
+  for. A real fetch from the page keeps its JSON.
+*/
+async function forwardWithNavigationRedirects(request: Request): Promise<Response> {
+  const response = await forwardToConvex.GET(request);
+  const isScriptFetch = request.headers.get("sec-fetch-mode") === "cors";
+  const isJson = (response.headers.get("content-type") ?? "").includes("application/json");
+  if (isScriptFetch || !isJson || response.status !== 200) {
+    return response;
+  }
+  const body = (await response
+    .clone()
+    .json()
+    .catch(() => null)) as { redirect?: unknown; url?: unknown } | null;
+  if (body?.redirect !== true || typeof body.url !== "string") {
+    return response;
+  }
+  const redirect = new Response(null, {
+    status: 302,
+    headers: { location: new URL(body.url, request.url).toString(), "cache-control": "no-store" },
+  });
+  for (const cookie of response.headers.getSetCookie()) {
+    redirect.headers.append("set-cookie", cookie);
+  }
+  return redirect;
+}
+
+export const handler = {
+  GET: forwardWithNavigationRedirects,
+  POST: forwardToConvex.POST,
+};
 
 /*
   Is this request signed in? The ONE answer both sides of the front door use:

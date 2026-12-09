@@ -1,3 +1,4 @@
+import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { convexClient } from "@convex-dev/better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 import { anonymousClient, magicLinkClient } from "better-auth/client/plugins";
@@ -16,5 +17,11 @@ import { AUTH_BASE_PATH } from "./config";
 */
 export const authClient = createAuthClient({
   basePath: AUTH_BASE_PATH,
-  plugins: [convexClient(), anonymousClient(), magicLinkClient()],
+  /*
+    `oauthProviderClient` serves the MCP sign-in and consent pages
+    (app/mcp/): it carries the signed OAuth request on those pages into the
+    consent call and adds `authClient.oauth2.*`. On any page without a
+    signed request it does nothing.
+  */
+  plugins: [convexClient(), anonymousClient(), magicLinkClient(), oauthProviderClient()],
 });

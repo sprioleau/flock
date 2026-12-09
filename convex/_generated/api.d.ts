@@ -15,6 +15,8 @@ import type * as authCredits from "../authCredits.js";
 import type * as authEmail from "../authEmail.js";
 import type * as authIdentity from "../authIdentity.js";
 import type * as authMagicLink from "../authMagicLink.js";
+import type * as authMcp from "../authMcp.js";
+import type * as authMcpConfig from "../authMcpConfig.js";
 import type * as authMigration from "../authMigration.js";
 import type * as authTestSends from "../authTestSends.js";
 import type * as brandKitGeneration from "../brandKitGeneration.js";
@@ -62,6 +64,8 @@ declare const fullApi: ApiFromModules<{
   authEmail: typeof authEmail;
   authIdentity: typeof authIdentity;
   authMagicLink: typeof authMagicLink;
+  authMcp: typeof authMcp;
+  authMcpConfig: typeof authMcpConfig;
   authMigration: typeof authMigration;
   authTestSends: typeof authTestSends;
   brandKitGeneration: typeof brandKitGeneration;
@@ -125,5 +129,5 @@ export declare const internal: FilterApi<
 export declare const components: {
   prosemirrorSync: import("@convex-dev/prosemirror-sync/_generated/component.js").ComponentApi<"prosemirrorSync">;
   presence: import("@convex-dev/presence/_generated/component.js").ComponentApi<"presence">;
-  betterAuth: import("@convex-dev/better-auth/_generated/component.js").ComponentApi<"betterAuth">;
+  betterAuth: import("../betterAuth/_generated/component.js").ComponentApi<"betterAuth">;
 };
