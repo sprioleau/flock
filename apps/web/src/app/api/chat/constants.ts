@@ -70,8 +70,8 @@ export const MOCK_MODEL_ID = "flock-mock-chat-model";
 /*
   A/B seam (Phase 3.2): the pipeline variant behind the flag.
 
-  - "single-pass"    — one streamText call with the full registry toolset
-    (IMPLEMENTED — the current default).
+  - "single-pass"    — one streamText call with the full registry toolset.
+    IMPLEMENTED.
   - "triage-execute" — two-step: a cheap triage call picks the relevant block
     types / actions, then an execute call receives only those schemas
     (NOT built yet — `runTriageExecutePipeline` in pipeline.ts throws; drop
@@ -80,18 +80,23 @@ export const MOCK_MODEL_ID = "flock-mock-chat-model";
     toolset plus skills that turn more tools on (see skills.ts). IMPLEMENTED.
   - "markup"         — skills, with every block-editing tool replaced by one
     `edit` tool: the model reads the email as markup and writes short edit
-    lines (see markup-variant.ts and packages/markup). IMPLEMENTED.
+    lines (see markup-variant.ts and packages/markup). IMPLEMENTED and the
+    DEFAULT.
 
-  Select with the FLOCK_PIPELINE_VARIANT env var; unknown values fall back
-  to "single-pass".
+  Select with the FLOCK_PIPELINE_VARIANT env var. Unset, blank or unknown
+  values fall back to "markup"; the other variants stay selectable for
+  comparison.
 */
 export const PIPELINE_VARIANTS = ["single-pass", "triage-execute", "skills", "markup"] as const;
 
 export type PipelineVariant = (typeof PIPELINE_VARIANTS)[number];
 
-function resolvePipelineVariant(rawValue: string | undefined): PipelineVariant {
-  const isKnownVariant = (PIPELINE_VARIANTS as readonly string[]).includes(rawValue ?? "");
-  return isKnownVariant ? (rawValue as PipelineVariant) : "single-pass";
+export const DEFAULT_PIPELINE_VARIANT: PipelineVariant = "markup";
+
+export function resolvePipelineVariant(rawValue: string | undefined): PipelineVariant {
+  const trimmedValue = rawValue?.trim() ?? "";
+  const isKnownVariant = (PIPELINE_VARIANTS as readonly string[]).includes(trimmedValue);
+  return isKnownVariant ? (trimmedValue as PipelineVariant) : DEFAULT_PIPELINE_VARIANT;
 }
 
 export const PIPELINE_VARIANT: PipelineVariant = resolvePipelineVariant(

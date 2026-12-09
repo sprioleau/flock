@@ -71,8 +71,8 @@ import { wrapModelWithBudget } from "@/lib/model-budget";
  * constants.ts). Both variants implement the same
  * `(ChatPipelineInput) => Promise<void>` interface: consume the request, write
  * UI-message chunks through `input.writer`, resolve when the model stream has
- * been merged. "single-pass" is built; "triage-execute" is the documented
- * drop-in slot.
+ * been merged. "markup" is the default; "single-pass" and "skills" are built
+ * and selectable; "triage-execute" is the documented drop-in slot.
  */
 
 export interface ChatPipelineInput {
@@ -668,7 +668,7 @@ async function runStreamingPipeline(
  */
 async function runTriageExecutePipeline(): Promise<void> {
   throw new Error(
-    'Pipeline variant "triage-execute" is not implemented yet — unset FLOCK_PIPELINE_VARIANT or use "single-pass".',
+    'Pipeline variant "triage-execute" is not implemented yet — unset FLOCK_PIPELINE_VARIANT or pick another variant.',
   );
 }
 

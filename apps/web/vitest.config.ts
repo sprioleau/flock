@@ -27,6 +27,13 @@ export default defineConfig({
        * Convex calls.
        */
       NEXT_PUBLIC_CONVEX_URL: "https://placeholder-test.convex.cloud",
+      /*
+        Production defaults to the "markup" variant when this is unset. The
+        pipeline suites were written against the full registry toolset, so
+        they pin "single-pass" here; markup-variant.test.ts covers markup and
+        pipeline-variant.test.ts covers the default itself.
+      */
+      FLOCK_PIPELINE_VARIANT: "single-pass",
     },
   },
 });
