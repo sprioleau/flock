@@ -1,5 +1,6 @@
 "use client";
 
+import { SuggestionPinRail } from "../suggestions/SuggestionPinRail";
 import { useEffect } from "react";
 import { useConvex, useQuery } from "convex/react";
 import { BanIcon, Loader2Icon } from "lucide-react";
@@ -341,6 +342,11 @@ function FrameShell({
         <div className="relative flex min-h-0 flex-1 flex-col">
           {isGenerationTarget && <GenerationGlowBorder />}
           {children}
+          {/*
+            Agent suggestion pins, in the gutter on the email's left edge
+            (active frame only; see SuggestionPinRail).
+          */}
+          {isActive && <SuggestionPinRail documentId={draft._id} />}
           {/*
             Floating per-frame toolbar (viewport toggle + HTML export), active
             frame only, OUTSIDE the frame (owner decision): a full-height rail
