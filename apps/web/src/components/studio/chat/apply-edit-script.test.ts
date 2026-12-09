@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { applyOperation, createDemoDocument, type EmailDocument, type Operation } from "@flock/email-sdk";
+import { applyOperations, createDemoDocument, type EmailDocument, type Operation } from "@flock/email-sdk";
 import type { UIMessage } from "ai";
 import { applyEditScript, getIsTurnCompleteAfterEdits } from "./apply-edit-script";
 
@@ -7,13 +7,16 @@ function createFakeStore(initialDoc: EmailDocument) {
   const state = {
     doc: initialDoc,
     dispatched: [] as Operation[],
-    dispatch(operation: Operation) {
-      const result = applyOperation(state.doc, operation);
-      if (result.isOk) {
-        state.doc = result.doc;
-        state.dispatched.push(operation);
+    batchCallCount: 0,
+    dispatchBatch(operations: Operation[]) {
+      state.batchCallCount += 1;
+      const result = applyOperations(state.doc, operations);
+      if (!result.isOk) {
+        return { isOk: false, failedOperationIndex: result.failedOperationIndex, errors: result.errors };
       }
-      return result.isOk ? { isOk: true } : { isOk: false, errors: result.errors };
+      state.doc = result.doc;
+      state.dispatched.push(...operations);
+      return { isOk: true };
     },
   };
   return { getState: () => state, state };
@@ -30,6 +33,20 @@ describe("applyEditScript", () => {
     expect(result.isOk).toBe(true);
     expect(store.state.dispatched.map((operation) => operation.name)).toEqual(["updateBlockProperties", "removeBlock"]);
     expect(store.state.doc.img_logo).toBeUndefined();
+  });
+
+  /*
+    One save per script: each op used to be its own Convex mutation, and one
+    client's mutations run one after another.
+  */
+  test("saves the whole script as one batch", () => {
+    const store = createFakeStore(createDemoDocument());
+    applyEditScript({
+      store,
+      input: { script: "set btn_prim borderRadius=0\nremove img_logo" },
+      dispatchMeta: {},
+    });
+    expect(store.state.batchCallCount).toBe(1);
   });
 
   test("a failing line dispatches nothing at all", () => {

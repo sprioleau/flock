@@ -3,8 +3,10 @@ import {
   buildClearContentOperations,
   createSampleDocument,
   createStarterDocument,
+  type EmailDocument,
 } from "@flock/email-sdk";
 import type { ConvexReactClient } from "convex/react";
+import { getFunctionName, type FunctionReference } from "convex/server";
 import { describe, expect, it } from "vitest";
 import type { Id } from "@convex/_generated/dataModel";
 import {
@@ -209,6 +211,7 @@ describe("dispatch provenance — who owns the undo", () => {
   another and a revert queued behind a clear's ops waits seconds for its turn.
 */
 interface InFlightMutation {
+  name: string;
   args: Record<string, unknown>;
   resolve: (value: unknown) => void;
   reject: (error: unknown) => void;
@@ -217,9 +220,9 @@ interface InFlightMutation {
 function createSlowConvexClient() {
   const inFlight: InFlightMutation[] = [];
   const client = {
-    mutation: (_reference: unknown, args: Record<string, unknown>) =>
+    mutation: (reference: FunctionReference<"mutation">, args: Record<string, unknown>) =>
       new Promise((resolve, reject) => {
-        inFlight.push({ args, resolve, reject });
+        inFlight.push({ name: getFunctionName(reference), args, resolve, reject });
       }),
   };
   return { client: client as unknown as ConvexReactClient, inFlight };
@@ -341,5 +344,151 @@ describe("revertBatchOptimistically: the undo of a clear", () => {
 
     expect(await revert).toEqual({ isOk: false, message: "Revert failed (connection error)." });
     expect(store.getState().doc).toEqual(cleared);
+  });
+});
+
+/*
+  A bulk edit (Clear content, an applied suggestion) used to leave as one
+  Convex mutation per block. One client's mutations run one after another,
+  at roughly 400ms each on production, so a 24-block clear kept the server
+  busy for about ten seconds and everything queued behind it (the toast's
+  Undo, the first keystroke's sync doc) waited too.
+*/
+describe("dispatchBatch: one save for a bulk edit", () => {
+  function createConnectedStore(doc: EmailDocument = createSampleDocument()) {
+    const { client, inFlight } = createSlowConvexClient();
+    const store = createEditorStore();
+    store.getState().connectDocument({
+      convexClient: client,
+      documentId: DOCUMENT_CLEARED,
+      canvasId: "canvas_batch" as Id<"canvases">,
+      authorId: "session-abc",
+    });
+    store.getState().applyServerSnapshot({ doc, headVersion: 10 });
+    return { store, inFlight };
+  }
+
+  it("applies every op locally and sends them all in one applyOperations call", () => {
+    const original = createSampleDocument();
+    const { store, inFlight } = createConnectedStore(original);
+    const operations = buildClearContentOperations(original);
+    const planned = applyOperations(original, operations);
+    expect(operations.length).toBeGreaterThan(1);
+
+    const result = store.getState().dispatchBatch(operations, { batchId: CLEAR_BATCH_ID });
+
+    expect(result.isOk).toBe(true);
+    expect(planned.isOk && store.getState().doc).toEqual(planned.isOk && planned.doc);
+    expect(inFlight).toHaveLength(1);
+    expect(inFlight[0]!.name).toBe("documents:applyOperations");
+    expect(inFlight[0]!.args.ops).toEqual(operations);
+    expect(inFlight[0]!.args.context).toMatchObject({
+      author: "user",
+      batchId: CLEAR_BATCH_ID,
+      undoOwnerId: "session-abc",
+    });
+  });
+
+  it("hands over to the server once the one ack and its snapshot arrive", async () => {
+    const original = createSampleDocument();
+    const { store, inFlight } = createConnectedStore(original);
+    const operations = buildClearContentOperations(original);
+    store.getState().dispatchBatch(operations, { batchId: CLEAR_BATCH_ID });
+    const cleared = store.getState().doc;
+
+    const headVersion = 10 + operations.length;
+    inFlight[0]!.resolve({ isOk: true, headVersion });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(store.getState().pendingOps).toHaveLength(operations.length);
+    store.getState().applyServerSnapshot({ doc: cleared, headVersion });
+
+    expect(store.getState().pendingOps).toHaveLength(0);
+    expect(store.getState().doc).toEqual(cleared);
+  });
+
+  it("rolls the whole batch back and says so when the server rejects it", async () => {
+    const original = createSampleDocument();
+    const { store, inFlight } = createConnectedStore(original);
+    store.getState().dispatchBatch(buildClearContentOperations(original), {
+      batchId: CLEAR_BATCH_ID,
+    });
+
+    inFlight[0]!.resolve({
+      isOk: false,
+      failedOperationIndex: 0,
+      errors: [{ code: "target_not_found", message: "gone" }],
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(store.getState().doc).toEqual(original);
+    expect(store.getState().pendingOps).toHaveLength(0);
+    expect(store.getState().notice).toContain("gone");
+  });
+
+  it("changes nothing and sends nothing when one op in the batch cannot apply", () => {
+    const original = createSampleDocument();
+    const { store, inFlight } = createConnectedStore(original);
+
+    const result = store.getState().dispatchBatch(
+      [
+        { name: "updateBlockProperties", blockId: "btn_t9u0", properties: { label: "Go" } },
+        { name: "updateBlockProperties", blockId: "btn_missing", properties: { label: "Go" } },
+      ],
+      { batchId: CLEAR_BATCH_ID },
+    );
+
+    expect(result).toMatchObject({ isOk: false, failedOperationIndex: 1 });
+    expect(store.getState().doc).toEqual(original);
+    expect(inFlight).toHaveLength(0);
+  });
+
+  it("still sends agent text edits on their own route, in order around the batched ops", () => {
+    const original = createSampleDocument();
+    const { store, inFlight } = createConnectedStore(original);
+    const textOperation = buildClearContentOperations(original).find(
+      (operation) => operation.name === "updateText",
+    );
+    if (textOperation === undefined) {
+      throw new Error("the sample document should have a text block to clear");
+    }
+
+    store.getState().dispatchBatch(
+      [
+        { name: "updateBlockProperties", blockId: "btn_t9u0", properties: { label: "Go" } },
+        { name: "updateBlockProperties", blockId: "lnk_b7c8", properties: { text: "More" } },
+        textOperation,
+        { name: "updateBlockProperties", blockId: "btn_t9u0", properties: { label: "Now" } },
+      ],
+      { caller: "frontend", author: "agent", authorId: "persona:test", batchId: "persona:x" },
+    );
+
+    expect(inFlight.map((call) => call.name)).toEqual([
+      "documents:applyOperations",
+      "agentText:applyAgentTextEdit",
+      "documents:applyOperations",
+    ]);
+    expect((inFlight[0]!.args.ops as unknown[]).length).toBe(2);
+  });
+
+  it("settles a held typing gesture before the batch so the server keeps local order", () => {
+    const { store, inFlight } = createConnectedStore();
+    store.getState().dispatch({
+      name: "updateBlockProperties",
+      blockId: "btn_t9u0",
+      properties: { label: "Typing" },
+    });
+    expect(inFlight).toHaveLength(0);
+
+    store.getState().dispatchBatch(
+      [{ name: "updateBlockProperties", blockId: "lnk_b7c8", properties: { text: "More" } }],
+      { batchId: CLEAR_BATCH_ID },
+    );
+
+    expect(inFlight.map((call) => (call.args.ops as { blockId: string }[])[0]!.blockId)).toEqual([
+      "btn_t9u0",
+      "lnk_b7c8",
+    ]);
   });
 });

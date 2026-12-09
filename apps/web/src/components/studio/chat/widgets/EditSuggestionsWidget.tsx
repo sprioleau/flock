@@ -50,21 +50,21 @@ export function EditSuggestionsWidget({ data }: { data: EditSuggestionsDataPart 
       return;
     }
     const batchId = `widget:edit-suggestion:${crypto.randomUUID()}`;
-    for (const op of suggestion.ops) {
-      const result = store.dispatch(op, {
-        caller: "frontend",
-        author: "agent",
-        authorId: "widget:edit-suggestions",
-        batchId,
-      });
-      if (!result.isOk) {
-        /*
-          Unreachable after the dry-run; a partial batch stays revertable in
-          History — the card just reports the mismatch.
-        */
-        setPhase(suggestion.id, { name: "stale" });
-        return;
-      }
+    /*
+      One save for the whole suggestion (all or nothing locally).
+    */
+    const result = store.dispatchBatch(suggestion.ops, {
+      caller: "frontend",
+      author: "agent",
+      authorId: "widget:edit-suggestions",
+      batchId,
+    });
+    if (!result.isOk) {
+      /*
+        Unreachable after the dry-run; nothing was applied.
+      */
+      setPhase(suggestion.id, { name: "stale" });
+      return;
     }
     setPhase(suggestion.id, { name: "applied", batchId, revertErrorMessage: null });
   };

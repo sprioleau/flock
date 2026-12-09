@@ -770,21 +770,22 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
       Exempt this card from staleness BEFORE dispatching (see appliedFindingIdsRef).
     */
     appliedFindingIdsRef.current.add(suggestionId);
-    for (const op of suggestion.ops) {
-      const result = store.dispatch(op, {
-        caller: "frontend",
-        author: "agent",
-        authorId: `persona:${suggestion.personaSlug}`,
-        batchId,
-      });
-      if (!result.isOk) {
-        /*
-          Unreachable after the dry-run; partial batch stays revertable in History.
-        */
-        appliedFindingIdsRef.current.delete(suggestionId);
-        setHiddenFindingIds((current) => new Set([...current, suggestionId]));
-        return;
-      }
+    /*
+      One save for the whole finding (all or nothing locally).
+    */
+    const result = store.dispatchBatch(suggestion.ops, {
+      caller: "frontend",
+      author: "agent",
+      authorId: `persona:${suggestion.personaSlug}`,
+      batchId,
+    });
+    if (!result.isOk) {
+      /*
+        Unreachable after the dry-run; nothing was applied.
+      */
+      appliedFindingIdsRef.current.delete(suggestionId);
+      setHiddenFindingIds((current) => new Set([...current, suggestionId]));
+      return;
     }
     setAppliedCards((current) => [
       { suggestion, findingId: suggestionId, batchId, revertErrorMessage: null },

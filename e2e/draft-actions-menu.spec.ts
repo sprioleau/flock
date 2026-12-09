@@ -29,6 +29,17 @@ const SLOW_NETWORK_LATENCY_MS = 1500;
 */
 const INSTANT_RESTORE_BUDGET_MS = 300;
 
+/*
+  One Convex websocket frame, or null for anything that is not JSON.
+*/
+function readConvexMessage(payload: string | Buffer): { type?: unknown; udfPath?: unknown } | null {
+  try {
+    return JSON.parse(payload.toString()) as { type?: unknown; udfPath?: unknown };
+  } catch {
+    return null;
+  }
+}
+
 async function openStudioOnDemoDocument(page: Page): Promise<string> {
   await suppressOnboardingTour(page);
   const documentId = await openDemoDocument(page);
@@ -149,6 +160,42 @@ test.describe("draft actions menu", () => {
     await expect(getCanvasRoot(page, documentId).locator("h1, h2").first()).toHaveText(
       originalText,
     );
+  });
+
+  /*
+    Regression: a clear used to leave as one Convex mutation per block, and
+    one client's mutations run one after another, so the server spent
+    seconds catching up (about ten on production) while Undo and the next
+    edit's text sync queued behind it. It is one save now.
+  */
+  test("Clear content is saved to the server in one call", async ({ page }) => {
+    const sentMutationPaths: string[] = [];
+    page.on("websocket", (socket) => {
+      socket.on("framesent", (frame) => {
+        const message = readConvexMessage(frame.payload);
+        if (message?.type === "Mutation" && typeof message.udfPath === "string") {
+          sentMutationPaths.push(message.udfPath);
+        }
+      });
+    });
+    const documentId = await openStudioOnDemoDocument(page);
+    await expectEditorSettled(page);
+    const sentBeforeClear = sentMutationPaths.length;
+
+    await getDraftFrame(page, documentId)
+      .getByRole("button", { name: /^Draft actions for / })
+      .click();
+    await getDraftActionsMenu(page).getByRole("menuitem", { name: "Clear content" }).click();
+    await expect(getCanvasRoot(page, documentId).locator("h1, h2").first()).toHaveText(
+      CLEARED_HEADING_TEXT,
+    );
+    await expectEditorSettled(page);
+
+    expect(
+      sentMutationPaths
+        .slice(sentBeforeClear)
+        .filter((path) => /^(documents:applyOperations|agentText:)/.test(path)),
+    ).toEqual(["documents:applyOperations"]);
   });
 
   test("the Blocks panel no longer carries a Start over section", async ({ page }) => {

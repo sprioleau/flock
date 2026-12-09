@@ -328,6 +328,44 @@ export function submitOperationToConvex({
 }
 
 /*
+  True when an op would be sent through documents.applyOperations, the one
+  route that takes a list: everything except an agent's text edits, which
+  submitOperationToConvex routes through agentText so they merge into the
+  block's live sync doc.
+*/
+function isApplyOperationsRoute({
+  op,
+  styleTextSpanIntent,
+  context,
+}: {
+  op: Operation;
+  styleTextSpanIntent: StyleTextSpanInput | null;
+  context: ActionContext;
+}): boolean {
+  const isAgentAuthored = context.author === "agent";
+  return !(isAgentAuthored && (styleTextSpanIntent !== null || op.name === "updateText"));
+}
+
+/*
+  The server's cap on one applyOperations call (MAX_OPERATIONS_PER_CALL in
+  convex/model/emailDocuments.ts). A longer batch goes as several calls.
+*/
+export const MAX_OPERATIONS_PER_SAVE = 100;
+
+/*
+  Result of dispatchBatch. A failure names the first op that could not apply;
+  nothing was applied or sent.
+*/
+export type DispatchBatchResult =
+  | { isOk: true; doc: EmailDocument; ops: Operation[] }
+  | {
+      isOk: false;
+      failedOperationIndex: number;
+      errors: Extract<DispatchContentActionResult, { isOk: false }>["errors"];
+      failureKind: Extract<DispatchContentActionResult, { isOk: false }>["failureKind"];
+    };
+
+/*
   Replay the still-pending overlay onto a server doc (dropping covered/conflicting ops).
 */
 function rebasePendingOps({
@@ -484,6 +522,14 @@ export interface EditorState {
    * ops never coalesce — each is sent immediately with its own identity.
    */
   dispatch: (op: DispatchableOp, provenance?: DispatchProvenance) => DispatchContentActionResult;
+  /*
+    A bulk edit as ONE save: every op is applied locally in order (all or
+    nothing), then the whole list goes to Convex in as few calls as the
+    routes allow, sharing one provenance (and so one batchId). Never
+    coalesces; a held typing gesture is settled first so the server keeps
+    the local order. Use it wherever one click produces many ops.
+  */
+  dispatchBatch: (ops: DispatchableOp[], provenance?: DispatchProvenance) => DispatchBatchResult;
   /*
     Explicitly end the active gesture (field blur / picker close): flushes
     the held op to Convex; the next dispatch starts a fresh gesture.
@@ -675,6 +721,72 @@ export function createEditorStore(): EditorStoreApi {
   };
 
   /*
+    Submit several pending ops in ONE applyOperations call: they land
+    together at one server version, so one ack confirms all of them.
+  */
+  function sendPendingOpGroup(group: PendingOp[]): void {
+    const { documentId } = get();
+    const first = group[0];
+    if (first === undefined || documentId === null || convexClient === null) {
+      return;
+    }
+    const clientIds = new Set(group.map((pending) => pending.clientId));
+    function dropGroup(noticeMessage: string): void {
+      for (const clientId of clientIds) {
+        dropPendingOp(clientId, null);
+      }
+      get().showNotice(noticeMessage);
+    }
+    convexClient
+      .mutation(api.documents.applyOperations, {
+        documentId,
+        ops: group.map((pending) => pending.op),
+        context: first.context,
+      })
+      .then((result) => {
+        if (!result.isOk) {
+          const detail = result.errors[0]?.message ?? "the server rejected it";
+          dropGroup(`Some changes couldn't be saved and were rolled back: ${detail}`);
+          return;
+        }
+        for (const clientId of clientIds) {
+          confirmPendingEntry(clientId, result.headVersion);
+        }
+      })
+      .catch(() => {
+        dropGroup("Some changes couldn't be saved (connection error) and were rolled back.");
+      });
+  }
+
+  /*
+    Send freshly queued ops in order: runs of applyOperations-routed ops go
+    as one call each (up to the server's cap), anything else on its own.
+  */
+  function sendPendingOpsInOrder(pendingOps: PendingOp[]): void {
+    let group: PendingOp[] = [];
+    function sendGroup(): void {
+      if (group.length === 1) {
+        sendPendingOp(group[0]!.clientId);
+      } else if (group.length > 1) {
+        sendPendingOpGroup(group);
+      }
+      group = [];
+    }
+    for (const pending of pendingOps) {
+      if (!isApplyOperationsRoute(pending)) {
+        sendGroup();
+        sendPendingOp(pending.clientId);
+        continue;
+      }
+      group.push(pending);
+      if (group.length === MAX_OPERATIONS_PER_SAVE) {
+        sendGroup();
+      }
+    }
+    sendGroup();
+  }
+
+  /*
     Settle the open gesture: send its held op now.
   */
   const flushHeldOp = (): void => {
@@ -860,6 +972,67 @@ export function createEditorStore(): EditorStoreApi {
         scheduleFlush();
       }
       return result;
+    },
+
+    dispatchBatch: (ops, provenance) => {
+      const context = buildDispatchContext({
+        sessionAuthorId: get().authorId,
+        ...(provenance === undefined ? {} : { provenance }),
+      });
+      /*
+        Apply the whole batch to a working copy first: all or nothing.
+      */
+      let doc = get().doc;
+      const applied: { op: Operation; styleTextSpanIntent: StyleTextSpanInput | null }[] = [];
+      for (const [index, op] of ops.entries()) {
+        const result = dispatchContentAction({
+          registry: emailActionRegistry,
+          doc,
+          name: op.name,
+          input: op,
+          context,
+        });
+        if (!result.isOk) {
+          if (context.author !== "agent") {
+            console.error(`dispatchBatch(${op.name}) failed at ${index}`, result.errors);
+          }
+          return {
+            isOk: false as const,
+            failedOperationIndex: index,
+            errors: result.errors,
+            failureKind: result.failureKind,
+          };
+        }
+        doc = result.doc;
+        applied.push({
+          op: result.op,
+          styleTextSpanIntent: op.name === "styleTextSpan" ? op : null,
+        });
+      }
+      /*
+        A held gesture is older than this batch: it goes to the server first.
+      */
+      flushHeldOp();
+      const now = Date.now();
+      const pendingOps: PendingOp[] = applied.map((entry) => ({
+        kind: "op",
+        clientId: crypto.randomUUID(),
+        op: entry.op,
+        styleTextSpanIntent: entry.styleTextSpanIntent,
+        context,
+        isHeld: false,
+        coalesceKey: null,
+        lastDispatchedAt: now,
+        confirmedVersion: null,
+      }));
+      set((state) => ({
+        doc,
+        pendingOps: [...state.pendingOps, ...pendingOps],
+        selectedBlockId: reconcileSelection(state.selectedBlockId, doc),
+        editingBlockId: reconcileSelection(state.editingBlockId, doc),
+      }));
+      sendPendingOpsInOrder(pendingOps);
+      return { isOk: true as const, doc, ops: applied.map((entry) => entry.op) };
     },
 
     endCoalescing: () => flushHeldOp(),

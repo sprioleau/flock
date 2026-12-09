@@ -44,29 +44,29 @@ function createStoreStub(
   options: { failAt?: number } = {},
 ) {
   const dispatched: RecordedDispatch[] = [];
-  let endCoalescingCallCount = 0;
+  let batchCallCount = 0;
   const store: ClearContentStore = {
     doc: document,
     authorId: "session-abc",
-    dispatch: (operation, provenance) => {
-      if (options.failAt === dispatched.length) {
-        return { isOk: false };
+    dispatchBatch: (operations, provenance) => {
+      batchCallCount += 1;
+      if (options.failAt !== undefined && options.failAt < operations.length) {
+        return { isOk: false, failedOperationIndex: options.failAt };
       }
-      dispatched.push({ operation, provenance });
-      const result = applyOperation(store.doc, operation);
-      if (result.isOk) {
-        store.doc = result.doc;
+      for (const operation of operations) {
+        dispatched.push({ operation, provenance });
+        const result = applyOperation(store.doc, operation);
+        if (result.isOk) {
+          store.doc = result.doc;
+        }
       }
-      return { isOk: result.isOk };
-    },
-    endCoalescing: () => {
-      endCoalescingCallCount += 1;
+      return { isOk: true };
     },
   };
   return {
     store,
     dispatched,
-    getEndCoalescingCallCount: () => endCoalescingCallCount,
+    getBatchCallCount: () => batchCallCount,
   };
 }
 
@@ -166,10 +166,15 @@ describe("clearContent", () => {
     }
   });
 
-  it("settles the coalescing gesture before the first op and after the last", () => {
-    const { store, getEndCoalescingCallCount } = createStoreStub();
+  /*
+    One save for the whole clear: per-block saves queued about ten seconds
+    of server work on production, and Undo and the next edit waited behind it.
+  */
+  it("dispatches the whole clear as one batch", () => {
+    const { store, dispatched, getBatchCallCount } = createStoreStub();
     clearContent({ store, batchId: "clear-content:test" });
-    expect(getEndCoalescingCallCount()).toBe(2);
+    expect(dispatched.length).toBeGreaterThan(1);
+    expect(getBatchCallCount()).toBe(1);
   });
 
   it("leaves a document that still passes the integrity checker", () => {
