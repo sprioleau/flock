@@ -205,7 +205,9 @@ export interface CommitResult {
     - history rewrites (undo / redo / revertBatch / rollbackToVersion) —
       authoritative by design, MAY clobber in-flight typing;
     - non-frontend callers (cli / mcp / http / tool) and frontend
-      agent-authored ops applied via documents.applyOperations.
+      agent-authored ops applied via documents.applyOperations;
+    - frontend USER ops whose text did not come from the sync doc, which
+      say so with applyOperations' `shouldForceTextSyncDocs` (Clear content).
   NOT set by:
     - frontend USER session commits (their text came FROM the sync doc; a
       write-back would clobber another user's still-in-flight keystrokes);

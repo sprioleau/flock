@@ -4,7 +4,7 @@ import {
   type EmailDocument,
   type Operation,
 } from "@flock/email-sdk";
-import type { DispatchProvenance } from "@/lib/editor-store";
+import type { DispatchBatchOptions } from "@/lib/editor-store";
 
 /*
   The client half of "clear the content", as plain functions.
@@ -81,7 +81,7 @@ export interface ClearContentStore {
     settles any held property gesture first, so the clear is not folded
     into it and the server keeps the local order).
   */
-  dispatchBatch: (operations: Operation[], provenance: DispatchProvenance) => { isOk: boolean };
+  dispatchBatch: (operations: Operation[], options: DispatchBatchOptions) => { isOk: boolean };
 }
 
 export type ClearContentOutcome =
@@ -174,6 +174,13 @@ export function clearContent({ store, batchId }: ClearContentInput): ClearConten
     author: "user",
     authorId: store.authorId ?? "local",
     batchId,
+    /*
+      The placeholders came from no editor: a block that was opened before
+      has a live sync doc still holding the old words, and the editor would
+      reopen with them (and save them back on close) unless the server
+      overwrites it too.
+    */
+    shouldForceTextSyncDocs: true,
   });
   if (!result.isOk) {
     return { kind: "failed", message: CLEAR_CONTENT_FAILED_MESSAGE };

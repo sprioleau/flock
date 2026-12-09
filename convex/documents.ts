@@ -764,6 +764,12 @@ export const applyOperations = mutation({
     */
     ops: v.array(v.any()),
     context: applyContextValidator,
+    /*
+      Set by a frontend user edit whose text did NOT come from the block's
+      sync doc (Clear content), so the write-back below also covers it.
+      Optional: a frontend that predates it simply never sends it.
+    */
+    shouldForceTextSyncDocs: v.optional(v.boolean()),
   },
   returns: applyOperationsResultValidator,
   handler: async (ctx, args) => {
@@ -848,12 +854,15 @@ export const applyOperations = mutation({
         force the sync doc to match (Phase 5.4 gap: a stale sync doc would
         resurface in the editor and silently revert this write on the next
         session commit). Frontend USER ops are the exception — their text
-        came FROM the sync doc. Frontend AGENT updateText never lands here
+        came FROM the sync doc — unless the caller says otherwise with
+        `shouldForceTextSyncDocs` (a clear's text came from no editor). Frontend AGENT updateText never lands here
         (routed to agentText.applyAgentTextEdit), so forcing the remaining
         agent-authored cases is safe.
       */
       shouldForceTextSyncDocs:
-        args.context.caller !== "frontend" || args.context.author === "agent",
+        args.shouldForceTextSyncDocs === true ||
+        args.context.caller !== "frontend" ||
+        args.context.author === "agent",
     });
     return { isOk: true as const, ...commit };
   },
