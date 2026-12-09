@@ -94,3 +94,20 @@ describe("skill loading", () => {
     expect((result as { instructions: string }).instructions).toContain("Skill: images");
   });
 });
+
+describe("image generation through the agent", () => {
+  it("routes image requests to the images skill", () => {
+    for (const text of [
+      "Generate an image of a latte on a wooden table for the hero",
+      "Make a new illustration for the second section",
+      "Swap the banner for a summer graphic",
+    ]) {
+      expect(routeSkills([{ role: "user", content: text }])).toContain("images");
+    }
+  });
+
+  it("turns on generateImage once the images skill is loaded", () => {
+    expect(getActiveToolNames([])).not.toContain("generateImage");
+    expect(getActiveToolNames(["images"])).toContain("generateImage");
+  });
+});

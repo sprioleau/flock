@@ -10,6 +10,7 @@ import {
   MARKUP_STATIC_INSTRUCTIONS,
   TOOLS_REPLACED_BY_EDIT,
   getMarkupActiveToolNames,
+  routeMarkupSkills,
   withMarkupDocumentView,
 } from "./markup-variant";
 import { chatActionRegistry } from "./registry";
@@ -40,5 +41,21 @@ describe("markup variant", () => {
     expect(markupContext).not.toContain(generateDocumentOutline({ doc }));
     expect(markupContext).toContain("<button id=btn_prim");
     expect(markupContext).toContain("## Selection");
+  });
+});
+
+describe("markup variant: image generation", () => {
+  test("keeps generateImage reachable through the images skill", () => {
+    expect(MARKUP_SKILLS.find((skill) => skill.name === "images")?.toolNames).toContain(
+      "generateImage",
+    );
+    expect(getMarkupActiveToolNames([])).not.toContain("generateImage");
+    expect(getMarkupActiveToolNames(["images"])).toContain("generateImage");
+  });
+
+  test("routes an image request to the images skill", () => {
+    expect(
+      routeMarkupSkills([{ role: "user", content: "Generate an image of a latte for the hero" }]),
+    ).toContain("images");
   });
 });

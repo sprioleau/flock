@@ -84,7 +84,11 @@ export const CHAT_SKILLS: readonly ChatSkill[] = [
     name: "images",
     description: "Find images in the user's library or generate a new image for an image block.",
     toolNames: ["listAssets", "generateImage"],
-    cue: /\b(images?|photos?|pictures?|logo|assets?|illustrations?)\b/i,
+    /*
+      "generate"/"create" alone would also catch section and draft requests,
+      so they only count next to a visual noun; the plain nouns cover the rest.
+    */
+    cue: /\b(images?|photos?|photography|pictures?|logo|assets?|illustrat\w*|graphics?|visuals?|banners?|artwork|render(ing)?s?)\b/i,
   },
   {
     name: "review-and-send",
