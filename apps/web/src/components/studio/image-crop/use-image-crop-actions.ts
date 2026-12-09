@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
-import type { ImageBlock, ImageCrop } from "@flock/email-sdk";
+import { getShapeCropAspect, type ImageBlock, type ImageCrop } from "@flock/email-sdk";
 import { useEditorStore } from "@/lib/editor-store";
 import {
   getIsCroppableSrc,
@@ -43,6 +43,23 @@ function getIsSameCrop(left: CropFractions, right: CropFractions): boolean {
     Math.abs(left.width - right.width) < tolerance &&
     Math.abs(left.height - right.height) < tolerance
   );
+}
+
+/*
+  Where a crop with no saved record opens: a shaped image already shows its
+  automatic centred crop (render/shape-crop in the SDK), so the tool starts
+  from that; anything else starts from the whole image.
+*/
+function getOpeningRect({
+  properties,
+  image,
+}: {
+  properties: ImageBlock["properties"];
+  image: { width: number; height: number };
+}) {
+  const aspect = getShapeCropAspect(properties);
+  const full = getFullCropRect(image);
+  return aspect === null ? full : fitRatioWithin({ within: full, ratio: aspect.ratio });
 }
 
 export function useImageCropActions(block: ImageBlock) {
@@ -111,7 +128,7 @@ export function useImageCropActions(block: ImageBlock) {
       ...target,
       originalSrc,
       image,
-      rect: activeCrop === null ? getFullCropRect(image) : fromCropFractions({ fractions: activeCrop, image }),
+      rect: activeCrop === null ? getOpeningRect({ properties, image }) : fromCropFractions({ fractions: activeCrop, image }),
       /*
         A circle needs a square, so its crop opens locked to 1:1.
       */

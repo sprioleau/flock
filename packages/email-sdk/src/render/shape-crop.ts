@@ -1,0 +1,104 @@
+import type { ImageBlock, ImageCrop, ImageShape } from "../schema/blocks";
+import type { EmailDocument } from "../store/document";
+
+/*
+  Automatic crops for shaped images.
+
+  A shape is only a border-radius, so it draws true only on an image of the
+  right proportions: a circle on a portrait photo is an egg, and an arch on
+  a landscape photo flattens into a lozenge (its two half-width corners get
+  scaled down to fit the short edge). Email clients cannot crop, so the
+  image itself has to arrive at the right proportions.
+
+  The aspect each shape needs:
+  - circle: 1:1, the only proportion that is round.
+  - arch-top / arch-bottom: 4:5. The half-circle edge takes half the width
+    in height, so anything at least that tall draws a true arch; a 4:5
+    portrait leaves a body below the curve, like an arched window.
+  - pill: none. Fully rounded ends draw a stadium at any proportion, so a
+    pill never distorts.
+
+  Nothing is stored. A shaped image with no crop of its own gets its
+  centred crop where it is shown: the renderer holds the proportion with
+  CSS (the editor canvas and clients that support it), and
+  applyShapeCrops points the src at a cropped copy for export and send.
+  The block keeps its original src, so the crop tool still opens on the
+  whole image and a crop the user saves always wins.
+*/
+
+export type ShapeCropPreset = "1:1" | "4:5";
+
+export interface ShapeCropAspect {
+  preset: ShapeCropPreset;
+  /*
+    Width over height.
+  */
+  ratio: number;
+}
+
+const SHAPE_CROP_ASPECTS: Record<ImageShape, ShapeCropAspect | null> = {
+  circle: { preset: "1:1", ratio: 1 },
+  "arch-top": { preset: "4:5", ratio: 4 / 5 },
+  "arch-bottom": { preset: "4:5", ratio: 4 / 5 },
+  pill: null,
+};
+
+/*
+  The crop record that still applies to an image, or null. A record whose
+  cropped file is no longer the block's image is stale (something swapped
+  the image) and is ignored.
+*/
+export function getActiveImageCrop(properties: { src: string; crop?: ImageCrop }): ImageCrop | null {
+  const { crop } = properties;
+  return crop !== undefined && crop.croppedSrc === properties.src ? crop : null;
+}
+
+/*
+  The aspect an image should be cropped to for its shape, or null when it
+  needs none: no shape, a shape that fits any proportion, or a crop the
+  user already made.
+*/
+export function getShapeCropAspect(properties: ImageBlock["properties"]): ShapeCropAspect | null {
+  if (properties.shape === undefined || getActiveImageCrop(properties) !== null) {
+    return null;
+  }
+  return SHAPE_CROP_ASPECTS[properties.shape];
+}
+
+/*
+  Returns the URL of `src` cropped to the centred region of `preset`, or
+  null when it cannot (the caller decides which sources it can crop and
+  signs the URL). `displayWidth` is the block's width, when it has one, so
+  the copy can be sized for it.
+*/
+export type ShapeCropSrcResolver = (args: {
+  src: string;
+  preset: ShapeCropPreset;
+  displayWidth: number | undefined;
+}) => string | null;
+
+/*
+  A copy of the document in which every shaped image that needs a crop
+  shows its centred crop. Blocks without one are shared, not copied.
+*/
+export function applyShapeCrops(document: EmailDocument, resolveSrc: ShapeCropSrcResolver): EmailDocument {
+  const next: EmailDocument = { ...document };
+  for (const block of Object.values(document)) {
+    if (block.type !== "image") {
+      continue;
+    }
+    const aspect = getShapeCropAspect(block.properties);
+    if (aspect === null) {
+      continue;
+    }
+    const croppedSrc = resolveSrc({
+      src: block.properties.src,
+      preset: aspect.preset,
+      displayWidth: block.properties.width,
+    });
+    if (croppedSrc !== null && croppedSrc !== block.properties.src) {
+      next[block.id] = { ...block, properties: { ...block.properties, src: croppedSrc } };
+    }
+  }
+  return next;
+}

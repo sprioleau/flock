@@ -213,6 +213,10 @@ describe("POST /api/send-test-email", () => {
       to: ["delivered@resend.dev"],
       subject: undefined,
       previewText: undefined,
+      /*
+        Shape crops point their proxy URLs at the origin the send came from.
+      */
+      imageProxyOrigin: "http://localhost",
     });
   });
 
@@ -249,6 +253,7 @@ describe("POST /api/send-test-email", () => {
       */
       subject: "Quarter in review",
       previewText: "What changed",
+      imageProxyOrigin: "http://localhost",
     });
   });
 

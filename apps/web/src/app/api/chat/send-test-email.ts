@@ -9,6 +9,7 @@ import {
 } from "@flock/email-sdk";
 import { render } from "react-email";
 import { Resend } from "resend";
+import { applyShapeCropsForDelivery } from "@/lib/image-proxy/shape-crops";
 import { z } from "zod";
 
 /*
@@ -205,6 +206,11 @@ export interface SendTestEmailWithResendInput {
   */
   previewText?: string;
   /*
+    Where image proxy URLs for automatic shape crops point: the request's
+    origin, or the production site when omitted (agent sends).
+  */
+  imageProxyOrigin?: string;
+  /*
     Env source, overridable in tests (e.g. `{}` to exercise not-configured).
   */
   env?: Record<string, string | undefined>;
@@ -218,6 +224,7 @@ export async function sendTestEmailWithResend({
   to,
   subject,
   previewText,
+  imageProxyOrigin,
   env = process.env,
 }: SendTestEmailWithResendInput): Promise<SendTestEmailOutcome> {
   /*
@@ -272,7 +279,8 @@ export async function sendTestEmailWithResend({
       Thread subject + preview text into the render so the email carries them
       (`<title>` and `<Preview>`); the renderer omits an absent/blank preview.
     */
-    const email = renderToReactEmail(doc, { subject: testSubject, previewText });
+    const deliveredDoc = applyShapeCropsForDelivery({ document: doc, origin: imageProxyOrigin });
+    const email = renderToReactEmail(deliveredDoc, { subject: testSubject, previewText });
     html = await render(email);
     text = normalizePlainText(await render(email, { plainText: true }));
   } catch (error) {

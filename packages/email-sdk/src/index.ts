@@ -205,6 +205,8 @@ export type {
 export { DocumentIntegrityError } from "./render/errors";
 export { renderToReactEmail } from "./render/render-to-react-email";
 export { renderToHTML } from "./render/render-to-html";
+export { applyShapeCrops, getActiveImageCrop, getShapeCropAspect } from "./render/shape-crop";
+export type { ShapeCropAspect, ShapeCropPreset, ShapeCropSrcResolver } from "./render/shape-crop";
 export type { RenderToHTMLOptions } from "./render/render-to-html";
 export { normalizePlainText, renderToPlainText } from "./render/render-to-plain-text";
 export { renderToJSON } from "./render/render-to-json";

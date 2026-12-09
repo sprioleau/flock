@@ -1,6 +1,7 @@
 import "server-only";
 import { renderToHTML } from "@flock/email-sdk";
 import { z } from "zod";
+import { applyShapeCropsForDelivery } from "@/lib/image-proxy/shape-crops";
 import { api } from "@convex/_generated/api";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import type { McpCaller } from "./caller";
@@ -305,13 +306,19 @@ export async function deleteEmail({
 
 export async function exportEmailHtml({
   caller,
+  origin,
   documentId,
 }: {
   caller: McpCaller;
+  origin: string;
   documentId: string;
 }): Promise<{ documentId: string; name: string; html: string; byteSize: number }> {
   const draft = await loadOwnedDraft(caller, documentId);
-  const html = await renderToHTML(draft.doc);
+  /*
+    Exported HTML goes to other email services, so shaped images get their
+    automatic crop (lib/image-proxy/shape-crops).
+  */
+  const html = await renderToHTML(applyShapeCropsForDelivery({ document: draft.doc, origin }));
   return { documentId: draft.documentId, name: draft.name, html, byteSize: Buffer.byteLength(html, "utf8") };
 }
 
@@ -593,7 +600,7 @@ export const registerLibraryTools: RegisterTools = ({ server, caller, origin }) 
     },
     async ({ documentId }) => {
       try {
-        const result = await exportEmailHtml({ caller, documentId });
+        const result = await exportEmailHtml({ caller, origin, documentId });
         const summary = `HTML for "${result.name}": ${result.byteSize} bytes (${formatKilobytes(result.byteSize)}).${
           result.byteSize > 102_400 ? " Gmail clips emails over 102 KB." : ""
         }`;

@@ -79,8 +79,15 @@ describe("getIsAllowedProxySource", () => {
     expect(getIsAllowedProxySource({ sourceUrl: SOURCE, convexUrl })).toBe(true);
   });
 
+  it("allows the demo brands' photos served from the production site", () => {
+    expect(getIsAllowedProxySource({ sourceUrl: "https://flockto.email/demo-brands/allbirds/lifestyle-cruiser.jpg", convexUrl })).toBe(true);
+  });
+
   it.each([
     ["another host", "https://example.com/api/storage/abc"],
+    ["another path on the production site", "https://flockto.email/api/render"],
+    ["a demo path that climbs out of the folder", "https://flockto.email/demo-brands/../api/render"],
+    ["the demo folder on another host", "https://example.com/demo-brands/allbirds/a.jpg"],
     ["another Convex deployment", "https://nautical-dove-564.convex.cloud/api/storage/abc"],
     ["a non-storage path on the Convex host", "https://savory-bass-839.convex.cloud/api/query"],
     ["plain http", "http://savory-bass-839.convex.cloud/api/storage/abc"],

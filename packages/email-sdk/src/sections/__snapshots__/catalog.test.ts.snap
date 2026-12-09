@@ -2535,7 +2535,7 @@ exports[`template letter > renders default-params HTML that matches its snapshot
                                     <img
                                       alt="Portrait of the author"
                                       src="https://placehold.co/400x400.png"
-                                      style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;margin-left:0;margin-right:auto;border-radius:70px 70px 0px 0px"
+                                      style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1;object-fit:cover;margin-left:0;margin-right:auto;border-radius:50%"
                                       width="140" />
                                   </td>
                                 </tr>

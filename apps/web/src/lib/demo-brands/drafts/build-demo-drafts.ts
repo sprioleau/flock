@@ -813,8 +813,9 @@ function buildHeroLaunch(context: DraftContext, seed: string): DemoDraft {
 */
 
 /*
-  The scene photo with the tallest shape, for a shaped cut: an arch wants a
-  portrait, and a landscape photo cut to an arch squashes into a lozenge.
+  The scene photo with the tallest shape, for a shaped cut. The arch is
+  cropped to 4:5 automatically (render/shape-crop in the SDK), so the
+  tallest photo is the one that loses the least to that crop.
 */
 function pickTallestScene(context: DraftContext): DemoBrandImage | undefined {
   const scenes = context.pickImages(["lifestyle", "hero"], { count: 8 });

@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { PRODUCTION_SITE_ORIGIN } from "../site-origin";
 import { PROXY_CROP_PRESETS, type ProxyCropPreset } from "../image-crop/geometry";
 
 /*
@@ -156,10 +157,18 @@ export function getImageProxyTransform(params: ImageProxyParams): ImageProxyTran
 
 /*
   Sources the proxy will fetch: files in this deployment's Convex storage,
+  and the demo brands' photos that the production site serves from
+  public/demo-brands (so a demo draft's shaped photos can be cropped),
   nothing else. Outside images are copied into storage before they are
   signed, so a leaked secret still cannot turn the route into a fetcher for
   arbitrary hosts.
 */
+const DEMO_BRAND_ASSET_PATH_PREFIX = "/demo-brands/";
+
+function getIsDemoBrandAsset(source: URL): boolean {
+  return source.origin === PRODUCTION_SITE_ORIGIN && source.pathname.startsWith(DEMO_BRAND_ASSET_PATH_PREFIX);
+}
+
 export function getIsAllowedProxySource({
   sourceUrl,
   convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL,
@@ -167,22 +176,26 @@ export function getIsAllowedProxySource({
   sourceUrl: string;
   convexUrl?: string;
 }): boolean {
+  let source: URL;
+  try {
+    source = new URL(sourceUrl);
+  } catch {
+    return false;
+  }
+  if (source.protocol !== "https:" || source.username !== "" || source.password !== "") {
+    return false;
+  }
+  if (getIsDemoBrandAsset(source)) {
+    return true;
+  }
   if (convexUrl === undefined || convexUrl.length === 0) {
     return false;
   }
-  let source: URL;
   let convex: URL;
   try {
-    source = new URL(sourceUrl);
     convex = new URL(convexUrl);
   } catch {
     return false;
   }
-  return (
-    source.protocol === "https:" &&
-    source.username === "" &&
-    source.password === "" &&
-    source.host === convex.host &&
-    source.pathname.startsWith("/api/storage/")
-  );
+  return source.host === convex.host && source.pathname.startsWith("/api/storage/");
 }

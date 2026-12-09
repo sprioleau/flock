@@ -392,14 +392,10 @@ export function isFullCrop(fractions: CropFractions): boolean {
 }
 
 /*
-  The crop record that still applies to an image block, or null. A record
-  whose cropped file is no longer the block's image is stale (something
-  swapped the image) and is ignored.
+  The crop record that still applies to an image block lives in the SDK,
+  which also needs it to decide when a shaped image gets an automatic crop.
 */
-export function getActiveImageCrop(properties: { src: string; crop?: ImageCrop }): ImageCrop | null {
-  const { crop } = properties;
-  return crop !== undefined && crop.croppedSrc === properties.src ? crop : null;
-}
+export { getActiveImageCrop } from "@flock/email-sdk";
 
 /*
   The ratio preset a crop exactly matches, or null. A preset is the largest

@@ -12,6 +12,13 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.7.1 (2026-12-09)
+
+Shaped images keep their shape. Every 1.7 call still works.
+
+- `export_email_html`, `send_test_email` and previews: an image with the circle shape is cropped to its centred square, and an arch (`arch-top`, `arch-bottom`) to a centred 4:5 portrait, so a circle on a portrait photo is round instead of an egg. A crop the user saved in the editor always wins, pills and unshaped images are untouched, and the stored draft keeps its original image.
+- `letter` template: the portrait is now a circle (it was an arch).
+
 ## 1.7.0 (2026-12-09)
 
 Sections gain theme-level surface and spacing roles. Every 1.6 call still works.

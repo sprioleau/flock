@@ -11,14 +11,14 @@ import {
 import { defineSectionTemplate } from "../types";
 
 /*
-  `letter` — a personal note from a named person: a portrait cut to an arch,
-  the note in left-aligned body text, then a signature line (name in bold,
-  role as tracked caps). No button: a letter that ends in a sales pitch stops
+  `letter` — a personal note from a named person: a round portrait, the
+  note in left-aligned body text, then a signature line (name in bold, role
+  as tracked caps). No button: a letter that ends in a sales pitch stops
   reading as a letter. An optional sign-off link stays a quiet text link.
 
-  An arch rather than a circle because email cannot crop: a circle on a
-  portrait photo renders as an egg, while an arch suits any portrait and
-  turns a square into a dome.
+  The circle shape gets a centred square crop automatically wherever the
+  email is shown (render/shape-crop), so a portrait photo stays round
+  instead of turning into an egg.
 */
 
 export const letterParamsSchema = z
@@ -74,7 +74,7 @@ export const letterTemplate = defineSectionTemplate({
   name: "Letter",
   category: "content",
   useWhen:
-    "Speak personally with a note from a named person: an arch-cut portrait, a few short paragraphs in their voice and a signature, with no button.",
+    "Speak personally with a note from a named person: a round portrait, a few short paragraphs in their voice and a signature, with no button.",
   paramsSchema: letterParamsSchema,
   /*
     A signed note is words attributed to a person, the same risk as a testimonial: both must be real.
@@ -94,7 +94,7 @@ export const letterTemplate = defineSectionTemplate({
       alt: params.imageAlt,
       width: 140,
       align: "left",
-      shape: "arch-top",
+      shape: "circle",
     });
     /*
       One text block per paragraph: paragraphs inside a block carry no

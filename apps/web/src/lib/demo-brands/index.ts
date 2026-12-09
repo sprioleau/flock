@@ -1,5 +1,6 @@
 import { buildDemoDrafts } from "./drafts/build-demo-drafts";
 import type { BrandKit } from "@/lib/brand-kit";
+import { PRODUCTION_SITE_ORIGIN } from "@/lib/site-origin";
 import { buildDemoBrandKitForOrigin, DEMO_BRAND_KITS } from "./kits";
 
 /*
@@ -31,7 +32,7 @@ export function findDemoBrand(slug: string): DemoBrand | undefined {
   A new or replaced asset under public/demo-brands only shows up here once it
   has been deployed to production.
 */
-export const DEMO_BRAND_ASSET_ORIGIN = "https://flockto.email";
+export const DEMO_BRAND_ASSET_ORIGIN = PRODUCTION_SITE_ORIGIN;
 
 export function buildDemoBrandDrafts(brand: DemoBrand) {
   return buildDemoDrafts(brand, { assetOrigin: DEMO_BRAND_ASSET_ORIGIN });

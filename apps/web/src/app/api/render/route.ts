@@ -4,6 +4,7 @@ import {
   renderToHTML,
   renderToPlainText,
 } from "@flock/email-sdk";
+import { applyShapeCropsForDelivery } from "@/lib/image-proxy/shape-crops";
 import type { RenderResponseBody } from "./contract";
 
 /*
@@ -19,6 +20,9 @@ import type { RenderResponseBody } from "./contract";
   All three come back together on purpose: the preview dialog shows them as
   three tabs of the same email, so producing them from one document read makes
   tab switching instant and keeps the tabs from ever disagreeing.
+
+  This is the HTML people copy out, so shaped images get their automatic
+  crop here (lib/image-proxy/shape-crops).
 */
 export async function POST(request: Request): Promise<Response> {
   let payload: unknown;
@@ -59,10 +63,11 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
+  const document = applyShapeCropsForDelivery({ document: parsed.data, origin: new URL(request.url).origin });
   const [html, prettyHtml, plainText] = await Promise.all([
-    renderToHTML(parsed.data),
-    renderToHTML(parsed.data, { isPretty: true }),
-    renderToPlainText(parsed.data),
+    renderToHTML(document),
+    renderToHTML(document, { isPretty: true }),
+    renderToPlainText(document),
   ]);
   return Response.json({ html, prettyHtml, plainText } satisfies RenderResponseBody);
 }

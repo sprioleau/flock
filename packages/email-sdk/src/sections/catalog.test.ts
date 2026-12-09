@@ -831,14 +831,14 @@ describe("chrome the caller did not supply is left out, not invented", () => {
     expect(headline.type === "text" && JSON.stringify(headline.properties.text)).toContain('"fontSize":"52px"');
   });
 
-  it("letter: cuts the portrait to an arch, keeps each paragraph apart, and has no button", () => {
+  it("letter: cuts the portrait to a circle, keeps each paragraph apart, and has no button", () => {
     const built = buildFrom("letter", {
       note: "First thought.\n\nSecond thought.",
       signatureName: "Sam Park",
       signatureRole: "Founder",
     });
     const portrait = built.children.find((block) => block.type === "image");
-    expect(portrait?.type === "image" && portrait.properties.shape).toBe("arch-top");
+    expect(portrait?.type === "image" && portrait.properties.shape).toBe("circle");
     const texts = built.children.filter((block) => block.type === "text");
     expect(texts.slice(0, 2).map((block) => JSON.stringify(block.properties))).toEqual([
       expect.stringContaining("First thought."),

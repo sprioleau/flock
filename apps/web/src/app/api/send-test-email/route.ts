@@ -261,7 +261,13 @@ export async function POST(request: Request): Promise<Response> {
     }),
   );
 
-  const outcome = await sendTestEmailWithResend({ doc: document, to, subject, previewText });
+  const outcome = await sendTestEmailWithResend({
+    doc: document,
+    to,
+    subject,
+    previewText,
+    imageProxyOrigin: new URL(request.url).origin,
+  });
   if (!outcome.isSent) {
     /*
       invalid_recipient is the caller's input (400). not_configured is this
