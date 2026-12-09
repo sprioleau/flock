@@ -31,22 +31,28 @@ export const DEFAULT_GEMINI_MODEL_ID = "gemini-3.5-flash-lite";
   OpenRouter exists here as the pressure valve for Gemini's ~20-requests/DAY
   free tier (see lib/chat-provider.ts), so the default has to be free too.
 
-  Verified 2026-08-04 against the public catalog at
+  Verified 2026-12-09 against the public catalog at
   https://openrouter.ai/api/v1/models (no key required — re-check with
   `curl -s https://openrouter.ai/api/v1/models`):
 
-  - listed as "OpenAI: gpt-oss-20b (free)"
+  - listed as "NVIDIA: Nemotron 3 Ultra (free)"
   - pricing.prompt "0", pricing.completion "0" — genuinely free tier
-  - context_length 131072
-  - supported_parameters includes BOTH "tools" and "tool_choice" — the
-    property that actually matters, since this pipeline is tool-driven and a
-    model without tool-calling would fail every turn rather than degrade
+  - context_length 1000000
+  - supported_parameters includes "tools" — the property that actually
+    matters, since this pipeline is tool-driven and a model without
+    tool-calling would fail every turn rather than degrade
 
-  NOT verified: that it completes a real tool-calling turn against THIS
-  pipeline's toolset. Every prompt and eval here was tuned against Gemini,
-  which is why Gemini remains DEFAULT_CHAT_PROVIDER_ID.
+  Verified against THIS pipeline: on the agent benchmark (6 tasks, both the
+  single-pass and skills variants) it completed 11 of 12 tool-calling turns.
+  Every prompt here was still tuned against Gemini, which is why Gemini
+  remains DEFAULT_CHAT_PROVIDER_ID.
+
+  History: the previous default, "openai/gpt-oss-20b:free", was retired by
+  OpenRouter (it now returns 404 "unavailable for free"). Free models come
+  and go; when this one does, pick another free model with tool support from
+  the catalog.
 */
-export const DEFAULT_OPENROUTER_MODEL_ID = "openai/gpt-oss-20b:free";
+export const DEFAULT_OPENROUTER_MODEL_ID = "nvidia/nemotron-3-ultra-550b-a55b:free";
 
 /*
   Model id reported in logs when the deterministic mock model is used.
