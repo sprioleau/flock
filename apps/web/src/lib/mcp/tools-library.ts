@@ -430,14 +430,14 @@ export const registerLibraryTools: RegisterTools = ({ server, caller, origin }) 
       title: "Rename an email",
       description: "Rename an email (the canvas that holds its drafts). Get the email id from list_emails.",
       inputSchema: z.object({
-        canvasId: z.string().min(1).describe("The email id from list_emails."),
+        emailId: z.string().min(1).describe("The email id from list_emails or create_email_drafts."),
         name: z.string().min(1).max(MAX_NAME_LENGTH),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ canvasId, name }) => {
+    async ({ emailId, name }) => {
       try {
-        const result = await renameEmail({ caller, canvasId, name });
+        const result = await renameEmail({ caller, canvasId: emailId, name });
         const summary = `Renamed the email "${result.previousName}" to "${result.name}".`;
         return { content: [{ type: "text", text: summary }], structuredContent: { summary, ...result } };
       } catch (error) {
@@ -554,24 +554,24 @@ export const registerLibraryTools: RegisterTools = ({ server, caller, origin }) 
       description:
         "Permanently delete an email with all of its drafts and history. This cannot be undone. Two steps: the first call deletes nothing and returns confirmation_required with a preview and a confirmationId; show it to the person, then call again with the same arguments and that confirmationId.",
       inputSchema: z.object({
-        canvasId: z.string().min(1).describe("The email id from list_emails."),
+        emailId: z.string().min(1).describe("The email id from list_emails or create_email_drafts."),
         confirmationId: confirmationIdSchema,
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
-    async ({ canvasId, confirmationId }) => {
+    async ({ emailId, confirmationId }) => {
       try {
         const pending = await requireConfirmation({
           caller,
           tool: "delete_email",
-          args: { canvasId },
+          args: { emailId },
           confirmationId,
-          describe: () => describeEmailDeletion({ caller, canvasId }),
+          describe: () => describeEmailDeletion({ caller, canvasId: emailId }),
         });
         if (pending !== null) {
           return pending;
         }
-        const result = await deleteEmail({ caller, canvasId });
+        const result = await deleteEmail({ caller, canvasId: emailId });
         const summary = result.isComplete
           ? `Deleted the email "${result.name}" and ${pluralize(result.deletedDraftCount, "draft")}.`
           : `Deleting the email "${result.name}" is under way: ${pluralize(result.deletedDraftCount, "draft")} removed so far and Flock is finishing the rest.`;

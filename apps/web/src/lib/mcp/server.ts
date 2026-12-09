@@ -229,7 +229,7 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
             const content: CallToolResult["content"] = [
               {
                 type: "text",
-                text: `Created ${created.drafts.length} draft${created.drafts.length === 1 ? "" : "s"} in "${emailName}".${
+                text: `Created ${created.drafts.length} draft${created.drafts.length === 1 ? "" : "s"} in "${emailName}" (email id ${created.canvasId}).${
                   created.notes.length > 0 ? `\n${created.notes.join("\n")}` : ""
                 }`,
               },
@@ -238,6 +238,7 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
             return {
               content,
               structuredContent: {
+                emailId: created.canvasId,
                 canvasId: created.canvasId,
                 notes: created.notes,
                 drafts: created.drafts.map((draft) => ({

@@ -169,7 +169,7 @@ function registerTools(data: FakeData) {
 describe("delete_email confirmation", () => {
   it("previews first without deleting, then deletes exactly once with the id", async () => {
     const { call, mutations } = registerTools(mine);
-    const preview = await call("delete_email", { canvasId: "c_new" });
+    const preview = await call("delete_email", { emailId: "c_new" });
     expect(preview.isError).toBeUndefined();
     expect(preview.structuredContent).toMatchObject({ status: "confirmation_required" });
     expect(preview.structuredContent.description).toContain("Spring launch");
@@ -177,12 +177,12 @@ describe("delete_email confirmation", () => {
     expect(mutations).toEqual([]);
 
     const confirmationId = preview.structuredContent.confirmationId as string;
-    const done = await call("delete_email", { canvasId: "c_new", confirmationId });
+    const done = await call("delete_email", { emailId: "c_new", confirmationId });
     expect(done.isError).toBeUndefined();
     expect(mutations).toHaveLength(1);
     expect(mutations[0]).toMatchObject({ name: "deleteCanvas", args: { canvasId: "c_new" } });
 
-    const reused = await call("delete_email", { canvasId: "c_new", confirmationId });
+    const reused = await call("delete_email", { emailId: "c_new", confirmationId });
     expect(reused.isError).toBe(true);
     expect(reused.structuredContent).toMatchObject({ error: { code: "CONFIRMATION_EXPIRED" } });
     expect(mutations).toHaveLength(1);
@@ -190,16 +190,16 @@ describe("delete_email confirmation", () => {
 
   it("refuses an id issued for a different email", async () => {
     const { call, mutations } = registerTools(mine);
-    const preview = await call("delete_email", { canvasId: "c_new" });
+    const preview = await call("delete_email", { emailId: "c_new" });
     const confirmationId = preview.structuredContent.confirmationId as string;
-    const result = await call("delete_email", { canvasId: "c_old", confirmationId });
+    const result = await call("delete_email", { emailId: "c_old", confirmationId });
     expect(result.structuredContent).toMatchObject({ error: { code: "CONFIRMATION_EXPIRED" } });
     expect(mutations).toEqual([]);
   });
 
   it("does not issue a confirmation for someone else's email", async () => {
     const { call } = registerTools(mine);
-    const result = await call("delete_email", { canvasId: "c_theirs" });
+    const result = await call("delete_email", { emailId: "c_theirs" });
     expect(result.structuredContent).toMatchObject({ error: { code: "NOT_FOUND" } });
   });
 });
