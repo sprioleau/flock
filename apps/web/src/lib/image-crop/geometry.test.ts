@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  findMatchingCropPreset,
   fitRatioAround,
   fitRatioWithin,
   getActiveImageCrop,
+  getFullCropRect,
   isFullCrop,
   moveCropRect,
   resizeCropRect,
@@ -153,5 +155,20 @@ describe("saved crop records", () => {
     const crop = { originalSrc: "https://a/full.png", croppedSrc: "https://a/cut.png", x: 0, y: 0, width: 0.5, height: 1 };
     expect(getActiveImageCrop({ src: "https://a/cut.png", crop })).toBe(crop);
     expect(getActiveImageCrop({ src: "https://a/new.png", crop })).toBeNull();
+  });
+});
+
+describe("findMatchingCropPreset", () => {
+  const image = { width: 1600, height: 900 };
+
+  it("names the preset when the crop is that ratio's largest centered region", () => {
+    const square = toCropFractions({ rect: fitRatioWithin({ within: getFullCropRect(image), ratio: 1 }), image });
+    expect(findMatchingCropPreset({ fractions: square, image })).toBe("1:1");
+  });
+
+  it("stops being a preset once the box is moved by hand", () => {
+    const square = fitRatioWithin({ within: getFullCropRect(image), ratio: 1 });
+    const moved = toCropFractions({ rect: { ...square, x: square.x - 100 }, image });
+    expect(findMatchingCropPreset({ fractions: moved, image })).toBeNull();
   });
 });

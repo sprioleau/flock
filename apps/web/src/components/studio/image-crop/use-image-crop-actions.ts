@@ -9,6 +9,7 @@ import {
   requestImageCrop,
 } from "@/lib/image-crop/crop-image-client";
 import {
+  findMatchingCropPreset,
   fitRatioWithin,
   fromCropFractions,
   getActiveImageCrop,
@@ -59,10 +60,12 @@ export function useImageCropActions(block: ImageBlock) {
     async ({
       originalSrc,
       fractions,
+      image,
       extraProperties = {},
     }: {
       originalSrc: string;
       fractions: CropFractions;
+      image: { width: number; height: number };
       extraProperties?: Partial<ImageBlock["properties"]>;
     }): Promise<string | null> => {
       if (isFullCrop(fractions)) {
@@ -72,7 +75,12 @@ export function useImageCropActions(block: ImageBlock) {
       if (sessionId === null) {
         return NOT_LOADED_MESSAGE;
       }
-      const result = await requestImageCrop({ sessionId, url: originalSrc, crop: fractions });
+      const result = await requestImageCrop({
+        sessionId,
+        url: originalSrc,
+        crop: fractions,
+        preset: findMatchingCropPreset({ fractions, image }),
+      });
       if (!result.isOk) {
         return result.message;
       }
@@ -137,7 +145,7 @@ export function useImageCropActions(block: ImageBlock) {
       return;
     }
     store.updateSession({ isSaving: true });
-    const errorMessage = await saveCrop({ originalSrc: session.originalSrc, fractions });
+    const errorMessage = await saveCrop({ originalSrc: session.originalSrc, fractions, image: session.image });
     if (errorMessage !== null) {
       useImageCropStore.getState().updateSession({ isSaving: false });
       useImageCropStore.getState().setStatus({ kind: "error", ...target, message: errorMessage });
@@ -200,6 +208,7 @@ export function useImageCropActions(block: ImageBlock) {
     const errorMessage = await saveCrop({
       originalSrc,
       fractions: toCropFractions({ rect: square, image: original }),
+      image: original,
       extraProperties: { shape: "circle" },
     });
     useImageCropStore
