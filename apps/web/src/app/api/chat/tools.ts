@@ -28,8 +28,8 @@ import {
 } from "@/lib/chat-contract";
 import { createPageClassifier } from "@/lib/content-ingestion/classify-page-model";
 import { ingestPage } from "@/lib/content-ingestion/ingest-page";
-import { generateAndStoreImage } from "../generate-image/generation";
 import { createPersonaForSession } from "./create-persona";
+import { fulfillGenerateImageCommand, type ChargeImageCredits } from "./generate-image-command";
 import { ASSET_KIND_LABELS, listSessionAssets } from "./list-assets";
 import { toModelInputSchema } from "./model-schema";
 import { chatActionRegistry } from "./registry";
@@ -102,6 +102,10 @@ export interface BuildChatToolsInput {
   */
   isUsingMockModel: boolean;
   brandGenerationContext?: BrandGenerationContext | null;
+  /*
+    Bills one generateImage call before the model runs. Absent means unbilled.
+  */
+  chargeImageCredits?: ChargeImageCredits;
 }
 
 export interface BuiltChatTools {
@@ -366,6 +370,7 @@ export function buildChatTools({
   sessionId,
   isUsingMockModel,
   brandGenerationContext = null,
+  chargeImageCredits,
 }: BuildChatToolsInput): BuiltChatTools {
   const tools: ToolSet = {};
   const schemaOnlyTools: ToolSet = {};
@@ -506,27 +511,14 @@ export function buildChatTools({
             base64 never reaches the stream, the op log, or Convex.
           */
           if (command.type === "generateImage") {
-            const targetBlock = doc[command.blockId];
-            if (targetBlock === undefined || targetBlock.type !== "image") {
-              /*
-                Retryable: the model sees this on the next step and can
-                re-target an existing image block (or add one first).
-              */
-              throw new Error(
-                `Block "${command.blockId}" is not an image block in the current document — call generateImage with the id of an existing image block.`,
-              );
-            }
-            const outcome = await generateAndStoreImage({
-              prompt: command.prompt,
+            command = await fulfillGenerateImageCommand({
+              command,
+              doc,
               sessionId,
+              isUsingMockModel,
               brandGenerationContext,
+              ...(chargeImageCredits === undefined ? {} : { chargeImageCredits }),
             });
-            if (!outcome.isOk) {
-              throw new Error(
-                `The image for ${command.blockId} wasn't generated: ${outcome.message}`,
-              );
-            }
-            command = { ...command, src: outcome.src, alt: outcome.alt };
           }
           /*
             createPersona is fulfilled HERE too (agent-parity actions): the

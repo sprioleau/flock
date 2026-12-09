@@ -1,18 +1,21 @@
-import { google } from "@ai-sdk/google";
-import { generateImage } from "ai";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { fetchAuthMutation, fetchAuthQuery } from "@/lib/auth/auth-server";
 import { createTraceId, logFailure, logRecord, summarizeError } from "@/lib/observability/log";
+import { logModelCall, logModelFailure, type ModelTelemetryContext } from "@/lib/observability/model-telemetry";
 import {
-  logModelCall,
-  logModelFailure,
-  type ModelTelemetryContext,
-} from "@/lib/observability/model-telemetry";
+  buildCloudflareImageForm,
+  CLOUDFLARE_IMAGE_MODEL_ID,
+  generateCloudflareImage,
+  prepareReferenceImage,
+  readCloudflareImageConfig,
+} from "@/lib/flows/cloudflare-image";
+import { withNoTextInImage, withoutBrandName } from "@/lib/flows/image-prompt";
 import {
-  GEMINI_IMAGE_MODEL_ID,
-  IMAGE_GENERATION_MAX_RETRIES,
-  MOCK_IMAGE_MODEL_ENV_VAR,
+  DEFAULT_IMAGE_ASPECT_RATIO,
+  IMAGE_SIZE_BY_ASPECT_RATIO,
+  MAX_IMAGES_PER_GENERATION,
+  MAX_REFERENCE_IMAGES_PER_GENERATION,
   MOCK_IMAGE_MODEL_ID,
   type ImageAspectRatio,
 } from "./constants";
@@ -21,11 +24,14 @@ import { buildBrandedImagePrompt } from "@/lib/brand-image-prompt";
 import type { BrandGenerationContext } from "@/lib/brand-generation-context";
 
 /*
-  AI image generation for image blocks — the server-only core shared by the
-  /api/generate-image route (human path: the panel renders the returned base64
-  as an INSTANT data-URI preview, then uploads in the background) and the
-  /api/chat generateImage executor (agent path: generate + store server-side,
-  no ephemeral phase, then the client commits the property op).
+  AI image generation for image blocks: the server-only core shared by the
+  /api/generate-image route (the panel's Generate button, one to three
+  images at once) and the /api/chat generateImage executor (the agent path).
+
+  Both run on the model Flows uses, FLUX.2 klein on Cloudflare Workers AI,
+  with optional reference images. Every result is stored in Convex and
+  registered in the session's library before its https URL goes back to the
+  caller.
 
   Follows the send-test-email.ts module conventions: outcome unions instead of
   throws, raw provider errors stay in the server log, callers get one clean
@@ -83,10 +89,7 @@ export function base64ToUint8Array(base64: string): Uint8Array {
   ---------------------------------------------------------------------------
 */
 
-export type GenerateImageFailureReason =
-  | "not_configured"
-  | "no_quota"
-  | "generation_failed";
+export type GenerateImageFailureReason = "invalid_reference" | "generation_failed";
 
 export type GenerateEmailImageOutcome =
   | {
@@ -102,36 +105,63 @@ export type GenerateEmailImageOutcome =
   | { isGenerated: false; reason: GenerateImageFailureReason; message: string };
 
 /*
-  Map a provider error to one clean human sentence (raw error stays in the log).
+  True when a generation will be served by the deterministic mock: the
+  caller asked for it (x-flock-mock), or no Cloudflare credentials exist.
+  Mock runs cost no credits.
 */
-function toFriendlyGenerationFailureMessage(error: unknown): {
-  reason: GenerateImageFailureReason;
-  message: string;
-} {
-  const errorText = error instanceof Error ? error.message : String(error);
-  if (/quota|RESOURCE_EXHAUSTED|rate.?limit|429/i.test(errorText)) {
-    return {
-      reason: "no_quota",
-      message:
-        "the image service has no quota for this server's API key — image models need a billing-enabled Gemini key.",
-    };
+export function isImageGenerationMocked({
+  isMockForced = false,
+  env = process.env,
+}: {
+  isMockForced?: boolean;
+  env?: Record<string, string | undefined>;
+}): boolean {
+  return isMockForced || readCloudflareImageConfig(env) === null;
+}
+
+/*
+  The prompt the model sees: the person's words, the brand's look when a
+  brand is known (its name dropped, since the model's safety check flags
+  painted trademarks), and the no-text rule Flows uses.
+*/
+export function buildImageModelPrompt({
+  prompt,
+  brandGenerationContext,
+}: {
+  prompt: string;
+  brandGenerationContext: BrandGenerationContext | null;
+}): string {
+  return withNoTextInImage(
+    withoutBrandName({
+      prompt: buildBrandedImagePrompt({ prompt, context: brandGenerationContext }),
+      brandName: brandGenerationContext?.brandName ?? null,
+    }),
+  );
+}
+
+export type PrepareReferenceImagesOutcome =
+  | { isPrepared: true; images: Blob[] }
+  | { isPrepared: false; message: string };
+
+/*
+  Download and shrink every reference image once, so a three-image run does
+  not fetch them three times.
+*/
+export async function prepareReferenceImages({
+  urls,
+  fetchImpl = fetch,
+}: {
+  urls: readonly string[];
+  fetchImpl?: typeof fetch;
+}): Promise<PrepareReferenceImagesOutcome> {
+  try {
+    const images = await Promise.all(
+      urls.slice(0, MAX_REFERENCE_IMAGES_PER_GENERATION).map((url) => prepareReferenceImage({ url, fetchImpl })),
+    );
+    return { isPrepared: true, images };
+  } catch {
+    return { isPrepared: false, message: "One of the reference images couldn't be read. Remove it and try again." };
   }
-  if (/safety|blocked|prohibited/i.test(errorText)) {
-    return {
-      reason: "generation_failed",
-      message: "the image service declined this prompt — try rephrasing it.",
-    };
-  }
-  if (/fetch|network|ENOTFOUND|ECONN|timeout/i.test(errorText)) {
-    return {
-      reason: "generation_failed",
-      message: "the image service couldn't be reached from this server.",
-    };
-  }
-  return {
-    reason: "generation_failed",
-    message: "the image service returned an unexpected error.",
-  };
 }
 
 export interface GenerateEmailImageInput {
@@ -139,13 +169,22 @@ export interface GenerateEmailImageInput {
   brandGenerationContext?: BrandGenerationContext | null;
   aspectRatio?: ImageAspectRatio;
   /*
+    Already prepared by prepareReferenceImages. Ignored by the mock.
+  */
+  referenceImages?: Blob[];
+  /*
     Force the deterministic mock (route: x-flock-mock header).
   */
   isMockForced?: boolean;
   /*
+    Varies the mock's colors between images of one run.
+  */
+  variation?: number;
+  /*
     Env source, overridable in tests.
   */
   env?: Record<string, string | undefined>;
+  fetchImpl?: typeof fetch;
 }
 
 /*
@@ -154,16 +193,18 @@ export interface GenerateEmailImageInput {
 export async function generateEmailImage({
   prompt,
   brandGenerationContext = null,
-  aspectRatio,
+  aspectRatio = DEFAULT_IMAGE_ASPECT_RATIO,
+  referenceImages = [],
   isMockForced = false,
+  variation = 0,
   env = process.env,
+  fetchImpl = fetch,
 }: GenerateEmailImageInput): Promise<GenerateEmailImageOutcome> {
-  const brandedPrompt = buildBrandedImagePrompt({ prompt, context: brandGenerationContext });
+  const modelPrompt = buildImageModelPrompt({ prompt, brandGenerationContext });
   const startMs = performance.now();
-  const hasGoogleApiKey = Boolean(env.GOOGLE_GENERATIVE_AI_API_KEY);
-  const isUsingMock =
-    isMockForced || env[MOCK_IMAGE_MODEL_ENV_VAR] === "1" || !hasGoogleApiKey;
-  const modelId = isUsingMock ? MOCK_IMAGE_MODEL_ID : GEMINI_IMAGE_MODEL_ID;
+  const config = readCloudflareImageConfig(env);
+  const isUsingMock = isMockForced || config === null;
+  const modelId = isUsingMock ? MOCK_IMAGE_MODEL_ID : CLOUDFLARE_IMAGE_MODEL_ID;
   const alt = deriveImageAltFromPrompt(prompt);
   const traceId = createTraceId();
   const telemetryContext: ModelTelemetryContext = {
@@ -172,7 +213,7 @@ export async function generateEmailImage({
     isMock: isUsingMock,
   };
 
-  const logRequest = (details: { isOk: boolean; outputBytes?: number; reason?: string }) => {
+  function logRequest(details: { isOk: boolean; outputBytes?: number; reason?: string }) {
     logRecord({
       tag: "flock.image.request",
       traceId,
@@ -182,64 +223,51 @@ export async function generateEmailImage({
       /*
         The prompt LENGTH, never the prompt — prompts are user content.
       */
-      promptChars: brandedPrompt.length,
-      ...(aspectRatio === undefined ? {} : { aspectRatio }),
+      promptChars: modelPrompt.length,
+      referenceImageCount: referenceImages.length,
+      aspectRatio,
       ...details,
     });
-  };
+  }
 
-  if (isUsingMock) {
-    const mockImage = createMockImagePng({ prompt: brandedPrompt, ...(aspectRatio === undefined ? {} : { aspectRatio }) });
+  if (isUsingMock || config === null) {
+    const mockImage = createMockImagePng({
+      prompt: variation === 0 ? modelPrompt : `${modelPrompt} #${variation + 1}`,
+      aspectRatio,
+    });
     logRequest({ isOk: true, outputBytes: Math.round(mockImage.base64.length * 0.75) });
-    return {
-      isGenerated: true,
-      base64: mockImage.base64,
-      mimeType: mockImage.mimeType,
-      alt,
-      modelId,
-    };
+    return { isGenerated: true, base64: mockImage.base64, mimeType: mockImage.mimeType, alt, modelId };
   }
 
   const providerCallStartMs = performance.now();
-  try {
-    const { image } = await generateImage({
-      model: google.image(GEMINI_IMAGE_MODEL_ID),
-      prompt: brandedPrompt,
-      ...(aspectRatio === undefined ? {} : { aspectRatio }),
-      maxRetries: IMAGE_GENERATION_MAX_RETRIES,
-    });
-    /*
-      generateImage is NOT one of the AI SDK's telemetry-instrumented
-      operations (no `telemetry` option, no lifecycle callbacks), so this path
-      emits the shared flock.model.call record by hand.
-    */
-    logModelCall(telemetryContext, {
-      provider: "google",
-      modelId,
-      latencyMs: performance.now() - providerCallStartMs,
-    });
-    logRequest({ isOk: true, outputBytes: Math.round(image.base64.length * 0.75) });
-    return {
-      isGenerated: true,
-      base64: image.base64,
-      mimeType: image.mediaType,
-      alt,
-      modelId,
-    };
-  } catch (error) {
-    /*
-      Raw provider error: server log only — never the user-facing outcome.
-    */
+  const outcome = await generateCloudflareImage({
+    config,
+    form: buildCloudflareImageForm({
+      prompt: modelPrompt,
+      referenceImages,
+      size: IMAGE_SIZE_BY_ASPECT_RATIO[aspectRatio],
+    }),
+    fetchImpl,
+  }).catch((error: unknown) => {
     logModelFailure(telemetryContext, error);
-    const failure = toFriendlyGenerationFailureMessage(error);
-    logRequest({ isOk: false, reason: failure.reason });
-    return { isGenerated: false, ...failure };
+    return { isGenerated: false as const, message: "The image service couldn't be reached." };
+  });
+  if (!outcome.isGenerated) {
+    logRequest({ isOk: false, reason: outcome.message });
+    return { isGenerated: false, reason: "generation_failed", message: outcome.message };
   }
+  logModelCall(telemetryContext, {
+    provider: "cloudflare",
+    modelId,
+    latencyMs: performance.now() - providerCallStartMs,
+  });
+  logRequest({ isOk: true, outputBytes: Math.round(outcome.base64.length * 0.75) });
+  return { isGenerated: true, base64: outcome.base64, mimeType: outcome.mimeType, alt, modelId };
 }
 
 /*
   ---------------------------------------------------------------------------
-  Storage upload (agent path — the human path uploads client-side)
+  Storage upload
   ---------------------------------------------------------------------------
 */
 
@@ -281,8 +309,7 @@ export interface StoreImageInConvexInput {
   Upload generated image bytes to Convex storage, register them in the
   calling session's asset library (Content Studio Stage S — EVERY successful
   generation registers unconditionally, per binding owner decision), and
-  resolve the serving URL — the server-side mirror of the human path's
-  upload flow. Goes through the AUTHENTICATED helpers (auth-server.ts), not a
+  resolve the serving URL. Goes through the AUTHENTICATED helpers (auth-server.ts), not a
   bare client: `assets.register` is keyed by resolveOwnerId.
 */
 export async function storeImageInConvex({
@@ -348,16 +375,26 @@ export async function storeImageInConvex({
 
 /*
   ---------------------------------------------------------------------------
-  Agent-path convenience: generate + store in one call
+  Generate + store, the shape both callers use
   ---------------------------------------------------------------------------
 */
 
-export type GenerateAndStoreImageOutcome =
-  | { isOk: true; src: string; alt: string }
+export interface GeneratedImage {
+  src: string;
+  alt: string;
+}
+
+export type GenerateAndStoreImagesOutcome =
+  | { isOk: true; images: GeneratedImage[]; failedCount: number }
   | { isOk: false; message: string };
 
-export interface GenerateAndStoreImageInput {
+export interface GenerateAndStoreImagesInput {
   prompt: string;
+  /*
+    One to three. Each image is a separate model call with a fresh seed.
+  */
+  count?: number;
+  referenceImageUrls?: readonly string[];
   /*
     The calling browser's anonymous session id (or null when the request
     carried no session cookie) — the library the generation registers under.
@@ -366,36 +403,73 @@ export interface GenerateAndStoreImageInput {
   aspectRatio?: ImageAspectRatio;
   isMockForced?: boolean;
   brandGenerationContext?: BrandGenerationContext | null;
+  env?: Record<string, string | undefined>;
+  fetchImpl?: typeof fetch;
+  /*
+    Overridable in tests (the real one needs Convex).
+  */
+  storeImage?: typeof storeImageInConvex;
 }
 
 /*
-  The agent executor's one-shot: model → storage + library registration → durable https URL + alt.
+  Model → storage + library registration → durable https URLs + alt, for
+  one to three images in parallel. Succeeds when at least one image lands;
+  failedCount says how many did not.
 */
-export async function generateAndStoreImage({
+export async function generateAndStoreImages({
   prompt,
+  count = 1,
+  referenceImageUrls = [],
   sessionId,
   aspectRatio,
-  isMockForced,
+  isMockForced = false,
   brandGenerationContext = null,
-}: GenerateAndStoreImageInput): Promise<GenerateAndStoreImageOutcome> {
-  const generation = await generateEmailImage({
-    prompt,
-    ...(aspectRatio === undefined ? {} : { aspectRatio }),
-    ...(isMockForced === undefined ? {} : { isMockForced }),
-    brandGenerationContext,
-  });
-  if (!generation.isGenerated) {
-    return { isOk: false, message: generation.message };
+  env = process.env,
+  fetchImpl = fetch,
+  storeImage = storeImageInConvex,
+}: GenerateAndStoreImagesInput): Promise<GenerateAndStoreImagesOutcome> {
+  const imageCount = Math.min(Math.max(1, Math.floor(count)), MAX_IMAGES_PER_GENERATION);
+  const isMocked = isImageGenerationMocked({ isMockForced, env });
+  let referenceImages: Blob[] = [];
+  if (!isMocked && referenceImageUrls.length > 0) {
+    const prepared = await prepareReferenceImages({ urls: referenceImageUrls, fetchImpl });
+    if (!prepared.isPrepared) {
+      return { isOk: false, message: prepared.message };
+    }
+    referenceImages = prepared.images;
   }
-  const storage = await storeImageInConvex({
-    base64: generation.base64,
-    mimeType: generation.mimeType,
-    ...(sessionId === null
-      ? {}
-      : { registration: { sessionId, prompt, alt: generation.alt } }),
-  });
-  if (!storage.isStored) {
-    return { isOk: false, message: storage.message };
+
+  const results = await Promise.all(
+    Array.from({ length: imageCount }, async (_unused, variation): Promise<GeneratedImage | string> => {
+      const generation = await generateEmailImage({
+        prompt,
+        brandGenerationContext,
+        referenceImages,
+        isMockForced,
+        variation,
+        env,
+        fetchImpl,
+        ...(aspectRatio === undefined ? {} : { aspectRatio }),
+      });
+      if (!generation.isGenerated) {
+        return generation.message;
+      }
+      const storage = await storeImage({
+        base64: generation.base64,
+        mimeType: generation.mimeType,
+        ...(sessionId === null ? {} : { registration: { sessionId, prompt, alt: generation.alt } }),
+      });
+      if (!storage.isStored) {
+        return "The image was made but couldn't be saved. Try again.";
+      }
+      return { src: storage.src, alt: generation.alt };
+    }),
+  );
+
+  const images = results.filter((result): result is GeneratedImage => typeof result !== "string");
+  if (images.length === 0) {
+    const firstMessage = results.find((result): result is string => typeof result === "string");
+    return { isOk: false, message: firstMessage ?? "The image didn't finish. Try again." };
   }
-  return { isOk: true, src: storage.src, alt: generation.alt };
+  return { isOk: true, images, failedCount: results.length - images.length };
 }

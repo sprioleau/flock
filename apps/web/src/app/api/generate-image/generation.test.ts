@@ -1,8 +1,13 @@
+import sharp from "sharp";
 import { describe, expect, it } from "vitest";
+import { CLOUDFLARE_IMAGE_MODEL_ID } from "@/lib/flows/cloudflare-image";
+import { NO_TEXT_IN_IMAGE_LINE } from "@/lib/flows/image-prompt";
 import { MOCK_IMAGE_MODEL_ID } from "./constants";
+import { generateImageRequestBodySchema } from "./contract";
 import {
   base64ToUint8Array,
   deriveImageAltFromPrompt,
+  generateAndStoreImages,
   generateEmailImage,
   storeImageInConvex,
 } from "./generation";
@@ -37,36 +42,224 @@ describe("base64ToUint8Array", () => {
   });
 });
 
-describe("generateEmailImage (mock selection — no network in tests)", () => {
-  it("falls back to the deterministic mock when no API key is configured", async () => {
-    const outcome = await generateEmailImage({ prompt: "a sunrise", env: {} });
+const CLOUDFLARE_ENV = { CLOUDFLARE_ACCOUNT_ID: "account", CLOUDFLARE_API_TOKEN: "token" };
+
+/*
+  A PNG's base64 starts with "iVBOR", which is how the model's answer gets
+  its media type.
+*/
+const GENERATED_BASE64 = Buffer.concat([Buffer.from([0x89]), Buffer.from("PNG fake image bytes")]).toString("base64");
+
+type RecordedCall = { url: string; form: FormData | null };
+
+/*
+  Stands in for both hosts a generation talks to: the image model (answers
+  with a base64 image, or with `modelStatus` when set) and the reference
+  image host (answers with a real PNG).
+*/
+async function createFakeFetch({ modelStatuses = [] }: { modelStatuses?: number[] } = {}) {
+  const referencePng = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#336699" } })
+    .png()
+    .toBuffer();
+  const calls: RecordedCall[] = [];
+  let modelCallCount = 0;
+  const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    calls.push({ url, form: init?.body instanceof FormData ? init.body : null });
+    if (url.startsWith("https://api.cloudflare.com/")) {
+      const status = modelStatuses[modelCallCount] ?? 200;
+      modelCallCount += 1;
+      return status === 200
+        ? Response.json({ result: { image: GENERATED_BASE64 } })
+        : Response.json({ errors: [{ code: 1000 }] }, { status });
+    }
+    return new Response(new Uint8Array(referencePng));
+  }) as typeof fetch;
+  return { fetchImpl, calls };
+}
+
+function storeImageStub(): typeof storeImageInConvex {
+  let storedCount = 0;
+  return async () => {
+    storedCount += 1;
+    return { isStored: true, src: `https://files.example/generated-${storedCount}.png` };
+  };
+}
+
+describe("generateEmailImage", () => {
+  it("runs the deterministic mock when no Cloudflare credentials exist", async () => {
+    const { fetchImpl, calls } = await createFakeFetch();
+    const outcome = await generateEmailImage({ prompt: "a sunrise", env: {}, fetchImpl });
     expect(outcome.isGenerated).toBe(true);
     if (!outcome.isGenerated) return;
     expect(outcome.modelId).toBe(MOCK_IMAGE_MODEL_ID);
-    expect(outcome.mimeType).toBe("image/png");
     expect(outcome.alt).toBe("a sunrise");
-    expect(outcome.base64.length).toBeGreaterThan(100);
+    expect(calls).toHaveLength(0);
   });
 
-  it("honors the forced-mock flag even when a key is present", async () => {
+  it("honors the forced-mock flag even when credentials exist", async () => {
+    const { fetchImpl, calls } = await createFakeFetch();
     const outcome = await generateEmailImage({
       prompt: "a sunrise",
       isMockForced: true,
-      env: { GOOGLE_GENERATIVE_AI_API_KEY: "test-key" },
+      env: CLOUDFLARE_ENV,
+      fetchImpl,
     });
-    expect(outcome.isGenerated).toBe(true);
-    if (!outcome.isGenerated) return;
-    expect(outcome.modelId).toBe(MOCK_IMAGE_MODEL_ID);
+    expect(outcome.isGenerated && outcome.modelId).toBe(MOCK_IMAGE_MODEL_ID);
+    expect(calls).toHaveLength(0);
   });
 
-  it("honors the FLOCK_MOCK_IMAGE_MODEL env switch", async () => {
+  it("calls the Flows image model with the email size, the no-text rule and the reference images", async () => {
+    const { fetchImpl, calls } = await createFakeFetch();
     const outcome = await generateEmailImage({
-      prompt: "a sunrise",
-      env: { GOOGLE_GENERATIVE_AI_API_KEY: "test-key", FLOCK_MOCK_IMAGE_MODEL: "1" },
+      prompt: "a red jacket on a snowy ridge",
+      referenceImages: [new Blob(["x"], { type: "image/png" })],
+      env: CLOUDFLARE_ENV,
+      fetchImpl,
     });
     expect(outcome.isGenerated).toBe(true);
     if (!outcome.isGenerated) return;
-    expect(outcome.modelId).toBe(MOCK_IMAGE_MODEL_ID);
+    expect(outcome.modelId).toBe(CLOUDFLARE_IMAGE_MODEL_ID);
+    expect(outcome.mimeType).toBe("image/png");
+    expect(calls).toHaveLength(1);
+    const form = calls[0]!.form!;
+    expect(calls[0]!.url).toContain(CLOUDFLARE_IMAGE_MODEL_ID);
+    expect(form.get("prompt")).toContain("a red jacket on a snowy ridge");
+    expect(form.get("prompt")).toContain(NO_TEXT_IN_IMAGE_LINE);
+    expect(form.get("width")).toBe("1200");
+    expect(form.get("height")).toBe("600");
+    expect(form.has("input_image_0")).toBe(true);
+  });
+
+  it("maps an aspect ratio to the pixel size the model is asked for", async () => {
+    const { fetchImpl, calls } = await createFakeFetch();
+    await generateEmailImage({ prompt: "a square", aspectRatio: "1:1", env: CLOUDFLARE_ENV, fetchImpl });
+    expect(calls[0]!.form!.get("width")).toBe("1024");
+    expect(calls[0]!.form!.get("height")).toBe("1024");
+  });
+
+  it("turns a refused call into one clean sentence", async () => {
+    const { fetchImpl } = await createFakeFetch({ modelStatuses: [429] });
+    const outcome = await generateEmailImage({ prompt: "a sunrise", env: CLOUDFLARE_ENV, fetchImpl });
+    expect(outcome.isGenerated).toBe(false);
+    if (outcome.isGenerated) return;
+    expect(outcome.message).toMatch(/quota/i);
+  });
+});
+
+describe("generateAndStoreImages", () => {
+  it("makes and stores one image per requested count, in order", async () => {
+    const { fetchImpl, calls } = await createFakeFetch();
+    const outcome = await generateAndStoreImages({
+      prompt: "a lighthouse at dusk",
+      count: 3,
+      sessionId: "session_me",
+      env: CLOUDFLARE_ENV,
+      fetchImpl,
+      storeImage: storeImageStub(),
+    });
+    expect(outcome.isOk).toBe(true);
+    if (!outcome.isOk) return;
+    expect(outcome.images.map((image) => image.src)).toHaveLength(3);
+    expect(new Set(outcome.images.map((image) => image.src)).size).toBe(3);
+    expect(outcome.images[0]!.alt).toBe("a lighthouse at dusk");
+    expect(outcome.failedCount).toBe(0);
+    expect(calls.filter((call) => call.url.startsWith("https://api.cloudflare.com/"))).toHaveLength(3);
+  });
+
+  it("downloads each reference image once and sends it with every image of the run", async () => {
+    const { fetchImpl, calls } = await createFakeFetch();
+    await generateAndStoreImages({
+      prompt: "the same sneaker on a beach",
+      count: 2,
+      referenceImageUrls: ["https://files.example/sneaker.png", "https://files.example/style.png"],
+      sessionId: null,
+      env: CLOUDFLARE_ENV,
+      fetchImpl,
+      storeImage: storeImageStub(),
+    });
+    const referenceFetches = calls.filter((call) => call.url.startsWith("https://files.example/"));
+    expect(referenceFetches).toHaveLength(2);
+    const modelForms = calls.filter((call) => call.form !== null).map((call) => call.form!);
+    expect(modelForms).toHaveLength(2);
+    for (const form of modelForms) {
+      expect(form.has("input_image_0")).toBe(true);
+      expect(form.has("input_image_1")).toBe(true);
+      expect(form.has("input_image_2")).toBe(false);
+    }
+  });
+
+  it("refuses a reference image that can't be read before spending a model call", async () => {
+    const { fetchImpl, calls } = await createFakeFetch();
+    const outcome = await generateAndStoreImages({
+      prompt: "a sunrise",
+      referenceImageUrls: ["http://insecure.example/a.png"],
+      sessionId: null,
+      env: CLOUDFLARE_ENV,
+      fetchImpl,
+      storeImage: storeImageStub(),
+    });
+    expect(outcome.isOk).toBe(false);
+    if (outcome.isOk) return;
+    expect(outcome.message).toMatch(/reference image/i);
+    expect(calls.some((call) => call.url.startsWith("https://api.cloudflare.com/"))).toBe(false);
+  });
+
+  it("returns the images that finished and counts the ones that didn't", async () => {
+    const { fetchImpl } = await createFakeFetch({ modelStatuses: [200, 500, 200] });
+    const outcome = await generateAndStoreImages({
+      prompt: "a sunrise",
+      count: 3,
+      sessionId: null,
+      env: CLOUDFLARE_ENV,
+      fetchImpl,
+      storeImage: storeImageStub(),
+    });
+    expect(outcome.isOk).toBe(true);
+    if (!outcome.isOk) return;
+    expect(outcome.images).toHaveLength(2);
+    expect(outcome.failedCount).toBe(1);
+  });
+
+  it("fails with the model's reason when no image finishes", async () => {
+    const { fetchImpl } = await createFakeFetch({ modelStatuses: [400, 400] });
+    const outcome = await generateAndStoreImages({
+      prompt: "a sunrise",
+      count: 2,
+      sessionId: null,
+      env: CLOUDFLARE_ENV,
+      fetchImpl,
+      storeImage: storeImageStub(),
+    });
+    expect(outcome.isOk).toBe(false);
+    if (outcome.isOk) return;
+    expect(outcome.message).toMatch(/declined this prompt/);
+  });
+});
+
+describe("generateImageRequestBodySchema", () => {
+  it("accepts one to three images and up to four https reference images", () => {
+    expect(
+      generateImageRequestBodySchema.safeParse({
+        prompt: "a sunrise",
+        count: 3,
+        referenceImageUrls: ["https://a.example/1.png"],
+      }).success,
+    ).toBe(true);
+    expect(generateImageRequestBodySchema.safeParse({ prompt: "a sunrise", count: 4 }).success).toBe(false);
+    expect(generateImageRequestBodySchema.safeParse({ prompt: "a sunrise", count: 0 }).success).toBe(false);
+    expect(
+      generateImageRequestBodySchema.safeParse({
+        prompt: "a sunrise",
+        referenceImageUrls: ["http://a.example/1.png"],
+      }).success,
+    ).toBe(false);
+    expect(
+      generateImageRequestBodySchema.safeParse({
+        prompt: "a sunrise",
+        referenceImageUrls: Array.from({ length: 5 }, (_unused, index) => `https://a.example/${index}.png`),
+      }).success,
+    ).toBe(false);
   });
 });
 

@@ -1,16 +1,25 @@
 import { GENERATE_IMAGE_MAX_PROMPT_LENGTH } from "@flock/email-sdk";
 import { z } from "zod";
-import { IMAGE_ASPECT_RATIOS } from "./constants";
+import {
+  IMAGE_ASPECT_RATIOS,
+  MAX_IMAGES_PER_GENERATION,
+  MAX_REFERENCE_IMAGES_PER_GENERATION,
+} from "./constants";
 
 /*
   /api/generate-image wire contract — imported by both the route and the
-  client's Generate-with-AI panel field (isomorphic: Zod + types only).
+  image panel's Generate with AI field (isomorphic: Zod + types only).
 */
 
 export const GENERATE_IMAGE_API_PATH = "/api/generate-image";
 
 export const generateImageRequestBodySchema = z.strictObject({
-  prompt: z.string().min(1).max(GENERATE_IMAGE_MAX_PROMPT_LENGTH),
+  prompt: z.string().trim().min(1).max(GENERATE_IMAGE_MAX_PROMPT_LENGTH),
+  count: z.number().int().min(1).max(MAX_IMAGES_PER_GENERATION).optional(),
+  referenceImageUrls: z
+    .array(z.url({ protocol: /^https$/ }))
+    .max(MAX_REFERENCE_IMAGES_PER_GENERATION)
+    .optional(),
   aspectRatio: z.enum(IMAGE_ASPECT_RATIOS).optional(),
   documentId: z.string().min(1).max(128).optional(),
 });
@@ -18,12 +27,18 @@ export const generateImageRequestBodySchema = z.strictObject({
 export type GenerateImageRequestBody = z.infer<typeof generateImageRequestBodySchema>;
 
 export interface GenerateImageResponseBody {
-  base64: string;
-  mimeType: string;
   /*
-    Alt text derived from the prompt — committed alongside src.
+    Stored, library-registered images in the order they were made.
   */
-  alt: string;
+  images: { src: string; alt: string }[];
+  /*
+    Images that didn't finish (they still cost credits, as in Flows).
+  */
+  failedCount: number;
+  /*
+    Credits left after this run; null when the person is unlimited.
+  */
+  remaining: number | null;
 }
 
 export interface GenerateImageErrorResponseBody {

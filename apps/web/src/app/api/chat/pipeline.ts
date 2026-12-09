@@ -45,6 +45,7 @@ import {
   LOAD_SKILL_TOOL_NAME,
   routeSkills,
 } from "./skills";
+import type { ChargeImageCredits } from "./generate-image-command";
 import { buildChatTools } from "./tools";
 import { wrapModelWithTransientOverloadRetry } from "./transient-overload-retry";
 import { wrapModelWithBudget } from "@/lib/model-budget";
@@ -90,6 +91,11 @@ export interface ChatPipelineInput {
   */
   traceId: string;
   writer: UIMessageStreamWriter<FlockChatMessage>;
+  /*
+    Bills a generateImage call (credits per image, as in Flows). Absent in
+    tests and benches, where generation goes unbilled.
+  */
+  chargeImageCredits?: ChargeImageCredits;
 }
 
 /*
@@ -420,6 +426,7 @@ async function runStreamingPipeline(
     sessionId,
     isUsingMockModel,
     brandGenerationContext: resolvedBrandContext?.generation ?? null,
+    ...(input.chargeImageCredits === undefined ? {} : { chargeImageCredits: input.chargeImageCredits }),
   });
   /*
     Filled from the history and the pre-router below, then by loadSkill
