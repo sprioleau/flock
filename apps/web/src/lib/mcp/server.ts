@@ -4,9 +4,18 @@ import { createDraftInputSchema, emailActionRegistry, SECTION_TEMPLATES } from "
 import { z } from "zod";
 import { IMAGE_ASPECT_RATIOS, IMAGE_GENERATION_CREDIT_COST } from "@/app/api/generate-image/constants";
 import type { McpCaller } from "./caller";
+import { McpToolError } from "./errors";
 import { applyImage, generateImages, uploadImage } from "./images";
 import { MCP_SERVER_NAME, MCP_SERVER_VERSION } from "./config";
-import { createProgress, errorResult, screenshotBlocks, type RegisterTools } from "./tool-kit";
+import {
+  createProgress,
+  errorResult,
+  IDEMPOTENCY_KEY_DESCRIPTION,
+  idempotencyKeySchema,
+  screenshotBlocks,
+  withIdempotency,
+  type RegisterTools,
+} from "./tool-kit";
 
 import {
   createDrafts,
@@ -69,15 +78,26 @@ function describeSectionTemplates(): string {
   return SECTION_TEMPLATES.map((template) => `- ${template.id}: ${template.useWhen}`).join("\n");
 }
 
-function listSectionTemplates(): string {
-  return JSON.stringify(
-    SECTION_TEMPLATES.map((template) => ({
-      templateId: template.id,
-      useWhen: template.useWhen,
-      params: z.toJSONSchema(template.paramsSchema, { io: "input", unrepresentable: "any" }),
-    })),
-  );
+function listSectionTemplates() {
+  return SECTION_TEMPLATES.map((template) => ({
+    templateId: template.id,
+    useWhen: template.useWhen,
+    params: z.toJSONSchema(template.paramsSchema, { io: "input", unrepresentable: "any" }) as Record<string, unknown>,
+  }));
 }
+
+export const listSectionTemplatesOutputSchema = z.object({
+  summary: z.string(),
+  templates: z.array(z.object({ templateId: z.string(), useWhen: z.string(), params: z.record(z.string(), z.unknown()) })),
+});
+
+export const emailOutlineOutputSchema = z.object({
+  summary: z.string(),
+  documentId: z.string(),
+  name: z.string(),
+  editorUrl: z.string(),
+  outline: z.string(),
+});
 
 /*
   The exact input schema of one edit. All of them together run to about 300k
@@ -111,39 +131,46 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
       inputSchema: z.object({
         url: z.string().min(1).describe("The company's website, e.g. patagonia.com."),
         shouldRefresh: z.boolean().optional().describe("Scrape again even if this site's brand is saved."),
+        idempotencyKey: idempotencyKeySchema.optional().describe(IDEMPOTENCY_KEY_DESCRIPTION),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
-    async ({ url, shouldRefresh }, ctx) => {
-      try {
-        const brand = await scrapeBrand({
-          caller,
-          url,
-          shouldRefresh: shouldRefresh === true,
-          progress: createProgress(ctx, 5),
-        });
-        return {
-          content: [
-            {
-              type: "text",
-              text: `${brand.isReused ? "Using your saved brand" : "Saved a new brand kit"} (brandKitId ${brand.kitId}).\n${brand.summary}`,
-            },
-          ],
-          /*
-            Clients that show structuredContent show it INSTEAD of the text
-            (Claude Code does), so everything the text says is here too.
-          */
-          structuredContent: {
-            brandKitId: brand.kitId,
-            name: brand.name,
-            isReused: brand.isReused,
-            summary: brand.summary,
-          },
-        };
-      } catch (error) {
-        return errorResult(error);
-      }
-    },
+    async ({ url, shouldRefresh, idempotencyKey }, ctx) =>
+      withIdempotency({
+        caller,
+        tool: "scrape_brand",
+        key: idempotencyKey,
+        run: async () => {
+          try {
+            const brand = await scrapeBrand({
+              caller,
+              url,
+              shouldRefresh: shouldRefresh === true,
+              progress: createProgress(ctx, 5),
+            });
+            return {
+              content: [
+                {
+                  type: "text",
+                  text: `${brand.isReused ? "Using your saved brand" : "Saved a new brand kit"} (brandKitId ${brand.kitId}).\n${brand.summary}`,
+                },
+              ],
+              /*
+                Clients that show structuredContent show it INSTEAD of the text
+                (Claude Code does), so everything the text says is here too.
+              */
+              structuredContent: {
+                brandKitId: brand.kitId,
+                name: brand.name,
+                isReused: brand.isReused,
+                summary: brand.summary,
+              },
+            };
+          } catch (error) {
+            return errorResult(error);
+          }
+        },
+      }),
   );
 
   server.registerTool(
@@ -179,44 +206,51 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
         emailName: z.string().min(1).max(80).describe("Name for the email, e.g. \"Spring launch\"."),
         brandKitId: z.string().optional().describe("From scrape_brand. Omit for Flock's default look."),
         drafts: draftsSchema,
+        idempotencyKey: idempotencyKeySchema.optional().describe(IDEMPOTENCY_KEY_DESCRIPTION),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
-    async ({ emailName, brandKitId, drafts }, ctx) => {
-      try {
-        const created = await createDrafts({
-          caller,
-          origin,
-          emailName,
-          brandKitId: brandKitId ?? null,
-          drafts,
-          progress: createProgress(ctx),
-        });
-        const content: CallToolResult["content"] = [
-          {
-            type: "text",
-            text: `Created ${created.drafts.length} draft${created.drafts.length === 1 ? "" : "s"} in "${emailName}".${
-              created.notes.length > 0 ? `\n${created.notes.join("\n")}` : ""
-            }`,
-          },
-          ...created.drafts.flatMap(screenshotBlocks),
-        ];
-        return {
-          content,
-          structuredContent: {
-            canvasId: created.canvasId,
-            notes: created.notes,
-            drafts: created.drafts.map((draft) => ({
-              documentId: draft.documentId,
-              name: draft.name,
-              editorUrl: draft.editorUrl,
-            })),
-          },
-        };
-      } catch (error) {
-        return errorResult(error);
-      }
-    },
+    async ({ emailName, brandKitId, drafts, idempotencyKey }, ctx) =>
+      withIdempotency({
+        caller,
+        tool: "create_email_drafts",
+        key: idempotencyKey,
+        run: async () => {
+          try {
+            const created = await createDrafts({
+              caller,
+              origin,
+              emailName,
+              brandKitId: brandKitId ?? null,
+              drafts,
+              progress: createProgress(ctx),
+            });
+            const content: CallToolResult["content"] = [
+              {
+                type: "text",
+                text: `Created ${created.drafts.length} draft${created.drafts.length === 1 ? "" : "s"} in "${emailName}".${
+                  created.notes.length > 0 ? `\n${created.notes.join("\n")}` : ""
+                }`,
+              },
+              ...created.drafts.flatMap(screenshotBlocks),
+            ];
+            return {
+              content,
+              structuredContent: {
+                canvasId: created.canvasId,
+                notes: created.notes,
+                drafts: created.drafts.map((draft) => ({
+                  documentId: draft.documentId,
+                  name: draft.name,
+                  editorUrl: draft.editorUrl,
+                })),
+              },
+            };
+          } catch (error) {
+            return errorResult(error);
+          }
+        },
+      }),
   );
 
   server.registerTool(
@@ -226,9 +260,16 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
       description:
         "Every section template create_email_drafts can use, with when to use it and the JSON Schema of its params (headline, body, features, stats, links and so on).",
       inputSchema: z.object({}),
+      outputSchema: listSectionTemplatesOutputSchema,
       annotations: { readOnlyHint: true },
     },
-    async () => ({ content: [{ type: "text", text: listSectionTemplates() }] }),
+    async () => {
+      const templates = listSectionTemplates();
+      return {
+        content: [{ type: "text", text: JSON.stringify(templates) }],
+        structuredContent: { summary: `${templates.length} section templates.`, templates },
+      };
+    },
   );
 
   server.registerTool(
@@ -259,18 +300,22 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
       description:
         "The draft's structure as an outline: every block with its id, type and a short text excerpt. Use the ids with edit_email.",
       inputSchema: z.object({ documentId: z.string().min(1) }),
+      outputSchema: emailOutlineOutputSchema,
       annotations: { readOnlyHint: true },
     },
     async ({ documentId }) => {
       try {
         const outline = await getDraftOutline({ caller, origin, documentId });
+        const text = `Draft "${outline.name}" (${outline.editorUrl})\n\n${outline.outline}`;
         return {
-          content: [
-            {
-              type: "text",
-              text: `Draft "${outline.name}" (${outline.editorUrl})\n\n${outline.outline}`,
-            },
-          ],
+          content: [{ type: "text", text }],
+          structuredContent: {
+            summary: text,
+            documentId: outline.documentId,
+            name: outline.name,
+            editorUrl: outline.editorUrl,
+            outline: outline.outline,
+          },
         };
       } catch (error) {
         return errorResult(error);
@@ -324,10 +369,12 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
     async ({ name }) => {
       const schema = readEditSchema(name);
       return schema === null
-        ? {
-            isError: true,
-            content: [{ type: "text", text: `No edit named "${name}". Edits: ${CONTENT_ACTION_NAMES.join(", ")}.` }],
-          }
+        ? errorResult(
+            new McpToolError(`No edit named "${name}". Edits: ${CONTENT_ACTION_NAMES.join(", ")}.`, {
+              code: "NOT_FOUND",
+              next: "Pick one of the listed edit names and call get_edit_schema again.",
+            }),
+          )
         : { content: [{ type: "text", text: schema }] };
     },
   );
@@ -376,49 +423,56 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
         documentId: z.string().optional().describe("The draft, for its brand and for in-email previews."),
         blockId: z.string().optional().describe("An image block to preview candidates in. Needs documentId."),
         shouldUseBlockImage: z.boolean().optional().describe("Use the block's current photo as a reference. Default true."),
+        idempotencyKey: idempotencyKeySchema.optional().describe(IDEMPOTENCY_KEY_DESCRIPTION),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
-    async (args, ctx) => {
-      try {
-        const result = await generateImages({
-          caller,
-          prompt: args.prompt,
-          count: args.count ?? 1,
-          aspectRatio: args.aspectRatio ?? null,
-          referenceImageUrls: args.referenceImageUrls ?? [],
-          documentId: args.documentId ?? null,
-          blockId: args.blockId ?? null,
-          shouldUseBlockImage: args.shouldUseBlockImage !== false,
-          progress: createProgress(ctx),
-        });
-        const summary = [
-          `Generated ${result.candidates.length} candidate${result.candidates.length === 1 ? "" : "s"} (${result.creditsCharged} credits${result.usedReference ? ", from the reference image" : ""}). None is saved yet.`,
-          result.failedCount > 0 ? `${result.failedCount} more failed.` : null,
-          `Show them to the person, then call apply_image with the chosen candidateId${args.blockId === undefined ? " and the image block to put it in" : ""}.`,
-        ]
-          .filter((line) => line !== null)
-          .join(" ");
-        return {
-          content: [
-            { type: "text", text: summary },
-            ...result.candidates.flatMap((candidate, index): CallToolResult["content"] => [
-              { type: "text", text: `Option ${index + 1}: candidateId ${candidate.candidateId}. Alt: ${candidate.alt}` },
-              { type: "image", data: candidate.preview.base64, mimeType: candidate.preview.mimeType },
-            ]),
-          ],
-          structuredContent: {
-            summary,
-            candidates: result.candidates.map((candidate) => ({ candidateId: candidate.candidateId, alt: candidate.alt })),
-            failedCount: result.failedCount,
-            creditsCharged: result.creditsCharged,
-            expiresInMinutes: result.expiresInMinutes,
-          },
-        };
-      } catch (error) {
-        return errorResult(error);
-      }
-    },
+    async (args, ctx) =>
+      withIdempotency({
+        caller,
+        tool: "generate_images",
+        key: args.idempotencyKey,
+        run: async () => {
+          try {
+            const result = await generateImages({
+              caller,
+              prompt: args.prompt,
+              count: args.count ?? 1,
+              aspectRatio: args.aspectRatio ?? null,
+              referenceImageUrls: args.referenceImageUrls ?? [],
+              documentId: args.documentId ?? null,
+              blockId: args.blockId ?? null,
+              shouldUseBlockImage: args.shouldUseBlockImage !== false,
+              progress: createProgress(ctx),
+            });
+            const summary = [
+              `Generated ${result.candidates.length} candidate${result.candidates.length === 1 ? "" : "s"} (${result.creditsCharged} credits${result.usedReference ? ", from the reference image" : ""}). None is saved yet.`,
+              result.failedCount > 0 ? `${result.failedCount} more failed.` : null,
+              `Show them to the person, then call apply_image with the chosen candidateId${args.blockId === undefined ? " and the image block to put it in" : ""}.`,
+            ]
+              .filter((line) => line !== null)
+              .join(" ");
+            return {
+              content: [
+                { type: "text", text: summary },
+                ...result.candidates.flatMap((candidate, index): CallToolResult["content"] => [
+                  { type: "text", text: `Option ${index + 1}: candidateId ${candidate.candidateId}. Alt: ${candidate.alt}` },
+                  { type: "image", data: candidate.preview.base64, mimeType: candidate.preview.mimeType },
+                ]),
+              ],
+              structuredContent: {
+                summary,
+                candidates: result.candidates.map((candidate) => ({ candidateId: candidate.candidateId, alt: candidate.alt })),
+                failedCount: result.failedCount,
+                creditsCharged: result.creditsCharged,
+                expiresInMinutes: result.expiresInMinutes,
+              },
+            };
+          } catch (error) {
+            return errorResult(error);
+          }
+        },
+      }),
   );
 
   server.registerTool(
@@ -473,35 +527,42 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
         alt: z.string().max(300).optional(),
         documentId: z.string().optional(),
         blockId: z.string().optional(),
+        idempotencyKey: idempotencyKeySchema.optional().describe(IDEMPOTENCY_KEY_DESCRIPTION),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
-    async (args, ctx) => {
-      try {
-        const uploaded = await uploadImage({
-          caller,
-          origin,
-          url: args.url ?? null,
-          base64: args.base64 ?? null,
-          mimeType: args.mimeType ?? null,
-          name: args.name ?? null,
-          alt: args.alt ?? null,
-          documentId: args.documentId ?? null,
-          blockId: args.blockId ?? null,
-          progress: createProgress(ctx, args.blockId === undefined ? 2 : 4),
-        });
-        const text =
-          uploaded.preview === null
-            ? `Saved to the content studio: ${uploaded.url}`
-            : `Saved to the content studio and set on ${args.blockId}: ${uploaded.url}`;
-        return {
-          content: [{ type: "text", text }, ...(uploaded.preview === null ? [] : screenshotBlocks(uploaded.preview))],
-          structuredContent: { summary: text, url: uploaded.url },
-        };
-      } catch (error) {
-        return errorResult(error);
-      }
-    },
+    async (args, ctx) =>
+      withIdempotency({
+        caller,
+        tool: "upload_image",
+        key: args.idempotencyKey,
+        run: async () => {
+          try {
+            const uploaded = await uploadImage({
+              caller,
+              origin,
+              url: args.url ?? null,
+              base64: args.base64 ?? null,
+              mimeType: args.mimeType ?? null,
+              name: args.name ?? null,
+              alt: args.alt ?? null,
+              documentId: args.documentId ?? null,
+              blockId: args.blockId ?? null,
+              progress: createProgress(ctx, args.blockId === undefined ? 2 : 4),
+            });
+            const text =
+              uploaded.preview === null
+                ? `Saved to the content studio: ${uploaded.url}`
+                : `Saved to the content studio and set on ${args.blockId}: ${uploaded.url}`;
+            return {
+              content: [{ type: "text", text }, ...(uploaded.preview === null ? [] : screenshotBlocks(uploaded.preview))],
+              structuredContent: { summary: text, url: uploaded.url },
+            };
+          } catch (error) {
+            return errorResult(error);
+          }
+        },
+      }),
   );
 
   for (const registerTools of TOOL_AREAS) {
