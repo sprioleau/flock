@@ -1,0 +1,20 @@
+{
+  "name": "flock",
+  "interface": {
+    "displayName": "Flock"
+  },
+  "plugins": [
+    {
+      "name": "flock-email",
+      "source": {
+        "source": "local",
+        "path": "./plugins/flock"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Creativity"
+    }
+  ]
+}

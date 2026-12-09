@@ -1,0 +1,18 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "flock",
+  "description": "Flock email design plugins for Claude Code.",
+  "owner": {
+    "name": "San'Quan Prioleau",
+    "url": "https://github.com/sprioleau"
+  },
+  "plugins": [
+    {
+      "name": "flock-email",
+      "source": "./plugins/flock",
+      "description": "Design, review and iterate on marketing emails in Flock from your agent.",
+      "category": "design",
+      "homepage": "https://flockto.email"
+    }
+  ]
+}

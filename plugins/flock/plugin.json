@@ -1,0 +1,35 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "flock-email",
+  "version": "0.1.0",
+  "description": "Design marketing emails on Flock's canvas from your agent: brand-matched drafts from a real page, live edits you can watch in the editor, persona reviews and lifecycle sequences.",
+  "author": {
+    "name": "San'Quan Prioleau",
+    "url": "https://github.com/sprioleau"
+  },
+  "homepage": "https://flockto.email",
+  "repository": "https://github.com/sprioleau/flock",
+  "keywords": ["email", "email-design", "marketing", "newsletter", "lifecycle", "campaign", "flock"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Flock",
+        "shortDescription": "Design on-brand emails",
+        "longDescription": "Flock is an email design canvas that you and your agent edit together. Point it at your website and the page an email is about: Flock saves your brand (colors, fonts, logo and voice), then builds one to three genuinely different drafts from the page's real copy. Every draft comes back with a screenshot and a private preview link, and the Flock editor updates live while the agent edits. The plugin also covers persona reviews with suggested fixes, review comments, version history, image generation and upload, lifecycle sequences such as welcome and re-engagement series, HTML export and test sends to your own address. Flock designs and exports emails; it does not send campaigns to lists. Image generation and persona reviews spend Flock credits and ask before they run.",
+        "developerName": "San'Quan Prioleau",
+        "category": "Creativity",
+        "capabilities": ["Interactive", "Read", "Write"],
+        "websiteURL": "https://flockto.email",
+        "supportURL": "https://github.com/sprioleau/flock/issues",
+        "defaultPrompt": [
+          "Design a launch email for the page at my product URL",
+          "Review my latest Flock draft and fix what it finds",
+          "Plan a three-email welcome series in Flock"
+        ],
+        "brandColor": "#4F39F6",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/logo.png"
+      }
+    }
+  }
+}
