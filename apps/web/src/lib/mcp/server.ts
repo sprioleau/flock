@@ -12,7 +12,8 @@ import { createProgress, errorResult, screenshotBlocks, type RegisterTools } fro
   Tool areas that live in their own modules (./tools-<area>.ts). Each
   exports a RegisterTools function; add it here to serve its tools.
 */
-const TOOL_AREAS: RegisterTools[] = [];
+import { registerBrandTools } from "./tools-brands";
+const TOOL_AREAS: RegisterTools[] = [registerBrandTools];
 import {
   createDrafts,
   editDraft,

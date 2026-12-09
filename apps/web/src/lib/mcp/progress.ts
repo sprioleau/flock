@@ -37,6 +37,13 @@ export const PROGRESS_STEPS = {
   "image.saving": "Saving the image to your content studio",
   "image.downloading": "Downloading the image",
   "image.setting": "Putting the image in the email",
+  /* Brands and themes */
+  "brands.listing": "Reading your brand kits",
+  "brands.binding": "Putting {name} on the email",
+  "brands.restyling": "Restyling {count} with the brand",
+  "brands.themes": "Reading the email's brand themes",
+  "brands.applying": "Applying the {name} theme to {count}",
+  "brands.rendering": "Taking a screenshot of {name}",
 } as const;
 
 export type ProgressStep = keyof typeof PROGRESS_STEPS;

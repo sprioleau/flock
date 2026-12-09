@@ -209,7 +209,7 @@ function hostOf(url: string): string | null {
   }
 }
 
-function summarizeBrandKit(kit: BrandKit): string {
+export function summarizeBrandKit(kit: BrandKit): string {
   const variation = kit.variations?.[0];
   const lines = [
     `Brand: ${kit.name}`,
