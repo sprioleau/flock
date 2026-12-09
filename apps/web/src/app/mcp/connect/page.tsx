@@ -11,7 +11,7 @@ import { ConnectPanel } from "./ConnectPanel";
 
 /*
   /mcp/connect: how a signed-in person connects Claude to Flock in the
-  development slice. 404 unless FLOCK_MCP_ENABLED is on.
+  development slice. 404 when FLOCK_MCP_ENABLED is "false".
 
   It gives the person setup for Claude Desktop and Claude Code built around
   their own session token, the same one their browser already holds. OAuth
