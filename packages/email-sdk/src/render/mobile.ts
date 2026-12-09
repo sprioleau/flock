@@ -1,0 +1,236 @@
+import type { EmailTreeNode } from "../store/tree";
+
+/*
+  PHONE RENDERING — the one place the renderer reaches for a <style> block.
+
+  Everything else in the email is inline CSS. Two things cannot be expressed
+  inline, because inline CSS has no idea how wide the screen is:
+
+    1. A side-by-side row whose columns carry running text. At a 375px phone
+       a two-column feature row leaves ~140px per column: long words break
+       mid-word and a heading stacks one word per line. Those rows stack.
+    2. Display-size text (40px and up). A headline that sets in three lines
+       at 600px sets in six at 375px. Those sizes step down.
+
+  WHY A MEDIA QUERY AND NOT FLUID HYBRID COLUMNS. Can I Email (last tested
+  2023-12) lists width-based @media as supported or partially supported in
+  every client Flock checks: Apple Mail (macOS, iOS), Gmail (web, iOS,
+  Android, mobile web), Outlook (Windows, Mac, iOS, Android, Outlook.com),
+  Yahoo and Samsung Email. The gaps are Gmail apps signed into a non-Google
+  account and Samsung Email on a Hotmail account. Hybrid columns would cover
+  those too, but would replace every row's table markup — and the desktop
+  rendering with it — for the sake of that sliver, and would wrap three
+  equal columns two-plus-one on a phone. So the media query is an
+  enhancement on top of a base that is already safe:
+
+    BASE (every client): columns are percentage-width table cells, images
+    carry max-width:100%, and nothing in a row has a fixed pixel width (the
+    divider inset is the one place that used to — see DividerBlockView). A
+    client that ignores the <style> shows narrower side-by-side columns and
+    full-size headlines, never a sideways scroll.
+
+    ENHANCEMENT (clients that read the <style>): the rules below, keyed on
+    classes, with !important so they beat the inline styles.
+
+  DETERMINISTIC. Which rows stack and which sizes step down is decided from
+  the document alone (no measuring, no model), so the same document always
+  renders the same HTML, and a document with neither emits no <style> at all
+  — byte-identical to the renderer before this existed.
+*/
+
+/*
+  The phone breakpoint. 480px covers every phone in portrait and stays clear
+  of the 600px desktop measure, where nothing should change.
+*/
+export const MOBILE_BREAKPOINT_PX = 480;
+
+/*
+  The opening of the renderer's phone rules, exactly as written into the
+  head. The pre-send compatibility check looks for it to tell the
+  renderer's own @media apart from anything else.
+*/
+export const MOBILE_MEDIA_QUERY = `@media only screen and (max-width:${MOBILE_BREAKPOINT_PX}px)`;
+
+/*
+  A column whose text runs at least this many characters reads as running
+  copy rather than a label, so its row stacks on phones. Product cards and
+  value props (a name, a price, "Shop now") sit well under it and keep their
+  side-by-side grid, which reads fine at phone widths.
+*/
+export const STACKING_TEXT_LENGTH = 100;
+
+/*
+  Text at or above this size is display type and steps down on phones.
+*/
+export const DISPLAY_FONT_SIZE_PX = 40;
+
+/*
+  Phone sizes: five-eighths of the desktop size, never below 32px, so a 64px
+  headline sets at 40px and a 44px one at 32px — still clearly the headline,
+  about two-thirds of the lines it took before.
+*/
+const MOBILE_DISPLAY_SCALE = 0.625;
+const MOBILE_DISPLAY_MIN_PX = 32;
+
+export const MOBILE_STACK_CLASS = "flock-stack";
+export const MOBILE_STACK_GAP_CLASS = "flock-stack-gap";
+export const MOBILE_GUTTER_CLASS = "flock-gutter";
+
+/*
+  The space between two columns once they sit one above the other.
+*/
+const MOBILE_STACK_GAP_PX = 24;
+
+/*
+  How a column of a stacking row behaves on a phone:
+    "gutter"  a column holding nothing but spacers — the desktop gap between
+              columns. Stacked it would only add an arbitrary strip, so it
+              is hidden and the gap class spaces the columns instead.
+    "gap"     a content column with more content below it: full width, with
+              a fixed gap underneath. The gap is a margin, not padding, so
+              a column painted with a photo does not paint over it.
+    "last"    the final content column: full width, its own padding.
+*/
+export type MobileColumnRole = "gutter" | "gap" | "last";
+
+/*
+  Spacers alone do not make a gutter: a column can paint a photo (or a color)
+  behind a spacer that only gives it height — that is a picture, and it stays.
+*/
+function isGutterColumn(column: EmailTreeNode): boolean {
+  const { block } = column;
+  const isPainted =
+    block.type === "column" &&
+    (block.properties.backgroundImageUrl !== undefined || block.properties.backgroundColor !== undefined);
+  return !isPainted && column.children.every((child) => child.block.type === "spacer");
+}
+
+export function mobileColumnRoles(row: EmailTreeNode): Map<string, MobileColumnRole> {
+  const columns = row.children.filter((child) => child.block.type === "column");
+  const contentColumns = columns.filter((column) => !isGutterColumn(column));
+  const lastContentId = contentColumns.at(-1)?.block.id;
+  return new Map(
+    columns.map((column) => [
+      column.block.id,
+      isGutterColumn(column) ? "gutter" : column.block.id === lastContentId ? "last" : "gap",
+    ]),
+  );
+}
+
+export function mobileColumnClass(role: MobileColumnRole): string {
+  switch (role) {
+    case "gutter":
+      return MOBILE_GUTTER_CLASS;
+    case "gap":
+      return `${MOBILE_STACK_CLASS} ${MOBILE_STACK_GAP_CLASS}`;
+    case "last":
+      return MOBILE_STACK_CLASS;
+  }
+}
+
+export function mobileDisplayFontSize(fontSizePx: number): number {
+  return Math.max(MOBILE_DISPLAY_MIN_PX, Math.round(fontSizePx * MOBILE_DISPLAY_SCALE));
+}
+
+/*
+  "64px" → 64, or undefined for anything that is not a whole pixel value.
+*/
+function parsePixels(fontSize: string): number | undefined {
+  const match = /^(\d+)px$/.exec(fontSize);
+  return match === null ? undefined : Number(match[1]);
+}
+
+/*
+  The class a text run of this size carries, or undefined below display size.
+  One class per size, so each steps down by its own amount.
+*/
+export function displayFontClass(fontSize: string): string | undefined {
+  const pixels = parsePixels(fontSize);
+  return pixels !== undefined && pixels >= DISPLAY_FONT_SIZE_PX ? `flock-display-${pixels}` : undefined;
+}
+
+function textLengthOf(node: EmailTreeNode): number {
+  const { block } = node;
+  const ownLength =
+    block.type === "text"
+      ? block.properties.text.content.reduce(
+          (total, textNode) =>
+            total +
+            (textNode.content ?? []).reduce(
+              (nodeTotal, inline) => nodeTotal + (inline.type === "text" ? inline.text.length : 0),
+              0,
+            ),
+          0,
+        )
+      : 0;
+  return node.children.reduce((total, child) => total + textLengthOf(child), ownLength);
+}
+
+/*
+  Does this row stack on phones? Only a row of two or more columns, and only
+  when one of them carries running copy.
+*/
+export function shouldStackRowOnMobile(row: EmailTreeNode): boolean {
+  const columns = row.children.filter((child) => child.block.type === "column");
+  return columns.length > 1 && columns.some((column) => textLengthOf(column) >= STACKING_TEXT_LENGTH);
+}
+
+function collectDisplaySizes(node: EmailTreeNode, sizes: Set<number>): void {
+  const { block } = node;
+  if (block.type === "text") {
+    for (const textNode of block.properties.text.content) {
+      for (const inline of textNode.content ?? []) {
+        if (inline.type !== "text") {
+          continue;
+        }
+        for (const mark of inline.marks ?? []) {
+          if (mark.type === "textStyle" && mark.attrs.fontSize !== undefined) {
+            const pixels = parsePixels(mark.attrs.fontSize);
+            if (displayFontClass(mark.attrs.fontSize) !== undefined && pixels !== undefined) {
+              sizes.add(pixels);
+            }
+          }
+        }
+      }
+    }
+  }
+  for (const child of node.children) {
+    collectDisplaySizes(child, sizes);
+  }
+}
+
+function hasStackingRow(node: EmailTreeNode): boolean {
+  return (
+    (node.block.type === "row" && shouldStackRowOnMobile(node)) ||
+    node.children.some((child) => hasStackingRow(child))
+  );
+}
+
+/*
+  The <style> body for this document, or undefined when nothing in it needs
+  a phone rule — in which case the head stays exactly as it was.
+
+  A stacked column drops its own horizontal padding (a desktop gutter between
+  columns is meaningless once they sit one above the other) and fills the
+  width. Gutter columns are hidden and a fixed gap
+  separates the stacked content columns instead.
+*/
+export function buildMobileStyles(root: EmailTreeNode): string | undefined {
+  const rules: string[] = [];
+  if (hasStackingRow(root)) {
+    rules.push(
+      `.${MOBILE_STACK_CLASS}{display:block!important;width:100%!important;box-sizing:border-box!important;padding-left:0!important;padding-right:0!important}`,
+      `.${MOBILE_STACK_GAP_CLASS}{margin-bottom:${MOBILE_STACK_GAP_PX}px!important}`,
+      `.${MOBILE_GUTTER_CLASS}{display:none!important}`,
+    );
+  }
+  const sizes = new Set<number>();
+  collectDisplaySizes(root, sizes);
+  for (const size of [...sizes].sort((left, right) => right - left)) {
+    rules.push(`.flock-display-${size}{font-size:${mobileDisplayFontSize(size)}px!important}`);
+  }
+  if (rules.length === 0) {
+    return undefined;
+  }
+  return `${MOBILE_MEDIA_QUERY}{${rules.join("")}}`;
+}

@@ -1469,6 +1469,9 @@ exports[`template headline-product > renders default-params HTML that matches it
   <head>
     <meta content="text/html; charset=UTF-8" http-equiv="Content-Type" />
     <meta name="x-apple-disable-message-reformatting" />
+    <style>
+      @media only screen and (max-width:480px){.flock-display-52{font-size:33px!important}}
+    </style>
   </head>
   <body dir="ltr" lang="en" style="background-color:#f4f4f4;margin:0;padding:0">
     <!--$--><!--html--><!--head--><!--body-->
@@ -1561,7 +1564,9 @@ exports[`template headline-product > renders default-params HTML that matches it
                                     style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                     <h1
                                       style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:center;word-wrap:break-word;word-break:break-word;font-size:32px;line-height:1.05;font-weight:bold;margin:0;letter-spacing:-1px">
-                                      <span style="font-size:52px"
+                                      <span
+                                        class="flock-display-52"
+                                        style="font-size:52px"
                                         >The everyday, rebuilt</span
                                       >
                                     </h1>
@@ -1820,6 +1825,9 @@ exports[`template hero-overlay > renders default-params HTML that matches its sn
   <head>
     <meta content="text/html; charset=UTF-8" http-equiv="Content-Type" />
     <meta name="x-apple-disable-message-reformatting" />
+    <style>
+      @media only screen and (max-width:480px){.flock-display-52{font-size:33px!important}}
+    </style>
   </head>
   <body dir="ltr" lang="en" style="background-color:#f4f4f4;margin:0;padding:0">
     <!--$--><!--html--><!--head--><!--body-->
@@ -1906,7 +1914,9 @@ exports[`template hero-overlay > renders default-params HTML that matches its sn
                                             style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                             <h1
                                               style="font-family:Helvetica, Arial, sans-serif;color:#ffffff;text-align:center;word-wrap:break-word;word-break:break-word;font-size:32px;line-height:1.05;font-weight:bold;margin:0;letter-spacing:-1px">
-                                              <span style="font-size:52px"
+                                              <span
+                                                class="flock-display-52"
+                                                style="font-size:52px"
                                                 >Made for the long way
                                                 round</span
                                               >
@@ -2012,6 +2022,9 @@ exports[`template hero-split > renders default-params HTML that matches its snap
   <head>
     <meta content="text/html; charset=UTF-8" http-equiv="Content-Type" />
     <meta name="x-apple-disable-message-reformatting" />
+    <style>
+      @media only screen and (max-width:480px){.flock-stack{display:block!important;width:100%!important;box-sizing:border-box!important;padding-left:0!important;padding-right:0!important}.flock-stack-gap{margin-bottom:24px!important}.flock-gutter{display:none!important}}
+    </style>
   </head>
   <body dir="ltr" lang="en" style="background-color:#f4f4f4;margin:0;padding:0">
     <!--$--><!--html--><!--head--><!--body-->
@@ -2061,6 +2074,7 @@ exports[`template hero-split > renders default-params HTML that matches its snap
                               <tbody style="width:100%">
                                 <tr style="width:100%">
                                   <td
+                                    class="flock-stack flock-stack-gap"
                                     data-id="__react-email-column"
                                     style="width:55%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
                                     <table
@@ -2121,6 +2135,7 @@ exports[`template hero-split > renders default-params HTML that matches its snap
                                     </table>
                                   </td>
                                   <td
+                                    class="flock-stack"
                                     data-id="__react-email-column"
                                     style="width:45%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
                                     <table
@@ -2833,6 +2848,9 @@ exports[`template product > renders default-params HTML that matches its snapsho
   <head>
     <meta content="text/html; charset=UTF-8" http-equiv="Content-Type" />
     <meta name="x-apple-disable-message-reformatting" />
+    <style>
+      @media only screen and (max-width:480px){.flock-stack{display:block!important;width:100%!important;box-sizing:border-box!important;padding-left:0!important;padding-right:0!important}.flock-stack-gap{margin-bottom:24px!important}.flock-gutter{display:none!important}}
+    </style>
   </head>
   <body dir="ltr" lang="en" style="background-color:#f4f4f4;margin:0;padding:0">
     <!--$--><!--html--><!--head--><!--body-->
@@ -2882,6 +2900,7 @@ exports[`template product > renders default-params HTML that matches its snapsho
                               <tbody style="width:100%">
                                 <tr style="width:100%">
                                   <td
+                                    class="flock-stack flock-stack-gap"
                                     data-id="__react-email-column"
                                     style="width:45%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
                                     <table
@@ -2906,6 +2925,7 @@ exports[`template product > renders default-params HTML that matches its snapsho
                                     </table>
                                   </td>
                                   <td
+                                    class="flock-stack"
                                     data-id="__react-email-column"
                                     style="width:55%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
                                     <table

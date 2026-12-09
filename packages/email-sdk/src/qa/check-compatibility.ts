@@ -1,4 +1,5 @@
 import { caniemail } from "caniemail";
+import { MOBILE_MEDIA_QUERY } from "../render/mobile";
 import { renderToHTML } from "../render/render-to-html";
 import type { EmailDocument } from "../store/document";
 import { findBlockIdAt, indexBlockRanges, toIndexRange } from "./block-ranges";
@@ -88,6 +89,26 @@ export const RENDERER_EMITTED_FEATURES: readonly string[] = [
   "height property",
   "outline",
 ];
+
+/*
+  Features carried by the renderer's own phone rules — the one <style> block
+  it writes (see ../render/mobile) — and by nothing else in a Flock email.
+
+  These are kept apart from RENDERER_EMITTED_FEATURES because they fail that
+  list's test: a user CAN remove them, by deleting every display-size
+  headline and every side-by-side row of running copy. But that is not a fix
+  anyone should make. The finding caniemail raises is "@media" in Word-engine
+  Outlook for Windows, a desktop client: it never sees a phone-width screen,
+  ignores the rule, and renders the email exactly as it does without it —
+  full-size headlines and side-by-side columns, which is the desktop design.
+  Nothing degrades, so there is nothing to tell the user.
+
+  They are suppressed only when the HTML really carries the renderer's phone
+  rules. Flock writes no other <style>, so an @media finding cannot come from
+  anywhere else today; if that ever changes, a foreign @media in an email
+  WITHOUT the renderer's rules is still reported.
+*/
+export const RENDERER_MOBILE_FEATURES: readonly string[] = ["@media"];
 
 /*
   One aggregated problem: a feature, the block it affects, and where it breaks.
@@ -212,6 +233,7 @@ export async function checkEmailCompatibility({
   const result = caniemail({ clients: [...CHECKED_EMAIL_CLIENTS], html });
   const ranges = indexBlockRanges(html);
   const accumulators = new Map<string, FindingAccumulator>();
+  const hasRendererMobileRules = html.includes(MOBILE_MEDIA_QUERY);
 
   for (const [client, issues] of result.issues.errors) {
     /*
@@ -225,6 +247,9 @@ export async function checkEmailCompatibility({
     }
     for (const issue of issues) {
       if (RENDERER_EMITTED_FEATURES.includes(issue.title)) {
+        continue;
+      }
+      if (hasRendererMobileRules && RENDERER_MOBILE_FEATURES.includes(issue.title)) {
         continue;
       }
       const { startIndex, endIndex } =

@@ -10,6 +10,7 @@ import { DocumentIntegrityError } from "./errors";
 import { resolveBlockStyles, resolveSectionStylesInFlow } from "./styles";
 import { resolveSurfaceGlobals } from "./surface";
 import { buildBlockAnnotation } from "./blocks/shared";
+import { buildMobileStyles, mobileColumnRoles, shouldStackRowOnMobile, type MobileColumnRole } from "./mobile";
 import { SectionBlockView } from "./blocks/SectionBlockView";
 import { RowBlockView } from "./blocks/RowBlockView";
 import { ColumnBlockView } from "./blocks/ColumnBlockView";
@@ -38,6 +39,24 @@ interface RenderTreeNodeOptions {
     Stamp each block's outermost element with its id — analysis renders only.
   */
   isBlockAnnotated: boolean;
+  /*
+    Desktop width in pixels of the box this block sits in: the content width
+    less every enclosing section, row and column padding, with a column's
+    share of its row applied. Undefined above the first section.
+  */
+  availableWidth?: number;
+  /*
+    For a column of a row that stacks on phones: how it behaves there (see
+    ./mobile). Unset for every other block.
+  */
+  mobileRole?: MobileColumnRole;
+}
+
+/*
+  The width left inside a box once its own horizontal padding is taken off.
+*/
+function innerWidth(outerWidth: number, padding: { paddingLeft: number; paddingRight: number }): number {
+  return outerWidth - padding.paddingLeft - padding.paddingRight;
 }
 
 /*
@@ -48,19 +67,58 @@ export function previousSectionOf(siblings: readonly EmailTreeNode[], index: num
   return previous?.type === "section" && siblings[index]?.block.type === "section" ? previous : undefined;
 }
 
-function renderTreeNode({ node, globals, isBlockAnnotated, previousSection }: RenderTreeNodeOptions): ReactElement {
+function renderTreeNode({
+  node,
+  globals,
+  isBlockAnnotated,
+  previousSection,
+  availableWidth,
+  mobileRole,
+}: RenderTreeNodeOptions): ReactElement {
   const { block } = node;
   /*
     A section on a band or inverse surface hands its children globals
     recolored for that surface; every other block passes its globals through.
   */
   const childGlobals = block.type === "section" ? resolveSurfaceGlobals({ globals, section: block }) : globals;
+  const mobileRoles = block.type === "row" && shouldStackRowOnMobile(node) ? mobileColumnRoles(node) : undefined;
+  const columnCount = node.children.filter((child) => child.block.type === "column").length;
+  /*
+    The width each child is laid out in. A section's children get its content
+    width inside its padding; a row's columns split the row's inner width by
+    their percentage (or equally); a column's leaves get the column's inner
+    width. Leaves have no children.
+  */
+  function childAvailableWidth(child: EmailTreeNode): number | undefined {
+    switch (block.type) {
+      case "section": {
+        const styles = resolveSectionStylesInFlow({ globals, section: block, previousSection });
+        return innerWidth(styles.contentWidth, styles);
+      }
+      case "row": {
+        if (availableWidth === undefined || child.block.type !== "column") {
+          return undefined;
+        }
+        const rowWidth = innerWidth(availableWidth, resolveBlockStyles(globals, block));
+        const share = child.block.properties.widthPercent ?? 100 / Math.max(columnCount, 1);
+        return (rowWidth * share) / 100;
+      }
+      case "column":
+        return availableWidth === undefined
+          ? undefined
+          : innerWidth(availableWidth, resolveBlockStyles(globals, block));
+      default:
+        return availableWidth;
+    }
+  }
   const children = node.children.map((child, index) =>
     renderTreeNode({
       node: child,
       globals: childGlobals,
       isBlockAnnotated,
       previousSection: previousSectionOf(node.children, index),
+      availableWidth: childAvailableWidth(child),
+      mobileRole: mobileRoles?.get(child.block.id),
     }),
   );
   /*
@@ -101,6 +159,7 @@ function renderTreeNode({ node, globals, isBlockAnnotated, previousSection }: Re
           annotation={annotation}
           block={block}
           resolvedStyles={resolveBlockStyles(globals, block)}
+          mobileRole={mobileRole}
         >
           {children}
         </ColumnBlockView>
@@ -119,7 +178,13 @@ function renderTreeNode({ node, globals, isBlockAnnotated, previousSection }: Re
       );
     case "divider":
       return (
-        <DividerBlockView key={block.id} annotation={annotation} block={block} resolvedStyles={resolveBlockStyles(globals, block)} />
+        <DividerBlockView
+          key={block.id}
+          annotation={annotation}
+          block={block}
+          resolvedStyles={resolveBlockStyles(globals, block)}
+          availableWidth={availableWidth}
+        />
       );
     case "link":
       return (
@@ -205,10 +270,18 @@ export function renderToReactEmail(
 
   const subject = options.subject?.trim();
   const previewText = options.previewText?.trim();
+  /*
+    Phone rules (stacked rows, stepped-down display type). Absent when the
+    document needs none, so the head is then exactly what it always was.
+  */
+  const mobileStyles = buildMobileStyles(tree);
 
   return (
     <Html lang="en">
-      <Head>{subject ? <title>{subject}</title> : null}</Head>
+      <Head>
+        {subject ? <title>{subject}</title> : null}
+        {mobileStyles === undefined ? null : <style dangerouslySetInnerHTML={{ __html: mobileStyles }} />}
+      </Head>
       {previewText ? <Preview useTitleTag={false}>{previewText}</Preview> : null}
       <Body style={{ backgroundColor: rootStyles.emailBackgroundColor, margin: 0, padding: 0 }}>
         {tree.children.map((child, index) =>

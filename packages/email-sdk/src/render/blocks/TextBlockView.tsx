@@ -4,6 +4,7 @@ import type { TextBlock } from "../../schema/blocks";
 import type { TextAlign } from "../../schema/globals";
 import type { InlineNode, TextMark, TextNode } from "../../schema/text";
 import { textTypographyStyle, type ResolvedTextNodeStyles, type ResolvedTextStyles } from "../styles";
+import { displayFontClass } from "../mobile";
 import { blockPaddingStyle, HEADING_FONT_SIZES, type BlockAnnotation } from "./shared";
 
 export interface TextBlockViewProps {
@@ -39,8 +40,14 @@ function applyMarks(node: TextNode, linkTextColor: string): ReactNode {
         return <span style={{ textDecoration: "line-through" }}>{content}</span>;
       case "textStyle": {
         const { fontFamily, color, fontSize } = mark.attrs;
+        /*
+          Display sizes carry a class the head's phone rule steps down (see
+          ../mobile). Smaller runs render exactly as they always have.
+        */
+        const displayClass = fontSize === undefined ? undefined : displayFontClass(fontSize);
         return (
           <span
+            {...(displayClass === undefined ? {} : { className: displayClass })}
             style={{
               ...(fontFamily !== undefined ? { fontFamily } : {}),
               ...(color !== undefined ? { color } : {}),
