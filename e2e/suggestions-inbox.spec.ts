@@ -11,6 +11,13 @@ import {
   readBlockProperties,
   suppressOnboardingTour,
 } from "./support/studio";
+import {
+  getMaxPointersPerAgent,
+  isTipOnInbox,
+  startAgentCursorSampler,
+  stopAgentCursorSampler,
+  type CursorFrameSample,
+} from "./support/agent-cursor-sampler";
 
 /*
   Agent suggestions as pins on the canvas edge plus one toolbar inbox.
@@ -181,5 +188,211 @@ test.describe("suggestions inbox", () => {
     await expect(
       page.getByTestId("suggestion-inbox-popover").getByText("Make the button say what you get"),
     ).toHaveCount(0);
+  });
+});
+
+/*
+  Puts an agent in the document's presence room, idle, the way the persona
+  runner does before it records findings. Its cursor then presents each
+  fresh finding on the canvas.
+*/
+async function bringAgentOnline({
+  documentId,
+  agent,
+}: {
+  documentId: string;
+  agent: typeof TONE_AGENT;
+}): Promise<void> {
+  const convex = new ConvexHttpClient(readConvexUrl());
+  await convex.mutation(anyApi.personas.setPersonaStatus, {
+    documentId,
+    slug: agent.slug,
+    status: "idle",
+  });
+}
+
+async function openStudioWithOnlineAgents(page: Page): Promise<string> {
+  await suppressOnboardingTour(page);
+  await blockAgentRuns(page);
+  const documentId = await openDemoDocument(page);
+  await leaveDemoNarration(page);
+  await expect(getCanvasRoot(page, documentId)).toBeVisible();
+  await expect(getInboxButton(page)).toHaveAccessibleName("Suggestions inbox, empty");
+  await bringAgentOnline({ documentId, agent: TONE_AGENT });
+  await bringAgentOnline({ documentId, agent: QA_AGENT });
+  return documentId;
+}
+
+/*
+  Scrolls the canvas so both buttons (where the staged suggestions point)
+  are in full view, with room above the first for its agent's cursor.
+*/
+async function scrollButtonsIntoView(page: Page, documentId: string): Promise<void> {
+  await getBlock(page, { documentId, blockId: "btn_prim" }).evaluate((element) => {
+    element.scrollIntoView({ block: "start" });
+    let scroller = element.parentElement;
+    while (scroller !== null && scroller.scrollHeight <= scroller.clientHeight) {
+      scroller = scroller.parentElement;
+    }
+    scroller?.scrollBy({ top: -140 });
+  });
+}
+
+function getTips(samples: readonly CursorFrameSample[], color: string) {
+  return samples.flatMap((sample) =>
+    (sample.pointersByColor[color] ?? []).map((tip) => ({ tip, sample })),
+  );
+}
+
+function hasReachedInbox(samples: readonly CursorFrameSample[], color: string): boolean {
+  return getTips(samples, color).some(
+    ({ tip, sample }) => sample.inbox !== null && isTipOnInbox({ tip, inbox: sample.inbox }),
+  );
+}
+
+/*
+  Lets the hand-off play out, then a little longer so the cursor is seen
+  back at its work spot.
+*/
+async function sampleHandoff(page: Page, pendingLabel: string): Promise<CursorFrameSample[]> {
+  await expect(getInboxButton(page)).toHaveAccessibleName(pendingLabel);
+  await page.waitForTimeout(1_500);
+  return stopAgentCursorSampler(page);
+}
+
+test.describe("suggestion hand-off", () => {
+  test("the agent's own cursor carries the suggestion to the inbox and comes back", async ({
+    page,
+  }) => {
+    const documentId = await openStudioWithOnlineAgents(page);
+    await scrollButtonsIntoView(page, documentId);
+    await startAgentCursorSampler(page);
+    await stageFinding({
+      documentId,
+      agent: TONE_AGENT,
+      blockId: "btn_prim",
+      title: "Make the button say what you get",
+      ops: [],
+    });
+    const samples = await sampleHandoff(page, "Suggestions inbox, 1 pending");
+
+    /*
+      The agent was on the canvas before it handed anything in.
+    */
+    expect(getTips(samples, TONE_AGENT.color).length).toBeGreaterThan(0);
+    expect(getMaxPointersPerAgent(samples)).toBe(1);
+    expect(hasReachedInbox(samples, TONE_AGENT.color)).toBe(true);
+
+    /*
+      The badge only counted it once the cursor got there.
+    */
+    const firstOnInbox = samples.findIndex((sample) =>
+      (sample.pointersByColor[TONE_AGENT.color] ?? []).some(
+        (tip) => sample.inbox !== null && isTipOnInbox({ tip, inbox: sample.inbox }),
+      ),
+    );
+    expect(samples[firstOnInbox]!.inboxLabel).toBe("Suggestions inbox, empty");
+
+    /*
+      Back at its work spot, well clear of the inbox.
+    */
+    const last = samples.at(-1)!;
+    const lastTips = last.pointersByColor[TONE_AGENT.color] ?? [];
+    expect(lastTips).toHaveLength(1);
+    expect(last.inbox).not.toBeNull();
+    const inbox = last.inbox!;
+    const distanceFromInbox = Math.hypot(
+      Math.max(inbox.left - lastTips[0]!.x, 0, lastTips[0]!.x - inbox.right),
+      Math.max(inbox.top - lastTips[0]!.y, 0, lastTips[0]!.y - inbox.bottom),
+    );
+    expect(distanceFromInbox).toBeGreaterThan(100);
+  });
+
+  test("agents depositing at once, and a suggestion mid-flight, stay one cursor each", async ({
+    page,
+  }) => {
+    const documentId = await openStudioWithOnlineAgents(page);
+    await scrollButtonsIntoView(page, documentId);
+    await startAgentCursorSampler(page);
+    await Promise.all([
+      stageFinding({
+        documentId,
+        agent: TONE_AGENT,
+        blockId: "btn_prim",
+        title: "Make the button say what you get",
+        ops: [],
+      }),
+      stageFinding({
+        documentId,
+        agent: QA_AGENT,
+        blockId: "btn_scnd",
+        title: "Second button link is a placeholder",
+        ops: [],
+      }),
+    ]);
+    /*
+      Each suggestion arrives a fixed time after it is recorded, so one
+      recorded 600ms later arrives while Tone Police is still on the move.
+    */
+    await page.waitForTimeout(600);
+    await stageFinding({
+      documentId,
+      agent: TONE_AGENT,
+      blockId: "btn_scnd",
+      title: "Soften the second button",
+      ops: [],
+    });
+    const samples = await sampleHandoff(page, "Suggestions inbox, 3 pending");
+
+    expect(getMaxPointersPerAgent(samples)).toBe(1);
+    expect(hasReachedInbox(samples, TONE_AGENT.color)).toBe(true);
+    expect(hasReachedInbox(samples, QA_AGENT.color)).toBe(true);
+  });
+
+  test("with reduced motion the badge counts up and the cursor stays put", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const documentId = await openStudioWithOnlineAgents(page);
+    await scrollButtonsIntoView(page, documentId);
+    await startAgentCursorSampler(page);
+    await stageFinding({
+      documentId,
+      agent: TONE_AGENT,
+      blockId: "btn_prim",
+      title: "Make the button say what you get",
+      ops: [],
+    });
+    const samples = await sampleHandoff(page, "Suggestions inbox, 1 pending");
+
+    expect(getTips(samples, TONE_AGENT.color).length).toBeGreaterThan(0);
+    expect(getMaxPointersPerAgent(samples)).toBe(1);
+    expect(hasReachedInbox(samples, TONE_AGENT.color)).toBe(false);
+  });
+
+  test("an agent scrolled out of view lands its suggestion without flying", async ({ page }) => {
+    const documentId = await openStudioWithOnlineAgents(page);
+    await getBlock(page, { documentId, blockId: "btn_prim" }).evaluate((element) =>
+      element.scrollIntoView({ block: "end" }),
+    );
+    await page.setViewportSize({ width: 1280, height: 360 });
+    await getCanvasRoot(page, documentId).evaluate((element) =>
+      element.closest(".email-canvas")?.scrollTo({ top: 0 }),
+    );
+    await startAgentCursorSampler(page);
+    await stageFinding({
+      documentId,
+      agent: TONE_AGENT,
+      blockId: "btn_prim",
+      title: "Make the button say what you get",
+      ops: [],
+    });
+    const samples = await sampleHandoff(page, "Suggestions inbox, 1 pending");
+
+    /*
+      The agent is presenting its finding, just out of sight.
+    */
+    await expect(
+      page.locator(`[data-testid="persona-cursor"][data-persona-slug="${TONE_AGENT.slug}"]`),
+    ).toHaveAttribute("data-activity", "selecting");
+    expect(getTips(samples, TONE_AGENT.color)).toEqual([]);
   });
 });

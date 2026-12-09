@@ -138,6 +138,76 @@ describe("suggestion inbox lifecycle", () => {
   });
 });
 
+describe("agent flights", () => {
+  function arrive(items: InboxSuggestion[]): void {
+    publish(DOC_A, []);
+    vi.setSystemTime(FRESH_MS);
+    publish(DOC_A, items);
+  }
+
+  const target = { x: 860, y: 24 };
+
+  it("lands everything the agent carries when it reaches the inbox, including late arrivals", () => {
+    arrive([makeItem({ id: "a", createdAtMs: FRESH_MS })]);
+    const store = useSuggestionInboxStore.getState();
+    store.startFlight({ personaSlug: "maya", target });
+    publish(DOC_A, [
+      makeItem({ id: "a", createdAtMs: FRESH_MS }),
+      makeItem({ id: "b", createdAtMs: FRESH_MS }),
+      makeItem({ id: "c", personaSlug: "ravi", personaName: "Ravi", createdAtMs: FRESH_MS }),
+    ]);
+    expect(displayedCount()).toBe(0);
+
+    useSuggestionInboxStore.getState().depositFlight("maya");
+
+    const state = useSuggestionInboxStore.getState();
+    expect(displayedCount()).toBe(2);
+    expect(state.arrivals.map((arrival) => arrival.suggestionId)).toEqual(["c"]);
+    expect(state.depositCount).toBe(1);
+    expect(state.announcement).toBe("New suggestion from Maya: Title b");
+  });
+
+  it("keeps one trip per agent until it finishes", () => {
+    arrive([makeItem({ id: "a", createdAtMs: FRESH_MS })]);
+    const store = useSuggestionInboxStore.getState();
+    store.startFlight({ personaSlug: "maya", target });
+    store.startFlight({ personaSlug: "maya", target: { x: 0, y: 0 } });
+    expect(useSuggestionInboxStore.getState().flights).toEqual([{ personaSlug: "maya", target }]);
+
+    store.finishFlight("maya");
+    expect(useSuggestionInboxStore.getState().flights).toEqual([]);
+  });
+
+  it("does not wiggle for a trip whose suggestions were dismissed on the way", () => {
+    arrive([makeItem({ id: "a", createdAtMs: FRESH_MS })]);
+    useSuggestionInboxStore.getState().startFlight({ personaSlug: "maya", target });
+    publish(DOC_A, []);
+
+    useSuggestionInboxStore.getState().depositFlight("maya");
+    expect(useSuggestionInboxStore.getState().depositCount).toBe(0);
+  });
+
+  it("lands an agent's suggestions without a trip", () => {
+    arrive([
+      makeItem({ id: "a", createdAtMs: FRESH_MS }),
+      makeItem({ id: "b", personaSlug: "ravi", createdAtMs: FRESH_MS }),
+    ]);
+    useSuggestionInboxStore.getState().landAgentArrivals("maya");
+
+    const state = useSuggestionInboxStore.getState();
+    expect(state.arrivals.map((arrival) => arrival.suggestionId)).toEqual(["b"]);
+    expect(state.depositCount).toBe(0);
+  });
+
+  it("calls every trip off when the active document changes", () => {
+    arrive([makeItem({ id: "a", createdAtMs: FRESH_MS })]);
+    useSuggestionInboxStore.getState().startFlight({ personaSlug: "maya", target });
+    publish(DOC_B, [makeItem({ id: "x" })]);
+
+    expect(useSuggestionInboxStore.getState().flights).toEqual([]);
+  });
+});
+
 describe("buildSuggestionPins", () => {
   it("pins each suggestion to its first target block that still exists", () => {
     const pins = buildSuggestionPins({

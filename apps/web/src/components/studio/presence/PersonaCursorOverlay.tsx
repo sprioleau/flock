@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@convex/_generated/api";
@@ -41,6 +42,7 @@ import { AgentPresencePill } from "./AgentPresencePill";
 import { usePersonaAvatars, type AgentAvatarValue } from "@/components/studio/personas/AgentAvatar";
 import { getClampedOutlineRect, getEmailContentBounds } from "./outline-geometry";
 import { resolvePointerPosition } from "./PointerPresenceOverlay";
+import { useAgentHandoffFlight } from "./useAgentHandoffFlight";
 import "./pointer-presence.css";
 
 /*
@@ -903,6 +905,28 @@ function PersonaCursor({
     onPositioned();
   }, [statusLabel, onPositioned]);
 
+  /*
+    Handing a suggestion to the inbox: this same cursor makes the trip, so
+    while it is away the overlay draws nothing for it.
+  */
+  const { launch, flightRef } = useAgentHandoffFlight({ slug, cursorRef });
+  const body = (
+    <div className="flock-persona-cursor__body">
+      <AgentPointer color={color} />
+      {presenceStatus !== null && (
+        <span className="flock-persona-cursor__pill">
+          <AgentPresencePill
+            name={name}
+            color={color}
+            avatar={avatar}
+            status={presenceStatus.label}
+            isWorking={presenceStatus.isWorking}
+          />
+        </span>
+      )}
+    </div>
+  );
+
   return (
     <>
       <div
@@ -919,22 +943,24 @@ function PersonaCursor({
         data-testid="persona-cursor"
         data-persona-slug={slug}
         data-activity={activity}
+        data-is-flying={launch !== null}
       >
-        <div className="flock-persona-cursor__body">
-          <AgentPointer color={color} />
-          {presenceStatus !== null && (
-            <span className="flock-persona-cursor__pill">
-              <AgentPresencePill
-                name={name}
-                color={color}
-                avatar={avatar}
-                status={presenceStatus.label}
-                isWorking={presenceStatus.isWorking}
-              />
-            </span>
-          )}
-        </div>
+        {launch === null && body}
       </div>
+      {launch !== null &&
+        createPortal(
+          <div
+            ref={flightRef}
+            aria-hidden
+            className="flock-persona-flight"
+            style={{ transform: `translate(${launch.start.x}px, ${launch.start.y}px)` }}
+            data-testid="persona-cursor-flight"
+            data-persona-slug={slug}
+          >
+            {body}
+          </div>,
+          document.body,
+        )}
     </>
   );
 }

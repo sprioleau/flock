@@ -66,6 +66,18 @@
     opacity 400ms ease;
 }
 
+/* The same cursor on its trip to the suggestions inbox and back
+ * (useAgentHandoffFlight): drawn above the page in screen pixels, since the
+ * canvas overlay clips at the email's scrollport. */
+.flock-persona-flight {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 100;
+  pointer-events: none;
+  will-change: transform;
+}
+
 /* Everything drawn at the tip, counter-zoomed to stay screen-sized. */
 .flock-persona-cursor__body {
   position: absolute;

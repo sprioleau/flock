@@ -1,28 +1,28 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
 import { InboxIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { decideHandoffMode, getAgentsReadyToFly } from "@/lib/suggestions/agent-handoff";
 import {
   getDisplayedInboxCount,
   groupSuggestionsByAgent,
   useSuggestionInboxStore,
-  type InboxArrival,
 } from "@/lib/suggestions/suggestion-inbox-store";
 import { useUiSurfaceAttentionRequest } from "@/lib/ui-surfaces";
 import { CountBadge } from "../CountBadge";
 import { AgentAvatar, usePersonaAvatars } from "../personas/AgentAvatar";
-import { AgentPointer } from "../presence/AgentPointer";
+import { findAgentCursorElement, readVisibleCursorTip } from "../presence/agent-cursor-dom";
 import { SuggestionInboxCard } from "./SuggestionInboxCard";
 
 /*
   The ONE place every pending agent suggestion is listed (owner decision
   "C: Pins plus inbox"). The badge counts what has landed; a new suggestion
-  lands when its hand-off finishes: the agent's cursor flies from the block
-  to this button, the button wiggles and the count ticks up. With reduced
-  motion the count simply updates.
+  lands when its hand-off finishes: the agent's own cursor flies from its
+  work spot to this button, the button wiggles, the count ticks up and the
+  cursor flies back. With reduced motion, or when the trip could not be
+  seen, the count simply updates.
 */
 export function SuggestionInboxButton() {
   const items = useSuggestionInboxStore((state) => state.items);
@@ -38,8 +38,10 @@ export function SuggestionInboxButton() {
   */
   useUiSurfaceAttentionRequest("suggestions", () => setIsOpen(true));
 
+  useHandoffCoordinator(buttonRef);
+  useDepositWiggle(buttonRef);
+
   const groups = groupSuggestionsByAgent(items);
-  const flyingArrival = arrivals[0] ?? null;
   const label =
     displayedCount === 0
       ? "Suggestions inbox, empty"
@@ -118,169 +120,109 @@ export function SuggestionInboxButton() {
       <span className="sr-only" aria-live="polite" data-testid="suggestion-inbox-announcement">
         {announcement}
       </span>
-      {flyingArrival !== null && (
-        <SuggestionHandoff
-          key={flyingArrival.suggestionId}
-          arrival={flyingArrival}
-          targetRef={buttonRef}
-        />
-      )}
     </>
   );
 }
 
-const HANDOFF_DURATION_MS = 900;
-
 /*
-  Where the agent is right now: its live cursor's tip in the active frame,
-  else just right of the pin it placed (so the pointer leaves the pin
-  rather than covering it), else the block's top-left corner.
+  A flight that has not come home by now is called off (its cursor never
+  took off, or was torn down without saying so): what it carried lands.
 */
-function findHandoffStart(arrival: InboxArrival): { x: number; y: number } | null {
-  const frame = document.querySelector('[data-testid="draft-frame"][data-active="true"]') ?? document;
-  const cursor = frame.querySelector<HTMLElement>(
-    `[data-testid="persona-cursor"][data-persona-slug="${CSS.escape(arrival.personaSlug)}"]`,
-  );
-  if (cursor !== null && cursor.getBoundingClientRect().width > 0) {
-    const rect = cursor.getBoundingClientRect();
-    return { x: rect.left, y: rect.top };
-  }
-  for (const blockId of arrival.targetBlockIds) {
-    const pin = frame.querySelector<HTMLElement>(
-      `[data-suggestion-pin-block-id="${CSS.escape(blockId)}"]`,
-    );
-    if (pin !== null) {
-      const rect = pin.getBoundingClientRect();
-      return { x: rect.right + 2, y: rect.top + rect.height / 2 };
-    }
-    const block = frame.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(blockId)}"]`);
-    if (block !== null) {
-      const rect = block.getBoundingClientRect();
-      return { x: rect.left, y: rect.top };
-    }
-  }
-  return null;
-}
-
-const ARC_BOW_PX = 80;
-const VIEWPORT_MARGIN_PX = 24;
-
-/*
-  The arc's midpoint: halfway along the straight line, pushed sideways
-  (perpendicular to it, toward the bottom of the screen) and clamped
-  inside the viewport.
-*/
-function getArcMidpoint({
-  fromX,
-  fromY,
-  toX,
-  toY,
-}: {
-  fromX: number;
-  fromY: number;
-  toX: number;
-  toY: number;
-}): { midX: number; midY: number } {
-  const deltaX = toX - fromX;
-  const deltaY = toY - fromY;
-  const length = Math.hypot(deltaX, deltaY) || 1;
-  const sign = deltaX >= 0 ? 1 : -1;
-  const midX = (fromX + toX) / 2 + (-deltaY / length) * ARC_BOW_PX * sign;
-  const midY = (fromY + toY) / 2 + (deltaX / length) * ARC_BOW_PX * sign;
-  return {
-    midX: Math.min(Math.max(midX, VIEWPORT_MARGIN_PX), window.innerWidth - VIEWPORT_MARGIN_PX),
-    midY: Math.min(Math.max(midY, VIEWPORT_MARGIN_PX), window.innerHeight - VIEWPORT_MARGIN_PX),
-  };
-}
+const FLIGHT_WATCHDOG_MS = 4_000;
 
 function getPrefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /*
-  One hand-off: a copy of the agent's pointer travels to the inbox, then the
-  button wiggles and the arrival is marked landed (which ticks the badge).
-  The motion is imperative (Web Animations) so no clock lives in React.
+  Decides each hand-off. An agent with suggestions to hand in either flies
+  (its own presence cursor makes the trip, see useAgentHandoffFlight) or,
+  when that trip could not be watched, lands them straight on the badge.
+  Lives here because the inbox button is where every trip ends.
 */
-function SuggestionHandoff({
-  arrival,
-  targetRef,
-}: {
-  arrival: InboxArrival;
-  targetRef: React.RefObject<HTMLButtonElement | null>;
-}) {
-  const pointerRef = useRef<HTMLDivElement | null>(null);
+function useHandoffCoordinator(targetRef: React.RefObject<HTMLButtonElement | null>): void {
+  const arrivals = useSuggestionInboxStore((state) => state.arrivals);
+  const flights = useSuggestionInboxStore((state) => state.flights);
+  const watchdogsRef = useRef(new Map<string, number>());
 
-  useLayoutEffect(() => {
-    const { completeArrival } = useSuggestionInboxStore.getState();
+  useEffect(() => {
+    const store = useSuggestionInboxStore.getState();
+    const readySlugs = getAgentsReadyToFly({
+      arrivals,
+      flyingSlugs: flights.map((flight) => flight.personaSlug),
+    });
+    for (const personaSlug of readySlugs) {
+      const button = targetRef.current;
+      const inboxRect = button?.getBoundingClientRect() ?? null;
+      const cursorElement = findAgentCursorElement(personaSlug);
+      const mode = decideHandoffMode({
+        isReducedMotion: getPrefersReducedMotion(),
+        cursorTip: cursorElement !== null ? readVisibleCursorTip(cursorElement) : null,
+        inboxRect,
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+      });
+      if (mode === "land" || inboxRect === null) {
+        store.landAgentArrivals(personaSlug);
+        continue;
+      }
+      store.startFlight({
+        personaSlug,
+        target: {
+          x: (inboxRect.left + inboxRect.right) / 2,
+          y: (inboxRect.top + inboxRect.bottom) / 2,
+        },
+      });
+      const watchdogs = watchdogsRef.current;
+      window.clearTimeout(watchdogs.get(personaSlug));
+      watchdogs.set(
+        personaSlug,
+        window.setTimeout(() => {
+          watchdogs.delete(personaSlug);
+          const current = useSuggestionInboxStore.getState();
+          if (current.flights.some((flight) => flight.personaSlug === personaSlug)) {
+            current.landAgentArrivals(personaSlug);
+            current.finishFlight(personaSlug);
+          }
+        }, FLIGHT_WATCHDOG_MS),
+      );
+    }
+  }, [arrivals, flights, targetRef]);
+
+  useEffect(() => {
+    const watchdogs = watchdogsRef.current;
+    return () => {
+      for (const timerId of watchdogs.values()) {
+        window.clearTimeout(timerId);
+      }
+      watchdogs.clear();
+    };
+  }, []);
+}
+
+/*
+  The button wiggles each time a flying cursor drops suggestions off.
+*/
+function useDepositWiggle(targetRef: React.RefObject<HTMLButtonElement | null>): void {
+  const depositCount = useSuggestionInboxStore((state) => state.depositCount);
+  const lastDepositCountRef = useRef(depositCount);
+
+  useEffect(() => {
     const target = targetRef.current;
-    const pointer = pointerRef.current;
-    const start = findHandoffStart(arrival);
-    if (target === null || pointer === null || start === null || getPrefersReducedMotion()) {
-      completeArrival(arrival.suggestionId);
+    const hasNewDeposit = depositCount > lastDepositCountRef.current;
+    lastDepositCountRef.current = depositCount;
+    if (!hasNewDeposit || target === null || getPrefersReducedMotion()) {
       return;
     }
-    const end = target.getBoundingClientRect();
-    const fromX = start.x;
-    const fromY = start.y;
-    const toX = end.left + end.width / 2;
-    const toY = end.top + end.height / 2;
-    /*
-      A gentle arc that bows out to the side of the straight line, kept
-      inside the viewport (the inbox sits at the very top, so bowing
-      upward would leave the screen). The pointer stays solid for most of
-      the trip and only shrinks into the button at the end.
-    */
-    const { midX, midY } = getArcMidpoint({ fromX, fromY, toX, toY });
-    const flight = pointer.animate(
+    target.animate(
       [
-        { transform: `translate(${fromX}px, ${fromY}px) scale(1)`, opacity: 1 },
-        { transform: `translate(${midX}px, ${midY}px) scale(1)`, opacity: 1, offset: 0.5 },
-        { transform: `translate(${toX}px, ${toY}px) scale(0.9)`, opacity: 1, offset: 0.85 },
-        { transform: `translate(${toX}px, ${toY}px) scale(0.4)`, opacity: 0 },
+        { transform: "rotate(0deg)" },
+        { transform: "rotate(-14deg)" },
+        { transform: "rotate(11deg)" },
+        { transform: "rotate(-7deg)" },
+        { transform: "rotate(4deg)" },
+        { transform: "rotate(0deg)" },
       ],
-      { duration: HANDOFF_DURATION_MS, easing: "cubic-bezier(0.45, 0, 0.2, 1)", fill: "forwards" },
+      { duration: 480, easing: "ease-out" },
     );
-    let isCancelled = false;
-    flight.onfinish = () => {
-      if (isCancelled) {
-        return;
-      }
-      target.animate(
-        [
-          { transform: "rotate(0deg)" },
-          { transform: "rotate(-14deg)" },
-          { transform: "rotate(11deg)" },
-          { transform: "rotate(-7deg)" },
-          { transform: "rotate(4deg)" },
-          { transform: "rotate(0deg)" },
-        ],
-        { duration: 480, easing: "ease-out" },
-      );
-      completeArrival(arrival.suggestionId);
-    };
-    /*
-      If the suggestion leaves mid-flight the store drops the arrival and
-      this unmounts: cancel the motion.
-    */
-    return () => {
-      isCancelled = true;
-      flight.cancel();
-    };
-  }, [arrival, targetRef]);
-
-  return createPortal(
-    <div
-      ref={pointerRef}
-      aria-hidden
-      className="pointer-events-none fixed top-0 left-0 z-[100] size-[34px]"
-      style={{ transform: "translate(-200px, -200px)" }}
-      data-testid="suggestion-handoff-pointer"
-    >
-      <div className="relative">
-        <AgentPointer color={arrival.personaColor} />
-      </div>
-    </div>,
-    document.body,
-  );
+  }, [depositCount, targetRef]);
 }

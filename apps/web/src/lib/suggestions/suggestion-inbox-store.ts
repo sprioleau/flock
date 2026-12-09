@@ -28,6 +28,14 @@ import type { PersonaAdvisorsController } from "@/lib/personas/use-persona-advis
   inbox, the button wiggles, the badge ticks up). Anything created before
   that is backlog, not news, so it never animates, even when the dwell gate
   or a slow query reveals it a moment after the first render.
+
+  FLIGHTS. Each agent is ONE cursor, so a hand-off moves the agent's own
+  presence cursor (PersonaCursorOverlay) rather than a copy of it. The inbox
+  button decides per agent whether to fly (lib/suggestions/agent-handoff.ts)
+  and records a flight here; the agent's cursor plays it, deposits every
+  arrival it is carrying when it reaches the inbox, then flies back and
+  finishes the flight. One flight per agent at a time; suggestions that
+  arrive later ride along or wait for the next trip.
 */
 
 /*
@@ -58,6 +66,17 @@ export interface InboxArrival {
   targetBlockIds: string[];
 }
 
+/*
+  One agent's trip to the inbox, played by that agent's presence cursor.
+*/
+export interface AgentFlight {
+  personaSlug: string;
+  /*
+    Where the cursor's tip goes: the inbox button, in viewport pixels.
+  */
+  target: { x: number; y: number };
+}
+
 interface SuggestionInboxActions {
   apply: (suggestionId: string) => void;
   dismiss: (suggestionId: string) => void;
@@ -71,6 +90,11 @@ interface SuggestionInboxState {
     items.length minus these, so it ticks up as each one lands.
   */
   arrivals: InboxArrival[];
+  flights: AgentFlight[];
+  /*
+    Counts deposits a flying cursor made; the inbox button wiggles on each.
+  */
+  depositCount: number;
   /*
     When this tab first published for the current document; null before.
   */
@@ -86,6 +110,16 @@ interface SuggestionInboxState {
     actions: SuggestionInboxActions;
   }) => void;
   completeArrival: (suggestionId: string) => void;
+  /*
+    Lands every arrival the agent has, with no flight (badge only).
+  */
+  landAgentArrivals: (personaSlug: string) => void;
+  startFlight: (flight: AgentFlight) => void;
+  /*
+    The flying cursor reached the inbox: land what it carries.
+  */
+  depositFlight: (personaSlug: string) => void;
+  finishFlight: (personaSlug: string) => void;
   reset: () => void;
 }
 
@@ -112,7 +146,7 @@ export function getNewSuggestionIds({
 */
 type InboxPublishState = Pick<
   SuggestionInboxState,
-  "documentId" | "items" | "arrivals" | "openedAtMs"
+  "documentId" | "items" | "arrivals" | "flights" | "openedAtMs"
 >;
 
 export function reduceInboxPublish({
@@ -160,7 +194,38 @@ export function reduceInboxPublish({
       ),
       ...newArrivals,
     ],
+    /*
+      A cursor mid-trip finishes it on the same document; a new document
+      starts with every cursor at home.
+    */
+    flights: isSameDocument ? state.flights : [],
     openedAtMs,
+  };
+}
+
+/*
+  The state after `landed` arrivals reach the badge: they leave the
+  pending hand-offs and the newest one is announced.
+*/
+function landArrivals({
+  state,
+  landed,
+}: {
+  state: Pick<SuggestionInboxState, "items" | "arrivals" | "announcement">;
+  landed: readonly InboxArrival[];
+}): Pick<SuggestionInboxState, "arrivals" | "announcement"> {
+  const landedIds = new Set(landed.map((arrival) => arrival.suggestionId));
+  const lastLanded = landed.at(-1);
+  const item =
+    lastLanded === undefined
+      ? undefined
+      : state.items.find((candidate) => candidate.id === lastLanded.suggestionId);
+  return {
+    arrivals: state.arrivals.filter((arrival) => !landedIds.has(arrival.suggestionId)),
+    announcement:
+      item === undefined
+        ? state.announcement
+        : `New suggestion from ${item.personaName}: ${item.title}`,
   };
 }
 
@@ -196,6 +261,8 @@ export const useSuggestionInboxStore = create<SuggestionInboxState>()((set) => (
   documentId: null,
   items: [],
   arrivals: [],
+  flights: [],
+  depositCount: 0,
   openedAtMs: null,
   announcement: "",
   actions: NO_ACTIONS,
@@ -215,21 +282,46 @@ export const useSuggestionInboxStore = create<SuggestionInboxState>()((set) => (
       return { ...reduceInboxPublish({ state, documentId, items, nowMs: Date.now() }), actions };
     }),
   completeArrival: (suggestionId) =>
+    set((state) =>
+      landArrivals({
+        state,
+        landed: state.arrivals.filter((arrival) => arrival.suggestionId === suggestionId),
+      }),
+    ),
+  landAgentArrivals: (personaSlug) =>
+    set((state) =>
+      landArrivals({
+        state,
+        landed: state.arrivals.filter((arrival) => arrival.personaSlug === personaSlug),
+      }),
+    ),
+  startFlight: (flight) =>
+    set((state) =>
+      state.flights.some((current) => current.personaSlug === flight.personaSlug)
+        ? state
+        : { flights: [...state.flights, flight] },
+    ),
+  depositFlight: (personaSlug) =>
     set((state) => {
-      const item = state.items.find((candidate) => candidate.id === suggestionId);
-      return {
-        arrivals: state.arrivals.filter((arrival) => arrival.suggestionId !== suggestionId),
-        announcement:
-          item === undefined
-            ? state.announcement
-            : `New suggestion from ${item.personaName}: ${item.title}`,
-      };
+      const landed = state.arrivals.filter((arrival) => arrival.personaSlug === personaSlug);
+      if (landed.length === 0) {
+        return state;
+      }
+      return { ...landArrivals({ state, landed }), depositCount: state.depositCount + 1 };
     }),
+  finishFlight: (personaSlug) =>
+    set((state) =>
+      state.flights.some((flight) => flight.personaSlug === personaSlug)
+        ? { flights: state.flights.filter((flight) => flight.personaSlug !== personaSlug) }
+        : state,
+    ),
   reset: () =>
     set({
       documentId: null,
       items: [],
       arrivals: [],
+      flights: [],
+      depositCount: 0,
       openedAtMs: null,
       announcement: "",
       actions: NO_ACTIONS,

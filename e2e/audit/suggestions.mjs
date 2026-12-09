@@ -178,7 +178,7 @@ try {
       title: "Button link is a placeholder",
       description: "It still points to example.com.",
     });
-    await page.getByTestId("suggestion-handoff-pointer").waitFor({ timeout: 20_000 });
+    await page.getByTestId("persona-cursor-flight").waitFor({ timeout: 20_000 });
     await page.waitForTimeout(350);
     await shot(page, "handoff");
     await page.waitForTimeout(2000);
