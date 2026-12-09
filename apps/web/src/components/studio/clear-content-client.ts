@@ -94,6 +94,13 @@ export type ClearContentOutcome =
         How many blocks were rewritten — for the report, not for the user.
       */
       operationCount: number;
+      /*
+        What puts the email back, newest first, computed against the document
+        the clear ran on. The toast's Undo replays these locally so the
+        restore shows at once, instead of waiting for the server's revert to
+        come back behind the clear's own ops.
+      */
+      inverseOps: Operation[];
     }
   /*
     The document is already all placeholders: nothing dispatched, no history entry.
@@ -152,7 +159,8 @@ export function clearContent({ store, batchId }: ClearContentInput): ClearConten
     Dry-run the whole plan against the live document first, so a plan that
     cannot apply leaves the email untouched instead of half-cleared.
   */
-  if (!applyOperations(store.doc, operations).isOk) {
+  const plan = applyOperations(store.doc, operations);
+  if (!plan.isOk) {
     return { kind: "failed", message: CLEAR_CONTENT_FAILED_MESSAGE };
   }
   /*
@@ -176,5 +184,10 @@ export function clearContent({ store, batchId }: ClearContentInput): ClearConten
     window — the clear is finished, and nothing about it should wait.
   */
   store.endCoalescing();
-  return { kind: "cleared", batchId, operationCount: operations.length };
+  return {
+    kind: "cleared",
+    batchId,
+    operationCount: operations.length,
+    inverseOps: plan.inverses,
+  };
 }

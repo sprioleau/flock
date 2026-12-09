@@ -1,5 +1,6 @@
 import {
   applyOperation,
+  applyOperations,
   dispatchContentAction,
   emailActionRegistry,
   createEmptyDocument,
@@ -182,6 +183,7 @@ function getCoalesceKey(op: DispatchableOp): string | null {
   One op in the outbound overlay (held, in flight, or acked-awaiting-snapshot).
 */
 interface PendingOp {
+  kind: "op";
   /*
     Local identity (server versions don't exist until the ack).
   */
@@ -215,6 +217,52 @@ interface PendingOp {
     Server headVersion after this op, once the mutation acked (null before).
   */
   confirmedVersion: number | null;
+}
+
+/*
+  A batch revert in the outbound overlay (see revertBatchOptimistically).
+  Rebases like any pending op: its inverse ops are replayed over the server
+  doc until the snapshot covering the revert's acked version arrives, so the
+  restore shows at once and is never applied twice. The inverses only set
+  values back, so replaying them over a server doc that already holds part
+  of the revert changes nothing.
+*/
+interface PendingBatchRevert {
+  kind: "batchRevert";
+  clientId: string;
+  batchId: string;
+  /*
+    Newest first, as the SDK's applyOperations returns them.
+  */
+  inverseOps: Operation[];
+  isHeld: false;
+  /*
+    Server headVersion after the revert, once the mutation acked (null before).
+  */
+  confirmedVersion: number | null;
+}
+
+/*
+  Everything the local overlay still replays over the server doc.
+*/
+export type PendingEntry = PendingOp | PendingBatchRevert;
+
+/*
+  Replay one overlay entry onto a doc.
+*/
+function applyPendingEntry(
+  doc: EmailDocument,
+  pending: PendingEntry,
+): { isOk: true; doc: EmailDocument } | { isOk: false } {
+  const result =
+    pending.kind === "op"
+      ? applyOperation(doc, pending.op)
+      : applyOperations(doc, pending.inverseOps);
+  return result.isOk ? { isOk: true, doc: result.doc } : { isOk: false };
+}
+
+function describePendingEntry(pending: PendingEntry): string {
+  return pending.kind === "op" ? pending.op.name : `revert of ${pending.batchId}`;
 }
 
 /*
@@ -289,17 +337,17 @@ function rebasePendingOps({
 }: {
   serverDoc: EmailDocument;
   serverHeadVersion: number;
-  pendingOps: PendingOp[];
-}): { doc: EmailDocument; pendingOps: PendingOp[] } {
+  pendingOps: PendingEntry[];
+}): { doc: EmailDocument; pendingOps: PendingEntry[] } {
   let doc = serverDoc;
-  const remaining: PendingOp[] = [];
+  const remaining: PendingEntry[] = [];
   for (const pending of pendingOps) {
     const isCoveredByServer =
       pending.confirmedVersion !== null && pending.confirmedVersion <= serverHeadVersion;
     if (isCoveredByServer) {
       continue;
     }
-    const result = applyOperation(doc, pending.op);
+    const result = applyPendingEntry(doc, pending);
     if (result.isOk) {
       doc = result.doc;
       remaining.push(pending);
@@ -308,7 +356,7 @@ function rebasePendingOps({
         A remote edit invalidated this not-yet-applied local op (e.g. the
         target block was deleted in another tab). Drop it; the server wins.
       */
-      console.warn(`pending ${pending.op.name} no longer applies after rebase; dropped`);
+      console.warn(`pending ${describePendingEntry(pending)} no longer applies after rebase; dropped`);
     }
   }
   return { doc, pendingOps: remaining };
@@ -372,7 +420,7 @@ export interface EditorState {
   /*
     Outbound overlay: held/in-flight/acked-awaiting-snapshot ops, oldest first.
   */
-  pendingOps: PendingOp[];
+  pendingOps: PendingEntry[];
   /*
     Server-derived button states (fed from the history.canUndoRedo query).
   */
@@ -456,6 +504,17 @@ export interface EditorState {
   */
   revertAgentBatch: (batchId: string) => Promise<RevertBatchResult>;
   /*
+    Revert a batch this browser applied (history.revertBatch), showing the
+    result at once: `inverseOps` (newest first, captured when the batch was
+    applied) are replayed locally while the server call waits its turn
+    behind the batch's own ops. On failure the overlay drops them, so the
+    document goes back to what the server holds.
+  */
+  revertBatchOptimistically: (input: {
+    batchId: string;
+    inverseOps: Operation[];
+  }) => Promise<RevertBatchResult>;
+  /*
     Restore the document to a historical version (history.rollbackToVersion).
   */
   restoreVersion: (version: number) => Promise<RestoreVersionResult>;
@@ -514,13 +573,16 @@ export function createEditorStore(): EditorStoreApi {
 
   const getHeldOp = (): PendingOp | null => {
     const lastPending = get().pendingOps[get().pendingOps.length - 1];
-    return lastPending !== undefined && lastPending.isHeld ? lastPending : null;
+    return lastPending !== undefined && lastPending.kind === "op" && lastPending.isHeld
+      ? lastPending
+      : null;
   };
 
   /*
-    Remove one pending op (send failure) and rebase the doc without it.
+    Remove one pending entry (send failure) and rebase the doc without it.
+    A null notice leaves telling the person to the caller.
   */
-  const dropPendingOp = (clientId: string, noticeMessage: string): void => {
+  const dropPendingOp = (clientId: string, noticeMessage: string | null): void => {
     set((state) => {
       const pendingOps = state.pendingOps.filter((pending) => pending.clientId !== clientId);
       if (state.serverDoc === null) {
@@ -538,8 +600,31 @@ export function createEditorStore(): EditorStoreApi {
         editingBlockId: reconcileSelection(state.editingBlockId, rebased.doc),
       };
     });
-    get().showNotice(noticeMessage);
+    if (noticeMessage !== null) {
+      get().showNotice(noticeMessage);
+    }
   };
+
+  /*
+    Record the server version a pending entry landed at; prune it now if the
+    snapshot covering that version already arrived.
+  */
+  function confirmPendingEntry(clientId: string, confirmedVersion: number): void {
+    set((state) => {
+      const pendingOpsWithAck = state.pendingOps.map((candidate) =>
+        candidate.clientId === clientId ? { ...candidate, confirmedVersion } : candidate,
+      );
+      if (state.serverDoc !== null && confirmedVersion <= state.serverHeadVersion) {
+        const rebased = rebasePendingOps({
+          serverDoc: state.serverDoc,
+          serverHeadVersion: state.serverHeadVersion,
+          pendingOps: pendingOpsWithAck,
+        });
+        return { pendingOps: rebased.pendingOps, doc: rebased.doc };
+      }
+      return { pendingOps: pendingOpsWithAck };
+    });
+  }
 
   /*
     Submit one pending op to Convex applyOperations and track its outcome.
@@ -547,13 +632,20 @@ export function createEditorStore(): EditorStoreApi {
   const sendPendingOp = (clientId: string): void => {
     const { documentId, pendingOps } = get();
     const pending = pendingOps.find((candidate) => candidate.clientId === clientId);
-    if (pending === undefined || documentId === null || convexClient === null) {
+    if (
+      pending === undefined ||
+      pending.kind !== "op" ||
+      documentId === null ||
+      convexClient === null
+    ) {
       return;
     }
     if (pending.isHeld) {
       set((state) => ({
         pendingOps: state.pendingOps.map((candidate) =>
-          candidate.clientId === clientId ? { ...candidate, isHeld: false } : candidate,
+          candidate.kind === "op" && candidate.clientId === clientId
+            ? { ...candidate, isHeld: false }
+            : candidate,
         ),
       }));
     }
@@ -575,24 +667,7 @@ export function createEditorStore(): EditorStoreApi {
           dropPendingOp(clientId, `A change couldn't be saved and was rolled back: ${detail}`);
           return;
         }
-        const confirmedVersion = result.headVersion;
-        set((state) => {
-          const pendingOpsWithAck = state.pendingOps.map((candidate) =>
-            candidate.clientId === clientId ? { ...candidate, confirmedVersion } : candidate,
-          );
-          /*
-            If the snapshot covering this version already arrived, prune now.
-          */
-          if (state.serverDoc !== null && confirmedVersion <= state.serverHeadVersion) {
-            const rebased = rebasePendingOps({
-              serverDoc: state.serverDoc,
-              serverHeadVersion: state.serverHeadVersion,
-              pendingOps: pendingOpsWithAck,
-            });
-            return { pendingOps: rebased.pendingOps, doc: rebased.doc };
-          }
-          return { pendingOps: pendingOpsWithAck };
-        });
+        confirmPendingEntry(clientId, result.headVersion);
       })
       .catch(() => {
         dropPendingOp(clientId, "A change couldn't be saved (connection error) and was rolled back.");
@@ -753,7 +828,7 @@ export function createEditorStore(): EditorStoreApi {
         */
         set((state) => ({
           pendingOps: state.pendingOps.map((candidate) =>
-            candidate.clientId === heldOp.clientId
+            candidate.kind === "op" && candidate.clientId === heldOp.clientId
               ? { ...candidate, op: appliedOp, lastDispatchedAt: now }
               : candidate,
           ),
@@ -768,6 +843,7 @@ export function createEditorStore(): EditorStoreApi {
       */
       flushHeldOp();
       const pending: PendingOp = {
+        kind: "op",
         clientId: crypto.randomUUID(),
         op: appliedOp,
         styleTextSpanIntent,
@@ -844,6 +920,55 @@ export function createEditorStore(): EditorStoreApi {
         }
         return { isOk: true as const };
       } catch {
+        return { isOk: false as const, message: "Revert failed (connection error)." };
+      }
+    },
+
+    revertBatchOptimistically: async ({ batchId, inverseOps }) => {
+      const { documentId, authorId } = get();
+      const client = convexClient;
+      if (documentId === null || authorId === null || client === null) {
+        return { isOk: false as const, message: "Not connected to the document." };
+      }
+      /*
+        Settle the open gesture first so the server sees it before the revert.
+      */
+      flushHeldOp();
+      const pending: PendingBatchRevert = {
+        kind: "batchRevert",
+        clientId: crypto.randomUUID(),
+        batchId,
+        inverseOps,
+        isHeld: false,
+        confirmedVersion: null,
+      };
+      /*
+        Restore now. If the inverses no longer apply locally (someone else
+        rewrote those blocks), nothing is shown early and the server decides.
+      */
+      const restored = applyPendingEntry(get().doc, pending);
+      if (restored.isOk) {
+        set((state) => ({
+          doc: restored.doc,
+          pendingOps: [...state.pendingOps, pending],
+          selectedBlockId: reconcileSelection(state.selectedBlockId, restored.doc),
+          editingBlockId: reconcileSelection(state.editingBlockId, restored.doc),
+        }));
+      }
+      try {
+        const result = await client.mutation(api.history.revertBatch, {
+          documentId,
+          batchId,
+          authorId,
+        });
+        if (!result.isOk) {
+          dropPendingOp(pending.clientId, null);
+          return { isOk: false as const, message: toHistoryFailureMessage(result.reason) };
+        }
+        confirmPendingEntry(pending.clientId, result.headVersion);
+        return { isOk: true as const };
+      } catch {
+        dropPendingOp(pending.clientId, null);
         return { isOk: false as const, message: "Revert failed (connection error)." };
       }
     },

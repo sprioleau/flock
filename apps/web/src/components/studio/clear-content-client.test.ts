@@ -1,5 +1,6 @@
 import {
   applyOperation,
+  applyOperations,
   buildClearContentOperations,
   checkDocumentIntegrity,
   createSampleDocument,
@@ -126,12 +127,28 @@ describe("clearContent", () => {
     const expected = buildClearContentOperations(createSampleDocument());
     const outcome = clearContent({ store, batchId: "clear-content:test" });
 
-    expect(outcome).toEqual({
+    expect(outcome).toMatchObject({
       kind: "cleared",
       batchId: "clear-content:test",
       operationCount: expected.length,
     });
     expect(dispatched.map((entry) => entry.operation)).toEqual(expected);
+  });
+
+  /*
+    The toast's Undo restores on the client at once from these, instead of
+    waiting for the server's revert to come back over the wire.
+  */
+  it("returns the inverse ops that put the email back exactly as it was", () => {
+    const original = createSampleDocument();
+    const { store } = createStoreStub(original);
+    const outcome = clearContent({ store, batchId: "clear-content:test" });
+    if (outcome.kind !== "cleared") {
+      throw new Error(`expected a clear, got ${outcome.kind}`);
+    }
+
+    const restored = applyOperations(store.doc, outcome.inverseOps);
+    expect(restored.isOk && restored.doc).toEqual(original);
   });
 
   it("authors the ops as the human who clicked, under one batch id", () => {

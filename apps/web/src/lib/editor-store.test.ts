@@ -1,4 +1,10 @@
-import { createStarterDocument } from "@flock/email-sdk";
+import {
+  applyOperations,
+  buildClearContentOperations,
+  createSampleDocument,
+  createStarterDocument,
+} from "@flock/email-sdk";
+import type { ConvexReactClient } from "convex/react";
 import { describe, expect, it } from "vitest";
 import type { Id } from "@convex/_generated/dataModel";
 import {
@@ -194,5 +200,146 @@ describe("dispatch provenance — who owns the undo", () => {
       authorId: "session-a1b2",
       undoOwnerId: "session-a1b2",
     });
+  });
+});
+
+/*
+  A Convex client whose every mutation stays in flight until the test settles
+  it: the shape of production, where one client's mutations run one after
+  another and a revert queued behind a clear's ops waits seconds for its turn.
+*/
+interface InFlightMutation {
+  args: Record<string, unknown>;
+  resolve: (value: unknown) => void;
+  reject: (error: unknown) => void;
+}
+
+function createSlowConvexClient() {
+  const inFlight: InFlightMutation[] = [];
+  const client = {
+    mutation: (_reference: unknown, args: Record<string, unknown>) =>
+      new Promise((resolve, reject) => {
+        inFlight.push({ args, resolve, reject });
+      }),
+  };
+  return { client: client as unknown as ConvexReactClient, inFlight };
+}
+
+const DOCUMENT_CLEARED = "doc_clear_undo" as Id<"documents">;
+const CLEAR_BATCH_ID = "clear-content:undo-test";
+
+/*
+  A connected store with a clear dispatched and still unacknowledged, plus
+  the inverse ops the clear surface captured when it ran.
+*/
+function createClearedStore() {
+  const original = createSampleDocument();
+  const { client, inFlight } = createSlowConvexClient();
+  const store = createEditorStore();
+  store.getState().connectDocument({
+    convexClient: client,
+    documentId: DOCUMENT_CLEARED,
+    canvasId: "canvas_clear_undo" as Id<"canvases">,
+    authorId: "session-abc",
+  });
+  store.getState().applyServerSnapshot({ doc: original, headVersion: 10 });
+  const operations = buildClearContentOperations(original);
+  const planned = applyOperations(original, operations);
+  if (!planned.isOk) {
+    throw new Error("the sample document should clear cleanly");
+  }
+  for (const operation of operations) {
+    store.getState().dispatch(operation, { batchId: CLEAR_BATCH_ID });
+  }
+  store.getState().endCoalescing();
+  return { store, original, cleared: planned.doc, inverseOps: planned.inverses, inFlight };
+}
+
+function findRevertCall(inFlight: InFlightMutation[]): InFlightMutation {
+  const revertCall = inFlight.find((call) => call.args.batchId === CLEAR_BATCH_ID);
+  if (revertCall === undefined) {
+    throw new Error("the revert was never sent to the server");
+  }
+  return revertCall;
+}
+
+describe("revertBatchOptimistically: the undo of a clear", () => {
+  it("restores the document at once, before the server answers", () => {
+    const { store, original, cleared, inverseOps, inFlight } = createClearedStore();
+    expect(store.getState().doc).toEqual(cleared);
+
+    void store.getState().revertBatchOptimistically({ batchId: CLEAR_BATCH_ID, inverseOps });
+
+    expect(store.getState().doc).toEqual(original);
+    expect(findRevertCall(inFlight).args).toEqual({
+      documentId: DOCUMENT_CLEARED,
+      batchId: CLEAR_BATCH_ID,
+      authorId: "session-abc",
+    });
+  });
+
+  it("keeps the restore while the clear's own ops land, then hands over to the server", async () => {
+    const { store, original, cleared, inverseOps, inFlight } = createClearedStore();
+    const clearCalls = inFlight.slice();
+    const revert = store.getState().revertBatchOptimistically({
+      batchId: CLEAR_BATCH_ID,
+      inverseOps,
+    });
+
+    /*
+      The clear's ops are acknowledged and the server's snapshot shows the
+      cleared email: the restore must survive that rebase.
+    */
+    const clearedHeadVersion = 10 + clearCalls.length;
+    clearCalls.forEach((call, index) => call.resolve({ isOk: true, headVersion: 11 + index }));
+    await Promise.resolve();
+    store.getState().applyServerSnapshot({ doc: cleared, headVersion: clearedHeadVersion });
+    expect(store.getState().doc).toEqual(original);
+
+    /*
+      Then the revert lands: applied once, by the server, and nothing is
+      left in the overlay to replay on top of it.
+    */
+    const revertedHeadVersion = clearedHeadVersion + inverseOps.length;
+    findRevertCall(inFlight).resolve({
+      isOk: true,
+      revertedVersions: [],
+      appliedVersions: [],
+      headVersion: revertedHeadVersion,
+    });
+    expect(await revert).toEqual({ isOk: true });
+    store.getState().applyServerSnapshot({ doc: original, headVersion: revertedHeadVersion });
+
+    expect(store.getState().doc).toEqual(original);
+    expect(store.getState().pendingOps).toHaveLength(0);
+  });
+
+  it("puts the cleared email back and reports why when the server refuses", async () => {
+    const { store, cleared, inverseOps, inFlight } = createClearedStore();
+    const revert = store.getState().revertBatchOptimistically({
+      batchId: CLEAR_BATCH_ID,
+      inverseOps,
+    });
+
+    findRevertCall(inFlight).resolve({ isOk: false, reason: "conflict" });
+
+    expect(await revert).toEqual({
+      isOk: false,
+      message: "Couldn't apply \u2014 a newer change conflicts with it.",
+    });
+    expect(store.getState().doc).toEqual(cleared);
+  });
+
+  it("puts the cleared email back when the connection drops", async () => {
+    const { store, cleared, inverseOps, inFlight } = createClearedStore();
+    const revert = store.getState().revertBatchOptimistically({
+      batchId: CLEAR_BATCH_ID,
+      inverseOps,
+    });
+
+    findRevertCall(inFlight).reject(new Error("socket closed"));
+
+    expect(await revert).toEqual({ isOk: false, message: "Revert failed (connection error)." });
+    expect(store.getState().doc).toEqual(cleared);
   });
 });
