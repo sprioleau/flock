@@ -6,7 +6,7 @@ const WEBSITE_URL_PATTERN =
   /(?:https?:\/\/)?(?:www\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}(?::\d{2,5})?(?:\/[^\s<>"']*)?/gi;
 const BRAND_KIT_PATTERN = /\bbrand[\s-]?kit\b/i;
 const BRAND_KIT_ACTION_PATTERN =
-  /\b(?:add|build|create|generate|pull|refresh|redo|rebuild|repull|scrape|update)\b/i;
+  /\b(?:add|build|create|generate|make|pull|refresh|redo|rebuild|repull|scrape|update)\b/i;
 const SOURCE_CUE_PATTERN = /\b(?:based\s+on|for|from|using|with)\b/i;
 
 /*

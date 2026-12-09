@@ -50,4 +50,13 @@ describe("readBrandKitGenerationIntent", () => {
     expect(readBrandKitGenerationIntent("Make the email match the brand at linear.app")).toBeNull();
     expect(readBrandKitGenerationIntent("Pull the brand from my old newsletter")).toBeNull();
   });
+
+  it("treats making a brand kit from a website as a brand-kit request", () => {
+    expect(readBrandKitGenerationIntent("Make a brand kit from https://www.allbirds.com")).toEqual({
+      sourceUrl: "https://www.allbirds.com",
+    });
+    expect(readBrandKitGenerationIntent("make me a brand kit for linear.app")).toEqual({
+      sourceUrl: "https://linear.app",
+    });
+  });
 });
