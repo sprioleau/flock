@@ -1,7 +1,7 @@
 "use client";
 
 import { usePublishSuggestionInbox } from "@/lib/suggestions/suggestion-inbox-store";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import {
   MessagesSquareIcon,
@@ -39,6 +39,7 @@ import { usePromptHistory } from "./use-prompt-history";
 import { useSpeechInput } from "./use-speech-input";
 import { useFlockChat } from "./use-flock-chat";
 import { BrandKitChatArtifact } from "./widgets/BrandKitChatArtifact";
+import { buildTurnArtifactNodes, getPersistedBrandKitJobIds } from "./persisted-turn-artifacts";
 import { CountBadge } from "@/components/studio/CountBadge";
 
 const EXPANDED_WIDTH_PX = 360;
@@ -181,7 +182,21 @@ export function ChatPanel() {
     retryPersistence,
     threadProvisioningError,
     retryThreadProvisioning,
+    persistedTurnArtifacts,
   } = useFlockChat();
+  const turnArtifacts = useMemo(
+    () => buildTurnArtifactNodes(persistedTurnArtifacts),
+    [persistedTurnArtifacts],
+  );
+  /*
+    This browser's latest scan is drawn live below its request until the turn
+    that asked for it is saved; from then on the saved card shows it, and the
+    live copy steps aside so the card never appears twice.
+  */
+  const isLatestBrandKitJobInTranscript =
+    latestBrandKitJob !== undefined &&
+    latestBrandKitJob !== null &&
+    getPersistedBrandKitJobIds(persistedTurnArtifacts).has(latestBrandKitJob.jobId);
   const promptHistory = usePromptHistory();
 
   /*
@@ -489,8 +504,11 @@ export function ChatPanel() {
             isAwaitingResponse={status === "submitted"}
             isTurnInProgress={status === "submitted" || status === "streaming"}
             onApprovalResponse={respondToApproval}
+            turnArtifacts={turnArtifacts}
             brandKitArtifact={
-              latestBrandKitJob === undefined || latestBrandKitJob === null ? undefined : (
+              latestBrandKitJob === undefined ||
+              latestBrandKitJob === null ||
+              isLatestBrandKitJobInTranscript ? undefined : (
                 <BrandKitChatArtifact
                   job={latestBrandKitJob}
                   brandKit={

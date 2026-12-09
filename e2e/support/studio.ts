@@ -24,6 +24,7 @@ declare global {
     __flockEditorStore?: {
       getState: () => {
         documentId: string | null;
+        canvasId: string | null;
         selectedBlockId: string | null;
         pendingOps: readonly unknown[];
         doc: Record<string, { id: string; type: string; properties: Record<string, unknown> }>;

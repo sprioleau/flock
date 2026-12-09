@@ -234,7 +234,7 @@ export const brandKitValidator = v.object({
   confirmedAtMs timestamps (Suggested vs Saved chips; the decision-4
   confirmed-only gate reads them via getConfirmedBrandAssetUrl).
 */
-const activeBrandKitValidator = v.object({
+export const activeBrandKitValidator = v.object({
   /*
     The stable kit row id — what canvas bindings point at (Stage M).
   */
@@ -308,7 +308,7 @@ type ActiveBrandKitPayload = Infer<typeof activeBrandKitValidator>;
 /*
   Project a kit row onto the read wire shape (shared by every kit read).
 */
-function projectBrandKitRow(row: Doc<"brandKits">): ActiveBrandKitPayload {
+export function projectBrandKitRow(row: Doc<"brandKits">): ActiveBrandKitPayload {
   const deletedVariations = row.variations
     .filter((variation) => variation.deletedAtMs !== undefined)
     .sort((a, b) => (a.deletedAtMs ?? 0) - (b.deletedAtMs ?? 0))

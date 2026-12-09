@@ -1,6 +1,9 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
+import { resolveOwnerIdOrNull } from "./authIdentity";
+import { jobValidator, projectJob } from "./brandKitGeneration";
+import { activeBrandKitValidator, projectBrandKitRow } from "./brandKits";
 import {
   internalMutation,
   mutation,
@@ -22,6 +25,27 @@ const MAX_TURN_ID_LENGTH = 200;
 const MAX_IDEMPOTENCY_KEY_LENGTH = 200;
 const MAX_TURN_CONTENT_LENGTH = 200_000;
 const MAX_CHAT_ROWS_PER_CLEANUP = 1000;
+const MAX_ARTIFACTS_PER_TURN = 4;
+
+/*
+  What a turn stores: a reference to something it produced.
+*/
+const turnArtifactReferenceValidator = v.object({
+  kind: v.literal("brandKit"),
+  jobId: v.id("brandKitGenerationJobs"),
+});
+
+/*
+  What a viewer gets back: the reference resolved, live. `job` is null once
+  the scan job is gone, `brandKit` once the kit is (or before it exists);
+  the transcript then draws a small "deleted" line instead of the card.
+*/
+const turnArtifactViewValidator = v.object({
+  kind: v.literal("brandKit"),
+  jobId: v.id("brandKitGenerationJobs"),
+  job: v.union(v.null(), jobValidator),
+  brandKit: v.union(v.null(), activeBrandKitValidator),
+});
 
 const chatThreadValidator = v.object({
   _id: v.id("chatThreads"),
@@ -44,6 +68,7 @@ const chatTurnValidator = v.object({
   sequence: v.number(),
   createdAtMs: v.number(),
   finalizedAtMs: v.number(),
+  artifacts: v.optional(v.array(turnArtifactViewValidator)),
 });
 
 const persistedTurnValidator = v.object({
@@ -144,6 +169,54 @@ function isSameTurnPayload(
   return turn.role === args.role && turn.content === args.content;
 }
 
+/*
+  Resolve a turn's stored references for the transcript. Anyone who can open
+  the canvas sees the card, the same capability getBrandKitForCanvas uses.
+*/
+async function resolveTurnArtifacts(
+  ctx: QueryCtx,
+  artifacts: NonNullable<Doc<"chatTurns">["artifacts"]>,
+) {
+  return Promise.all(
+    artifacts.map(async (artifact) => {
+      const job = await ctx.db.get(artifact.jobId);
+      const kit =
+        job === null || job.brandKitId === undefined ? null : await ctx.db.get(job.brandKitId);
+      return {
+        kind: artifact.kind,
+        jobId: artifact.jobId,
+        job: job === null ? null : projectJob(job),
+        brandKit: kit === null ? null : projectBrandKitRow(kit),
+      };
+    }),
+  );
+}
+
+/*
+  A turn may only point at scans its own author started.
+*/
+async function assertOwnArtifacts(
+  ctx: MutationCtx,
+  {
+    sessionId,
+    artifacts,
+  }: { sessionId: string; artifacts: Array<{ kind: "brandKit"; jobId: Id<"brandKitGenerationJobs"> }> },
+): Promise<void> {
+  if (artifacts.length > MAX_ARTIFACTS_PER_TURN) {
+    throw new ConvexError("Chat turn artifacts are invalid.");
+  }
+  if (artifacts.length === 0) {
+    return;
+  }
+  const ownerId = await resolveOwnerIdOrNull(ctx, { claimedSessionId: sessionId });
+  for (const artifact of artifacts) {
+    const job = await ctx.db.get(artifact.jobId);
+    if (ownerId === null || job === null || job.sessionId !== ownerId) {
+      throw new ConvexError("Chat turn artifacts are invalid.");
+    }
+  }
+}
+
 function throwIdempotencyConflict(): never {
   throw new ConvexError("This chat retry key was already used for different content.");
 }
@@ -204,7 +277,7 @@ export const listTurns = query({
     );
     const seenTurnIds = new Set<string>();
     const seenIdempotencyKeys = new Set<string>();
-    return turnsByThread
+    const orderedTurns = turnsByThread
       .flatMap(({ threadOrder, turns }) =>
         turns
           .filter((turn) => turn.canvasId === args.canvasId)
@@ -225,8 +298,9 @@ export const listTurns = query({
         seenIdempotencyKeys.add(turn.idempotencyKey);
         return true;
       })
-      .map(({ turn }) => turn)
-      .map((turn) => ({
+      .map(({ turn }) => turn);
+    return Promise.all(
+      orderedTurns.map(async (turn) => ({
         _id: turn._id,
         _creationTime: turn._creationTime,
         threadId: turn.threadId,
@@ -238,7 +312,11 @@ export const listTurns = query({
         sequence: turn.sequence,
         createdAtMs: turn.createdAtMs,
         finalizedAtMs: turn.finalizedAtMs,
-      }));
+        ...(turn.artifacts === undefined || turn.artifacts.length === 0
+          ? {}
+          : { artifacts: await resolveTurnArtifacts(ctx, turn.artifacts) }),
+      })),
+    );
   },
 });
 
@@ -259,11 +337,16 @@ export const persistFinalizedTurn = mutation({
     idempotencyKey: v.string(),
     role: v.union(v.literal("user"), v.literal("assistant")),
     content: v.string(),
+    /*
+      Optional so the frontend already deployed keeps working unchanged.
+    */
+    artifacts: v.optional(v.array(turnArtifactReferenceValidator)),
   },
   returns: persistedTurnValidator,
   handler: async (ctx, args) => {
     await assertCanvasAccess(ctx, args.canvasId);
     validateTurnInput(args);
+    await assertOwnArtifacts(ctx, { sessionId: args.sessionId, artifacts: args.artifacts ?? [] });
     const now = Date.now();
     const thread = await getOrCreateThreadRow({ ctx, canvasId: args.canvasId, now });
     const threads = await findThreads(ctx, args.canvasId);
@@ -312,6 +395,9 @@ export const persistFinalizedTurn = mutation({
       sequence,
       createdAtMs: now,
       finalizedAtMs: now,
+      ...(args.artifacts === undefined || args.artifacts.length === 0
+        ? {}
+        : { artifacts: args.artifacts }),
     });
     await ctx.db.patch(thread._id, { lastSequence: sequence, updatedAtMs: now });
     return { turnId: args.turnId, sequence, isNew: true };

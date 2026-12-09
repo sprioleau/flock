@@ -19,7 +19,7 @@ const stepValidator = v.union(
   v.literal("complete"),
 );
 
-const jobValidator = v.object({
+export const jobValidator = v.object({
   jobId: v.id("brandKitGenerationJobs"),
   sourceUrl: v.string(),
   status: statusValidator,
@@ -31,7 +31,7 @@ const jobValidator = v.object({
   updatedAtMs: v.number(),
 });
 
-function projectJob(row: Doc<"brandKitGenerationJobs">) {
+export function projectJob(row: Doc<"brandKitGenerationJobs">) {
   return {
     jobId: row._id,
     sourceUrl: row.sourceUrl,

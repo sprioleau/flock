@@ -215,6 +215,24 @@ export default defineSchema({
     sequence: v.number(),
     createdAtMs: v.number(),
     finalizedAtMs: v.number(),
+    /*
+      What the turn produced that the transcript shows as a card, by
+      reference (the card is drawn from the referenced row when the thread
+      loads, on any device). Optional: turns written before it, and by a
+      frontend that predates it, simply have none. Step chips and Revert are
+      deliberately NOT stored here.
+    */
+    artifacts: v.optional(
+      v.array(
+        v.object({
+          /*
+            A brand scan the turn asked for; the card resolves the job to its kit.
+          */
+          kind: v.literal("brandKit"),
+          jobId: v.id("brandKitGenerationJobs"),
+        }),
+      ),
+    ),
   })
     .index("by_threadId_and_turnId", ["threadId", "turnId"])
     .index("by_threadId_and_idempotencyKey", ["threadId", "idempotencyKey"])

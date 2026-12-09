@@ -454,6 +454,11 @@ export interface ChatMessageListProps {
   onApprovalResponse: (input: { approvalId: string; isApproved: boolean }) => void;
   brandKitArtifact?: React.ReactNode;
   brandKitArtifactCreatedAtMs?: number;
+  /*
+    Cards saved on a turn (persisted-turn-artifacts.tsx), drawn right after
+    the message with that id.
+  */
+  turnArtifacts?: ReadonlyMap<string, React.ReactNode>;
 }
 
 export function ChatMessageList({
@@ -467,6 +472,7 @@ export function ChatMessageList({
   onApprovalResponse,
   brandKitArtifact,
   brandKitArtifactCreatedAtMs,
+  turnArtifacts,
 }: ChatMessageListProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
@@ -568,6 +574,7 @@ export function ChatMessageList({
               onApprovalResponse={onApprovalResponse}
             />
             )}
+            {turnArtifacts?.get(message.id)}
           </div>
         ))}
         {renderBrandKitArtifact(messages.length)}

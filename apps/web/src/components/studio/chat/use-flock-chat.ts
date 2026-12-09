@@ -84,6 +84,7 @@ import { deriveBrandCompositionTreatment } from "../drafts/brand-composition-tre
 import { takeGenerationRequest } from "./pending-generation-request";
 import { readBrandKitGenerationIntent } from "./brand-kit-chat-intent";
 import { generateBrandKitFromUrl } from "../brand-kit/brand-kit-generate-client";
+import type { TurnWithArtifacts } from "./persisted-turn-artifacts";
 import {
   getChatMessageText,
   getSettledTurnParts,
@@ -436,7 +437,16 @@ interface PersistedTurnInput {
   idempotencyKey: string;
   role: "user" | "assistant";
   content: string;
+  /*
+    Only sent when there is one, so a turn without cards is saved exactly as
+    before (and works against a server that predates the field).
+  */
+  artifacts?: TurnArtifactReference[];
 }
+
+type TurnArtifactReference = { kind: "brandKit"; jobId: Id<"brandKitGenerationJobs"> };
+
+const NO_TURN_ARTIFACTS: readonly TurnWithArtifacts[] = [];
 
 interface PendingPersistence {
   input: PersistedTurnInput;
@@ -1402,6 +1412,11 @@ export interface FlockChat {
   retryPersistence: () => void;
   threadProvisioningError: string | undefined;
   retryThreadProvisioning: () => void;
+  /*
+    Each stored turn's saved cards (persisted-turn-artifacts.tsx), resolved
+    live by the server. Empty until the thread loads.
+  */
+  persistedTurnArtifacts: readonly TurnWithArtifacts[];
 }
 
 export function useFlockChat(): FlockChat {
@@ -1481,6 +1496,7 @@ export function useFlockChat(): FlockChat {
           idempotencyKey: string;
           role: "user" | "assistant";
           content: string;
+          artifacts?: TurnArtifactReference[];
         }) => Promise<unknown>)
       | null,
   });
@@ -1815,22 +1831,6 @@ export function useFlockChat(): FlockChat {
     retryTurnRef.current = null;
     setRetryState(null);
     controller.beginUserTurn(turn);
-    const { canvasId: currentCanvasId, sessionId: currentSessionId, persistFinalizedTurn: persist } =
-      persistenceRef.current;
-    if (currentCanvasId !== null && currentSessionId !== null && persist !== null) {
-      const input = {
-        canvasId: currentCanvasId,
-        sessionId: currentSessionId,
-        turnId: userMessageId,
-        idempotencyKey: `user:${logicalTurnId}`,
-        role: "user",
-        content: trimmedText,
-      } satisfies PersistedTurnInput;
-      if (currentThreadKey !== null) {
-        persistTurn(input, currentThreadKey);
-      }
-    }
-    chat.clearError();
     /*
       A drafts-menu AI send (pending-generation-request.ts) carries a second,
       machine-readable part: `{ kind, sourceDocumentId, direction }`. The server
@@ -1839,6 +1839,39 @@ export function useFlockChat(): FlockChat {
       typed message is unchanged.
     */
     const generationRequest = takeGenerationRequest();
+    const { canvasId: currentCanvasId, sessionId: currentSessionId, persistFinalizedTurn: persist } =
+      persistenceRef.current;
+    const persistThreadKey = currentThreadKey;
+    function persistUserTurn(artifacts: TurnArtifactReference[]): void {
+      if (
+        currentCanvasId === null ||
+        currentSessionId === null ||
+        persist === null ||
+        persistThreadKey === null
+      ) {
+        return;
+      }
+      const input: PersistedTurnInput = {
+        canvasId: currentCanvasId,
+        sessionId: currentSessionId,
+        turnId: userMessageId,
+        idempotencyKey: `user:${logicalTurnId}`,
+        role: "user",
+        content: trimmedText,
+        ...(artifacts.length === 0 ? {} : { artifacts }),
+      };
+      persistTurn(input, persistThreadKey);
+    }
+    /*
+      The same condition as the brand-kit branch below, which saves the turn
+      itself once the scan has a job.
+    */
+    const isBrandKitRequest =
+      brandKitIntent !== null && generationRequest === null && sessionId !== null;
+    if (!isBrandKitRequest) {
+      persistUserTurn([]);
+    }
+    chat.clearError();
     posthog.capture("chat_message_sent", {
       is_brand_kit_request: brandKitIntent !== null && generationRequest === null,
       is_ai_draft_request: generationRequest !== null,
@@ -1854,6 +1887,11 @@ export function useFlockChat(): FlockChat {
         createUserChatMessage({ id: userMessageId, text: trimmedText }),
       );
       void generateBrandKitFromUrl({ url: brandKitIntent.sourceUrl, sessionId }).then((result) => {
+        /*
+          Saved once the scan has a job, so the turn keeps its brand card on
+          every device and after a reload (the card is drawn from the job).
+        */
+        persistUserTurn(result.isOk ? [{ kind: "brandKit", jobId: result.jobId }] : []);
         if (!result.isOk) {
           useEditorStore.getState().showNotice(result.message);
         }
@@ -1932,6 +1970,14 @@ export function useFlockChat(): FlockChat {
     threadId !== null &&
     persistedTurns !== undefined &&
     hydratedThreadKey === currentThreadKey;
+  const persistedTurnArtifacts = useMemo(
+    () =>
+      (persistedTurns ?? []).map((turn) => ({
+        turnId: turn.turnId,
+        ...(turn.artifacts === undefined ? {} : { artifacts: turn.artifacts }),
+      })),
+    [persistedTurns],
+  );
 
   return {
     messages: isReady ? chat.messages : [],
@@ -1960,5 +2006,6 @@ export function useFlockChat(): FlockChat {
       hasThread: chatThread !== null || ensuredThread?.canvasId === canvasId,
     }),
     retryThreadProvisioning,
+    persistedTurnArtifacts: isReady ? persistedTurnArtifacts : NO_TURN_ARTIFACTS,
   };
 }
