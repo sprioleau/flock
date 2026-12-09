@@ -18,6 +18,12 @@ export type DemoBrandImage = {
   width: number;
   height: number;
   role: DemoBrandImageRole;
+  /*
+    The product this photo shows, named as it is in the brand's product list.
+    A draft captions and links the photo with it, so the words under a
+    picture always describe the picture.
+  */
+  label?: string;
 };
 
 export type DemoBrandInput = {

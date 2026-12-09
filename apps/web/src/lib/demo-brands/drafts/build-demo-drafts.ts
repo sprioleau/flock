@@ -69,7 +69,15 @@ type DraftContext = {
   siteUrl: string;
   resolveAsset: (src: string) => string;
   pickImages: (roles: DemoBrandImageRole[], slots: { count: number; skip?: number }) => DemoBrandImage[];
+  pickProductShots: (slots: { count: number; skip?: number }) => ProductShot[];
 };
+
+/*
+  A photo of one product and the name it goes by. Grids, cards and chapters
+  caption and link a photo with its own shot's name, so the words under a
+  picture always describe the picture.
+*/
+type ProductShot = { name: string; image: DemoBrandImage };
 
 type DraftScope = { builder: DocumentBuilder; context: DraftContext };
 
@@ -107,28 +115,64 @@ function createAssetResolver(assetOrigin: string) {
 
 function createImagePicker(images: DemoBrandImage[]) {
   /*
-    Images of the preferred roles (in role order), cycled so a brand with a
-    thin library still fills every slot. Stays within the preferred roles
-    when there are any, so a grid never mixes square product shots with wide
-    hero crops.
+    Scene photos (heroes and lifestyle shots) of the preferred roles, in role
+    order. Photos that show a named product are left to the product shots
+    whenever another photo can fill the slot, so a product never appears
+    both as a scene and in a grid. Never returns the same photo twice: a
+    thin library fills fewer slots rather than repeating a picture (owner
+    grading, 2026-12-09: "repeated images not great").
   */
   return function pickImages(
     roles: DemoBrandImageRole[],
     { count, skip = 0 }: { count: number; skip?: number },
   ) {
     const preferred = roles.flatMap((role) => images.filter((image) => image.role === role));
-    const ordered = preferred.length > 0 ? preferred : images;
-    if (ordered.length === 0) {
+    const unnamed = preferred.filter((image) => image.label === undefined);
+    const candidates = unnamed.length > 0 ? unnamed : preferred.length > 0 ? preferred : images;
+    if (candidates.length === 0) {
       return [];
     }
-    return Array.from({ length: count }, (_, index) => ordered[(index + skip) % ordered.length]);
+    const rotated = [...candidates.slice(skip % candidates.length), ...candidates.slice(0, skip % candidates.length)];
+    return rotated.slice(0, count);
   };
+}
+
+/*
+  The brand's product shots: labelled photos first (product, then detail,
+  then lifestyle shots of a named product), each named by its label. A
+  brand without labels falls back to its product and detail photos, named
+  from the product list.
+*/
+const PRODUCT_SHOT_ROLES: DemoBrandImageRole[] = ["product", "detail", "lifestyle", "hero"];
+
+function listProductShots({ images, products }: { images: DemoBrandImage[]; products: string[] }): ProductShot[] {
+  const labelled = PRODUCT_SHOT_ROLES.flatMap((role) =>
+    images.filter((image) => image.role === role && image.label !== undefined),
+  );
+  if (labelled.length > 0) {
+    return labelled.map((image) => ({ name: image.label ?? "", image }));
+  }
+  const productPhotos = (["product", "detail"] as const).flatMap((role) =>
+    images.filter((image) => image.role === role),
+  );
+  return productPhotos.map((image, index) => ({ name: products[index % products.length], image }));
+}
+
+/*
+  The product list with the photographed products first, in shot order, so
+  copy that names product N talks about the product in shot N.
+*/
+function orderProductsByShots({ products, shots }: { products: string[]; shots: ProductShot[] }): string[] {
+  const shotNames = shots.map((shot) => shot.name);
+  return [...new Set([...shotNames, ...products])];
 }
 
 function buildContext(brand: DemoBrandInput, options: DemoDraftOptions): DraftContext {
   const palette = buildPalette(brand.kit);
   const resolveAsset = createAssetResolver(options.assetOrigin ?? "");
-  const products = brand.products.length > 0 ? brand.products : [brand.name];
+  const listedProducts = brand.products.length > 0 ? brand.products : [brand.name];
+  const shots = listProductShots({ images: brand.images, products: listedProducts });
+  const products = orderProductsByShots({ products: listedProducts, shots });
   return {
     brand,
     palette,
@@ -144,6 +188,7 @@ function buildContext(brand: DemoBrandInput, options: DemoDraftOptions): DraftCo
     siteUrl: resolveSiteUrl(brand),
     resolveAsset,
     pickImages: createImagePicker(brand.images),
+    pickProductShots: ({ count, skip = 0 }) => shots.slice(skip, skip + count),
   };
 }
 
@@ -446,18 +491,20 @@ function buildHeroLaunch(context: DraftContext, seed: string): DemoDraft {
   const headerRow = builder.addRow(headerId);
   const logoColumn = builder.addColumn(headerRow, { widthPercent: 45, verticalAlign: "middle" });
   addLogo(scope, { parentId: logoColumn, width: 112, align: "left", inks: page });
+  /*
+    One plain nav link: links inside text are always underlined, which made
+    the header the only underlined links in the email (owner grading,
+    2026-12-09). A link block can drop the underline.
+  */
   const navColumn = builder.addColumn(headerRow, { widthPercent: 55, verticalAlign: "middle" });
-  builder.addText(navColumn, {
-    text: textDoc(
-      paragraph(
-        copy.nav.flatMap((label, index) => [
-          ...(index > 0 ? [run(GAP, { size: 13, color: page.heading })] : []),
-          run(label, { size: 13, color: page.heading, href: `${context.siteUrl}/${toKebab(label)}` }),
-        ]),
-      ),
-    ),
-    textAlign: "right",
+  const [navLabel] = copy.nav;
+  builder.addLink(navColumn, {
+    text: navLabel,
+    href: `${context.siteUrl}/${toKebab(navLabel)}`,
     textColor: page.heading,
+    fontSize: 14,
+    isUnderlined: false,
+    align: "right",
     paddingBottom: 0,
   });
 
@@ -503,9 +550,8 @@ function buildHeroLaunch(context: DraftContext, seed: string): DemoDraft {
   /*
     2-up product grid on the cream band.
   */
-  const products = context.copy.products;
-  const gridCount = Math.max(2, Math.min(4, products.length - (products.length % 2)));
-  const productImages = context.pickImages(["product", "detail"], { count: gridCount });
+  const availableShots = context.pickProductShots({ count: 4 });
+  const gridShots = availableShots.slice(0, availableShots.length - (availableShots.length % 2));
   const gridId = builder.addSection({
     innerBackgroundColor: band.background,
     paddingTop: 52,
@@ -522,11 +568,11 @@ function buildHeroLaunch(context: DraftContext, seed: string): DemoDraft {
     textColor: band.heading,
     paddingBottom: 32,
   });
-  for (let start = 0; start < gridCount; start += 2) {
-    const pair = [start, start + 1].map((index) => ({
-      index,
-      name: products[index % products.length],
-      href: productHref(context, products[index % products.length]),
+  for (let start = 0; start < gridShots.length; start += 2) {
+    const pair = gridShots.slice(start, start + 2).map((shot) => ({
+      shot,
+      name: shot.name,
+      href: productHref(context, shot.name),
     }));
     const photoRow = builder.addRow(gridId);
     pair.forEach((item, position) => {
@@ -535,24 +581,35 @@ function buildHeroLaunch(context: DraftContext, seed: string): DemoDraft {
       }
       addPhotoColumn(scope, {
         rowId: photoRow,
-        image: productImages[item.index],
+        image: item.shot.image,
         widthPercent: 48,
         height: 252,
         href: item.href,
       });
     });
-    const captionRow = builder.addRow(gridId);
+    /*
+      Names and links in rows of their own: a two-line name pushes only its
+      own row down, so the links still line up across the pair.
+    */
+    const nameRow = builder.addRow(gridId);
     pair.forEach((item, position) => {
       if (position > 0) {
-        addGutterColumn(builder, { rowId: captionRow, widthPercent: 4 });
+        addGutterColumn(builder, { rowId: nameRow, widthPercent: 4 });
       }
-      const columnId = builder.addColumn(captionRow, { widthPercent: 48 });
+      const columnId = builder.addColumn(nameRow, { widthPercent: 48 });
       builder.addText(columnId, {
         text: textDoc(heading({ level: 3 }, [run(item.name, { size: 18, color: band.heading })])),
         textColor: band.heading,
         paddingTop: 16,
         paddingBottom: 6,
       });
+    });
+    const linkRow = builder.addRow(gridId);
+    pair.forEach((item, position) => {
+      if (position > 0) {
+        addGutterColumn(builder, { rowId: linkRow, widthPercent: 4 });
+      }
+      const columnId = builder.addColumn(linkRow, { widthPercent: 48 });
       builder.addLink(columnId, {
         text: copy.productLink,
         href: item.href,
@@ -702,7 +759,7 @@ function buildFieldJournal(context: DraftContext, seed: string): DemoDraft {
   /*
     Alternating image/text chapters.
   */
-  const chapterImages = context.pickImages(["product", "detail"], { count: 2, skip: 1 });
+  const chapterShots = context.pickProductShots({ count: 2, skip: 1 });
   const chaptersId = builder.addSection({
     innerBackgroundColor: page.background,
     paddingTop: 16,
@@ -715,7 +772,10 @@ function buildFieldJournal(context: DraftContext, seed: string): DemoDraft {
     const rowId = builder.addRow(chaptersId);
     const href = productHref(context, chapter.title);
     function addChapterImage() {
-      addPhotoColumn(scope, { rowId, image: chapterImages[index], widthPercent: 48, height: 280, href });
+      const shot = chapterShots[index];
+      if (shot !== undefined) {
+        addPhotoColumn(scope, { rowId, image: shot.image, widthPercent: 48, height: 280, href });
+      }
     }
     function addChapterText() {
       const columnId = builder.addColumn(rowId, { widthPercent: 46, verticalAlign: "middle" });
@@ -930,9 +990,9 @@ function buildSeasonSale(context: DraftContext, seed: string): DemoDraft {
   /*
     3-up product cards: white cards on the cream band.
   */
-  const products = context.copy.products;
-  const cardCount = products.length >= 6 ? 6 : 3;
-  const cardImages = context.pickImages(["product", "detail"], { count: cardCount });
+  const availableCardShots = context.pickProductShots({ count: 6 });
+  const cardShots = availableCardShots.length >= 6 ? availableCardShots : availableCardShots.slice(0, 3);
+  const cardsPerRow = Math.min(3, cardShots.length);
   const gridId = builder.addSection({
     innerBackgroundColor: band.background,
     paddingTop: 52,
@@ -946,12 +1006,11 @@ function buildSeasonSale(context: DraftContext, seed: string): DemoDraft {
     textColor: band.heading,
     paddingBottom: 28,
   });
-  const cardWidths = [33, 34, 33];
-  for (let start = 0; start < cardCount; start += 3) {
-    const trio = [0, 1, 2].map((offset) => {
+  const cardWidths = cardsPerRow === 3 ? [33, 34, 33] : cardsPerRow === 2 ? [50, 50] : [100];
+  for (let start = 0; start < cardShots.length; start += cardsPerRow) {
+    const trio = cardShots.slice(start, start + cardsPerRow).map((shot, offset) => {
       const index = start + offset;
-      const name = products[index % products.length];
-      return { index, name, href: productHref(context, name), widthPercent: cardWidths[offset] };
+      return { index, shot, name: shot.name, href: productHref(context, shot.name), widthPercent: cardWidths[offset] };
     });
     /*
       A seamless photo strip over a white caption panel: every photo crops to
@@ -961,7 +1020,7 @@ function buildSeasonSale(context: DraftContext, seed: string): DemoDraft {
     for (const item of trio) {
       addPhotoColumn(scope, {
         rowId: photoRow,
-        image: cardImages[item.index],
+        image: item.shot.image,
         widthPercent: item.widthPercent,
         height: 188,
         href: item.href,

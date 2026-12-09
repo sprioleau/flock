@@ -302,11 +302,31 @@ export function inksOn({
 */
 const MIN_SURFACE_CONTRAST = 1.6;
 
+/*
+  How far a mid-tone brand fill may be deepened so a white label reads on it.
+  Measured as the contrast between the brand fill and the deepened one:
+  small enough that it still reads as the brand's colour. Near-black words
+  on a saturated orange or green read as a mistake (owner grading,
+  2026-12-09), so a white label wins whenever this small shift buys it.
+*/
+const MAX_FILL_DEEPENING = 1.8;
+
 export function buttonOn({ fill, background }: { fill: string; background: string }) {
   const visibleFill =
     getContrast({ foreground: fill, background }) >= MIN_SURFACE_CONTRAST
       ? fill
       : ensureContrast({ color: fill, background, minimum: MIN_LARGE_CONTRAST });
+  if (getContrast({ foreground: WHITE, background: visibleFill }) >= MIN_BODY_CONTRAST) {
+    return { backgroundColor: visibleFill, textColor: WHITE };
+  }
+  if (isChromatic(visibleFill)) {
+    const deepenedFill = ensureContrast({ color: visibleFill, background: WHITE, minimum: MIN_BODY_CONTRAST });
+    const isStillTheBrandColour = getContrast({ foreground: deepenedFill, background: visibleFill }) <= MAX_FILL_DEEPENING;
+    const isStillOffItsSurface = getContrast({ foreground: deepenedFill, background }) >= MIN_SURFACE_CONTRAST;
+    if (isStillTheBrandColour && isStillOffItsSurface) {
+      return { backgroundColor: deepenedFill, textColor: WHITE };
+    }
+  }
   return {
     backgroundColor: visibleFill,
     textColor: pickReadable({ background: visibleFill, candidates: [WHITE, NEAR_BLACK] }),

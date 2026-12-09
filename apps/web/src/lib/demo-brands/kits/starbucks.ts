@@ -45,6 +45,7 @@ export const images: DemoBrandImage[] = [
     width: 1600,
     height: 840,
     role: "product",
+    label: "Sugar Plum Cheese Danish",
   },
   {
     src: "/demo-brands/starbucks/lifestyle-starbucks-shop.jpg",
@@ -59,6 +60,7 @@ export const images: DemoBrandImage[] = [
     width: 1600,
     height: 840,
     role: "detail",
+    label: "Holiday Blend",
   },
   {
     src: "/demo-brands/starbucks/detail-egift-cards.jpg",
@@ -66,6 +68,7 @@ export const images: DemoBrandImage[] = [
     width: 1600,
     height: 560,
     role: "detail",
+    label: "Starbucks® eGift Cards",
   },
 ];
 

@@ -59,6 +59,13 @@ function buildAllBrands(): DemoBrandInput[] {
 
 const ASSET_ORIGIN = "https://flock.example";
 
+function toKebab(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 function blocksOfType(doc: EmailDocument, type: string) {
   return Object.values(doc).filter((block) => block.type === type);
 }
@@ -252,9 +259,62 @@ describe("buildDemoDrafts", () => {
       });
 
       it("names the brand's products in the copy", () => {
+        /*
+          Photographed products lead the copy, in shot order: product, detail,
+          then lifestyle shots of a named product.
+        */
+        const photographedNames = (["product", "detail", "lifestyle", "hero"] as const).flatMap((role) =>
+          brand.images.flatMap((image) => (image.role === role && image.label !== undefined ? [image.label] : [])),
+        );
+        const expectedName = photographedNames[1] ?? brand.products[1];
         for (const draft of drafts) {
-          expect(JSON.stringify(draft.doc)).toContain(brand.products[1]);
+          expect(JSON.stringify(draft.doc)).toContain(expectedName);
         }
+      });
+
+      it("never shows the same photo twice in one draft", () => {
+        for (const draft of drafts) {
+          const photos = photoSourcesOf(draft.doc);
+          expect(photos, draft.name).toEqual([...new Set(photos)]);
+        }
+      });
+
+      it("links each photo of a named product to that product's page", () => {
+        const labelBySource = new Map<string, string>(
+          brand.images.flatMap((image): [string, string][] =>
+            image.label !== undefined ? [[`${ASSET_ORIGIN}${image.src}`, image.label]] : [],
+          ),
+        );
+        for (const draft of drafts) {
+          for (const block of blocksOfType(draft.doc, "image")) {
+            if (block.type !== "image") {
+              continue;
+            }
+            const label = labelBySource.get(block.properties.src);
+            if (label === undefined || block.properties.href === undefined) {
+              continue;
+            }
+            if (!block.properties.href.includes("/products/")) {
+              continue;
+            }
+            expect(block.properties.href, `${draft.name}: ${label}`).toMatch(new RegExp(`/products/${toKebab(label)}$`));
+          }
+        }
+      });
+
+      it("keeps header navigation free of underlines", () => {
+        const doc = drafts[0].doc;
+        const headerBlocks = Object.values(doc).filter((block) => {
+          let current: Block | undefined = block;
+          while (current !== undefined && current.parentId !== null && current.parentId !== "root") {
+            current = doc[current.parentId];
+          }
+          return current?.id === doc.root.childrenIds[0];
+        });
+        expect(JSON.stringify(headerBlocks.filter((block) => block.type === "text"))).not.toContain('"type":"link"');
+        const navLinks = headerBlocks.filter((block) => block.type === "link");
+        expect(navLinks.length).toBeGreaterThan(0);
+        expect(navLinks.every((block) => block.type === "link" && block.properties.isUnderlined === false)).toBe(true);
       });
 
       it("gives each draft a structurally different layout", () => {

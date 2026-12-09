@@ -45,6 +45,7 @@ export const images: DemoBrandImage[] = [
     width: 1184,
     height: 1600,
     role: "lifestyle",
+    label: "Terralux™ Collection",
   },
   {
     src: "/demo-brands/allbirds/lifestyle-wool-cruiser-waterproof.jpg",
@@ -52,6 +53,7 @@ export const images: DemoBrandImage[] = [
     width: 1068,
     height: 1600,
     role: "lifestyle",
+    label: "Wool Cruiser Waterproof",
   },
   {
     src: "/demo-brands/allbirds/product-runner-nz-slip-on.jpg",
@@ -59,6 +61,7 @@ export const images: DemoBrandImage[] = [
     width: 1600,
     height: 1600,
     role: "product",
+    label: "Runner NZ Slip On",
   },
   {
     src: "/demo-brands/allbirds/product-canvas-cruiser.jpg",
@@ -66,6 +69,7 @@ export const images: DemoBrandImage[] = [
     width: 1600,
     height: 1600,
     role: "product",
+    label: "Canvas Cruiser",
   },
 ];
 

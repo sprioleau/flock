@@ -66,6 +66,7 @@ export const images: DemoBrandImage[] = [
     width: 1600,
     height: 1600,
     role: "product",
+    label: "Torrentshell 3L Rain Jacket",
   },
   {
     src: "/demo-brands/patagonia/product-synchilla.jpg",
@@ -73,6 +74,7 @@ export const images: DemoBrandImage[] = [
     width: 1400,
     height: 1400,
     role: "product",
+    label: "Lightweight Synchilla® Snap-T® Pullover",
   },
   {
     src: "/demo-brands/patagonia/product-fjord-flannel.jpg",
@@ -80,6 +82,7 @@ export const images: DemoBrandImage[] = [
     width: 1600,
     height: 1600,
     role: "detail",
+    label: "Lightweight Fjord Flannel Shirt",
   },
 ];
 
