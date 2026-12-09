@@ -43,7 +43,12 @@ export function AuthPageLayout({
         z-10 against the grid's z-0: both layers are positioned, so without
         explicit indices the card would sit on top only by DOM order.
       */}
-      <main className="relative z-10 flex h-full w-full flex-col items-center justify-center gap-6 overflow-y-auto p-8">
+      {/*
+        justify-center-safe, not justify-center: a card taller than the
+        window (the /mcp/connect config) would otherwise overflow upward,
+        past the scroll origin, where no scrolling can reach it.
+      */}
+      <main className="relative z-10 flex h-full w-full flex-col items-center justify-center-safe gap-6 overflow-y-auto p-8">
         <div className="flex flex-col items-center gap-3 text-center">
           <Logo variant="logomark" className="size-10 text-foreground" />
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">{title}</h1>
