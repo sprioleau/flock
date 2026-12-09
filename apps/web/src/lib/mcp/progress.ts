@@ -70,6 +70,9 @@ export const PROGRESS_STEPS = {
   "versions.rendering": "Taking a screenshot of version {version}",
   "versions.undoing": "Undoing the latest change",
   "versions.restoring": "Restoring version {version}",
+  /* Review */
+  "review.reviewing": "Reviewing the draft as {names}",
+  "review.collecting": "Collecting {name}'s findings",
 } as const;
 
 export type ProgressStep = keyof typeof PROGRESS_STEPS;

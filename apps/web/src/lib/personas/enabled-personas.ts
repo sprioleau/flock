@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { DEFAULT_ENABLED_PERSONA_SLUGS } from "./default-personas";
 
 /*
   Multi-agent canvas v0 — persona enablement, the proposal's low-friction
@@ -16,15 +17,11 @@ import { useSyncExternalStore } from "react";
 const ENABLED_PERSONAS_STORAGE_KEY = "flock_enabled_agents";
 
 /*
-  Agents are ON by default (owner decision, 2026-12): a visitor should see
-  the human and agent collaboration immediately, not find it behind a
-  setting. Applies only while this browser has never stored a choice; turning
+  The default list lives in default-personas.ts (server code reads it too).
+  It applies only while this browser has never stored a choice; turning
   every agent off stores "[]", which is then respected forever.
 */
-export const DEFAULT_ENABLED_PERSONA_SLUGS: readonly string[] = [
-  "builtin/styling-recommender",
-  "builtin/tone-police",
-];
+export { DEFAULT_ENABLED_PERSONA_SLUGS };
 /*
   Pause flag ("1" = paused) — persisted beside the enablement list.
 */
