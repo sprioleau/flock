@@ -37,6 +37,7 @@ import { EMAIL_SAFE_FONT_OPTIONS } from "../text-editor/email-safe-fonts";
 import { BrandLogoPromptRow } from "./BrandLogoPromptRow";
 import { BrandSocialFillRow } from "./BrandSocialFillRow";
 import { GenerateImageField } from "./GenerateImageField";
+import { HeadingFitField } from "./HeadingFitField";
 import { ImageSourceField } from "./ImageSourceField";
 import { PaddingFields } from "./PaddingFields";
 import { TextareaField } from "./TextareaField";
@@ -658,6 +659,7 @@ export function TextPanel({ block }: { block: TextBlock }) {
           helpText={helpFor("textTransform")}
           onCommit={(value) => commit({ textTransform: value })}
         />
+        <HeadingFitField block={block} />
       </div>
       <PaddingFields blockType="text" properties={properties} resolvedPadding={resolved} onCommitPadding={commit} />
       <p className="text-xs text-muted-foreground">

@@ -6,8 +6,11 @@ import {
   ROOT_BLOCK_ID,
   type BlockId,
   type GlobalStyles,
+  type TextBlock,
+  type TextDoc,
 } from "@flock/email-sdk";
 import { useEditorStore } from "@/lib/editor-store";
+import { estimateTextBlockMeasure } from "./heading-fit";
 
 /*
   Panel-side dispatch helpers. Everything funnels through the store's
@@ -60,6 +63,33 @@ export function useCommitBlockProperties(blockId: BlockId) {
     },
     [dispatch, blockId],
   );
+}
+
+/*
+  Replace one text block's rich-text doc through the same updateText
+  operation the inline editor commits, so a panel edit to the text is one
+  ordinary undo step.
+*/
+export function useCommitText(blockId: BlockId) {
+  const dispatch = useEditorStore((state) => state.dispatch);
+  return useCallback(
+    (text: TextDoc) => {
+      dispatch({ name: "updateText", blockId, text });
+    },
+    [dispatch, blockId],
+  );
+}
+
+/*
+  The px width a text block's content gets inside its section or column.
+  Returns a number, so the panel re-renders only when the width changes.
+*/
+export function useTextBlockMeasure(block: TextBlock): number {
+  return useEditorStore((state) => {
+    const root = state.doc[ROOT_BLOCK_ID];
+    const globals = root !== undefined && root.type === "root" ? root.properties.globals : undefined;
+    return estimateTextBlockMeasure({ document: state.doc, block, globals });
+  });
 }
 
 /*

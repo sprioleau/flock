@@ -520,6 +520,11 @@ export {
   estimateHeadlineLineCount,
   fitDisplayHeadlineFontSize,
 } from "./sections/headline-fit";
+/*
+  The renderer's fixed heading sizes by level: the size a heading run has when
+  it carries no textStyle fontSize mark.
+*/
+export { HEADING_FONT_SIZES } from "./render/blocks/shared";
 export { buildColumns, computeEqualColumnWidths } from "./sections/build-columns";
 export type { BuildColumnsInput, BuildColumnsResult, ColumnSpec } from "./sections/build-columns";
 
