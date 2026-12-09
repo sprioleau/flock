@@ -1,7 +1,8 @@
 // @vitest-environment edge-runtime
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { convexTest } from "convex-test";
-import { api } from "@convex/_generated/api";
+import { api, internal } from "@convex/_generated/api";
+import { insertBlockRow, patchBlockRow } from "@convex/model/blockRows";
 import type { Id } from "@convex/_generated/dataModel";
 import schema from "@convex/schema";
 
@@ -47,6 +48,17 @@ function createBackend() {
 
 type Backend = ReturnType<typeof createBackend>;
 
+/*
+  The delete check refuses everything until the blocks.imageSrc backfill has
+  finished (see assets-usage-index.test.ts), so delete tests start from a
+  deployment where it has — on an empty table one batch completes it.
+*/
+async function createBackfilledBackend(): Promise<Backend> {
+  const t = createBackend();
+  await t.mutation(internal.migrations.backfillBlockImageSrc, {});
+  return t;
+}
+
 async function storePngFile(t: Backend): Promise<Id<"_storage">> {
   return await t.run(async (ctx) => {
     return await ctx.storage.store(new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" }));
@@ -75,7 +87,7 @@ async function seedDraftUsingImage(
       createdAtMs: nowMs,
       updatedAtMs: nowMs,
     });
-    await ctx.db.insert("blocks", {
+    await insertBlockRow(ctx, {
       documentId,
       blockId: "img_0",
       type: "image",
@@ -155,7 +167,7 @@ describe("assets.rename", () => {
 
 describe("assets.remove", () => {
   it("deletes the row AND the storage file when nothing renders it", async () => {
-    const t = createBackend();
+    const t = await createBackfilledBackend();
     const storageId = await storePngFile(t);
     const { assetId } = await t.mutation(api.assets.register, {
       sessionId: SESSION_ID,
@@ -186,7 +198,7 @@ describe("assets.remove", () => {
     something the editor's undo stack can restore.
   */
   it("refuses while a draft still renders it, names that draft, and keeps the file", async () => {
-    const t = createBackend();
+    const t = await createBackfilledBackend();
     const storageId = await storePngFile(t);
     const { assetId, url } = await t.mutation(api.assets.register, {
       sessionId: SESSION_ID,
@@ -219,7 +231,7 @@ describe("assets.remove", () => {
     refusal must not become a way to read strangers' draft titles.
   */
   it("counts a stranger's referencing draft without naming it", async () => {
-    const t = createBackend();
+    const t = await createBackfilledBackend();
     const storageId = await storePngFile(t);
     const { assetId, url } = await t.mutation(api.assets.register, {
       sessionId: SESSION_ID,
@@ -243,7 +255,7 @@ describe("assets.remove", () => {
   });
 
   it("succeeds once the last draft stops pointing at it", async () => {
-    const t = createBackend();
+    const t = await createBackfilledBackend();
     const storageId = await storePngFile(t);
     const { assetId, url } = await t.mutation(api.assets.register, {
       sessionId: SESSION_ID,
@@ -259,7 +271,10 @@ describe("assets.remove", () => {
     await t.run(async (ctx) => {
       const blockRow = await ctx.db.query("blocks").first();
       if (blockRow !== null) {
-        await ctx.db.patch(blockRow._id, {
+        await patchBlockRow(ctx, blockRow._id, {
+          type: blockRow.type,
+          parentId: blockRow.parentId,
+          childrenIds: blockRow.childrenIds,
           properties: { src: "https://example.com/other.png", alt: "" },
         });
       }
@@ -271,7 +286,7 @@ describe("assets.remove", () => {
   });
 
   it("is idempotent — deleting an already-deleted asset is not an error", async () => {
-    const t = createBackend();
+    const t = await createBackfilledBackend();
     const storageId = await storePngFile(t);
     const { assetId } = await t.mutation(api.assets.register, {
       sessionId: SESSION_ID,
@@ -286,7 +301,7 @@ describe("assets.remove", () => {
   });
 
   it("refuses a caller who does not own the asset, and keeps both row and file", async () => {
-    const t = createBackend();
+    const t = await createBackfilledBackend();
     const storageId = await storePngFile(t);
     const { assetId } = await t.mutation(api.assets.register, {
       sessionId: SESSION_ID,
@@ -328,7 +343,7 @@ describe("with verified identities, a quoted session id buys nothing", () => {
   });
 
   it("refuses a stranger who replays the owner's session id", async () => {
-    const t = createBackend();
+    const t = await createBackfilledBackend();
     const owner = t.withIdentity({ subject: OWNER });
     const stranger = t.withIdentity({ subject: STRANGER });
 
@@ -365,7 +380,7 @@ describe("with verified identities, a quoted session id buys nothing", () => {
     library.
   */
   it("lets the owner manage their assets whatever session id they send", async () => {
-    const t = createBackend();
+    const t = await createBackfilledBackend();
     const owner = t.withIdentity({ subject: OWNER });
     const storageId = await storePngFile(t);
     const { assetId } = await owner.mutation(api.assets.register, {

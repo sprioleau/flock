@@ -409,9 +409,20 @@ export default defineSchema({
       Block properties JSON. Runtime guard: the per-type email-sdk block schemas.
     */
     properties: v.record(v.string(), v.any()),
+    /*
+      Denormalized copy of `properties.src` for IMAGE blocks only (absent on
+      every other type, and on an image whose src is not a string). It exists
+      because `properties` is a v.record and Convex cannot index a nested
+      path: this top-level field is what lets the asset delete check ask "which
+      head blocks render this URL" with an index lookup instead of a table
+      scan. NEVER write it by hand: model/blockRows.ts (insertBlockRow /
+      patchBlockRow) derives it from type + properties on every write.
+    */
+    imageSrc: v.optional(v.string()),
   })
     .index("by_documentId", ["documentId"])
-    .index("by_documentId_and_blockId", ["documentId", "blockId"]),
+    .index("by_documentId_and_blockId", ["documentId", "blockId"])
+    .index("by_imageSrc", ["imageSrc"]),
 
   operations: defineTable({
     documentId: v.id("documents"),
@@ -1476,4 +1487,19 @@ export default defineSchema({
   })
     .index("by_documentId", ["documentId"])
     .index("by_documentId_and_personaSlug", ["documentId", "personaSlug"]),
+
+  /*
+    One row per named one-off data migration (convex/migrations.ts). Read by
+    code that is only correct once a backfill has finished: the asset
+    in-use check refuses every delete until "blockImageSrc" is done.
+  */
+  migrationState: defineTable({
+    name: v.string(),
+    isDone: v.boolean(),
+    /*
+      Rows examined so far; informational, for watching a run progress.
+    */
+    processedCount: v.number(),
+    updatedAtMs: v.number(),
+  }).index("by_name", ["name"]),
 });
