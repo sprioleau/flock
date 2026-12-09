@@ -19,3 +19,20 @@ Respond to the owner in a straight-to-the-point manner. Include enough context t
 # Orchestration
 
 Keep the main agent's context lean by acting as an orchestrator. For each substantial task, dispatch bounded exploration or implementation slices to parallel subagents whenever possible, using the Luna model for subagents when supported. Give every subagent an explicit file fence, required verification and failing-first/negative tests, and a no-git-mutation rule. Reconcile and personally review the results in the main agent before integrating, committing, or pushing.
+
+# MCP server versioning
+
+Flock's MCP server lives in `apps/web/src/lib/mcp/` (endpoint `apps/web/src/app/api/mcp/route.ts`). Connected agents rely on its tool names and inputs, so every change to it is versioned:
+
+1. Bump `MCP_SERVER_VERSION` in `apps/web/src/lib/mcp/config.ts` by semantic versioning against the tool surface:
+   - **Major:** a tool is removed or renamed, or a change breaks an existing call (a new required input, a removed or retyped input).
+   - **Minor:** a new tool or a new optional input.
+   - **Patch:** descriptions, messages, progress steps, fixes and speed.
+2. Add an entry at the top of `apps/web/src/lib/mcp/CHANGELOG.md`.
+3. Regenerate the tool manifest, then run the route tests normally to confirm it matches:
+
+   ```bash
+   cd apps/web && UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
+   ```
+
+`src/app/api/mcp/route.test.ts` fails whenever the version or any tool's input schema stops matching `mcp-tool-manifest.json`, so an unversioned change cannot pass CI. Prefer additive changes (new optional inputs, new tools) over breaking ones. `FLOCK_MCP_ENABLED=false` on Vercel is the production kill switch.
