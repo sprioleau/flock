@@ -276,4 +276,40 @@ describe("TextBlockView", () => {
     });
     expect(html).toMatch(/line one<br\s*\/?>line two/);
   });
+
+  it("applies the block's letter spacing, line height and uppercase to headings and paragraphs", async () => {
+    const block: TextBlock = {
+      ...textBlockWithDoc({
+        type: "doc",
+        content: [
+          { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Summer drop" }] },
+          { type: "paragraph", content: [{ type: "text", text: "New colors" }] },
+        ],
+      }),
+    };
+    block.properties = { ...block.properties, letterSpacing: 2, lineHeight: 1.1, textTransform: "uppercase" };
+    const html = await render(<TextBlockView block={block} resolvedStyles={resolveBlockStyles(undefined, block)} />);
+
+    const heading = /<h1[^>]*style="([^"]*)"/.exec(html)?.[1] ?? "";
+    const paragraph = /<p[^>]*style="([^"]*)"/.exec(html)?.[1] ?? "";
+    for (const style of [heading, paragraph]) {
+      expect(style).toContain("letter-spacing:2px");
+      expect(style).toContain("line-height:1.1");
+      expect(style).toContain("text-transform:uppercase");
+    }
+    expect(heading).not.toContain("line-height:1.3");
+  });
+
+  it("keeps the default line heights and adds no typography when the block sets none", async () => {
+    const html = await renderDoc({
+      type: "doc",
+      content: [
+        { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Summer drop" }] },
+        { type: "paragraph", content: [{ type: "text", text: "New colors" }] },
+      ],
+    });
+    expect(html).toMatch(/<h1[^>]*line-height:1.3/);
+    expect(html).not.toContain("letter-spacing");
+    expect(html).not.toContain("text-transform");
+  });
 });

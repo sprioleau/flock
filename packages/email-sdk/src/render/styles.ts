@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import type {
+  BackgroundOverlay,
   BackgroundPosition,
   BackgroundRepeat,
   BackgroundSize,
@@ -17,6 +18,7 @@ import type {
   SectionBlock,
   SpacerBlock,
   TextBlock,
+  TextTransform,
 } from "../schema/blocks";
 import { isSafeBackgroundImageUrl } from "../schema/blocks";
 import {
@@ -95,6 +97,39 @@ export function backgroundImageStyle({
   };
 }
 
+export interface BackgroundOverlayColors {
+  /*
+    The scrim color at full strength, shown where the photo is not (images
+    blocked, or a client without CSS background images).
+  */
+  solidColor: string;
+  /*
+    The scrim color at the overlay's opacity, painted over the photo.
+  */
+  translucentColor: string;
+}
+
+/*
+  Derive the two colors a section scrim paints. Comma-separated rgba() is
+  used because the space-separated form makes some webmail clients drop the
+  whole style attribute. Returns undefined for anything that is not hex, so a
+  value that skipped Zod never reaches CSS.
+*/
+export function backgroundOverlayColors(overlay: BackgroundOverlay): BackgroundOverlayColors | undefined {
+  const match = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(overlay.color);
+  if (match === null || !Number.isFinite(overlay.opacity)) {
+    return undefined;
+  }
+  const digits = match[1]!;
+  const hex = (digits.length === 3 ? [...digits].map((digit) => digit + digit).join("") : digits).toLowerCase();
+  const [red, green, blue] = [0, 2, 4].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16));
+  const alpha = Math.round(Math.min(Math.max(overlay.opacity, 0), 1) * 100) / 100;
+  return {
+    solidColor: `#${hex}`,
+    translucentColor: `rgba(${red},${green},${blue},${alpha})`,
+  };
+}
+
 /*
   Canvas-level values the root traversal needs.
 */
@@ -122,6 +157,12 @@ export interface ResolvedSectionStyles extends ResolvedPadding {
   backgroundSize: BackgroundSize | undefined;
   backgroundPosition: BackgroundPosition | undefined;
   backgroundRepeat: BackgroundRepeat | undefined;
+  /*
+    The scrim over the background photo. Undefined unless the section has
+    both an overlay and a safe background image: a scrim with no photo under
+    it would only recolor the section, which the background color already does.
+  */
+  backgroundOverlay: BackgroundOverlay | undefined;
 }
 
 export interface ResolvedRowStyles extends ResolvedPadding {
@@ -170,6 +211,35 @@ export interface ResolvedTextStyles extends ResolvedPadding {
     Undefined means transparent (the container background shows through).
   */
   backgroundColor: string | undefined;
+  /*
+    Block-level typography applied to every node. Each field is undefined
+    when the block leaves it unset, so the renderer defaults stay untouched.
+  */
+  typography: ResolvedTextTypography;
+}
+
+export interface ResolvedTextTypography {
+  /*
+    Pixels between letters.
+  */
+  letterSpacing: number | undefined;
+  /*
+    Multiple of the font size; replaces the per-node default line height.
+  */
+  lineHeight: number | undefined;
+  textTransform: TextTransform | undefined;
+}
+
+/*
+  Inline CSS for a text block's typography, emitting only the fields the
+  block sets.
+*/
+export function textTypographyStyle({ letterSpacing, lineHeight, textTransform }: ResolvedTextTypography): CSSProperties {
+  return {
+    ...(letterSpacing === undefined ? {} : { letterSpacing: `${letterSpacing}px` }),
+    ...(lineHeight === undefined ? {} : { lineHeight: String(lineHeight) }),
+    ...(textTransform === undefined ? {} : { textTransform }),
+  };
 }
 
 export interface ResolvedButtonStyles extends ResolvedPadding {
@@ -325,6 +395,10 @@ function resolveSectionStyles(
     backgroundSize: properties.backgroundSize,
     backgroundPosition: properties.backgroundPosition,
     backgroundRepeat: properties.backgroundRepeat,
+    backgroundOverlay:
+      properties.backgroundImageUrl !== undefined && isSafeBackgroundImageUrl(properties.backgroundImageUrl)
+        ? properties.backgroundOverlay
+        : undefined,
     ...resolvePadding(properties, {
       paddingTop: globals.baseSpacing,
       paddingBottom: 0,
@@ -396,6 +470,11 @@ function resolveTextStyles(globals: Required<GlobalStyles>, block: TextBlock): R
     paragraph: nodeStyles({ fontFamily: globals.paragraphFontFamily, globalColor: globals.paragraphTextColor, globalAlign: globals.paragraphTextAlign }),
     linkTextColor: globals.linkTextColor,
     backgroundColor: block.properties.backgroundColor,
+    typography: {
+      letterSpacing: block.properties.letterSpacing,
+      lineHeight: block.properties.lineHeight,
+      textTransform: block.properties.textTransform,
+    },
     ...resolvePadding(block.properties, leafPaddingDefaults(globals.baseSpacing)),
   };
 }

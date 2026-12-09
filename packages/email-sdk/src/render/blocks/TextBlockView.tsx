@@ -3,7 +3,7 @@ import { Column, Heading, Link, Row, Text } from "react-email";
 import type { TextBlock } from "../../schema/blocks";
 import type { TextAlign } from "../../schema/globals";
 import type { InlineNode, TextMark, TextNode } from "../../schema/text";
-import type { ResolvedTextNodeStyles, ResolvedTextStyles } from "../styles";
+import { textTypographyStyle, type ResolvedTextNodeStyles, type ResolvedTextStyles } from "../styles";
 import { blockPaddingStyle, HEADING_FONT_SIZES, type BlockAnnotation } from "./shared";
 
 export interface TextBlockViewProps {
@@ -105,6 +105,11 @@ export function TextBlockView({ block, resolvedStyles, annotation = {} }: TextBl
     wordWrap: "break-word" as const,
     wordBreak: "break-word" as const,
   });
+  /*
+    Block typography goes last so a set line height replaces the per-node
+    default; unset fields emit nothing.
+  */
+  const typographyStyle = textTypographyStyle(resolvedStyles.typography);
 
   return (
     <Row {...annotation}>
@@ -134,6 +139,7 @@ export function TextBlockView({ block, resolvedStyles, annotation = {} }: TextBl
                   lineHeight: "1.3",
                   fontWeight: "bold",
                   margin: 0,
+                  ...typographyStyle,
                 }}
               >
                 {renderInlineNodes(node.content, resolvedStyles.linkTextColor)}
@@ -147,6 +153,7 @@ export function TextBlockView({ block, resolvedStyles, annotation = {} }: TextBl
                 ...nodeStyle(resolvedStyles.paragraph, node.attrs?.textAlign),
                 marginTop: 0,
                 marginBottom: 0,
+                ...typographyStyle,
               }}
             >
               {renderInlineNodes(node.content, resolvedStyles.linkTextColor)}

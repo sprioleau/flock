@@ -166,6 +166,22 @@ describe("sectionBlockSchema", () => {
     const section = { ...validSection, properties: { label: "Header" } };
     expect(sectionBlockSchema.safeParse(section).success).toBe(false);
   });
+
+  it("bounds the background overlay opacity to 0..0.85 and requires a hex color", () => {
+    function withOverlay(backgroundOverlay: unknown) {
+      return sectionBlockSchema.safeParse({
+        ...validSection,
+        properties: { backgroundImageUrl: "https://cdn.example.com/hero.jpg", backgroundOverlay },
+      }).success;
+    }
+    expect(withOverlay({ color: "#000000", opacity: 0.45 })).toBe(true);
+    expect(withOverlay({ color: "#123", opacity: 0 })).toBe(true);
+    expect(withOverlay({ color: "#000000", opacity: 0.85 })).toBe(true);
+    expect(withOverlay({ color: "#000000", opacity: 0.86 })).toBe(false);
+    expect(withOverlay({ color: "#000000", opacity: -0.1 })).toBe(false);
+    expect(withOverlay({ color: "black", opacity: 0.45 })).toBe(false);
+    expect(withOverlay({ color: "#000000" })).toBe(false);
+  });
 });
 
 describe("rowBlockSchema", () => {
@@ -304,6 +320,21 @@ describe("textBlockSchema", () => {
   it("rejects invalid textAlign", () => {
     const text = { ...validText, properties: { ...validText.properties, textAlign: "justify" } };
     expect(textBlockSchema.safeParse(text).success).toBe(false);
+  });
+
+  it("bounds letter spacing, line height and text transform", () => {
+    function withTypography(typography: Record<string, unknown>) {
+      return textBlockSchema.safeParse({ ...validText, properties: { ...validText.properties, ...typography } })
+        .success;
+    }
+    expect(withTypography({ letterSpacing: 2, lineHeight: 1.1, textTransform: "uppercase" })).toBe(true);
+    expect(withTypography({ letterSpacing: -2, lineHeight: 0.8, textTransform: "none" })).toBe(true);
+    expect(withTypography({ letterSpacing: 20, lineHeight: 2.4 })).toBe(true);
+    expect(withTypography({ letterSpacing: -2.5 })).toBe(false);
+    expect(withTypography({ letterSpacing: 21 })).toBe(false);
+    expect(withTypography({ lineHeight: 0.7 })).toBe(false);
+    expect(withTypography({ lineHeight: 2.5 })).toBe(false);
+    expect(withTypography({ textTransform: "lowercase" })).toBe(false);
   });
 });
 

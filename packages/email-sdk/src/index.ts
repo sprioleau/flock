@@ -102,10 +102,17 @@ export {
   BACKGROUND_REPEATS,
   BACKGROUND_SIZES,
   backgroundImageUrlSchema,
+  BACKGROUND_OVERLAY_MAX_OPACITY,
+  backgroundOverlaySchema,
+  TEXT_LETTER_SPACING_RANGE,
+  TEXT_LINE_HEIGHT_RANGE,
+  TEXT_TRANSFORMS,
   borderStyleSchema,
   isSafeBackgroundImageUrl,
 } from "./schema/blocks";
 export type {
+  BackgroundOverlay,
+  TextTransform,
   BackgroundPosition,
   BackgroundRepeat,
   BackgroundSize,

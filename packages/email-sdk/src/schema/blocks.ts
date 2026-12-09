@@ -128,6 +128,37 @@ function backgroundImageFields() {
   };
 }
 
+/*
+  A translucent color laid between a section's background photo and its
+  content, so type set over the photo stays legible. The color is strict hex
+  because the renderer derives both a translucent rgba() layer and a solid
+  fallback from it; the opacity is capped below 1 so the photo always shows
+  through.
+*/
+export const BACKGROUND_OVERLAY_MAX_OPACITY = 0.85;
+
+export const backgroundOverlaySchema = z
+  .strictObject({
+    color: z
+      .string()
+      .regex(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, "Overlay color must be a hex color such as #000000.")
+      .describe(
+        'Scrim color as hex ("#000000" or "#000"). Black darkens the photo for white type; white lightens it for dark type.',
+      ),
+    opacity: z
+      .number()
+      .min(0)
+      .max(BACKGROUND_OVERLAY_MAX_OPACITY)
+      .describe(
+        "How strongly the scrim covers the photo, from 0 (invisible) to 0.85. 0.35 to 0.55 suits a headline over a busy photo.",
+      ),
+  })
+  .describe(
+    "Scrim over this section's background image. Set it whenever text sits on top of the photo (a headline over a hero image) so the text stays readable: a dark color with white text, or a light color with dark text. Where images are blocked or unsupported, the section shows the solid scrim color instead of the photo, so pick text that reads on that color. Ignored without backgroundImageUrl.",
+  );
+
+export type BackgroundOverlay = z.infer<typeof backgroundOverlaySchema>;
+
 const emptyChildrenIds = (noun: string) =>
   z
     .array(z.never())
@@ -269,6 +300,7 @@ export const sectionBlockSchema = z
             "Background color behind this section, outside the content area. Omit to inherit globals.emailBackgroundColor.",
           ),
         ...backgroundImageFields(),
+        backgroundOverlay: backgroundOverlaySchema.optional(),
         ...blockPaddingFields("section"),
       })
       .describe("Section-level style overrides. Only set fields that differ from the globals."),
@@ -360,6 +392,18 @@ export type ColumnBlock = z.infer<typeof columnBlockSchema>;
 */
 
 /*
+  Block-level typography for text blocks. These live on the block rather than
+  as inline marks: like alignment and color they describe how the whole block
+  is set (an uppercase eyebrow, a tight display headline), the rich-text doc
+  stays content-only, and they render straight onto the heading and
+  paragraph elements without extra spans.
+*/
+export const TEXT_LETTER_SPACING_RANGE = { min: -2, max: 20 } as const;
+export const TEXT_LINE_HEIGHT_RANGE = { min: 0.8, max: 2.4 } as const;
+export const TEXT_TRANSFORMS = ["uppercase", "none"] as const;
+export type TextTransform = (typeof TEXT_TRANSFORMS)[number];
+
+/*
   Rich text (mixed headings and paragraphs). Renders to Heading/Text.
 */
 export const textBlockSchema = z
@@ -391,6 +435,28 @@ export const textBlockSchema = z
           .optional()
           .describe(
             "Background color filling this text block's bounds, padding included — the callout/highlight treatment. Omit for transparent (the container background shows through).",
+          ),
+        letterSpacing: z
+          .number()
+          .min(TEXT_LETTER_SPACING_RANGE.min)
+          .max(TEXT_LETTER_SPACING_RANGE.max)
+          .optional()
+          .describe(
+            "Space between letters in pixels (-2 to 20) for every heading and paragraph in this block. Slightly tight (-1 to 0) for big display headlines; wide (2 to 6) for short uppercase eyebrows and labels. Omit for the font's normal spacing.",
+          ),
+        lineHeight: z
+          .number()
+          .min(TEXT_LINE_HEIGHT_RANGE.min)
+          .max(TEXT_LINE_HEIGHT_RANGE.max)
+          .optional()
+          .describe(
+            "Line height as a multiple of the font size (0.8 to 2.4) for every heading and paragraph in this block. About 1.0 to 1.15 for large headlines, 1.5 to 1.7 for body copy. Omit for the renderer defaults (1.3 on headings, 24px on 14px paragraphs).",
+          ),
+        textTransform: z
+          .enum(TEXT_TRANSFORMS)
+          .optional()
+          .describe(
+            '"uppercase" shows every letter in this block as a capital without changing the stored copy (eyebrows, labels, short headlines). "none" shows the copy as typed. Omit for "none".',
           ),
         ...blockPaddingFields("text block"),
       })

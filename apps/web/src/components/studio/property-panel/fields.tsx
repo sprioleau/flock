@@ -215,6 +215,11 @@ export interface PercentSliderFieldProps {
   */
   clearedLabel?: string;
   /*
+    Where the thumb rests while cleared. Defaults to max (e.g. a cleared
+    width is the natural, full width).
+  */
+  clearedSliderPercent?: number;
+  /*
     Renders a clear affordance restoring the undefined state.
   */
   onClear?: () => void;
@@ -237,12 +242,13 @@ export function PercentSliderField({
   step,
   detailText,
   clearedLabel = "unset",
+  clearedSliderPercent,
   onClear,
   helpText,
   onCommit,
 }: PercentSliderFieldProps) {
   const endCoalescing = useEndCoalescing();
-  const sliderPercent = clampNumber({ value: valuePercent ?? max, min, max });
+  const sliderPercent = clampNumber({ value: valuePercent ?? clearedSliderPercent ?? max, min, max });
 
   const isCleared = valuePercent === undefined;
 

@@ -605,5 +605,25 @@ function buildCongruenceCss(resolvedStyles: ResolvedTextStyles): string {
   color: ${linkTextColor};
   text-decoration: underline;
 }`,
+    typographyRule(resolvedStyles.typography),
   ].join("\n");
+}
+
+/*
+  The block's own typography, after the per-node rules so a set line height
+  wins over the node defaults, as it does in TextBlockView. Empty when the
+  block sets none.
+*/
+function typographyRule({ letterSpacing, lineHeight, textTransform }: ResolvedTextStyles["typography"]): string {
+  const declarations = [
+    letterSpacing === undefined ? undefined : `letter-spacing: ${letterSpacing}px;`,
+    lineHeight === undefined ? undefined : `line-height: ${lineHeight};`,
+    textTransform === undefined ? undefined : `text-transform: ${textTransform};`,
+  ].filter((declaration) => declaration !== undefined);
+  if (declarations.length === 0) {
+    return "";
+  }
+  return `[data-inline-text-editor] .ProseMirror :is(h1, h2, h3, p) {
+  ${declarations.join("\n  ")}
+}`;
 }

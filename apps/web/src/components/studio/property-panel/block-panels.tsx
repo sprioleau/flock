@@ -4,7 +4,10 @@ import {
   BORDER_STYLES,
   CODE_BLOCK_LANGUAGES,
   resolveBlockStyles,
+  TEXT_LETTER_SPACING_RANGE,
+  TEXT_LINE_HEIGHT_RANGE,
   type BorderStyle,
+  type TextTransform,
   type ButtonBlock,
   type CodeBlock,
   type CodeBlockLanguage,
@@ -36,6 +39,7 @@ import { ImageSourceField } from "./ImageSourceField";
 import { PaddingFields } from "./PaddingFields";
 import { TextareaField } from "./TextareaField";
 import { BackgroundImageFields, type BackgroundImageProperties } from "./BackgroundImageFields";
+import { BackgroundOverlayFields } from "./BackgroundOverlayFields";
 import { getBlockPropertyHelp, type DescribableBlockType } from "./schema-help";
 import { useCommitBlockProperties, useResolvedGlobals } from "./usePanelDispatch";
 import { PanelSectionHeading } from "@/components/studio/PanelSectionHeading";
@@ -50,8 +54,8 @@ import { useImageCropActions } from "@/components/studio/image-crop/use-image-cr
   `{ key: undefined }`, which the SDK's shallow merge removes so the
   global/renderer default applies again.
 
-  The text panel edits ONLY block-level fields (padding / color / alignment
-  overrides); rich-text content editing lives inline on the canvas.
+  The text panel edits ONLY block-level fields (padding / color / alignment /
+  typography overrides); rich-text content editing lives inline on the canvas.
 */
 
 const help = (blockType: DescribableBlockType) => (propertyKey: string) =>
@@ -377,6 +381,13 @@ export function SectionPanel({ block }: { block: SectionBlock }) {
         helpFor={helpFor}
         onCommit={commit}
       />
+      {properties.backgroundImageUrl !== undefined && (
+        <BackgroundOverlayFields
+          overlay={properties.backgroundOverlay}
+          helpText={helpFor("backgroundOverlay")}
+          onCommit={(overlay) => commit({ backgroundOverlay: overlay })}
+        />
+      )}
       <PaddingFields blockType="section" properties={properties} resolvedPadding={resolved} onCommitPadding={commit} />
       {/*
         Item 26: fill this section's social row from the brand kit (renders
@@ -530,6 +541,11 @@ export function DividerPanel({ block }: { block: DividerBlock }) {
   ---------------------------------------------------------------------------
 */
 
+const TEXT_TRANSFORM_OPTIONS: ReadonlyArray<{ value: TextTransform; label: string }> = [
+  { value: "none", label: "As typed" },
+  { value: "uppercase", label: "Uppercase" },
+];
+
 export function TextPanel({ block }: { block: TextBlock }) {
   const commit = useCommitBlockProperties(block.id);
   const globals = useResolvedGlobals();
@@ -571,6 +587,46 @@ export function TextPanel({ block }: { block: TextBlock }) {
         helpText={helpFor("textAlign")}
         onCommit={(value) => commit({ textAlign: value })}
       />
+      {/*
+        Typography group: block-level, so it sets every heading and
+        paragraph in the block. Empty fields fall back to the renderer
+        defaults.
+      */}
+      <div className="space-y-2">
+        <PanelSectionHeading as="p">Typography</PanelSectionHeading>
+        <div className="grid grid-cols-2 gap-2">
+          <NumberField
+            label="Letter spacing"
+            value={properties.letterSpacing}
+            isClearable
+            min={TEXT_LETTER_SPACING_RANGE.min}
+            max={TEXT_LETTER_SPACING_RANGE.max}
+            step={0.5}
+            placeholder="0"
+            helpText={helpFor("letterSpacing")}
+            onCommit={(value) => commit({ letterSpacing: value })}
+          />
+          <NumberField
+            label="Line height"
+            value={properties.lineHeight}
+            isClearable
+            min={TEXT_LINE_HEIGHT_RANGE.min}
+            max={TEXT_LINE_HEIGHT_RANGE.max}
+            step={0.05}
+            placeholder="Auto"
+            helpText={helpFor("lineHeight")}
+            onCommit={(value) => commit({ lineHeight: value })}
+          />
+        </div>
+        <SelectField
+          label="Letter case"
+          value={properties.textTransform}
+          options={TEXT_TRANSFORM_OPTIONS}
+          isClearable
+          helpText={helpFor("textTransform")}
+          onCommit={(value) => commit({ textTransform: value })}
+        />
+      </div>
       <PaddingFields blockType="text" properties={properties} resolvedPadding={resolved} onCommitPadding={commit} />
       <p className="text-xs text-muted-foreground">
         Edit the text content directly on the canvas.

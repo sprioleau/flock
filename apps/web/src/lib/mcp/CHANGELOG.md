@@ -12,6 +12,13 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.4.0 (2026-12-09)
+
+New optional block properties that `edit_email` accepts through `updateBlockProperties` (see `get_edit_schema`). Every 1.3 call still works.
+
+- Sections: `backgroundOverlay` (`{ color: hex, opacity: 0 to 0.85 }`), a scrim over the background image so a headline set on a photo stays readable. Where images are off, the section shows the solid scrim color.
+- Text blocks: `letterSpacing` (px, -2 to 20), `lineHeight` (multiplier, 0.8 to 2.4) and `textTransform` (`"uppercase"` or `"none"`), applied to every heading and paragraph in the block.
+
 ## 1.3.0 (2026-12-09)
 
 Three new tools (49 in all) and the server's first prompts. Every 1.2 call still works.
