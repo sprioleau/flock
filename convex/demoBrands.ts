@@ -5,6 +5,7 @@ import { resolveOwnerIdOrNull } from "./authIdentity";
 import { loadActiveOwnerBrandKitRow } from "./brandKits";
 import { recordCanvasOwnerFromCaller } from "./canvases";
 import { getEffectiveRevision } from "./model/brandKitAssets";
+import { insertBlockRow } from "./model/blockRows";
 import { emailDocumentValidator } from "./schema";
 
 /*
@@ -77,7 +78,7 @@ export const provisionDemoBrandCanvas = mutation({
         updatedAtMs: now,
       });
       for (const block of Object.values(draft.doc)) {
-        await ctx.db.insert("blocks", {
+        await insertBlockRow(ctx, {
           documentId,
           blockId: block.id,
           type: block.type,

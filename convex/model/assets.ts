@@ -93,19 +93,24 @@ export async function isUrlRegisteredAsset(
 }
 
 /*
-  Bound on the whole-table `blocks` read behind the delete-time in-use check
-  (Stage M, proposal §6.2). Block `properties` is a v.record, which Convex
-  cannot index by nested path, so "which drafts show this image" is a scan —
-  the exact same constraint and the exact same number the cleanup cascade
-  already lives with (MAX_BLOCK_ROWS_SCANNED in model/cleanup.ts). The scan
-  runs at most once per delete CLICK, which is a human gesture, not a loop.
+  Name of the migrationState row that records the `blocks.imageSrc` backfill
+  (convex/migrations.ts). Until it is marked done, rows written before the
+  column existed are invisible to the by_imageSrc index, so "no rows found"
+  proves nothing and the usage check must answer IN USE.
+*/
+export const BLOCK_IMAGE_SRC_MIGRATION = "blockImageSrc";
+
+/*
+  Bound on the rows read from the by_imageSrc index for one URL. One URL is
+  rendered by a handful of drafts in practice (forks copy it, so tens at the
+  extreme); the cap only exists so a pathological URL cannot make a delete
+  click read unbounded rows.
 
   Over the bound the answer is IN USE, not "not in use": an unanswerable
   reference question must never resolve to "go ahead and delete the file".
-  Same retain-on-doubt posture as the cascade, which retains every candidate
-  when its own bound is blown.
+  Same retain-on-doubt posture as the cleanup cascade.
 */
-export const MAX_BLOCK_ROWS_SCANNED_FOR_USAGE = 4000;
+export const MAX_BLOCK_ROWS_FOR_USAGE_PER_URL = 500;
 
 /*
   How many of the caller's own referencing drafts the refusal names before it
@@ -137,10 +142,10 @@ export interface AssetUsage {
 
   Two deliberate choices here:
 
-  1. THE SCAN COVERS EVERY DOCUMENT, not just the owner's. Canvases are
+  1. THE LOOKUP COVERS EVERY DOCUMENT, not just the owner's. Canvases are
      shared by link and forks copy block rows verbatim (`src` strings
      included), so a collaborator's draft can legitimately render an image
-     that lives in MY library. Scoping the scan to my own documents would
+     that lives in MY library. Scoping the lookup to my own documents would
      make "not in use" a lie and break someone else's draft on my click.
   2. ONLY MY OWN DRAFTS ARE NAMED. A draft belonging to another owner is
      counted, never named — the refusal must not become a way to read
@@ -155,20 +160,35 @@ export async function findAssetUsage(
   ctx: QueryCtx | MutationCtx,
   args: { url: string; ownerId: string },
 ): Promise<AssetUsage> {
-  const blockRows = await ctx.db.query("blocks").take(MAX_BLOCK_ROWS_SCANNED_FOR_USAGE + 1);
-  if (blockRows.length > MAX_BLOCK_ROWS_SCANNED_FOR_USAGE) {
+  /*
+    Retain-on-doubt until the imageSrc backfill is finished: an absent state
+    row (migration never run, e.g. a fresh deployment before its first
+    backfill) counts as unfinished too. Deletes are refused, with no names to
+    give, rather than answered from an index that may be missing rows.
+  */
+  const migrationRow = await ctx.db
+    .query("migrationState")
+    .withIndex("by_name", (q) => q.eq("name", BLOCK_IMAGE_SRC_MIGRATION))
+    .unique();
+  if (migrationRow === null || !migrationRow.isDone) {
+    return { isInUse: true, draftNames: [], otherDraftCount: 0 };
+  }
+
+  const blockRows = await ctx.db
+    .query("blocks")
+    .withIndex("by_imageSrc", (q) => q.eq("imageSrc", args.url))
+    .take(MAX_BLOCK_ROWS_FOR_USAGE_PER_URL + 1);
+  if (blockRows.length > MAX_BLOCK_ROWS_FOR_USAGE_PER_URL) {
     console.warn(
-      `assets: blocks table exceeds ${MAX_BLOCK_ROWS_SCANNED_FOR_USAGE} rows; ` +
-        "in-use check could not run — treating the asset as in use and refusing the delete.",
+      `assets: more than ${MAX_BLOCK_ROWS_FOR_USAGE_PER_URL} blocks reference one image; ` +
+        "treating the asset as in use and refusing the delete.",
     );
     return { isInUse: true, draftNames: [], otherDraftCount: 0 };
   }
 
   const referencingDocumentIds = new Set<Id<"documents">>();
   for (const row of blockRows) {
-    if (row.type === "image" && row.properties.src === args.url) {
-      referencingDocumentIds.add(row.documentId);
-    }
+    referencingDocumentIds.add(row.documentId);
   }
   if (referencingDocumentIds.size === 0) {
     return { isInUse: false, draftNames: [], otherDraftCount: 0 };

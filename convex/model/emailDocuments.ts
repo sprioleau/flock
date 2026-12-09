@@ -11,6 +11,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { deleteBlockSyncDoc, HISTORY_CLIENT_ID, replaceSyncDocContent } from "./textBlockSync";
+import { insertBlockRow, patchBlockRow } from "./blockRows";
 
 /*
   Shared (non-registered) helpers for the Phase 4.1 document mutations and
@@ -297,7 +298,7 @@ export async function commitVersions({
     const newBlock = newDoc[blockId as keyof EmailDocument]!;
     const oldBlock = state.doc[blockId as keyof EmailDocument];
     if (oldBlock === undefined) {
-      await ctx.db.insert("blocks", {
+      await insertBlockRow(ctx, {
         documentId: document._id,
         blockId,
         type: newBlock.type,
@@ -307,7 +308,7 @@ export async function commitVersions({
       });
     } else if (oldBlock !== newBlock) {
       const row = state.blockRowsByBlockId.get(blockId)!;
-      await ctx.db.patch(row._id, {
+      await patchBlockRow(ctx, row._id, {
         type: newBlock.type,
         parentId: newBlock.parentId,
         childrenIds: newBlock.childrenIds as string[],
