@@ -105,9 +105,11 @@ const PRESENCE_HEARTBEAT_MS = 25_000;
 const STAGGER_WINDOW_MS = 20_000;
 
 /*
-  Global visible-findings cap (owner §10.1 row-1 constraint).
+  Global visible-findings cap. Was 3 while findings were chat cards (owner
+  §10.1 row-1 constraint); suggestions now live as pins and in the toolbar
+  inbox, which has room for more, so the cap is 10.
 */
-const MAX_VISIBLE_FINDINGS = 3;
+const MAX_VISIBLE_FINDINGS = 10;
 
 /*
   How long an applied card's Revert affordance lingers before clearing.
