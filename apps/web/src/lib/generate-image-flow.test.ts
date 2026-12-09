@@ -131,6 +131,7 @@ describe("applyGeneratedImage", () => {
     expect((uploads[0]!.init!.body as Blob).type).toBe("image/jpeg");
     expect(mutation.mock.calls[1]![1]).toMatchObject({ kind: "generated", prompt: "a fox", sessionId: "session_me" });
     expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(dispatch.mock.calls)).not.toContain("data:");
     expect(dispatch).toHaveBeenCalledWith({
       name: "updateBlockProperties",
       blockId,
