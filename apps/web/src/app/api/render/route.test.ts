@@ -1,5 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ROOT_BLOCK_ID, type EmailDocument, type ImageBlock } from "@flock/email-sdk";
+const { isAuthenticatedSafely, rehostOutsideImage } = vi.hoisted(() => ({
+  isAuthenticatedSafely: vi.fn(async () => true),
+  rehostOutsideImage: vi.fn(async () => null),
+}));
+vi.mock("@/lib/auth/auth-server", () => ({ isAuthenticatedSafely }));
+vi.mock("@/lib/image-proxy/rehost-outside-image", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/image-proxy/rehost-outside-image")>()),
+  rehostOutsideImage,
+}));
+
 import { POST } from "./route";
 import type { RenderResponseBody } from "./contract";
 
@@ -49,5 +59,14 @@ describe("POST /api/render", () => {
   it("exports an unshaped image at its own src", async () => {
     const html = await renderHtml(documentWithImage({ src: STORED, alt: "Photo", width: 140 }));
     expect(html).toContain(`src="${STORED}"`);
+  });
+
+  it("copies an outside shaped image only for a caller with a session", async () => {
+    const outside = documentWithImage({ src: "https://images.example.com/portrait.jpg", alt: "Portrait", width: 140, shape: "circle" });
+    isAuthenticatedSafely.mockResolvedValueOnce(false);
+    await renderHtml(outside);
+    expect(rehostOutsideImage).not.toHaveBeenCalled();
+    await renderHtml(outside);
+    expect(rehostOutsideImage).toHaveBeenCalledTimes(1);
   });
 });

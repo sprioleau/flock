@@ -279,7 +279,7 @@ export async function sendTestEmailWithResend({
       Thread subject + preview text into the render so the email carries them
       (`<title>` and `<Preview>`); the renderer omits an absent/blank preview.
     */
-    const deliveredDoc = applyShapeCropsForDelivery({ document: doc, origin: imageProxyOrigin });
+    const deliveredDoc = await applyShapeCropsForDelivery({ document: doc, origin: imageProxyOrigin });
     const email = renderToReactEmail(deliveredDoc, { subject: testSubject, previewText });
     html = await render(email);
     text = normalizePlainText(await render(email, { plainText: true }));

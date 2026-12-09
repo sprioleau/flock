@@ -12,6 +12,12 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.7.2 (2026-12-09)
+
+Shaped images from outside hosts crop too. Every 1.7 call still works.
+
+- `export_email_html` and `send_test_email`: a shaped image hosted outside Flock (a brand's CDN, a scraped page) is copied into Flock storage on export and the copy is cropped, so a circle is round in Gmail and Outlook too. Only public https images are copied (private and local addresses are refused, with size, type and time limits); if the copy fails the image keeps its original URL and the export still succeeds.
+
 ## 1.7.1 (2026-12-09)
 
 Shaped images keep their shape. Every 1.7 call still works.

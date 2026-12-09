@@ -1,4 +1,4 @@
-import { applyShapeCrops, type EmailDocument } from "@flock/email-sdk";
+import { applyShapeCrops, getShapeCropAspect, type EmailDocument } from "@flock/email-sdk";
 import {
   buildImageProxyParams,
   DEFAULT_PROXY_WIDTH,
@@ -6,6 +6,7 @@ import {
   readImageProxySecret,
   signImageProxyUrl,
 } from "./image-proxy-url";
+import { rehostOutsideImage } from "./rehost-outside-image";
 import { PRODUCTION_SITE_ORIGIN } from "../site-origin";
 
 /*
@@ -19,13 +20,21 @@ import { PRODUCTION_SITE_ORIGIN } from "../site-origin";
   The stored document is untouched: the canvas keeps the original (CSS
   holds the shape there) and the crop tool still opens on the whole image.
 
-  Images the proxy may not fetch (outside hosts) and deployments without
-  IMAGE_PROXY_SECRET keep their original src; CSS still crops them in the
-  clients that support it.
+  The proxy only fetches Flock's own storage, so a shaped image from an
+  outside host is first copied into storage (rehost-outside-image, with its
+  SSRF rails and per-instance cache) and the copy is cropped. If the copy
+  fails, or the deployment has no IMAGE_PROXY_SECRET, the image keeps its
+  original src; CSS still crops it in the clients that support it.
 
   `origin` is where the proxy URLs point: the request's origin when there
   is one (as the crop tool does), otherwise the production site.
 */
+
+/*
+  At most this many outside images are copied per delivery, so one request
+  cannot fan out into an unbounded number of fetches.
+*/
+export const MAX_REHOSTS_PER_DELIVERY = 8;
 
 /*
   Twice the display width for retina screens, or the proxy default when
@@ -35,26 +44,62 @@ function resolveOutputWidth(displayWidth: number | undefined): number {
   return displayWidth === undefined ? DEFAULT_PROXY_WIDTH : displayWidth * 2;
 }
 
-export function applyShapeCropsForDelivery({
+/*
+  Distinct srcs of shaped images that need a crop but live outside the
+  hosts the proxy may fetch.
+*/
+function collectOutsideShapedSrcs({
+  document,
+  convexUrl,
+}: {
+  document: EmailDocument;
+  convexUrl: string | undefined;
+}): string[] {
+  const srcs = new Set<string>();
+  for (const block of Object.values(document)) {
+    if (block.type !== "image" || getShapeCropAspect(block.properties) === null) {
+      continue;
+    }
+    if (!getIsAllowedProxySource({ sourceUrl: block.properties.src, convexUrl })) {
+      srcs.add(block.properties.src);
+    }
+  }
+  return [...srcs];
+}
+
+export async function applyShapeCropsForDelivery({
   document,
   origin = PRODUCTION_SITE_ORIGIN,
   secret = readImageProxySecret(),
   convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL,
+  rehostImage = (sourceUrl) => rehostOutsideImage({ sourceUrl, convexUrl }),
 }: {
   document: EmailDocument;
   origin?: string;
   secret?: string | null;
   convexUrl?: string;
-}): EmailDocument {
+  rehostImage?: (sourceUrl: string) => Promise<string | null>;
+}): Promise<EmailDocument> {
   if (secret === null) {
     return document;
   }
+  const outsideSrcs = collectOutsideShapedSrcs({ document, convexUrl }).slice(0, MAX_REHOSTS_PER_DELIVERY);
+  const storedCopies = new Map<string, string>();
+  await Promise.all(
+    outsideSrcs.map(async (src) => {
+      const storedUrl = await rehostImage(src).catch(() => null);
+      if (storedUrl !== null && getIsAllowedProxySource({ sourceUrl: storedUrl, convexUrl })) {
+        storedCopies.set(src, storedUrl);
+      }
+    }),
+  );
   return applyShapeCrops(document, ({ src, preset, displayWidth }) => {
-    if (!getIsAllowedProxySource({ sourceUrl: src, convexUrl })) {
+    const sourceUrl = storedCopies.get(src) ?? src;
+    if (!getIsAllowedProxySource({ sourceUrl, convexUrl })) {
       return null;
     }
     const params = buildImageProxyParams({
-      sourceUrl: src,
+      sourceUrl,
       transform: { kind: "preset", preset },
       width: resolveOutputWidth(displayWidth),
     });

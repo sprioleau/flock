@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ROOT_BLOCK_ID, type EmailDocument, type ImageBlock } from "@flock/email-sdk";
 import { getImageProxyTransform, verifyImageProxySegments } from "./image-proxy-url";
 import { applyShapeCropsForDelivery } from "./shape-crops";
@@ -21,13 +21,39 @@ function srcOf(document: EmailDocument): string {
   return block.type === "image" ? block.properties.src : "";
 }
 
-function deliver(properties: ImageBlock["properties"], secret: string | null = SECRET): string {
-  return srcOf(applyShapeCropsForDelivery({ document: documentWithImage(properties), origin: ORIGIN, secret, convexUrl: CONVEX_URL }));
+const OUTSIDE = "https://images.example-cdn.com/portrait.jpg";
+const REHOSTED = `${CONVEX_URL}/api/storage/rehosted-1`;
+
+async function deliver(
+  properties: ImageBlock["properties"],
+  {
+    secret = SECRET,
+    rehostImage = async () => null,
+  }: { secret?: string | null; rehostImage?: (sourceUrl: string) => Promise<string | null> } = {},
+): Promise<string> {
+  return srcOf(
+    await applyShapeCropsForDelivery({
+      document: documentWithImage(properties),
+      origin: ORIGIN,
+      secret,
+      convexUrl: CONVEX_URL,
+      rehostImage,
+    }),
+  );
+}
+
+function verifiedParamsOf(src: string) {
+  const [segment = "", signature = ""] = new URL(src).pathname.replace(/^\/i\//, "").split("/");
+  const verified = verifyImageProxySegments({ segment, signature, secret: SECRET });
+  if (!verified.isOk) {
+    throw new Error("expected a signed proxy URL");
+  }
+  return verified.params;
 }
 
 describe("applyShapeCropsForDelivery", () => {
-  it("signs a centred square crop for a circle, sized for the display width", () => {
-    const src = deliver({ src: STORED, alt: "", width: 140, shape: "circle" });
+  it("signs a centred square crop for a circle, sized for the display width", async () => {
+    const src = await deliver({ src: STORED, alt: "", width: 140, shape: "circle" });
     expect(src.startsWith(`${ORIGIN}/i/`)).toBe(true);
     const [segment = "", signature = ""] = new URL(src).pathname.replace(/^\/i\//, "").split("/");
     const verified = verifyImageProxySegments({ segment, signature, secret: SECRET });
@@ -39,27 +65,59 @@ describe("applyShapeCropsForDelivery", () => {
     }
   });
 
-  it("crops an arch to a 4:5 portrait", () => {
-    const src = deliver({ src: "https://flockto.email/demo-brands/allbirds/hero.jpg", alt: "", shape: "arch-top" });
+  it("crops an arch to a 4:5 portrait", async () => {
+    const src = await deliver({ src: "https://flockto.email/demo-brands/allbirds/hero.jpg", alt: "", shape: "arch-top" });
     const [segment = "", signature = ""] = new URL(src).pathname.replace(/^\/i\//, "").split("/");
     const verified = verifyImageProxySegments({ segment, signature, secret: SECRET });
     expect(verified.isOk && getImageProxyTransform(verified.params)).toEqual({ kind: "preset", preset: "4:5" });
   });
 
-  it("never replaces a crop the user saved", () => {
+  it("never replaces a crop the user saved", async () => {
     const crop = { originalSrc: STORED, croppedSrc: `${ORIGIN}/i/mine/sig`, x: 0, y: 0, width: 1, height: 0.5 };
-    expect(deliver({ src: crop.croppedSrc, alt: "", shape: "circle", crop })).toBe(crop.croppedSrc);
+    expect(await deliver({ src: crop.croppedSrc, alt: "", shape: "circle", crop })).toBe(crop.croppedSrc);
   });
 
-  it("leaves unshaped images alone", () => {
-    expect(deliver({ src: STORED, alt: "" })).toBe(STORED);
+  it("leaves unshaped images alone", async () => {
+    expect(await deliver({ src: STORED, alt: "" })).toBe(STORED);
   });
 
-  it("leaves images the proxy may not fetch at their original src", () => {
-    expect(deliver({ src: "https://example.com/portrait.jpg", alt: "", shape: "circle" })).toBe("https://example.com/portrait.jpg");
+  it("copies a shaped outside image into storage and crops the copy", async () => {
+    const rehostImage = vi.fn(async () => REHOSTED);
+    const src = await deliver({ src: OUTSIDE, alt: "", width: 120, shape: "circle" }, { rehostImage });
+    expect(rehostImage).toHaveBeenCalledWith(OUTSIDE);
+    expect(src.startsWith(`${ORIGIN}/i/`)).toBe(true);
+    const params = verifiedParamsOf(src);
+    expect(params.s).toBe(REHOSTED);
+    expect(getImageProxyTransform(params)).toEqual({ kind: "preset", preset: "1:1" });
   });
 
-  it("changes nothing when the proxy is not configured", () => {
-    expect(deliver({ src: STORED, alt: "", shape: "circle" }, null)).toBe(STORED);
+  it("never copies an unshaped outside image", async () => {
+    const rehostImage = vi.fn(async () => REHOSTED);
+    expect(await deliver({ src: OUTSIDE, alt: "" }, { rehostImage })).toBe(OUTSIDE);
+    expect(rehostImage).not.toHaveBeenCalled();
+  });
+
+  it("keeps the original src when the copy fails", async () => {
+    expect(await deliver({ src: OUTSIDE, alt: "", shape: "circle" }, { rehostImage: async () => null })).toBe(OUTSIDE);
+    expect(
+      await deliver({ src: OUTSIDE, alt: "", shape: "circle" }, {
+        rehostImage: async () => {
+          throw new Error("network down");
+        },
+      }),
+    ).toBe(OUTSIDE);
+  });
+
+  it("never signs a copy that is not in Flock storage", async () => {
+    expect(await deliver({ src: OUTSIDE, alt: "", shape: "circle" }, { rehostImage: async () => "https://evil.example/x.jpg" })).toBe(
+      OUTSIDE,
+    );
+  });
+
+  it("changes nothing, and copies nothing, when the proxy is not configured", async () => {
+    const rehostImage = vi.fn(async () => REHOSTED);
+    expect(await deliver({ src: STORED, alt: "", shape: "circle" }, { secret: null, rehostImage })).toBe(STORED);
+    expect(await deliver({ src: OUTSIDE, alt: "", shape: "circle" }, { secret: null, rehostImage })).toBe(OUTSIDE);
+    expect(rehostImage).not.toHaveBeenCalled();
   });
 });

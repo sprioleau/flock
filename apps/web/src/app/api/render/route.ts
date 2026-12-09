@@ -4,6 +4,7 @@ import {
   renderToHTML,
   renderToPlainText,
 } from "@flock/email-sdk";
+import { isAuthenticatedSafely } from "@/lib/auth/auth-server";
 import { applyShapeCropsForDelivery } from "@/lib/image-proxy/shape-crops";
 import type { RenderResponseBody } from "./contract";
 
@@ -63,7 +64,17 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  const document = applyShapeCropsForDelivery({ document: parsed.data, origin: new URL(request.url).origin });
+  /*
+    Copying outside images into storage costs storage, so only a caller with
+    a session (anonymous visitors included) gets it. Anyone else still gets
+    the CSS crop and proxy crops of images already in Flock.
+  */
+  const hasSession = await isAuthenticatedSafely();
+  const document = await applyShapeCropsForDelivery({
+    document: parsed.data,
+    origin: new URL(request.url).origin,
+    ...(hasSession ? {} : { rehostImage: async () => null }),
+  });
   const [html, prettyHtml, plainText] = await Promise.all([
     renderToHTML(document),
     renderToHTML(document, { isPretty: true }),

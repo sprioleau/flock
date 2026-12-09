@@ -318,7 +318,7 @@ export async function exportEmailHtml({
     Exported HTML goes to other email services, so shaped images get their
     automatic crop (lib/image-proxy/shape-crops).
   */
-  const html = await renderToHTML(applyShapeCropsForDelivery({ document: draft.doc, origin }));
+  const html = await renderToHTML(await applyShapeCropsForDelivery({ document: draft.doc, origin }));
   return { documentId: draft.documentId, name: draft.name, html, byteSize: Buffer.byteLength(html, "utf8") };
 }
 
