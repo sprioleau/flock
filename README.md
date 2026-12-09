@@ -725,3 +725,23 @@ Two consequences worth stating out loud:
 To find out which side a variable belongs to, grep for it: if the hit is in `convex/`, it is a Convex variable. `apps/web/.env.example` is the committed short form, with each variable's side marked inline.
 
 Also note that Convex functions **cannot read cookies**. Anything proven by a cookie — the owner's credit override, for one — is necessarily enforced at the Next.js layer, not inside a Convex function. That is a design constraint, not an oversight.
+
+## Install the Flock plugin
+
+The Flock plugin connects Claude Code or Codex to Flock's MCP server and adds skills for campaign emails, lifecycle sequences and reviews. See [`plugins/flock`](plugins/flock/README.md).
+
+Claude Code:
+
+```bash
+claude plugin marketplace add sprioleau/flock
+claude plugin install flock-email@flock
+```
+
+Codex:
+
+```bash
+codex plugin marketplace add sprioleau/flock
+codex plugin add flock-email@flock
+```
+
+The first Flock tool call opens a browser to sign in.

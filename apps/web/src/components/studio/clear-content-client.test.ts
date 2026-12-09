@@ -9,7 +9,7 @@ import {
   type Operation,
 } from "@flock/email-sdk";
 import { describe, expect, it } from "vitest";
-import type { DispatchProvenance } from "@/lib/editor-store";
+import type { DispatchBatchOptions } from "@/lib/editor-store";
 import {
   clearContent,
   createClearContentBatchId,
@@ -33,7 +33,7 @@ import {
 
 interface RecordedDispatch {
   operation: Operation;
-  provenance: DispatchProvenance;
+  provenance: DispatchBatchOptions;
 }
 
 /*
@@ -162,6 +162,7 @@ describe("clearContent", () => {
         author: "user",
         authorId: "session-abc",
         batchId: "clear-content:test",
+        shouldForceTextSyncDocs: true,
       });
     }
   });

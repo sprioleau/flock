@@ -20,6 +20,11 @@ import {
 const CLEARED_HEADING_TEXT = "Add heading here";
 
 /*
+  Typed into a block before a clear, to tell old words from new.
+*/
+const EDITED_MARKER = " EDITED";
+
+/*
   Every Convex round-trip pays this on the way out and on the way back.
 */
 const SLOW_NETWORK_LATENCY_MS = 1500;
@@ -68,6 +73,36 @@ async function expectDraftActionItems(menu: Locator): Promise<void> {
   await expect(menu.getByRole("menuitem", { name: /Move to group/ })).toBeDisabled();
   await expect(menu.getByText("Create another group first")).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /Delete draft/ })).toBeDisabled();
+}
+
+/*
+  Open the draft's first heading in the inline editor and return the editor.
+*/
+async function openHeadlineEditor(page: Page, documentId: string): Promise<Locator> {
+  await getCanvasRoot(page, documentId).locator("h1, h2").first().dblclick();
+  const editor = getCanvasRoot(page, documentId).locator("[contenteditable=true]").first();
+  await expect(editor).toBeVisible();
+  return editor;
+}
+
+/*
+  Type a marker into the first heading's text block, close the editor and
+  wait for the session's commit to reach the server.
+*/
+async function editHeadlineBlock(page: Page, documentId: string): Promise<void> {
+  const editor = await openHeadlineEditor(page, documentId);
+  await page.keyboard.type(EDITED_MARKER);
+  await expect(editor).toContainText(EDITED_MARKER);
+  await page.keyboard.press("Escape");
+  await expectEditorSettled(page);
+  await expect(getCanvasRoot(page, documentId).getByText(EDITED_MARKER)).toBeVisible();
+}
+
+async function clearDraft(page: Page, documentId: string): Promise<void> {
+  await getDraftFrame(page, documentId)
+    .getByRole("button", { name: /^Draft actions for / })
+    .click();
+  await getDraftActionsMenu(page).getByRole("menuitem", { name: "Clear content" }).click();
 }
 
 test.describe("draft actions menu", () => {
@@ -196,6 +231,50 @@ test.describe("draft actions menu", () => {
         .slice(sentBeforeClear)
         .filter((path) => /^(documents:applyOperations|agentText:)/.test(path)),
     ).toEqual(["documents:applyOperations"]);
+  });
+
+  /*
+    Regression (owner review): a heading that had been opened in the editor
+    has a live text sync doc. Clear content wrote the placeholder to the
+    block but not to that sync doc, so reopening the heading showed the old
+    words, and closing it saved them back over the clear.
+  */
+  test("a heading edited before Clear content reopens with the cleared text", async ({
+    page,
+  }) => {
+    const documentId = await openStudioOnDemoDocument(page);
+    const headline = getCanvasRoot(page, documentId).locator("h1, h2").first();
+    await editHeadlineBlock(page, documentId);
+
+    await clearDraft(page, documentId);
+    await expect(headline).toHaveText(CLEARED_HEADING_TEXT);
+    await expectEditorSettled(page);
+
+    const editor = await openHeadlineEditor(page, documentId);
+    await expect(editor).toContainText(CLEARED_HEADING_TEXT);
+    await expect(editor).not.toContainText(EDITED_MARKER);
+    await page.keyboard.press("Escape");
+    await expectEditorSettled(page);
+    await page.reload();
+    await expect(getCanvasRoot(page, documentId).locator("h1, h2").first()).toHaveText(
+      CLEARED_HEADING_TEXT,
+    );
+    await expect(getCanvasRoot(page, documentId).getByText(EDITED_MARKER)).toHaveCount(0);
+  });
+
+  test("Undo after Clear content reopens an edited heading with its edited text", async ({
+    page,
+  }) => {
+    const documentId = await openStudioOnDemoDocument(page);
+    await editHeadlineBlock(page, documentId);
+
+    await clearDraft(page, documentId);
+    await expectEditorSettled(page);
+    await page.getByTestId("toast-success").getByRole("button", { name: "Undo" }).click();
+    await expect(getCanvasRoot(page, documentId).getByText(EDITED_MARKER)).toBeVisible();
+    await expectEditorSettled(page);
+
+    await expect(await openHeadlineEditor(page, documentId)).toContainText(EDITED_MARKER);
   });
 
   test("the Blocks panel no longer carries a Start over section", async ({ page }) => {

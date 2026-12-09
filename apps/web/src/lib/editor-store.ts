@@ -217,6 +217,11 @@ interface PendingOp {
     Server headVersion after this op, once the mutation acked (null before).
   */
   confirmedVersion: number | null;
+  /*
+    True when the op's text came from outside the block's editor (Clear
+    content), so the server must also overwrite any open sync doc.
+  */
+  shouldForceTextSyncDocs: boolean;
 }
 
 /*
@@ -292,6 +297,7 @@ export function submitOperationToConvex({
   op,
   styleTextSpanIntent,
   context,
+  shouldForceTextSyncDocs = false,
 }: {
   convexClient: ConvexReactClient;
   documentId: Id<"documents">;
@@ -304,6 +310,11 @@ export function submitOperationToConvex({
   */
   styleTextSpanIntent: StyleTextSpanInput | null;
   context: ActionContext;
+  /*
+    See PendingOp.shouldForceTextSyncDocs. Only ever sent when true, so an
+    ordinary save keeps the shape every deployed server accepts.
+  */
+  shouldForceTextSyncDocs?: boolean;
 }) {
   const isAgentAuthored = context.author === "agent";
   const isAgentSpanStyle = isAgentAuthored && styleTextSpanIntent !== null;
@@ -324,6 +335,7 @@ export function submitOperationToConvex({
           documentId,
           ops: [op],
           context,
+          ...(shouldForceTextSyncDocs ? { shouldForceTextSyncDocs: true } : {}),
         });
 }
 
@@ -351,6 +363,13 @@ function isApplyOperationsRoute({
   convex/model/emailDocuments.ts). A longer batch goes as several calls.
 */
 export const MAX_OPERATIONS_PER_SAVE = 100;
+
+/*
+  dispatchBatch's provenance, plus whether the batch's text came from
+  outside the editor (see PendingOp.shouldForceTextSyncDocs). The flag is
+  taken off before the provenance becomes the op context.
+*/
+export type DispatchBatchOptions = DispatchProvenance & { shouldForceTextSyncDocs?: boolean };
 
 /*
   Result of dispatchBatch. A failure names the first op that could not apply;
@@ -529,7 +548,7 @@ export interface EditorState {
     coalesces; a held typing gesture is settled first so the server keeps
     the local order. Use it wherever one click produces many ops.
   */
-  dispatchBatch: (ops: DispatchableOp[], provenance?: DispatchProvenance) => DispatchBatchResult;
+  dispatchBatch: (ops: DispatchableOp[], options?: DispatchBatchOptions) => DispatchBatchResult;
   /*
     Explicitly end the active gesture (field blur / picker close): flushes
     the held op to Convex; the next dispatch starts a fresh gesture.
@@ -705,6 +724,7 @@ export function createEditorStore(): EditorStoreApi {
       op: pending.op,
       styleTextSpanIntent: pending.styleTextSpanIntent,
       context: pending.context,
+      shouldForceTextSyncDocs: pending.shouldForceTextSyncDocs,
     });
     mutationPromise
       .then((result) => {
@@ -742,6 +762,7 @@ export function createEditorStore(): EditorStoreApi {
         documentId,
         ops: group.map((pending) => pending.op),
         context: first.context,
+        ...(first.shouldForceTextSyncDocs ? { shouldForceTextSyncDocs: true } : {}),
       })
       .then((result) => {
         if (!result.isOk) {
@@ -964,6 +985,7 @@ export function createEditorStore(): EditorStoreApi {
         coalesceKey,
         lastDispatchedAt: now,
         confirmedVersion: null,
+        shouldForceTextSyncDocs: false,
       };
       set((state) => ({ pendingOps: [...state.pendingOps, pending] }));
       if (coalesceKey === null) {
@@ -974,11 +996,9 @@ export function createEditorStore(): EditorStoreApi {
       return result;
     },
 
-    dispatchBatch: (ops, provenance) => {
-      const context = buildDispatchContext({
-        sessionAuthorId: get().authorId,
-        ...(provenance === undefined ? {} : { provenance }),
-      });
+    dispatchBatch: (ops, options = {}) => {
+      const { shouldForceTextSyncDocs = false, ...provenance } = options;
+      const context = buildDispatchContext({ sessionAuthorId: get().authorId, provenance });
       /*
         Apply the whole batch to a working copy first: all or nothing.
       */
@@ -1024,6 +1044,7 @@ export function createEditorStore(): EditorStoreApi {
         coalesceKey: null,
         lastDispatchedAt: now,
         confirmedVersion: null,
+        shouldForceTextSyncDocs,
       }));
       set((state) => ({
         doc,

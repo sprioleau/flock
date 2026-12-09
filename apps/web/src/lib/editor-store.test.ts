@@ -472,6 +472,42 @@ describe("dispatchBatch: one save for a bulk edit", () => {
     expect((inFlight[0]!.args.ops as unknown[]).length).toBe(2);
   });
 
+  /*
+    A clear's text came from no editor, so the server must also overwrite
+    any open sync doc; an ordinary save must never ask for that (and must
+    keep the wire shape the deployed server accepts).
+  */
+  it("asks the server to overwrite live editors only when the batch says so", () => {
+    const original = createSampleDocument();
+    const { store, inFlight } = createConnectedStore(original);
+    const operations = buildClearContentOperations(original);
+
+    store.getState().dispatchBatch(operations, {
+      batchId: CLEAR_BATCH_ID,
+      shouldForceTextSyncDocs: true,
+    });
+    store.getState().dispatchBatch(
+      [{ name: "updateBlockProperties", blockId: "lnk_b7c8", properties: { text: "One" } }],
+      { batchId: "single", shouldForceTextSyncDocs: true },
+    );
+    store.getState().dispatchBatch(
+      [{ name: "updateBlockProperties", blockId: "lnk_b7c8", properties: { text: "Two" } }],
+      { batchId: "plain" },
+    );
+    const textOperation = operations.find((operation) => operation.name === "updateText");
+    if (textOperation === undefined) {
+      throw new Error("the sample document should have a text block to clear");
+    }
+    store.getState().dispatch(textOperation);
+
+    expect(inFlight[0]!.args.shouldForceTextSyncDocs).toBe(true);
+    expect(inFlight[0]!.args.context).not.toHaveProperty("shouldForceTextSyncDocs");
+    expect(inFlight[1]!.args.shouldForceTextSyncDocs).toBe(true);
+    for (const call of inFlight.slice(2)) {
+      expect(call.args).not.toHaveProperty("shouldForceTextSyncDocs");
+    }
+  });
+
   it("settles a held typing gesture before the batch so the server keeps local order", () => {
     const { store, inFlight } = createConnectedStore();
     store.getState().dispatch({

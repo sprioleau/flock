@@ -1,0 +1,17 @@
+{
+  "name": "flock-email",
+  "displayName": "Flock",
+  "version": "0.1.0",
+  "description": "Design marketing emails on Flock's canvas from your agent: brand-matched drafts from a real page, live edits you can watch in the editor, persona reviews and lifecycle sequences.",
+  "author": {
+    "name": "San'Quan Prioleau",
+    "url": "https://github.com/sprioleau"
+  },
+  "homepage": "https://flockto.email",
+  "repository": "https://github.com/sprioleau/flock",
+  "license": "none",
+  "keywords": ["email", "email-design", "marketing", "newsletter", "lifecycle", "campaign", "mcp", "flock"],
+  "icon": "./assets/logo.png",
+  "documentationUrl": "https://flockto.email/mcp/connect",
+  "supportUrl": "https://github.com/sprioleau/flock/issues"
+}

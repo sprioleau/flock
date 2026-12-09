@@ -424,6 +424,12 @@ export interface BrandKit {
   */
   toneOfVoice?: BrandToneOfVoice;
   /*
+    Free-text brand notes (voice rules, banned words, offer rules), at most
+    MAX_BRAND_NOTES_LENGTH characters. Server-managed through
+    updateBrandKitNotes; a save never carries it.
+  */
+  notes?: string;
+  /*
     email-design.md standing guidance (§3) — the CEILING. Kit metadata read by
     the agent; nothing renders it into a document, so it never bumps revision.
   */
@@ -814,6 +820,7 @@ export function getBrandColorsValidationErrors(colors: BrandColor[] | undefined)
   Longest freeform voice guidance we store (and hand to the model).
 */
 export const MAX_VOICE_GUIDANCE_LENGTH = 400;
+export const MAX_BRAND_NOTES_LENGTH = 4000;
 /*
   At most this many descriptors / avoid-words (a chore beyond that).
 */

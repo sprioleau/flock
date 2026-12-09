@@ -1,0 +1,22 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "flock": {
+      "type": "streamable-http",
+      "url": "https://flockto.email/api/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://flockto.email/api/auth/oauth2/authorize",
+            "tokenUrl": "https://flockto.email/api/auth/oauth2/token",
+            "registrationUrl": "https://flockto.email/api/auth/oauth2/register",
+            "client": { "mode": "dcr" },
+            "resource": "https://flockto.email/api/mcp",
+            "baseScopes": ["flock"]
+          }
+        }
+      }
+    }
+  }
+}
