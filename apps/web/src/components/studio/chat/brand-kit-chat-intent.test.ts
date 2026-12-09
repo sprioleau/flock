@@ -26,4 +26,28 @@ describe("readBrandKitGenerationIntent", () => {
       { sourceUrl: "https://example.test/path?q=1" },
     );
   });
+
+  it("treats pulling the brand or branding from a website as a brand-kit request", () => {
+    expect(readBrandKitGenerationIntent("Pull the brand from https://linear.app")).toEqual({
+      sourceUrl: "https://linear.app",
+    });
+    expect(readBrandKitGenerationIntent("grab our branding off linear.app/home")).toEqual({
+      sourceUrl: "https://linear.app/home",
+    });
+    expect(readBrandKitGenerationIntent("Scrape the brand of resend.com please")).toEqual({
+      sourceUrl: "https://resend.com",
+    });
+    expect(readBrandKitGenerationIntent("Import branding from www.stripe.com.")).toEqual({
+      sourceUrl: "https://www.stripe.com",
+    });
+  });
+
+  it("leaves using a brand's details inside an email as an ordinary edit", () => {
+    expect(
+      readBrandKitGenerationIntent("Use the brand colors from linear.app in this email"),
+    ).toBeNull();
+    expect(readBrandKitGenerationIntent("Pull the brand colors from linear.app")).toBeNull();
+    expect(readBrandKitGenerationIntent("Make the email match the brand at linear.app")).toBeNull();
+    expect(readBrandKitGenerationIntent("Pull the brand from my old newsletter")).toBeNull();
+  });
 });

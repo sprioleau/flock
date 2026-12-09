@@ -10,6 +10,14 @@ const BRAND_KIT_ACTION_PATTERN =
 const SOURCE_CUE_PATTERN = /\b(?:based\s+on|for|from|using|with)\b/i;
 
 /*
+  "Pull the brand from linear.app" names the whole brand, so it asks for a
+  kit even without the word "kit". "Pull the brand colors from..." names one
+  detail for the email in hand and stays an ordinary edit.
+*/
+const BRAND_PULL_PATTERN =
+  /\b(?:pull|grab|scrape|import|extract)\s+(?:(?:the|my|our|their|its)\s+)?brand(?:ing)?\s+(?:from|off|of)\b/i;
+
+/*
   Remove sentence punctuation that is commonly attached to a URL in chat
   without changing punctuation that belongs to a query or path.
 */
@@ -43,11 +51,11 @@ function normalizeWebsiteUrl(candidate: string): string | null {
 }
 
 export function readBrandKitGenerationIntent(text: string): BrandKitGenerationIntent | null {
-  if (
-    !BRAND_KIT_PATTERN.test(text) ||
-    !BRAND_KIT_ACTION_PATTERN.test(text) ||
-    !SOURCE_CUE_PATTERN.test(text)
-  ) {
+  const isBrandKitRequest =
+    BRAND_KIT_PATTERN.test(text) &&
+    BRAND_KIT_ACTION_PATTERN.test(text) &&
+    SOURCE_CUE_PATTERN.test(text);
+  if (!isBrandKitRequest && !BRAND_PULL_PATTERN.test(text)) {
     return null;
   }
 

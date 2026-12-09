@@ -305,6 +305,16 @@ describe("source-page workflow (readWebPage) — section count scales to content
     forbade exactly that ("do not re-plan"). This is a generic steer (no
     mention of events), not an events special-case.
   */
+  /*
+    THE BUG THIS PINS: asked to "pull the brand" from a site, the agent read
+    the page, restyled the draft and replied that it had pulled the brand.
+    No kit was saved, so nothing appeared in the brand library.
+  */
+  it("tells the agent it cannot save a brand kit and must not claim it pulled the brand", () => {
+    expect(guidanceWithReadWebPage).toMatch(/never say you pulled their brand or made a kit/);
+    expect(guidanceWithReadWebPage).toMatch(/Make a brand kit from/);
+  });
+
   it("treats the section plan as a floor, not a ceiling, for a content-rich page", () => {
     expect(guidanceWithReadWebPage).toMatch(
       /floor, not a ceiling|starting point, not the whole email|more than the plan surfaced/i,
