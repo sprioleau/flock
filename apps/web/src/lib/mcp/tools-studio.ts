@@ -5,8 +5,8 @@ import type { CallToolResult } from "@modelcontextprotocol/server";
 import sharp from "sharp";
 import { z } from "zod";
 import type { McpCaller } from "./caller";
-import { createProgress, errorResult, type RegisterTools } from "./tool-kit";
-import { McpToolError } from "./tools";
+import { createProgress, decodeCursor, errorResult, pageRows, requireConfirmation, type RegisterTools } from "./tool-kit";
+import { McpToolError } from "./errors";
 
 /*
   The content studio over MCP: the person's saved images, so an agent can
@@ -57,9 +57,9 @@ export function toStudioImage(row: AssetRow): StudioImage {
   };
 }
 
-export function filterAssets(
+export function matchAssets(
   rows: AssetRow[],
-  { kind, search, limit }: { kind: string | null; search: string | null; limit: number },
+  { kind, search }: { kind: string | null; search: string | null },
 ): AssetRow[] {
   const needle = search?.trim().toLowerCase() ?? "";
   return rows
@@ -68,9 +68,33 @@ export function filterAssets(
       (row) =>
         needle.length === 0 ||
         [row.name, row.alt, row.prompt].some((field) => field?.toLowerCase().includes(needle)),
-    )
-    .slice(0, limit);
+    );
 }
+
+export function filterAssets(
+  rows: AssetRow[],
+  { kind, search, limit }: { kind: string | null; search: string | null; limit: number },
+): AssetRow[] {
+  return matchAssets(rows, { kind, search }).slice(0, limit);
+}
+
+const studioImageSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: z.enum(IMAGE_KINDS),
+  url: z.string(),
+  alt: z.string().nullable(),
+  prompt: z.string().nullable(),
+  mimeType: z.string().nullable(),
+  sizeBytes: z.number().nullable(),
+  createdAt: z.string(),
+});
+
+export const listImagesOutputSchema = z.object({
+  summary: z.string(),
+  nextCursor: z.string().nullable(),
+  images: z.array(studioImageSchema),
+});
 
 async function loadLibrary(caller: McpCaller): Promise<AssetRow[]> {
   return (await caller.convex.query(api.assets.listForSession, { sessionId: caller.sessionId })) as AssetRow[];
@@ -83,7 +107,7 @@ async function loadLibrary(caller: McpCaller): Promise<AssetRow[]> {
 async function loadOwnedImage(caller: McpCaller, imageId: string): Promise<AssetRow> {
   const row = (await loadLibrary(caller)).find((asset) => asset._id === imageId);
   if (row === undefined) {
-    throw new McpToolError("No image with that id in your content studio. Call list_images for ids.");
+    throw new McpToolError("No image with that id in your content studio. Call list_images for ids.", { code: "NOT_FOUND", next: "Call list_images for your image ids." });
   }
   return row;
 }
@@ -111,7 +135,7 @@ export const registerStudioTools: RegisterTools = ({ server, caller }) => {
     {
       title: "List content studio images",
       description:
-        "List the images saved in the person's content studio, newest first, with id, name, kind, https URL, alt text, size and created time. Pass a URL to apply_image as imageUrl to reuse it. Filter by kind or search names, alt text and prompts. Set shouldIncludeThumbnails to also get small previews of the first few results.",
+        "List the images saved in the person's content studio, newest first, with id, name, kind, https URL, alt text, size and created time. Pass a URL to apply_image as imageUrl to reuse it. Filter by kind or search names, alt text and prompts. Set shouldIncludeThumbnails to also get small previews of the first few results. When nextCursor is not null there are more: pass it as cursor to get the next page.",
       inputSchema: z.object({
         kind: z.enum(IMAGE_KINDS).optional().describe("Only images of this kind."),
         search: z.string().max(200).optional().describe("Matches name, alt text or generation prompt."),
@@ -120,18 +144,23 @@ export const registerStudioTools: RegisterTools = ({ server, caller }) => {
           .boolean()
           .optional()
           .describe(`Add small previews of the first ${MAX_THUMBNAILS} results. Off by default.`),
+        cursor: z
+          .string()
+          .max(500)
+          .optional()
+          .describe("The nextCursor of the previous page, unchanged, with the same kind and search. Leave out for the first page."),
       }),
+      outputSchema: listImagesOutputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     },
     async (args, ctx) => {
       try {
+        const filters = { kind: args.kind ?? null, search: args.search?.trim() ?? null };
+        const offset = decodeCursor({ tool: "list_images", cursor: args.cursor, filters });
         const library = await loadLibrary(caller);
-        const matches = filterAssets(library, {
-          kind: args.kind ?? null,
-          search: args.search ?? null,
-          limit: args.limit ?? DEFAULT_LIMIT,
-        });
-        const images = matches.map(toStudioImage);
+        const matches = matchAssets(library, { kind: args.kind ?? null, search: args.search ?? null });
+        const { page, nextCursor } = pageRows({ rows: matches, offset, limit: args.limit ?? DEFAULT_LIMIT, filters });
+        const images = page.map(toStudioImage);
         const thumbnailTargets = args.shouldIncludeThumbnails === true ? images.slice(0, MAX_THUMBNAILS) : [];
         const imageBlocks: CallToolResult["content"] = [];
         if (thumbnailTargets.length > 0) {
@@ -150,13 +179,23 @@ export const registerStudioTools: RegisterTools = ({ server, caller }) => {
         const summary =
           images.length === 0
             ? "No images in the content studio match."
-            : `${images.length} image${images.length === 1 ? "" : "s"} in the content studio.`;
+            : `${images.length} of ${matches.length} image${matches.length === 1 ? "" : "s"} in the content studio${offset > 0 ? ` from number ${offset + 1}` : ""}.`;
         const lines = images.map(
           (image) => `${image.id} | ${image.kind} | ${image.name} | ${image.url}${image.alt === null ? "" : ` | alt: ${image.alt}`}`,
         );
         return {
-          content: [{ type: "text", text: [summary, ...lines].join("\n") }, ...imageBlocks],
-          structuredContent: { summary, images },
+          content: [
+            {
+              type: "text",
+              text: [
+                summary,
+                ...lines,
+                ...(nextCursor === null ? [] : [`More: pass cursor "${nextCursor}" for the next page.`]),
+              ].join("\n"),
+            },
+            ...imageBlocks,
+          ],
+          structuredContent: { summary, nextCursor, images },
         };
       } catch (error) {
         return errorResult(error);
@@ -200,17 +239,38 @@ export const registerStudioTools: RegisterTools = ({ server, caller }) => {
     {
       title: "Delete a content studio image",
       description:
-        "Permanently delete an image from the person's content studio, including the stored file. It cannot be undone. Flock refuses while any draft still shows the image and names those drafts, so remove it from them first. Pass confirm: true.",
+        "Permanently delete an image from the person's content studio, including the stored file. It cannot be undone. Flock refuses while any draft still shows the image and names those drafts, so remove it from them first. Two steps: the first call deletes nothing and returns confirmation_required with the image name, a thumbnail and a confirmationId; show it to the person, then call again with the same arguments and that confirmationId.",
       inputSchema: z.object({
         imageId: z.string().min(1).describe("An id from list_images."),
-        confirm: z.boolean().describe("Must be true: this deletes the file for good."),
+        confirmationId: z
+          .string()
+          .min(1)
+          .max(100)
+          .optional()
+          .describe("From the confirmation_required result of the first call. Leave out on the first call."),
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     },
     async (args) => {
       try {
-        if (args.confirm !== true) {
-          throw new McpToolError("Deleting an image cannot be undone. Call again with confirm: true to go ahead.");
+        const pending = await requireConfirmation({
+          caller,
+          tool: "delete_image",
+          args: { imageId: args.imageId },
+          confirmationId: args.confirmationId,
+          describe: async () => {
+            const target = await loadOwnedImage(caller, args.imageId);
+            const thumbnail = await makeThumbnail(target.url);
+            return {
+              description: `Permanently delete the image "${target.name}" (${target.kind}) and its stored file from your content studio. This cannot be undone.`,
+              details: { id: target._id, name: target.name, kind: target.kind, url: target.url },
+              content:
+                thumbnail === null ? [] : [{ type: "image", data: thumbnail.data, mimeType: thumbnail.mimeType }],
+            };
+          },
+        });
+        if (pending !== null) {
+          return pending;
         }
         const row = await loadOwnedImage(caller, args.imageId);
         const result = await caller.convex.mutation(api.assets.remove, {

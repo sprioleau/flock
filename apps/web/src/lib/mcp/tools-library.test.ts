@@ -18,13 +18,21 @@ vi.mock("@convex/_generated/api", () => {
   };
 });
 vi.mock("./tools", () => ({
-  McpToolError: class McpToolError extends Error {},
   buildEditorUrl: ({ origin, documentId }: { origin: string; documentId: string }) => `${origin}/studio?doc=${documentId}`,
   loadOwnedDraft: vi.fn(),
   previewDraft: vi.fn(),
 }));
 
-const { deleteDraft, deleteEmail, duplicateDraft, listEmails, renameDraft, renameEmail } = await import("./tools-library");
+const {
+  deleteDraft,
+  deleteEmail,
+  duplicateDraft,
+  listEmails,
+  listEmailsOutputSchema,
+  registerLibraryTools,
+  renameDraft,
+  renameEmail,
+} = await import("./tools-library");
 
 interface FakeData {
   canvases: Array<{ canvasId: string; title: string; updatedAtMs: number }>;
@@ -137,5 +145,124 @@ describe("deleting", () => {
     const result = await deleteEmail({ caller, canvasId: "c_old" });
     expect(result).toMatchObject({ name: "Winter sale", deletedDraftCount: 2, isComplete: true });
     expect(mutations[0]).toMatchObject({ name: "deleteCanvas", args: { canvasId: "c_old" } });
+  });
+});
+
+interface ToolResult {
+  isError?: boolean;
+  content: Array<{ type: string; text?: string }>;
+  structuredContent: Record<string, unknown>;
+}
+
+function registerTools(data: FakeData) {
+  const handlers = new Map<string, (args: unknown, ctx: unknown) => Promise<ToolResult>>();
+  const fake = createCaller(data);
+  registerLibraryTools({
+    server: { registerTool: (...args: unknown[]) => handlers.set(args[0] as string, args[2] as never) } as never,
+    caller: { ...fake.caller, userId: "user_a" } as McpCaller,
+    origin: "https://x.test",
+  });
+  const call = (name: string, args: Record<string, unknown>) => handlers.get(name)!(args, { mcpReq: { _meta: {}, notify: vi.fn() } });
+  return { call, mutations: fake.mutations };
+}
+
+describe("delete_email confirmation", () => {
+  it("previews first without deleting, then deletes exactly once with the id", async () => {
+    const { call, mutations } = registerTools(mine);
+    const preview = await call("delete_email", { canvasId: "c_new" });
+    expect(preview.isError).toBeUndefined();
+    expect(preview.structuredContent).toMatchObject({ status: "confirmation_required" });
+    expect(preview.structuredContent.description).toContain("Spring launch");
+    expect(preview.structuredContent.description).toContain("2 drafts");
+    expect(mutations).toEqual([]);
+
+    const confirmationId = preview.structuredContent.confirmationId as string;
+    const done = await call("delete_email", { canvasId: "c_new", confirmationId });
+    expect(done.isError).toBeUndefined();
+    expect(mutations).toHaveLength(1);
+    expect(mutations[0]).toMatchObject({ name: "deleteCanvas", args: { canvasId: "c_new" } });
+
+    const reused = await call("delete_email", { canvasId: "c_new", confirmationId });
+    expect(reused.isError).toBe(true);
+    expect(reused.structuredContent).toMatchObject({ error: { code: "CONFIRMATION_EXPIRED" } });
+    expect(mutations).toHaveLength(1);
+  });
+
+  it("refuses an id issued for a different email", async () => {
+    const { call, mutations } = registerTools(mine);
+    const preview = await call("delete_email", { canvasId: "c_new" });
+    const confirmationId = preview.structuredContent.confirmationId as string;
+    const result = await call("delete_email", { canvasId: "c_old", confirmationId });
+    expect(result.structuredContent).toMatchObject({ error: { code: "CONFIRMATION_EXPIRED" } });
+    expect(mutations).toEqual([]);
+  });
+
+  it("does not issue a confirmation for someone else's email", async () => {
+    const { call } = registerTools(mine);
+    const result = await call("delete_email", { canvasId: "c_theirs" });
+    expect(result.structuredContent).toMatchObject({ error: { code: "NOT_FOUND" } });
+  });
+});
+
+describe("delete_draft confirmation", () => {
+  it("names the draft and its email in the preview, then deletes once confirmed", async () => {
+    const { call, mutations } = registerTools(mine);
+    const preview = await call("delete_draft", { documentId: "d1" });
+    expect(preview.structuredContent.description).toContain("Bold");
+    expect(preview.structuredContent.description).toContain("Spring launch");
+    expect(mutations).toEqual([]);
+    await call("delete_draft", { documentId: "d1", confirmationId: preview.structuredContent.confirmationId });
+    expect(mutations).toEqual([{ name: "deleteDocument", args: { documentId: "d1" } }]);
+  });
+
+  it("refuses up front to ask for confirmation on an email's only draft", async () => {
+    const { call } = registerTools(mine);
+    const result = await call("delete_draft", { documentId: "d3" });
+    expect(result.structuredContent).toMatchObject({ error: { code: "CONFLICT" } });
+    expect(result.content[0]?.text).toContain("Next: Call delete_email");
+  });
+});
+
+describe("list_emails paging", () => {
+  it("pages through every email with the cursor and ends with null", async () => {
+    const { call } = registerTools(mine);
+    const first = await call("list_emails", { limit: 1 });
+    expect(first.structuredContent.nextCursor).toEqual(expect.any(String));
+    const second = await call("list_emails", { limit: 1, cursor: first.structuredContent.nextCursor });
+    const names = [first, second].flatMap((page) => (page.structuredContent.emails as Array<{ name: string }>).map((email) => email.name));
+    expect(names).toEqual(["Spring launch", "Winter sale"]);
+    expect(second.structuredContent.nextCursor).toBeNull();
+  });
+
+  it("refuses a tampered cursor and a cursor from a different search", async () => {
+    const { call } = registerTools(mine);
+    const bad = await call("list_emails", { cursor: "cur_garbage" });
+    expect(bad.structuredContent).toMatchObject({ error: { code: "INVALID_INPUT" } });
+    const first = await call("list_emails", { limit: 1 });
+    const mismatched = await call("list_emails", { limit: 1, search: "winter", cursor: first.structuredContent.nextCursor });
+    expect(mismatched.structuredContent).toMatchObject({ error: { code: "INVALID_INPUT" } });
+  });
+
+  it("returns structured content that satisfies its outputSchema", async () => {
+    const { call } = registerTools(mine);
+    const result = await call("list_emails", { limit: 2 });
+    expect(listEmailsOutputSchema.safeParse(result.structuredContent).success).toBe(true);
+  });
+});
+
+describe("duplicate_draft idempotency", () => {
+  it("does not duplicate twice for the same idempotencyKey", async () => {
+    const { previewDraft } = await import("./tools");
+    vi.mocked(previewDraft).mockResolvedValue({
+      documentId: "doc_copy",
+      name: "Bold (copy)",
+      editorUrl: "https://x.test/studio?doc=doc_copy",
+      screenshot: { base64: "AAAA", mimeType: "image/png", isTruncated: false },
+    } as never);
+    const { call, mutations } = registerTools(mine);
+    await call("duplicate_draft", { documentId: "d1", idempotencyKey: "once" });
+    const replay = await call("duplicate_draft", { documentId: "d1", idempotencyKey: "once" });
+    expect(mutations.filter((mutation) => mutation.name === "duplicateDocument")).toHaveLength(1);
+    expect(replay.structuredContent.summary).toContain("Replayed the earlier result");
   });
 });

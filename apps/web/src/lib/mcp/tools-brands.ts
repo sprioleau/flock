@@ -5,12 +5,12 @@ import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { areGlobalsEqual, getLiveThemeVariations, type BrandKit } from "@/lib/brand-kit";
 import type { McpCaller } from "./caller";
+import { McpToolError } from "./errors";
 import { silentProgress, type ToolProgress } from "./progress";
-import { createProgress, errorResult, screenshotBlocks, type RegisterTools } from "./tool-kit";
+import { createProgress, decodeCursor, errorResult, pageRows, screenshotBlocks, type RegisterTools } from "./tool-kit";
 import {
   buildEditorUrl,
   loadOwnedDraft,
-  McpToolError,
   previewDraft,
   summarizeBrandKit,
   type DraftPreview,
@@ -53,7 +53,7 @@ async function findOwnedCanvas(caller: McpCaller, emailId: string) {
   const canvases = await caller.convex.query(api.canvases.listMyCanvases, {});
   const canvas = canvases.find((entry) => entry.canvasId === emailId);
   if (canvas === undefined) {
-    throw new McpToolError(`No email with id ${emailId}.`);
+    throw new McpToolError(`No email with id ${emailId}.`, { code: "NOT_FOUND", next: "Call list_emails for your email ids." });
   }
   return canvas;
 }
@@ -72,12 +72,12 @@ export async function resolveEmail({
   documentId: string | undefined;
 }): Promise<ResolvedEmail> {
   if (emailId === undefined && documentId === undefined) {
-    throw new McpToolError("Give an emailId or a documentId.");
+    throw new McpToolError("Give an emailId or a documentId.", { code: "INVALID_INPUT", next: "Call list_emails for ids, then pass one." });
   }
   if (documentId !== undefined) {
     const draft = await loadOwnedDraft(caller, documentId);
     if (emailId !== undefined && emailId !== draft.canvasId) {
-      throw new McpToolError(`Draft ${documentId} is not part of email ${emailId}.`);
+      throw new McpToolError(`Draft ${documentId} is not part of email ${emailId}.`, { code: "INVALID_INPUT", next: "Pass only one of them, or call list_emails to match them up." });
     }
     const canvas = await findOwnedCanvas(caller, draft.canvasId);
     return { canvasId: draft.canvasId, title: canvas.title, documentId: draft.documentId };
@@ -222,7 +222,7 @@ export async function useBrand({
   const kits = await caller.convex.query(api.brandKits.listBrandKits, { sessionId: caller.sessionId });
   const kit = kits.find((entry) => entry.kitId === brandKitId);
   if (kit === undefined) {
-    throw new McpToolError(`No brand kit with id ${brandKitId}. Call list_brands for your brands.`);
+    throw new McpToolError(`No brand kit with id ${brandKitId}. Call list_brands for your brands.`, { code: "NOT_FOUND", next: "Call list_brands for your brand kit ids." });
   }
 
   await progress.step("brands.binding", { name: kit.name });
@@ -294,7 +294,7 @@ export interface EmailThemes {
 async function readEmailBrand(caller: McpCaller, canvasId: Id<"canvases">) {
   const resolved = await caller.convex.query(api.brandKits.getBrandKitForCanvas, { canvasId });
   if (resolved === null) {
-    throw new McpToolError("This email has no brand yet. Call use_brand to put one on it.");
+    throw new McpToolError("This email has no brand yet. Call use_brand to put one on it.", { code: "CONFLICT", next: "Call use_brand with a brandKitId from list_brands." });
   }
   const kit = resolved.kit as unknown as BrandKit;
   return { kitId: resolved.kitId, kit, variations: getLiveThemeVariations(kit.variations) };
@@ -304,7 +304,7 @@ async function readDraftDoc(caller: McpCaller, documentId: Id<"documents">) {
   const payload = await caller.convex.query(api.documents.getDocument, { documentId });
   const parsed = emailDocumentSchema.safeParse(payload?.doc);
   if (payload === null || !parsed.success) {
-    throw new McpToolError("A draft of this email could not be read.");
+    throw new McpToolError("A draft of this email could not be read.", { code: "UPSTREAM_FAILED", next: "Try again, or open the email in Flock to check it." });
   }
   return { name: payload.name, doc: parsed.data };
 }
@@ -375,6 +375,7 @@ export async function applyTheme({
     const names = brand.variations.map((entry) => `${entry.name} (${entry.id})`).join(", ");
     throw new McpToolError(
       `"${theme}" is not a theme of ${brand.kit.name}. ${names.length > 0 ? `Its themes are ${names}.` : "It has no themes."}`,
+      { code: "NOT_FOUND", next: "Call list_themes for the theme names and ids." },
     );
   }
 
@@ -409,7 +410,7 @@ export async function applyTheme({
         },
       });
       if (!result.isOk) {
-        throw new McpToolError(`The editor refused the theme on "${target.name}".`);
+        throw new McpToolError(`The editor refused the theme on "${target.name}".`, { code: "CONFLICT", next: "Call get_email_outline on that draft, then try apply_theme on it alone." });
       }
       appliedDrafts.push(target.name);
     } else {
@@ -461,23 +462,73 @@ function joinNames(names: string[]): string {
   return `${quoted.slice(0, -1).join(", ")} and ${quoted[quoted.length - 1]}`;
 }
 
+const DEFAULT_BRAND_LIMIT = 20;
+const MAX_BRAND_LIMIT = 50;
+
+const themeRefSchema = z.object({ id: z.string(), name: z.string() });
+
+export const listBrandsOutputSchema = z.object({
+  summary: z.string(),
+  totalBrands: z.number().int(),
+  nextCursor: z.string().nullable(),
+  brands: z.array(
+    z.object({
+      brandKitId: z.string(),
+      name: z.string(),
+      sourceUrl: z.string().nullable(),
+      isActive: z.boolean(),
+      isStarterKit: z.boolean(),
+      themes: z.array(themeRefSchema).nullable(),
+      summary: z.string(),
+    }),
+  ),
+});
+
+export const listThemesOutputSchema = z.object({
+  summary: z.string(),
+  emailId: z.string(),
+  brandKitId: z.string(),
+  brandName: z.string(),
+  themes: z.array(themeRefSchema),
+  drafts: z.array(z.object({ documentId: z.string(), name: z.string(), currentThemeName: z.string().nullable() })),
+});
+
 export const registerBrandTools: RegisterTools = ({ server, caller, origin }) => {
   server.registerTool(
     "list_brands",
     {
       title: "List your brands",
       description:
-        "List your saved brand kits: id, name, source site, which one is active, its theme names and ids and a short summary. Use a brandKitId with use_brand or create_email_drafts. Themes show null for a kit that is neither active nor on any of your emails.",
-      inputSchema: z.object({}),
+        "List your saved brand kits: id, name, source site, which one is active, its theme names and ids and a short summary. Use a brandKitId with use_brand or create_email_drafts. Themes show null for a kit that is neither active nor on any of your emails. When nextCursor is not null there are more: pass it as cursor to get the next page.",
+      inputSchema: z.object({
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_BRAND_LIMIT)
+          .optional()
+          .describe(`How many brands to return. Default ${DEFAULT_BRAND_LIMIT}, at most ${MAX_BRAND_LIMIT}.`),
+        cursor: z.string().max(500).optional().describe("The nextCursor of the previous page, unchanged. Leave out for the first page."),
+      }),
+      outputSchema: listBrandsOutputSchema,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async (_args, ctx) => {
+    async ({ limit, cursor }, ctx) => {
       try {
-        const brands = await listBrands({ caller, progress: createProgress(ctx, 1) });
+        const offset = decodeCursor({ tool: "list_brands", cursor, filters: {} });
+        const allBrands = await listBrands({ caller, progress: createProgress(ctx, 1) });
+        const { page: brands, nextCursor } = pageRows({
+          rows: allBrands,
+          offset,
+          limit: limit ?? DEFAULT_BRAND_LIMIT,
+          filters: {},
+        });
         const summary =
           brands.length === 0
-            ? "You have no brand kits yet. Call scrape_brand on a company's site to make one."
-            : `You have ${brands.length} brand kit${brands.length === 1 ? "" : "s"}: ${brands
+            ? allBrands.length === 0
+              ? "You have no brand kits yet. Call scrape_brand on a company's site to make one."
+              : "No more brand kits."
+            : `Showing ${brands.length} of ${allBrands.length} brand kit${allBrands.length === 1 ? "" : "s"}: ${brands
                 .map((brand) => `${brand.name}${brand.isActive ? " (active)" : ""} [${brand.brandKitId}]`)
                 .join("; ")}.`;
         const details = brands
@@ -489,8 +540,16 @@ export const registerBrandTools: RegisterTools = ({ server, caller, origin }) =>
           )
           .join("\n");
         return {
-          content: [{ type: "text", text: details.length > 0 ? `${summary}\n${details}` : summary }],
-          structuredContent: { summary, brands },
+          content: [
+            {
+              type: "text",
+              text: [
+                details.length > 0 ? `${summary}\n${details}` : summary,
+                ...(nextCursor === null ? [] : [`More: pass cursor "${nextCursor}" for the next page.`]),
+              ].join("\n"),
+            },
+          ],
+          structuredContent: { summary, totalBrands: allBrands.length, nextCursor, brands },
         };
       } catch (error) {
         return errorResult(error);
@@ -574,6 +633,7 @@ export const registerBrandTools: RegisterTools = ({ server, caller, origin }) =>
         emailId: z.string().optional().describe("The email (canvas id)."),
         documentId: z.string().optional().describe("Any draft of the email."),
       }),
+      outputSchema: listThemesOutputSchema,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async ({ emailId, documentId }) => {

@@ -5,8 +5,21 @@ import { api } from "@convex/_generated/api";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import type { McpCaller } from "./caller";
 import { silentProgress, type ToolProgress } from "./progress";
-import { createProgress, errorResult, screenshotBlocks, type RegisterTools } from "./tool-kit";
-import { buildEditorUrl, loadOwnedDraft, McpToolError, previewDraft, type DraftPreview } from "./tools";
+import {
+  createProgress,
+  decodeCursor,
+  errorResult,
+  IDEMPOTENCY_KEY_DESCRIPTION,
+  idempotencyKeySchema,
+  pageRows,
+  requireConfirmation,
+  screenshotBlocks,
+  withIdempotency,
+  type ConfirmationPreview,
+  type RegisterTools,
+} from "./tool-kit";
+import { McpToolError } from "./errors";
+import { buildEditorUrl, loadOwnedDraft, previewDraft, type DraftPreview } from "./tools";
 
 /*
   Your emails: find, rename, copy, delete and export what the caller already
@@ -46,7 +59,7 @@ function toIso(ms: number): string {
 function cleanName(name: string, what: string): string {
   const trimmed = name.trim();
   if (trimmed.length === 0) {
-    throw new McpToolError(`The ${what} name cannot be blank.`);
+    throw new McpToolError(`The ${what} name cannot be blank.`, { code: "INVALID_INPUT", next: "Pass a name with at least one character." });
   }
   return trimmed.slice(0, MAX_NAME_LENGTH);
 }
@@ -62,7 +75,7 @@ export async function assertOwnedCanvas(caller: McpCaller, canvasKey: string) {
   const canvases = await listOwnedCanvases(caller);
   const canvas = canvases.find((entry) => entry.canvasId === canvasKey);
   if (canvas === undefined) {
-    throw new McpToolError(`No email with id ${canvasKey}.`);
+    throw new McpToolError(`No email with id ${canvasKey}.`, { code: "NOT_FOUND", next: "Call list_emails for your email ids." });
   }
   return canvas;
 }
@@ -75,11 +88,11 @@ export async function assertOwnedCanvas(caller: McpCaller, canvasKey: string) {
 export async function assertOwnedDraft(caller: McpCaller, documentKey: string) {
   const payload = await caller.convex.query(api.documents.getDocumentByKey, { documentKey });
   if (payload === null) {
-    throw new McpToolError(`No draft with id ${documentKey}.`);
+    throw new McpToolError(`No draft with id ${documentKey}.`, { code: "NOT_FOUND", next: "Call list_emails for your draft ids." });
   }
   const canvases = await listOwnedCanvases(caller);
   if (!canvases.some((canvas) => canvas.canvasId === payload.canvasId)) {
-    throw new McpToolError(`No draft with id ${documentKey}.`);
+    throw new McpToolError(`No draft with id ${documentKey}.`, { code: "NOT_FOUND", next: "Call list_emails for your draft ids." });
   }
   return { documentId: payload.documentId, canvasId: payload.canvasId, name: payload.name };
 }
@@ -89,14 +102,16 @@ export async function listEmails({
   origin,
   search,
   limit,
+  offset = 0,
   progress = silentProgress,
 }: {
   caller: McpCaller;
   origin: string;
   search: string | null;
   limit: number;
+  offset?: number;
   progress?: ToolProgress;
-}): Promise<{ emails: LibraryEmail[]; totalMatches: number }> {
+}): Promise<{ emails: LibraryEmail[]; totalMatches: number; nextCursor: string | null }> {
   await progress.step("library.listing");
   const canvases = await listOwnedCanvases(caller);
   const needle = search?.trim().toLowerCase() ?? "";
@@ -117,9 +132,10 @@ export async function listEmails({
     };
   }
 
+  const filters = { search: search?.trim() ?? null };
   if (needle.length === 0) {
-    const emails = await Promise.all(canvases.slice(0, limit).map(loadEmail));
-    return { emails, totalMatches: canvases.length };
+    const { page, nextCursor } = pageRows({ rows: canvases, offset, limit, filters });
+    return { emails: await Promise.all(page.map(loadEmail)), totalMatches: canvases.length, nextCursor };
   }
   /*
     A search matches the email's name or any draft's name, so every email's
@@ -131,7 +147,8 @@ export async function listEmails({
       email.name.toLowerCase().includes(needle) ||
       email.drafts.some((draft) => draft.name.toLowerCase().includes(needle)),
   );
-  return { emails: matches.slice(0, limit), totalMatches: matches.length };
+  const { page, nextCursor } = pageRows({ rows: matches, offset, limit, filters });
+  return { emails: page, totalMatches: matches.length, nextCursor };
 }
 
 export async function renameEmail({
@@ -150,7 +167,7 @@ export async function renameEmail({
     title,
   });
   if (!isRenamed) {
-    throw new McpToolError("Flock could not rename that email.");
+    throw new McpToolError("Flock could not rename that email.", { code: "UPSTREAM_FAILED", next: "Call list_emails to check it still exists, then try again." });
   }
   return { canvasId: canvas.canvasId, name: title, previousName: canvas.title };
 }
@@ -171,7 +188,7 @@ export async function renameDraft({
     name: cleaned,
   });
   if (!isRenamed) {
-    throw new McpToolError("Flock could not rename that draft.");
+    throw new McpToolError("Flock could not rename that draft.", { code: "UPSTREAM_FAILED", next: "Call list_emails to check it still exists, then try again." });
   }
   return { documentId: draft.documentId, name: cleaned, previousName: draft.name };
 }
@@ -198,10 +215,50 @@ export async function duplicateDraft({
     }),
   );
   if (newDocumentId === null) {
-    throw new McpToolError(`No draft with id ${documentId}.`);
+    throw new McpToolError(`No draft with id ${documentId}.`, { code: "NOT_FOUND", next: "Call list_emails for your draft ids." });
   }
   const preview = await previewDraft({ caller, origin, documentId: newDocumentId, width: "desktop", progress });
   return { ...preview, sourceDocumentId: source.documentId };
+}
+
+/*
+  What deleting would remove, shown to the person before anything is deleted.
+*/
+export async function describeDraftDeletion({
+  caller,
+  documentId,
+}: {
+  caller: McpCaller;
+  documentId: string;
+}): Promise<ConfirmationPreview> {
+  const draft = await assertOwnedDraft(caller, documentId);
+  const canvas = await assertOwnedCanvas(caller, draft.canvasId);
+  const siblings = await caller.convex.query(api.documents.listDocumentsByCanvas, { canvasId: draft.canvasId });
+  if (siblings.length <= 1) {
+    throw new McpToolError(
+      `"${draft.name}" is the only draft in its email, and Flock keeps at least one. Delete the whole email with delete_email instead.`,
+      { code: "CONFLICT", next: "Call delete_email to remove the whole email instead." },
+    );
+  }
+  return {
+    description: `Permanently delete the draft "${draft.name}" and its history from the email "${canvas.title}" (${pluralize(siblings.length, "draft")} now; ${siblings.length - 1} after). This cannot be undone.`,
+    details: { documentId: draft.documentId, name: draft.name, emailName: canvas.title, draftCountBefore: siblings.length },
+  };
+}
+
+export async function describeEmailDeletion({
+  caller,
+  canvasId,
+}: {
+  caller: McpCaller;
+  canvasId: string;
+}): Promise<ConfirmationPreview> {
+  const canvas = await assertOwnedCanvas(caller, canvasId);
+  const drafts = await caller.convex.query(api.documents.listDocumentsByCanvas, { canvasId: canvas.canvasId });
+  return {
+    description: `Permanently delete the email "${canvas.title}" with all ${pluralize(drafts.length, "draft")} (${drafts.map((draft) => `"${draft.name}"`).join(", ")}) and their history. This cannot be undone.`,
+    details: { canvasId: canvas.canvasId, name: canvas.title, draftCount: drafts.length },
+  };
 }
 
 export async function deleteDraft({
@@ -218,6 +275,9 @@ export async function deleteDraft({
       result.reason === "last_draft"
         ? `"${draft.name}" is the only draft in its email, and Flock keeps at least one. Delete the whole email with delete_email instead.`
         : `No draft with id ${documentId}.`,
+      result.reason === "last_draft"
+        ? { code: "CONFLICT", next: "Call delete_email to remove the whole email instead." }
+        : { code: "NOT_FOUND", next: "Call list_emails for your draft ids." },
     );
   }
   return { documentId: draft.documentId, name: draft.name };
@@ -233,7 +293,7 @@ export async function deleteEmail({
   const canvas = await assertOwnedCanvas(caller, canvasId);
   const result = await caller.convex.mutation(api.canvases.deleteCanvas, { canvasId: canvas.canvasId });
   if (!result.isOk) {
-    throw new McpToolError("Flock could not delete that email.");
+    throw new McpToolError("Flock could not delete that email.", { code: "UPSTREAM_FAILED", next: "Call list_emails to see whether it is still there, then try again." });
   }
   return {
     canvasId: canvas.canvasId,
@@ -263,13 +323,42 @@ function pluralize(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
+const confirmationIdSchema = z
+  .string()
+  .min(1)
+  .max(100)
+  .optional()
+  .describe("From the confirmation_required result of the first call. Leave out on the first call.");
+
+const libraryDraftSchema = z.object({
+  documentId: z.string(),
+  name: z.string(),
+  updatedAt: z.string(),
+  editorUrl: z.string(),
+});
+
+export const listEmailsOutputSchema = z.object({
+  summary: z.string(),
+  totalMatches: z.number().int(),
+  nextCursor: z.string().nullable(),
+  emails: z.array(
+    z.object({
+      canvasId: z.string(),
+      name: z.string(),
+      updatedAt: z.string(),
+      draftCount: z.number().int(),
+      drafts: z.array(libraryDraftSchema),
+    }),
+  ),
+});
+
 export const registerLibraryTools: RegisterTools = ({ server, caller, origin }) => {
   server.registerTool(
     "list_emails",
     {
       title: "List your emails",
       description:
-        "List the signed-in person's existing emails, newest first, each with its drafts: ids, names, last-updated time and an editor link per draft. Use it to find earlier work, then pass a draft id to preview_email, get_email_outline or edit_email. Optionally filter by name (matches the email's or any draft's name).",
+        "List the signed-in person's existing emails, newest first, each with its drafts: ids, names, last-updated time and an editor link per draft. Use it to find earlier work, then pass a draft id to preview_email, get_email_outline or edit_email. Optionally filter by name (matches the email's or any draft's name). When nextCursor is not null there are more: pass it as cursor to get the next page.",
       inputSchema: z.object({
         search: z.string().max(100).optional().describe("Only emails whose name or a draft's name contains this text."),
         limit: z
@@ -279,16 +368,24 @@ export const registerLibraryTools: RegisterTools = ({ server, caller, origin }) 
           .max(MAX_LIST_LIMIT)
           .optional()
           .describe(`How many emails to return. Default ${DEFAULT_LIST_LIMIT}, at most ${MAX_LIST_LIMIT}.`),
+        cursor: z
+          .string()
+          .max(500)
+          .optional()
+          .describe("The nextCursor of the previous page, unchanged, with the same search. Leave out for the first page."),
       }),
+      outputSchema: listEmailsOutputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ search, limit }, ctx) => {
+    async ({ search, limit, cursor }, ctx) => {
       try {
+        const offset = decodeCursor({ tool: "list_emails", cursor, filters: { search: search?.trim() ?? null } });
         const result = await listEmails({
           caller,
           origin,
           search: search ?? null,
           limit: limit ?? DEFAULT_LIST_LIMIT,
+          offset,
           progress: createProgress(ctx, 1),
         });
         const summary =
@@ -296,7 +393,7 @@ export const registerLibraryTools: RegisterTools = ({ server, caller, origin }) 
             ? search === undefined
               ? "You have no emails yet."
               : `No emails match "${search}".`
-            : `Showing ${result.emails.length} of ${pluralize(result.totalMatches, "email")}${search === undefined ? "" : ` matching "${search}"`}.`;
+            : `Showing ${result.emails.length} of ${pluralize(result.totalMatches, "email")}${search === undefined ? "" : ` matching "${search}"`}${offset > 0 ? ` from number ${offset + 1}` : ""}.`;
         const lines = result.emails.map(
           (email) =>
             `${email.name} (email ${email.canvasId}, updated ${email.updatedAt})\n${email.drafts
@@ -304,8 +401,22 @@ export const registerLibraryTools: RegisterTools = ({ server, caller, origin }) 
               .join("\n")}`,
         );
         return {
-          content: [{ type: "text", text: [summary, ...lines].join("\n") }],
-          structuredContent: { summary, totalMatches: result.totalMatches, emails: result.emails },
+          content: [
+            {
+              type: "text",
+              text: [
+                summary,
+                ...lines,
+                result.nextCursor === null ? "That is the end of the list." : `More: pass cursor "${result.nextCursor}" for the next page.`,
+              ].join("\n"),
+            },
+          ],
+          structuredContent: {
+            summary,
+            totalMatches: result.totalMatches,
+            nextCursor: result.nextCursor,
+            emails: result.emails,
+          },
         };
       } catch (error) {
         return errorResult(error);
@@ -366,34 +477,41 @@ export const registerLibraryTools: RegisterTools = ({ server, caller, origin }) 
       inputSchema: z.object({
         documentId: z.string().min(1).describe("The draft to copy."),
         name: z.string().min(1).max(MAX_NAME_LENGTH).optional().describe("Name for the copy."),
+        idempotencyKey: idempotencyKeySchema.optional().describe(IDEMPOTENCY_KEY_DESCRIPTION),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    async ({ documentId, name }, ctx) => {
-      try {
-        const copy = await duplicateDraft({
-          caller,
-          origin,
-          documentId,
-          name: name ?? null,
-          progress: createProgress(ctx, 2),
-        });
-        const summary = `Copied the draft to "${copy.name}" (id ${copy.documentId}).`;
-        const content: CallToolResult["content"] = [{ type: "text", text: summary }, ...screenshotBlocks(copy)];
-        return {
-          content,
-          structuredContent: {
-            summary,
-            documentId: copy.documentId,
-            name: copy.name,
-            editorUrl: copy.editorUrl,
-            sourceDocumentId: copy.sourceDocumentId,
-          },
-        };
-      } catch (error) {
-        return errorResult(error);
-      }
-    },
+    async ({ documentId, name, idempotencyKey }, ctx) =>
+      withIdempotency({
+        caller,
+        tool: "duplicate_draft",
+        key: idempotencyKey,
+        run: async () => {
+          try {
+            const copy = await duplicateDraft({
+              caller,
+              origin,
+              documentId,
+              name: name ?? null,
+              progress: createProgress(ctx, 2),
+            });
+            const summary = `Copied the draft to "${copy.name}" (id ${copy.documentId}).`;
+            const content: CallToolResult["content"] = [{ type: "text", text: summary }, ...screenshotBlocks(copy)];
+            return {
+              content,
+              structuredContent: {
+                summary,
+                documentId: copy.documentId,
+                name: copy.name,
+                editorUrl: copy.editorUrl,
+                sourceDocumentId: copy.sourceDocumentId,
+              },
+            };
+          } catch (error) {
+            return errorResult(error);
+          }
+        },
+      }),
   );
 
   server.registerTool(
@@ -401,15 +519,25 @@ export const registerLibraryTools: RegisterTools = ({ server, caller, origin }) 
     {
       title: "Delete a draft",
       description:
-        "Permanently delete one draft and its history. This cannot be undone. An email's last remaining draft cannot be deleted; use delete_email for that. Requires confirm: true, so ask the person first.",
+        "Permanently delete one draft and its history. This cannot be undone. An email's last remaining draft cannot be deleted; use delete_email for that. Two steps: the first call deletes nothing and returns confirmation_required with a preview and a confirmationId; show it to the person, then call again with the same arguments and that confirmationId.",
       inputSchema: z.object({
         documentId: z.string().min(1).describe("The draft to delete."),
-        confirm: z.literal(true).describe("Must be true. Only set it after the person agreed to delete this draft."),
+        confirmationId: confirmationIdSchema,
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
-    async ({ documentId }) => {
+    async ({ documentId, confirmationId }) => {
       try {
+        const pending = await requireConfirmation({
+          caller,
+          tool: "delete_draft",
+          args: { documentId },
+          confirmationId,
+          describe: () => describeDraftDeletion({ caller, documentId }),
+        });
+        if (pending !== null) {
+          return pending;
+        }
         const result = await deleteDraft({ caller, documentId });
         const summary = `Deleted the draft "${result.name}".`;
         return { content: [{ type: "text", text: summary }], structuredContent: { summary, ...result } };
@@ -424,15 +552,25 @@ export const registerLibraryTools: RegisterTools = ({ server, caller, origin }) 
     {
       title: "Delete an email",
       description:
-        "Permanently delete an email with all of its drafts and history. This cannot be undone. Requires confirm: true, so ask the person first.",
+        "Permanently delete an email with all of its drafts and history. This cannot be undone. Two steps: the first call deletes nothing and returns confirmation_required with a preview and a confirmationId; show it to the person, then call again with the same arguments and that confirmationId.",
       inputSchema: z.object({
         canvasId: z.string().min(1).describe("The email id from list_emails."),
-        confirm: z.literal(true).describe("Must be true. Only set it after the person agreed to delete this email."),
+        confirmationId: confirmationIdSchema,
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
-    async ({ canvasId }) => {
+    async ({ canvasId, confirmationId }) => {
       try {
+        const pending = await requireConfirmation({
+          caller,
+          tool: "delete_email",
+          args: { canvasId },
+          confirmationId,
+          describe: () => describeEmailDeletion({ caller, canvasId }),
+        });
+        if (pending !== null) {
+          return pending;
+        }
         const result = await deleteEmail({ caller, canvasId });
         const summary = result.isComplete
           ? `Deleted the email "${result.name}" and ${pluralize(result.deletedDraftCount, "draft")}.`

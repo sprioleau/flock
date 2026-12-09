@@ -17,12 +17,12 @@ import {
 import { guardUrl } from "@/lib/brand-kit-extraction/url-guard";
 import type { McpCaller } from "./caller";
 import type { EmailScreenshot } from "./email-screenshot";
+import { McpToolError } from "./errors";
 import { createImageCandidateStore, type ImageCandidate } from "./image-candidates";
 import { silentProgress, type ToolProgress } from "./progress";
 import {
   createConvexBackend,
   loadOwnedDraft,
-  McpToolError,
   previewDoc,
   previewDraft,
   type DraftPreview,
@@ -82,10 +82,10 @@ async function loadImageBlock({
   const draft = await loadOwnedDraft(caller, documentId);
   const block = draft.doc[blockId];
   if (block === undefined) {
-    throw new McpToolError(`No block ${blockId} in this draft. Call get_email_outline for block ids.`);
+    throw new McpToolError(`No block ${blockId} in this draft. Call get_email_outline for block ids.`, { code: "NOT_FOUND", next: "Call get_email_outline for the draft's block ids." });
   }
   if (block.type !== "image") {
-    throw new McpToolError(`Block ${blockId} is a ${block.type} block, not an image block.`);
+    throw new McpToolError(`Block ${blockId} is a ${block.type} block, not an image block.`, { code: "INVALID_INPUT", next: "Call get_email_outline and pick a block of type image." });
   }
   const src = (block.properties as { src?: unknown }).src;
   return { ...draft, blockId, currentSrc: isRealImageUrl(src) ? src : null };
@@ -157,7 +157,7 @@ export async function generateImages({
   progress?: ToolProgress;
 }): Promise<GenerateImagesResult> {
   if (blockId !== null && documentId === null) {
-    throw new McpToolError("Pass documentId with blockId.");
+    throw new McpToolError("Pass documentId with blockId.", { code: "INVALID_INPUT", next: "Add the documentId of the draft that holds the block." });
   }
   const target =
     documentId !== null && blockId !== null ? await loadImageBlock({ caller, documentId, blockId }) : null;
@@ -182,6 +182,7 @@ export async function generateImages({
     if (!charge.isAllowed) {
       throw new McpToolError(
         `Not enough credits: ${imageCount} image${imageCount === 1 ? "" : "s"} cost ${creditCost}. They refill automatically.`,
+        { code: "INSUFFICIENT_CREDITS", next: "Ask for fewer images, wait for credits to refill, or use upload_image with an image the person already has." },
       );
     }
   }
@@ -192,7 +193,7 @@ export async function generateImages({
   if (isReadingReferences) {
     const prepared = await progress.during("images.references", () => prepareReferenceImages({ urls: references }));
     if (!prepared.isPrepared) {
-      throw new McpToolError(prepared.message);
+      throw new McpToolError(prepared.message, { code: "INVALID_INPUT", next: "Check the referenceImageUrls, or call generate_images again without them." });
     }
     referenceImages = prepared.images;
   }
@@ -238,6 +239,7 @@ export async function generateImages({
       firstFailure !== undefined && !firstFailure.isGenerated
         ? `No image was generated: ${firstFailure.message}`
         : "No image was generated. Try again.",
+      { code: "UPSTREAM_FAILED", next: "Call generate_images again, perhaps with a simpler prompt." },
     );
   }
 
@@ -306,7 +308,7 @@ async function storeInContentStudio({
     body: new Blob([bytes.buffer as ArrayBuffer], { type: mimeType }),
   });
   if (!upload.ok) {
-    throw new McpToolError("The image could not be saved. Try again.");
+    throw new McpToolError("The image could not be saved. Try again.", { code: "UPSTREAM_FAILED", next: "Call the tool again with the same image." });
   }
   const { storageId } = (await upload.json()) as { storageId: Id<"_storage"> };
   const registered = await caller.convex.mutation(api.assets.register, {
@@ -341,7 +343,7 @@ async function setBlockImage({
       The guard the person asked for: an email must never carry an inline
       base64 image, so only a stored https URL can reach a block.
     */
-    throw new McpToolError("Only an https image URL can be set on a block.");
+    throw new McpToolError("Only an https image URL can be set on a block.", { code: "INVALID_INPUT", next: "Pass an https URL, for example one from list_images." });
   }
   await progress.step("image.setting");
   const result = await runStoredContentAction({
@@ -360,6 +362,7 @@ async function setBlockImage({
   if (!result.isOk) {
     throw new McpToolError(
       `The image was saved but not set on the block: ${result.errors.map((error) => error.message).join(" ")}`,
+      { code: "UPSTREAM_FAILED", next: "Call get_email_outline to check the block, then apply_image with the imageUrl from list_images." },
     );
   }
   return previewDraft({ caller, origin, documentId: target.documentId, width: "desktop", progress });
@@ -394,7 +397,7 @@ export async function applyImage({
   progress?: ToolProgress;
 }): Promise<AppliedImage> {
   if ((candidateId === null) === (imageUrl === null)) {
-    throw new McpToolError("Pass exactly one of candidateId (from generate_images) or imageUrl.");
+    throw new McpToolError("Pass exactly one of candidateId (from generate_images) or imageUrl.", { code: "INVALID_INPUT", next: "Send either candidateId or imageUrl, not both." });
   }
   const target = await loadImageBlock({ caller, documentId, blockId });
   let url: string;
@@ -404,6 +407,7 @@ export async function applyImage({
     if (candidate === null) {
       throw new McpToolError(
         `Candidate ${candidateId} has expired or was never made. Run generate_images again (it keeps candidates for ${candidateStore.ttlMinutes} minutes).`,
+        { code: "CANDIDATE_EXPIRED", next: "Call generate_images again, then apply_image with the new candidateId." },
       );
     }
     url = await storeInContentStudio({
@@ -436,36 +440,36 @@ async function readUploadBytes({
   mimeType: string | null;
 }): Promise<{ bytes: Uint8Array; mimeType: string }> {
   if ((url === null) === (base64 === null)) {
-    throw new McpToolError("Pass exactly one of url or base64.");
+    throw new McpToolError("Pass exactly one of url or base64.", { code: "INVALID_INPUT", next: "Send either url or base64, not both." });
   }
   if (base64 !== null) {
     const type = mimeType ?? "image/png";
     if (!ALLOWED_UPLOAD_TYPES.has(type)) {
-      throw new McpToolError("Upload a PNG, JPEG, WebP or GIF image.");
+      throw new McpToolError("Upload a PNG, JPEG, WebP or GIF image.", { code: "INVALID_INPUT", next: "Convert the image to PNG, JPEG, WebP or GIF and call upload_image again." });
     }
     const bytes = new Uint8Array(Buffer.from(base64.replace(/^data:[^,]+,/, ""), "base64"));
     if (bytes.byteLength === 0 || bytes.byteLength > MAX_UPLOAD_BYTES) {
-      throw new McpToolError("The image is empty or larger than 8 MB.");
+      throw new McpToolError("The image is empty or larger than 8 MB.", { code: "INVALID_INPUT", next: "Send a smaller image, or pass a public https url instead." });
     }
     return { bytes, mimeType: type };
   }
   const guarded = await guardUrl(url as string);
   if (!guarded.isAllowed) {
-    throw new McpToolError(`That image URL can't be fetched: ${guarded.reason}`);
+    throw new McpToolError(`That image URL can't be fetched: ${guarded.reason}`, { code: "INVALID_INPUT", next: "Pass a public https image URL." });
   }
   const response = await fetch(guarded.url, { redirect: "error", signal: AbortSignal.timeout(20_000) }).catch(
     () => null,
   );
   if (response === null || !response.ok) {
-    throw new McpToolError("The image URL could not be downloaded.");
+    throw new McpToolError("The image URL could not be downloaded.", { code: "UPSTREAM_FAILED", next: "Check the URL opens in a browser, or send the image as base64." });
   }
   const type = (response.headers.get("content-type") ?? "").split(";")[0]?.trim() ?? "";
   if (!ALLOWED_UPLOAD_TYPES.has(type)) {
-    throw new McpToolError("The URL is not a PNG, JPEG, WebP or GIF image.");
+    throw new McpToolError("The URL is not a PNG, JPEG, WebP or GIF image.", { code: "INVALID_INPUT", next: "Pass a direct link to a PNG, JPEG, WebP or GIF file." });
   }
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_UPLOAD_BYTES) {
-    throw new McpToolError("The image is empty or larger than 8 MB.");
+    throw new McpToolError("The image is empty or larger than 8 MB.", { code: "INVALID_INPUT", next: "Send a smaller image, or pass a public https url instead." });
   }
   return { bytes, mimeType: type };
 }
@@ -503,7 +507,7 @@ export async function uploadImage({
   blockId: string | null;
 }): Promise<UploadedImage> {
   if ((documentId === null) !== (blockId === null)) {
-    throw new McpToolError("Pass documentId and blockId together to set the image on a block.");
+    throw new McpToolError("Pass documentId and blockId together to set the image on a block.", { code: "INVALID_INPUT", next: "Add the missing documentId or blockId, or leave both out to only save the image." });
   }
   const target =
     documentId !== null && blockId !== null ? await loadImageBlock({ caller, documentId, blockId }) : null;
