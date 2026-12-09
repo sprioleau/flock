@@ -40,14 +40,9 @@ export interface GenerateImageFieldProps {
     The block's current src, offered as a reference image.
   */
   currentSrc?: string;
-  /*
-    "panel": a bordered card among the properties. "popover": bare, for the
-    block toolbar's popover, which draws its own surface.
-  */
-  variant?: "panel" | "popover";
 }
 
-export function GenerateImageField({ blockId, currentSrc, variant = "panel" }: GenerateImageFieldProps) {
+export function GenerateImageField({ blockId, currentSrc }: GenerateImageFieldProps) {
   const fieldId = useId();
   const documentId = useEditorStore((state) => state.documentId);
   const [prompt, setPrompt] = useState("");
@@ -83,10 +78,7 @@ export function GenerateImageField({ blockId, currentSrc, variant = "panel" }: G
   }
 
   return (
-    <div
-      className={cn("space-y-4", variant === "panel" ? "rounded-lg border bg-muted/30 p-3" : "p-3")}
-      data-slot="panel-field"
-    >
+    <div className="space-y-4 rounded-lg border bg-muted/30 p-3" data-slot="panel-field">
       <div className="space-y-1.5">
         <Label
           htmlFor={`${fieldId}-prompt`}
