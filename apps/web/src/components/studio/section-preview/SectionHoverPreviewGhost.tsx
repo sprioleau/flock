@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { getSectionTemplate, inflate, type GlobalStyles } from "@flock/email-sdk";
 import { buildSectionTemplatePreviewDoc } from "../add-blocks/section-template-build";
 import { usePreviewImagePool } from "../add-blocks/use-preview-image-pool";
@@ -14,12 +14,21 @@ import { ReadOnlyNode } from "../history/ReadOnlyEmailPreview";
   so it looks exactly like a real section — but it is pure client overlay:
   no block shells, no selection, no drop target, no document write.
 
-  Treatment: a subtle accent outline and a "Preview" pill, both sized in
-  screen pixels at any canvas zoom; the whole thing ignores the pointer.
+  Treatment: a purple border held a few pixels outside the section with a
+  "Preview" tab attached to its top-left corner, all sized in screen pixels
+  at any canvas zoom; the whole thing ignores the pointer.
   It scrolls into view only when it would otherwise be entirely off-screen,
   so browsing tiles that preview at the same visible spot never moves the
   canvas.
 */
+const PREVIEW_FRAME_COLOR = "#7c3aed";
+const PREVIEW_FRAME_WIDTH_PX = 2;
+const PREVIEW_FRAME_OFFSET_PX = 8;
+/*
+  The renderer's default content column width when the draft sets none.
+*/
+const DEFAULT_CONTENT_WIDTH_PX = 600;
+
 export function SectionHoverPreviewGhost({
   templateId,
   globals,
@@ -57,16 +66,11 @@ export function SectionHoverPreviewGhost({
   if (sectionNode === null) {
     return null;
   }
+  const contentWidth = globals?.contentWidth ?? DEFAULT_CONTENT_WIDTH_PX;
   return (
     <div
       ref={containerRef}
-      className="pointer-events-none relative select-none"
-      style={
-        {
-          outline: "calc(2px / var(--canvas-zoom, 1)) solid var(--color-primary)",
-          outlineOffset: "calc(-2px / var(--canvas-zoom, 1))",
-        } as CSSProperties
-      }
+      className="pointer-events-none relative z-10 select-none"
       aria-label={`Preview of ${templateName}`}
       role="img"
       data-testid="section-hover-preview"
@@ -75,18 +79,43 @@ export function SectionHoverPreviewGhost({
       <div className="opacity-90">
         <ReadOnlyNode node={sectionNode} globals={globals} />
       </div>
-      <span
-        className="absolute rounded-full bg-primary font-medium text-primary-foreground shadow-sm"
+      {/*
+        Offset frame: a colored border held a few screen pixels outside the
+        section, with the "Preview" tab sitting on its top-left corner so the
+        tab and the frame read as one continuous shape.
+      */}
+      <div
+        aria-hidden
+        className="absolute"
         style={{
-          top: "calc(6px / var(--canvas-zoom, 1))",
-          left: "calc(6px / var(--canvas-zoom, 1))",
-          padding: "calc(2px / var(--canvas-zoom, 1)) calc(8px / var(--canvas-zoom, 1))",
-          fontSize: "calc(11px / var(--canvas-zoom, 1))",
-          lineHeight: 1.4,
+          /*
+            Hug the centered content column (not the full-bleed band), held
+            a few screen pixels outside it and never wider than the draft.
+          */
+          top: `calc(-${PREVIEW_FRAME_OFFSET_PX}px / var(--canvas-zoom, 1))`,
+          bottom: `calc(-${PREVIEW_FRAME_OFFSET_PX}px / var(--canvas-zoom, 1))`,
+          left: "50%",
+          transform: "translateX(-50%)",
+          width: `min(100%, calc(${contentWidth}px + ${PREVIEW_FRAME_OFFSET_PX * 2}px / var(--canvas-zoom, 1)))`,
+          border: `calc(${PREVIEW_FRAME_WIDTH_PX}px / var(--canvas-zoom, 1)) solid ${PREVIEW_FRAME_COLOR}`,
+          borderRadius: `0 calc(4px / var(--canvas-zoom, 1)) calc(4px / var(--canvas-zoom, 1)) calc(4px / var(--canvas-zoom, 1))`,
         }}
       >
-        Preview
-      </span>
+        <span
+          className="absolute font-semibold text-white"
+          style={{
+            bottom: "100%",
+            left: `calc(-${PREVIEW_FRAME_WIDTH_PX}px / var(--canvas-zoom, 1))`,
+            background: PREVIEW_FRAME_COLOR,
+            borderRadius: "calc(4px / var(--canvas-zoom, 1)) calc(4px / var(--canvas-zoom, 1)) 0 0",
+            padding: "calc(3px / var(--canvas-zoom, 1)) calc(8px / var(--canvas-zoom, 1))",
+            fontSize: "calc(11px / var(--canvas-zoom, 1))",
+            lineHeight: 1.3,
+          }}
+        >
+          Preview
+        </span>
+      </div>
     </div>
   );
 }
