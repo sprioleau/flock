@@ -211,6 +211,7 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
       description: [
         "Create a new Flock email with 1 to 5 drafts, each composed from section templates and your copy, styled with the brand kit. For options, make drafts genuinely different (layout, section order, angle). Returns a screenshot of every draft and a link to open each in the Flock editor.",
         "Call list_section_templates first for each template's exact params; params that do not match are refused with the reason.",
+        "Compose like a designer: lead with hero-overlay when you pass a real photo (imageSrc) and a headline under about 40 characters, otherwise headline-product or hero-split, with a short eyebrow; never put two sections of the same layout next to each other; use one call-to-action verb, with the same label wherever it goes to the same place; keep one ground or one or two bands (quote-band, stats); write in the brand notes' voice and never invent a fact. Flock applies these too: a plain hero is re-cut to suit its photo and copy, sibling drafts get different leads, a closing cta repeats the lead's action as a button, and a content section's button with another verb to another place becomes a text link.",
         "Section templates:",
         describeSectionTemplates(),
       ].join("\n"),

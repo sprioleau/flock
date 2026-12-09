@@ -27,7 +27,7 @@ export function renderDraftEmailPrompt({ url, brief }: { url: string; brief: str
     `1. Call scrape_brand on ${url} to save the brand, then call get_brand_notes with its brand kit id and follow any notes.`,
     `2. Call read_web_page on ${url} and read it for the real offer, headline and copy. Use the page's own words.`,
     "3. Call list_section_templates if you need the section catalog.",
-    "4. Call create_email_drafts with 2 to 3 genuinely different drafts (different structure and angle, not the same email reworded), passing the brand kit id.",
+    "4. Call create_email_drafts with 2 to 3 genuinely different drafts (different structure and angle, not the same email reworded), passing the brand kit id. For example: a launch led by type on a photo (hero-overlay), an editorial take (letter or hero-split, image-mosaic, quote-band) and a sale led by a big headline (headline-product). Give each one call-to-action verb, repeated, and write in the brand notes' voice.",
     "5. Call open_live_view and offer to open the editor link beside the chat. Show the preview link too.",
     "6. Summarize how the drafts differ in one line each and ask which one to take further.",
   ].join("\n");

@@ -85,10 +85,10 @@ const MAX_LISTED_IMAGES = 8;
 
 /*
   Sections a complete email is assumed to want when the source cannot supply a
-  number of its own (a genuinely empty source draft). Header, hero, two body
-  sections, footer — the same shape SYSTEM_STATIC teaches for a from-scratch
-  compose, restated here because a brief with NO target at all is the
-  condition that produced the reported one-or-two-section emails.
+  number of its own (a genuinely empty source draft). Header, a lead, several
+  body sections, footer — raised from five to seven so a page's content is not
+  truncated to fit, and restated here because a brief with NO target at all
+  is the condition that produced the reported one-or-two-section emails.
 */
 const FALLBACK_SECTION_TARGET = 7;
 
@@ -314,6 +314,17 @@ const PARALLEL_SECTION_CALLS_NOTE = [
 ].join(" ");
 
 /*
+  The composition choices that make a generated email look designed rather
+  than templated (the 2026-12-09 pattern study). These two paths build with
+  one scaffoldSection call per section, where no composer re-cuts the plan
+  afterwards, so the model has to make the choices itself. SYSTEM_STATIC
+  teaches the same rules at more length; this is the reminder at the moment
+  of choosing.
+*/
+const COMPOSITION_NOTE =
+  "COMPOSE IT LIKE A DESIGNER. Lead with intent: hero-overlay (type on the photo) when there is a real photo and a headline under about 40 characters, otherwise headline-product or hero-split, and give that display headline a short eyebrow. Never put two sections of the same layout next to each other. Use one call to action with one verb, repeated with the same label wherever it goes to the same place; any other action is a text link. Keep the whole email on one ground, or use one or two bands (a quote-band or stats) on purpose. Write in the brand's own voice and never invent a fact.";
+
+/*
   The source-parity target, as a number the model is told rather than a
   property we hope for.
 
@@ -418,6 +429,8 @@ export function buildIdeateDraftPrompt({
       "2. RIFF ON THE SECTIONS IT HAS. Look at the section types the source uses and build VARIANTS of them: if it leads with a plain headline, try a hero with the headline over an image; if it has a three-column feature row, try two columns with a bigger picture, or a stacked list, or a stat row. Same job, different execution.",
       "3. TRY A DIFFERENT LAYOUT. This should not read as the same email retyped. Change the order things appear in, change how many columns a row has, put an image where the source had none, lead with something else entirely.",
       "4. RESTYLE IT. You have the theme here — unlike a design variation, nothing has been pre-applied. Pick colours, fonts and spacing that suit the subject and commit to them rather than leaving the defaults.",
+      "",
+      COMPOSITION_NOTE,
       "",
       buildSectionTargetLine({ sourceDraftName, sourceSectionCount }),
     ].join("\n"),
@@ -537,6 +550,8 @@ export function buildDesignVariationPrompt({
       "5. THE PERSON'S OWN IMAGE LIBRARY IS AVAILABLE, SECOND. The pictures listed above are known to belong to this email, so they come first. If the variation wants an image the source does not have — a backdrop for that hero, a logo in the footer, a photo beside a body section — call listAssets ON ITS OWN FIRST, before any section call: it returns this person's saved images and the results come back in the same turn, so asking costs nothing. Pick by the NAME, which is the only description you get, and by the kind when a name says little: reach for a \"Logo\" for a brand mark and an \"Uploaded\" or \"AI generated\" image for a photo or illustration. If nothing in the library plainly fits this email's subject, use none of it — an unrelated picture is a worse outcome than reusing the source's own.",
       "",
       "You have real creative freedom over the shape of this email. You have none over what it says.",
+      "",
+      COMPOSITION_NOTE,
       "",
       buildSectionTargetLine({ sourceDraftName, sourceSectionCount }),
     ].join("\n"),

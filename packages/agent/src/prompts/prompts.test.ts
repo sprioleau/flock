@@ -27,6 +27,19 @@ describe("SYSTEM_STATIC (layer a — cacheable)", () => {
     expect(SYSTEM_STATIC).toContain("best practices");
   });
 
+  /*
+    The composition choices only the model can make (code re-cuts what it
+    can, but the model picks the sections and writes the labels and voice).
+  */
+  it("teaches the lead choice, one repeated action, a deliberate surface and the brand's voice", () => {
+    expect(SYSTEM_STATIC).toMatch(/short headline[\s\S]*hero-overlay[\s\S]*headline-product[\s\S]*hero-split/);
+    expect(SYSTEM_STATIC).toContain("Never put two sections with the same layout next to each other");
+    expect(SYSTEM_STATIC).toContain("One primary action, one verb, repeated");
+    expect(SYSTEM_STATIC).toContain("Secondary actions are quiet text links");
+    expect(SYSTEM_STATIC).toContain("Never alternate near-identical background colours");
+    expect(SYSTEM_STATIC).toMatch(/brand notes[\s\S]*Never invent a fact/);
+  });
+
   it("contains no per-request placeholders", () => {
     expect(SYSTEM_STATIC).not.toContain("${");
     expect(SYSTEM_STATIC).not.toContain("{{");
@@ -202,6 +215,7 @@ describe("buildToolGuidance (layer b — cacheable per registry)", () => {
     expect(guidance).toMatch(
       /make them genuinely different from each other[\s\S]*a plain hero in one, a split hero in another/,
     );
+    expect(guidance).toMatch(/a launch led by type on a photo[\s\S]*an editorial take[\s\S]*a sale led by a big headline/);
     expect(guidance).toContain("Never name the tool.");
   });
 
