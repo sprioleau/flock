@@ -154,7 +154,9 @@ describe("the selected block", () => {
 
   it("draws a leaf's outline outside its bounds so the stroke clears the glyphs", () => {
     editorState.selectedBlockId = leaf.id;
-    expect(shellClassName(leaf)).toContain("after:inset-[calc(-4px/var(--canvas-zoom,1))]");
+    for (const side of ["top", "right", "bottom", "left"]) {
+      expect(shellClassName(leaf)).toContain(`after:${side}-[calc(var(--outline-${side},-4px)/var(--canvas-zoom,1))]`);
+    }
   });
 
   it("clips a section's outline to the email content width", () => {

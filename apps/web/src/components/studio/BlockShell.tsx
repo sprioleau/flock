@@ -168,7 +168,7 @@ export function BlockShell({ block, children, className }: BlockShellProps) {
       onDoubleClick={handleDoubleClick}
       onPointerEnter={(event) => {
         if (getBlockLevel({ block }) === "content") {
-          markOutlineFlush(event.currentTarget);
+          measureOutlineInsets(event.currentTarget);
         }
       }}
       className={cn(
@@ -285,27 +285,71 @@ export function getSelectionChromePlacement({
 }
 
 /*
-  A leaf's outline is drawn 4px outside it. Where the leaf touches an edge
-  of its parent block (an image filling its column) or of the email, that
-  stroke would spill past the parent's outline or be clipped by the frame,
-  so the shell is marked and its outline comes in to the block's own edges
-  on that axis (block-level-accent reads data-outline-flush and
-  data-outline-flush-y). Runs when the block is selected and when the
-  pointer enters it, since both draw the outline.
+  A leaf's outline is drawn up to 4 screen px outside it. On each side the
+  stroke may go only as far out as the room to its parent block's edge (an
+  image filling its column, text ending at its column's bottom) or the
+  email's edge, so a child's outline never pokes out of its parent's
+  outline and the frame never clips it. The result is written per side as
+  --outline-<side> (negative screen px; block-level-accent reads them and
+  the selection tag aligns to --outline-left). Measured whenever the outline
+  is drawn: on pointer enter and, while selected, on every layout change of
+  the block or its parent.
 */
-export function markOutlineFlush(shell: HTMLElement) {
-  const container =
+export const MAX_OUTLINE_OUTSET_PX = 4;
+
+/*
+  Screen px between the selection chrome (tag, toolbar) and the outline.
+*/
+const CHROME_GAP_PX = 4;
+
+export function getOutlineContainer(shell: HTMLElement): HTMLElement | null {
+  return (
     shell.parentElement?.closest<HTMLElement>("[data-block-id]") ??
-    shell.closest<HTMLElement>("[data-dnd-canvas-root]");
+    shell.closest<HTMLElement>("[data-dnd-canvas-root]")
+  );
+}
+
+/*
+  Where a container's outline is actually drawn, in screen px: its box moved
+  in by its ::after insets (a section's outline spans the content width, not
+  the full-bleed band). The insets are CSS px inside the zoomed scene.
+*/
+function getDrawnOutlineRect(container: HTMLElement): { top: number; right: number; bottom: number; left: number } {
+  const rect = container.getBoundingClientRect();
+  if (!container.hasAttribute("data-block-id")) {
+    return rect;
+  }
+  const zoom = Number.parseFloat(getComputedStyle(container).getPropertyValue("--canvas-zoom")) || 1;
+  const after = getComputedStyle(container, "::after");
+  function inset(value: string): number {
+    const parsed = Number.parseFloat(value);
+    return Number.isFinite(parsed) ? parsed * zoom : 0;
+  }
+  return {
+    top: rect.top + inset(after.top),
+    right: rect.right - inset(after.right),
+    bottom: rect.bottom - inset(after.bottom),
+    left: rect.left + inset(after.left),
+  };
+}
+
+export function measureOutlineInsets(shell: HTMLElement) {
+  const container = getOutlineContainer(shell);
   if (container === null) {
     return;
   }
   const shellRect = shell.getBoundingClientRect();
-  const containerRect = container.getBoundingClientRect();
-  const isFlushX = shellRect.left - containerRect.left < 4 || containerRect.right - shellRect.right < 4;
-  const isFlushY = shellRect.top - containerRect.top < 4 || containerRect.bottom - shellRect.bottom < 4;
-  shell.toggleAttribute("data-outline-flush", isFlushX);
-  shell.toggleAttribute("data-outline-flush-y", isFlushY);
+  const containerRect = getDrawnOutlineRect(container);
+  const room = {
+    top: shellRect.top - containerRect.top,
+    right: containerRect.right - shellRect.right,
+    bottom: containerRect.bottom - shellRect.bottom,
+    left: shellRect.left - containerRect.left,
+  };
+  for (const [side, distance] of Object.entries(room)) {
+    const outset = Math.min(MAX_OUTLINE_OUTSET_PX, Math.max(0, Math.floor(distance)));
+    shell.style.setProperty(`--outline-${side}`, `${-outset}px`);
+  }
 }
 
 /*
@@ -318,15 +362,14 @@ function measureRoom(shell: HTMLElement): { roomAbove: number; roomBelow: number
   }
   const shellRect = shell.getBoundingClientRect();
   const rootRect = canvasRoot.getBoundingClientRect();
-  markOutlineFlush(shell);
   return { roomAbove: shellRect.top - rootRect.top, roomBelow: rootRect.bottom - shellRect.bottom };
 }
 
 /*
-  The selected block's chrome, at screen size and 8px off the block (which
-  clears the selection stroke on leaves, drawn 4px outside the block): the
-  block-name tag (sentence case, 12px semibold, selection fill) above the
-  block on its left edge, and the action toolbar below the block, centred on
+  The selected block's chrome, at screen size and 4px off the block's
+  outline (which sits up to 4px outside a leaf): the block-name tag
+  (sentence case, 12px semibold, selection fill) above the block on the
+  outline's left edge, and the action toolbar below the block, centred on
   it. A toolbar wider than a narrow block overflows both edges evenly.
   getSelectionChromePlacement flips either piece when the frame edge leaves
   no room on its side.
@@ -369,33 +412,49 @@ function BlockSelectionHeader({ block, children }: { block: Block; children: Rea
         return;
       }
       /*
-        8px gap plus the piece itself, in screen pixels.
+        The gap plus the outline's outset plus the piece itself, in
+        screen pixels.
       */
       const next = getSelectionChromePlacement({
         ...measureRoom(shell),
-        tagHeight: currentTag.getBoundingClientRect().height + 8,
-        toolbarHeight: currentToolbar.getBoundingClientRect().height + 8,
+        tagHeight: currentTag.getBoundingClientRect().height + CHROME_GAP_PX + MAX_OUTLINE_OUTSET_PX,
+        toolbarHeight: currentToolbar.getBoundingClientRect().height + CHROME_GAP_PX + MAX_OUTLINE_OUTSET_PX,
       });
       setPlacement((current) =>
         current.tag === next.tag && current.toolbar === next.toolbar ? current : next,
       );
     }
-    measure();
-    const observer = new ResizeObserver(measure);
+    function measureAll(): void {
+      if (shell !== null && getBlockLevel({ block }) === "content") {
+        measureOutlineInsets(shell);
+      }
+      measure();
+    }
+    measureAll();
+    /*
+      The parent is observed too: a sibling growing or a font loading moves
+      the parent's edge without resizing this block, and the outline insets
+      would otherwise be stale.
+    */
+    const container = getOutlineContainer(shell);
+    const observer = new ResizeObserver(measureAll);
     observer.observe(tag);
     observer.observe(toolbar);
     observer.observe(shell);
-    window.addEventListener(CANVAS_ZOOM_CHANGE_EVENT, measure);
-    window.addEventListener("resize", measure);
+    if (container !== null) {
+      observer.observe(container);
+    }
+    window.addEventListener(CANVAS_ZOOM_CHANGE_EVENT, measureAll);
+    window.addEventListener("resize", measureAll);
     return () => {
       observer.disconnect();
-      window.removeEventListener(CANVAS_ZOOM_CHANGE_EVENT, measure);
-      window.removeEventListener("resize", measure);
+      window.removeEventListener(CANVAS_ZOOM_CHANGE_EVENT, measureAll);
+      window.removeEventListener("resize", measureAll);
     };
     /*
       Re-run after a flip so the observer watches the newly mounted pieces.
     */
-  }, [label, placement.tag, placement.toolbar]);
+  }, [block, label, placement.tag, placement.toolbar]);
 
   const tagElement = (
     <span
@@ -406,6 +465,11 @@ function BlockSelectionHeader({ block, children }: { block: Block; children: Rea
         the formatting toolbar sits above the text and would cover it.
       */
       className="inline-flex h-[26px] shrink-0 select-none items-center self-start whitespace-nowrap rounded-[7px] bg-(--block-level-strong) px-2 text-xs font-semibold text-white shadow-sm in-data-editing:hidden"
+      /*
+        Left edge on the outline's left edge, which sits up to 4px outside
+        the block.
+      */
+      style={{ marginLeft: "var(--outline-left, 0px)" }}
       data-testid={`block-tag-${block.id}`}
       data-side={placement.tag}
     >
@@ -437,9 +501,18 @@ function BlockSelectionHeader({ block, children }: { block: Block; children: Rea
       <div
         className={cn(
           "absolute left-0 flex flex-col gap-1",
-          side === "above" ? "bottom-0 pb-2" : "top-0 pt-2",
+          side === "above" ? "bottom-0" : "top-0",
         )}
-        style={getScreenSizeStyle(side)}
+        style={{
+          ...getScreenSizeStyle(side),
+          /*
+            A constant 4px gap to the OUTLINE, not the block: the outline
+            sits up to 4px outside the block on this side.
+          */
+          ...(side === "above"
+            ? { paddingBottom: `calc(${CHROME_GAP_PX}px - var(--outline-top, 0px))` }
+            : { paddingTop: `calc(${CHROME_GAP_PX}px - var(--outline-bottom, 0px))` }),
+        }}
       >
         {/*
           Stacked on one side, the tag stays nearer the top: tag then toolbar.

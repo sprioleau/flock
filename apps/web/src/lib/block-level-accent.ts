@@ -109,12 +109,13 @@ export function getLevelForKind({ kind }: { kind: string }): BlockLevel {
 
 const LEVEL_GEOMETRY_CLASS_NAMES: Record<BlockLevel, string> = {
   /*
-    Leaves draw 4px outside their bounds so the stroke clears the glyphs,
-    except a leaf flush with the email's side, whose outline comes in so the
-    frame cannot clip it (BlockShell marks it data-outline-flush).
+    Leaves draw up to 4 screen px outside their bounds so the stroke clears
+    the glyphs, but never past their parent's edge (or the email's): per
+    side, BlockShell's measureOutlineInsets sets --outline-<side> to the
+    smaller of 4px and the room to that edge, in screen pixels.
   */
   content:
-    "after:inset-[calc(-4px/var(--canvas-zoom,1))] data-[outline-flush]:after:inset-x-0 data-[outline-flush-y]:after:inset-y-0",
+    "after:top-[calc(var(--outline-top,-4px)/var(--canvas-zoom,1))] after:right-[calc(var(--outline-right,-4px)/var(--canvas-zoom,1))] after:bottom-[calc(var(--outline-bottom,-4px)/var(--canvas-zoom,1))] after:left-[calc(var(--outline-left,-4px)/var(--canvas-zoom,1))]",
   column: "after:inset-0",
   row: "after:inset-0",
   section:

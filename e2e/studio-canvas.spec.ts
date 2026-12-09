@@ -119,6 +119,74 @@ test.describe("studio canvas", () => {
       .toBe(true);
   });
 
+  test("lines the block tag up with the selected outline, inside its parent, at every zoom", async ({ page }) => {
+    /*
+      Regression (owner review, 9 Dec 2026): the "Text" tag sat on the
+      block's box, 4px right of the outline drawn 4px outside it, and the
+      outline could run past its parent's outline. For every leaf, at two
+      zoom levels: the tag's left edge is the outline's left edge, the tag
+      sits 4px above the outline at its constant 26px screen size, and the
+      outline stays inside the parent's drawn outline.
+    */
+    const documentId = await openStudioOnDemoDocument(page);
+    const canvasRoot = getCanvasRoot(page, documentId);
+    const leaves = canvasRoot.locator(
+      ":is([data-block-type=column], [data-block-type=section]) > * :is([data-block-type=image], [data-block-type=text], [data-block-type=button]), :is([data-block-type=column], [data-block-type=section]) > :is([data-block-type=image], [data-block-type=text], [data-block-type=button])",
+    );
+    for (const zoomStep of ["Zoom out", "Zoom in"]) {
+      await page.getByRole("button", { name: zoomStep }).click();
+      const count = Math.min(await leaves.count(), 8);
+      expect(count).toBeGreaterThan(0);
+      for (let index = 0; index < count; index += 1) {
+        const leaf = leaves.nth(index);
+        await leaf.scrollIntoViewIfNeeded();
+        await leaf.click({ position: { x: 6, y: 6 } });
+        await expect(leaf).toHaveAttribute("data-selected", "true");
+        const blockId = await leaf.getAttribute("data-block-id");
+        const tag = page.getByTestId(`block-tag-${blockId}`);
+        await expect(tag).toBeVisible();
+        await expect
+          .poll(() =>
+            leaf.evaluate((element, tagId) => {
+              const zoom = Number.parseFloat(getComputedStyle(element).getPropertyValue("--canvas-zoom")) || 1;
+              function drawn(target: Element) {
+                const box = target.getBoundingClientRect();
+                const after = getComputedStyle(target, "::after");
+                return {
+                  left: box.left + Number.parseFloat(after.left) * zoom,
+                  top: box.top + Number.parseFloat(after.top) * zoom,
+                  right: box.right - Number.parseFloat(after.right) * zoom,
+                  bottom: box.bottom - Number.parseFloat(after.bottom) * zoom,
+                };
+              }
+              const parent = element.parentElement?.closest("[data-block-id][data-block-type]");
+              const tagBox = document.querySelector(`[data-testid="${tagId}"]`)?.getBoundingClientRect();
+              if (!parent || !tagBox) {
+                return "missing";
+              }
+              const outline = drawn(element);
+              const parentOutline = drawn(parent);
+              const problems = [];
+              if (Math.abs(tagBox.left - outline.left) > 0.5) problems.push(`tag ${tagBox.left - outline.left}px off the outline`);
+              if (tagBox.bottom <= outline.top && Math.abs(outline.top - tagBox.bottom - 4) > 0.75) {
+                problems.push(`gap ${outline.top - tagBox.bottom}px`);
+              }
+              if (Math.abs(tagBox.height - 26) > 0.75) problems.push(`tag ${tagBox.height}px tall`);
+              const spill = Math.max(
+                parentOutline.left - outline.left,
+                outline.right - parentOutline.right,
+                parentOutline.top - outline.top,
+                outline.bottom - parentOutline.bottom,
+              );
+              if (spill > 0.5) problems.push(`spills ${spill}px past its parent`);
+              return problems.join("; ") || "ok";
+            }, `block-tag-${blockId}`),
+          )
+          .toBe("ok");
+      }
+    }
+  });
+
   test("scopes every block to the canvas of the document being edited", async ({ page }) => {
     /*
       Block ids are per document, not globally unique: two drafts forked from
