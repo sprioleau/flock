@@ -381,6 +381,42 @@ describe("emailActionRegistry", () => {
     expect(result.isApprovalRequired).toBe(false);
   });
 
+  it("carries generateImage reference images into the command and caps them at four https URLs", () => {
+    const referenceImageUrls = ["https://files.example/product.png", "https://files.example/style.png"];
+    const result = dispatchEditorAction({
+      registry: emailActionRegistry,
+      name: "generateImage",
+      input: { blockId: "img_a1b2", prompt: "The same sneaker on a beach", referenceImageUrls },
+      context: agentContext,
+    });
+    expect(result.isOk && result.command).toEqual({
+      type: "generateImage",
+      blockId: "img_a1b2",
+      prompt: "The same sneaker on a beach",
+      referenceImageUrls,
+    });
+
+    const withFiveReferences = dispatchEditorAction({
+      registry: emailActionRegistry,
+      name: "generateImage",
+      input: {
+        blockId: "img_a1b2",
+        prompt: "A sunrise",
+        referenceImageUrls: Array.from({ length: 5 }, (_unused, index) => `https://files.example/${index}.png`),
+      },
+      context: agentContext,
+    });
+    expect(withFiveReferences.isOk).toBe(false);
+
+    const withInsecureReference = dispatchEditorAction({
+      registry: emailActionRegistry,
+      name: "generateImage",
+      input: { blockId: "img_a1b2", prompt: "A sunrise", referenceImageUrls: ["http://files.example/a.png"] },
+      context: agentContext,
+    });
+    expect(withInsecureReference.isOk).toBe(false);
+  });
+
   it("rejects generateImage inputs with a non-image block id or empty prompt", () => {
     const withWrongBlockKind = dispatchEditorAction({
       registry: emailActionRegistry,

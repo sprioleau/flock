@@ -73,17 +73,21 @@ export async function prepareReferenceImage({
   return new Blob([new Uint8Array(resized)], { type: "image/png" });
 }
 
+export type CloudflareImageSize = { width: number; height: number };
+
 export function buildCloudflareImageForm({
   prompt,
   referenceImages,
+  size = FLOW_IMAGE_SIZE,
 }: {
   prompt: string;
   referenceImages: Blob[];
+  size?: CloudflareImageSize;
 }): FormData {
   const form = new FormData();
   form.append("prompt", prompt);
-  form.append("width", String(FLOW_IMAGE_SIZE.width));
-  form.append("height", String(FLOW_IMAGE_SIZE.height));
+  form.append("width", String(size.width));
+  form.append("height", String(size.height));
   referenceImages.slice(0, MAX_REFERENCE_IMAGES).forEach((image, index) => {
     form.append(`input_image_${index}`, image, `reference-${index}.png`);
   });

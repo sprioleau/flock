@@ -192,6 +192,7 @@ export async function POST(request: Request) {
         documentId,
         traceId,
         writer,
+        chargeImageCredits: (amount) => chargeCreditForRequest({ request, amount }),
       }),
     onError: createChatErrorLogger({ traceId, source: "pipeline" }),
   });

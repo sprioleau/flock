@@ -1,26 +1,26 @@
 import { chargeCreditForRequest } from "@/lib/auth/credits";
 import { MOCK_MODEL_HEADER } from "@/lib/chat-contract";
+import { resolveBrandContext } from "@/app/api/chat/brand-context";
+import { getSessionIdFromCookieHeader } from "@/lib/session-cookie";
+import { IMAGE_GENERATION_CREDIT_COST } from "./constants";
 import {
   generateImageRequestBodySchema,
   type GenerateImageErrorResponseBody,
   type GenerateImageResponseBody,
 } from "./contract";
-import { generateEmailImage } from "./generation";
-import { resolveBrandContext } from "@/app/api/chat/brand-context";
-import { getSessionIdFromCookieHeader } from "@/lib/session-cookie";
+import { generateAndStoreImages, isImageGenerationMocked } from "./generation";
 
 /*
-  POST /api/generate-image — the HUMAN path's generation endpoint (the agent
-  path calls the same core module from the /api/chat executor instead).
+  POST /api/generate-image — the image panel's Generate with AI button (the
+  agent path calls the same core module from the /api/chat executor).
 
-  Returns `{ base64, mimeType, alt }` for the perceived-latency design: the
-  client paints the base64 as a data-URI preview IMMEDIATELY, uploads the
-  binary to Convex storage in the background, and only then commits the
-  storage URL as the block's src. Base64 never touches Convex.
+  Makes one to three images from a prompt and optional reference images on
+  the Flows image model, stores each in the person's library, and returns
+  their https URLs. The panel applies the first and offers the rest.
 
-  Mock selection mirrors /api/chat: the deterministic generator runs when the
-  request carries `x-flock-mock: 1`, when FLOCK_MOCK_IMAGE_MODEL=1, or when
-  no GOOGLE_GENERATIVE_AI_API_KEY is configured.
+  Billing matches a Flows Generate image run: IMAGE_GENERATION_CREDIT_COST
+  per image, charged up front for the whole run. Mock runs (x-flock-mock, or
+  no Cloudflare credentials) cost nothing.
 */
 
 function errorResponse(status: number, body: GenerateImageErrorResponseBody): Response {
@@ -45,48 +45,38 @@ export async function POST(request: Request) {
       message: parsedBody.error.issues.map((issue) => issue.message).join("; "),
     });
   }
-  const { prompt, aspectRatio, documentId } = parsedBody.data;
+  const { prompt, count = 1, referenceImageUrls = [], aspectRatio, documentId } = parsedBody.data;
 
   const isMockForced = request.headers.get(MOCK_MODEL_HEADER) === "1";
-  /*
-    Mirrors generateEmailImage's own mock decision: a run that never reaches
-    the provider must not cost the user anything.
-  */
-  const isMockRun =
-    isMockForced ||
-    process.env.FLOCK_MOCK_IMAGE_MODEL === "1" ||
-    !process.env.GOOGLE_GENERATIVE_AI_API_KEY;
-
-  /*
-    Image generation is user-initiated inference — it costs a credit.
-  */
-  const charge = await chargeCreditForRequest({ request, isMockRun });
+  const isMockRun = isImageGenerationMocked({ isMockForced });
+  const charge = await chargeCreditForRequest({
+    request,
+    isMockRun,
+    amount: count * IMAGE_GENERATION_CREDIT_COST,
+  });
   if (!charge.isAllowed) {
     return errorResponse(429, { error: "out_of_credits", message: charge.message });
   }
 
-  const outcome = await generateEmailImage({
+  const sessionId = getSessionIdFromCookieHeader(request.headers.get("cookie"));
+  const brandContext = await resolveBrandContext({ sessionId, documentId });
+  const outcome = await generateAndStoreImages({
     prompt,
-    brandGenerationContext: (
-      await resolveBrandContext({
-        sessionId: getSessionIdFromCookieHeader(request.headers.get("cookie")),
-        documentId,
-      })
-    )?.generation ?? null,
-    ...(aspectRatio === undefined ? {} : { aspectRatio }),
+    count,
+    referenceImageUrls,
+    sessionId,
     isMockForced,
+    brandGenerationContext: brandContext?.generation ?? null,
+    ...(aspectRatio === undefined ? {} : { aspectRatio }),
   });
-  if (!outcome.isGenerated) {
-    return errorResponse(502, {
-      error: "generation_failed",
-      message: `The image wasn't generated: ${outcome.message}`,
-    });
+  if (!outcome.isOk) {
+    return errorResponse(502, { error: "generation_failed", message: outcome.message });
   }
 
   const body: GenerateImageResponseBody = {
-    base64: outcome.base64,
-    mimeType: outcome.mimeType,
-    alt: outcome.alt,
+    images: outcome.images,
+    failedCount: outcome.failedCount,
+    remaining: charge.remaining,
   };
   return Response.json(body);
 }

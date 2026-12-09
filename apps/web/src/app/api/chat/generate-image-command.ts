@@ -1,0 +1,79 @@
+import type { EmailDocument, GenerateImageCommand } from "@flock/email-sdk";
+import type { BrandGenerationContext } from "@/lib/brand-generation-context";
+import { IMAGE_GENERATION_CREDIT_COST } from "../generate-image/constants";
+import { generateAndStoreImages, isImageGenerationMocked } from "../generate-image/generation";
+
+/*
+  Fulfils the agent's generateImage command: checks the target, bills the
+  image like a Flows Generate image run, then generates and stores it on the
+  Flows image model with any reference images.
+
+  Throws with one clean sentence on every refusal: the tool loop shows it to
+  the model, which relays it or re-targets.
+*/
+
+/*
+  Charges `amount` credits against this request's allowance.
+*/
+export type ChargeImageCredits = (amount: number) => Promise<{ isAllowed: boolean; message: string }>;
+
+export interface FulfillGenerateImageInput {
+  command: GenerateImageCommand;
+  doc: EmailDocument;
+  sessionId: string | null;
+  /*
+    A mock chat turn makes a mock image, so scripted demos and tests never
+    reach the paid model.
+  */
+  isUsingMockModel: boolean;
+  brandGenerationContext: BrandGenerationContext | null;
+  /*
+    Absent means unbilled (tests, benches).
+  */
+  chargeImageCredits?: ChargeImageCredits;
+  generate?: typeof generateAndStoreImages;
+  env?: Record<string, string | undefined>;
+}
+
+export async function fulfillGenerateImageCommand({
+  command,
+  doc,
+  sessionId,
+  isUsingMockModel,
+  brandGenerationContext,
+  chargeImageCredits,
+  generate = generateAndStoreImages,
+  env = process.env,
+}: FulfillGenerateImageInput): Promise<GenerateImageCommand> {
+  const targetBlock = doc[command.blockId];
+  if (targetBlock === undefined || targetBlock.type !== "image") {
+    /*
+      Retryable: the model sees this on the next step and can re-target an
+      existing image block (or add one first).
+    */
+    throw new Error(
+      `Block "${command.blockId}" is not an image block in the current document — call generateImage with the id of an existing image block.`,
+    );
+  }
+  const isImageMocked = isImageGenerationMocked({ isMockForced: isUsingMockModel, env });
+  if (!isImageMocked && chargeImageCredits !== undefined) {
+    const charge = await chargeImageCredits(IMAGE_GENERATION_CREDIT_COST);
+    if (!charge.isAllowed) {
+      throw new Error(`The image for ${command.blockId} wasn't generated: ${charge.message}`);
+    }
+  }
+  const generation = await generate({
+    prompt: command.prompt,
+    count: 1,
+    referenceImageUrls: command.referenceImageUrls ?? [],
+    sessionId,
+    isMockForced: isUsingMockModel,
+    brandGenerationContext,
+    env,
+  });
+  if (!generation.isOk) {
+    throw new Error(`The image for ${command.blockId} wasn't generated: ${generation.message}`);
+  }
+  const image = generation.images[0]!;
+  return { ...command, src: image.src, alt: image.alt };
+}

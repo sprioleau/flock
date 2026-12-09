@@ -1,26 +1,13 @@
-/*
-  /api/generate-image configuration constants — the ONE place the image model
-  id lives (mirrors the chat pipeline's constants.ts).
-*/
+import { FLOW_RUN_CREDIT_COST } from "@flock/flows";
 
 /*
-  Gemini image model for block image generation.
+  /api/generate-image configuration constants.
 
-  `gemini-2.5-flash-image` is the cheapest GA (non-preview) image id in the
-  installed @ai-sdk/google@4.0.27 typed model union (flash tier; the imagen-4.0
-  family is a dedicated `:predict` API and `imagen-4.0-fast` is retired for new
-  users; the 3.1-flash image ids are preview-only in the union). The live API
-  also serves `gemini-3.1-flash-image` / `gemini-3.1-flash-lite-image` (GA,
-  untyped) — candidates to re-evaluate once the key has image quota.
-
-  NOTE (2026-07-31): the project's GOOGLE_GENERATIVE_AI_API_KEY is free-tier,
-  and EVERY image model returns 429 "free tier limit: 0" — image generation on
-  the Gemini API needs a billing-enabled key. Text models are unaffected. The
-  route surfaces this as a clean "no image quota" error; the deterministic
-  mock (x-flock-mock header or FLOCK_MOCK_IMAGE_MODEL=1) covers development
-  and CI until billing is enabled.
+  Image blocks generate on the same model Flows uses: FLUX.2 klein on
+  Cloudflare Workers AI (lib/flows/cloudflare-image.ts). Without
+  CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN, or with the x-flock-mock
+  header, the deterministic mock runs instead and costs nothing.
 */
-export const GEMINI_IMAGE_MODEL_ID = "gemini-2.5-flash-image";
 
 /*
   Model id reported in logs when the deterministic mock generator is used.
@@ -28,21 +15,38 @@ export const GEMINI_IMAGE_MODEL_ID = "gemini-2.5-flash-image";
 export const MOCK_IMAGE_MODEL_ID = "flock-mock-image-model";
 
 /*
-  Env switch that forces the mock generator server-wide (dev/CI without quota).
+  Aspect ratios accepted by the route. Each maps to a pixel size the model
+  accepts (256 to 1920 on each side).
 */
-export const MOCK_IMAGE_MODEL_ENV_VAR = "FLOCK_MOCK_IMAGE_MODEL";
-
-/*
-  Aspect ratios accepted by the route and passed through to the model —
-  exactly the set the installed google provider supports for image models.
-*/
-export const IMAGE_ASPECT_RATIOS = ["1:1", "3:4", "4:3", "9:16", "16:9"] as const;
+export const IMAGE_ASPECT_RATIOS = ["2:1", "1:1", "3:4", "4:3", "9:16", "16:9"] as const;
 
 export type ImageAspectRatio = (typeof IMAGE_ASPECT_RATIOS)[number];
 
+export const IMAGE_SIZE_BY_ASPECT_RATIO: Record<ImageAspectRatio, { width: number; height: number }> = {
+  "2:1": { width: 1200, height: 600 },
+  "1:1": { width: 1024, height: 1024 },
+  "3:4": { width: 900, height: 1200 },
+  "4:3": { width: 1200, height: 900 },
+  "9:16": { width: 720, height: 1280 },
+  "16:9": { width: 1280, height: 720 },
+};
+
 /*
-  One in-flight generation per server at a time is plenty for a single-user
-  editor; the model call itself is the latency floor (~5-15s). Keep retries
-  low so failures surface fast instead of stacking provider backoff.
+  Email hero proportions, the same default Flows uses.
 */
-export const IMAGE_GENERATION_MAX_RETRIES = 1;
+export const DEFAULT_IMAGE_ASPECT_RATIO: ImageAspectRatio = "2:1";
+
+/*
+  One press of Generate makes one to three images.
+*/
+export const MAX_IMAGES_PER_GENERATION = 3;
+
+/*
+  Reference images that ride along with the prompt (the model takes four).
+*/
+export const MAX_REFERENCE_IMAGES_PER_GENERATION = 4;
+
+/*
+  Credits per generated image: the same price as a Flows Generate image run.
+*/
+export const IMAGE_GENERATION_CREDIT_COST = FLOW_RUN_CREDIT_COST.generate;

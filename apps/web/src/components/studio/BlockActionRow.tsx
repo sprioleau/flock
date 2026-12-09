@@ -11,16 +11,19 @@ import {
   CopyIcon,
   GripVerticalIcon,
   LoaderCircleIcon,
+  SparklesIcon,
   Trash2Icon,
 } from "lucide-react";
 import type { BlockId } from "@flock/email-sdk";
 import { api } from "@convex/_generated/api";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "@/components/ui/toast";
 import { buildDuplicateBlockOperation } from "@/lib/duplicate-block";
 import { useEditorStore } from "@/lib/editor-store";
 import { collectSectionSubtree, seedNameFromSectionSubtree } from "@/lib/saved-sections";
 import { SavedSectionsManagerDialog } from "./add-blocks/SavedSectionsManagerDialog";
+import { GenerateImageField } from "./property-panel/GenerateImageField";
 
 export interface BlockActionRowProps {
   blockId: BlockId;
@@ -185,6 +188,9 @@ export function BlockActionRow({
           <GripVerticalIcon />
         </Button>
       )}
+      {block?.type === "image" && (
+        <GenerateImageToolbarButton blockId={blockId} currentSrc={block.properties.src} />
+      )}
       <Button
         variant="ghost"
         size="icon-sm"
@@ -247,5 +253,35 @@ export function BlockActionRow({
         <Trash2Icon />
       </Button>
     </div>
+  );
+}
+
+/*
+  The selected image block's Generate with AI entry: a labelled toolbar
+  button that opens the same generate controls the properties panel shows,
+  right beside the block. The popover is portalled, but React events still
+  bubble to the block shell, so they stop here: a click must not re-select
+  and a key typed into the prompt must not reach canvas shortcuts.
+*/
+function GenerateImageToolbarButton({ blockId, currentSrc }: { blockId: BlockId; currentSrc: string }) {
+  function stopPropagation(event: { stopPropagation: () => void }) {
+    event.stopPropagation();
+  }
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={stopPropagation}>
+            <SparklesIcon className="text-primary" />
+            Generate
+          </Button>
+        }
+      />
+      <PopoverContent side="bottom" align="end" className="w-80 p-0">
+        <div onClick={stopPropagation} onPointerDown={stopPropagation} onKeyDown={stopPropagation}>
+          <GenerateImageField blockId={blockId} currentSrc={currentSrc} variant="popover" />
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

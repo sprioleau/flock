@@ -75,6 +75,17 @@ export type SendTestEmailCommand = z.infer<typeof sendTestEmailCommandSchema>;
 */
 export const GENERATE_IMAGE_MAX_PROMPT_LENGTH = 2000;
 
+/*
+  Reference images for generateImage: https URLs the model looks at
+  alongside the prompt (the image model takes up to four).
+*/
+const referenceImageUrlsSchema = z
+  .array(z.string().regex(/^https:\/\/\S+$/, "Must be an https URL"))
+  .max(4)
+  .describe(
+    "Up to four https image URLs the new image should follow (subject, product or style). Omit for a prompt-only image.",
+  );
+
 export const generateImageInputSchema = z
   .strictObject({
     blockId: imageBlockIdSchema.describe(
@@ -87,17 +98,19 @@ export const generateImageInputSchema = z
       .describe(
         "Text prompt describing the image to generate (subject, style, mood). Also used to derive the block's alt text.",
       ),
+    referenceImageUrls: referenceImageUrlsSchema.optional(),
   })
   .describe(
-    "Generates an AI image from a text prompt and sets it as an existing image block's source. " +
-      "The image is generated and stored server-side; the block's src and alt then update in one operation.",
+    "Generates an AI image from a text prompt, optionally guided by up to four reference images, and sets it as an existing image block's source. " +
+      "Pass referenceImageUrls (https image URLs already in the document or library, such as the block's current src) to keep a subject, product or style. " +
+      "The image is generated and stored server-side; the block's src and alt then update in one operation. Each image costs credits.",
   );
 
 export type GenerateImageInput = z.infer<typeof generateImageInputSchema>;
 
 /*
   The generateImage command travels the data-parts channel in two states:
-  `run` produces the UNFULFILLED intent ({ blockId, prompt }); the app-side
+  `run` produces the UNFULFILLED intent ({ blockId, prompt, referenceImageUrls }); the app-side
   executor generates the image, uploads it to durable storage, and streams the
   FULFILLED command (src + alt present). The client dispatcher commits the
   fulfilled command as one updateBlockProperties operation through the normal
@@ -108,6 +121,7 @@ export const generateImageCommandSchema = z
     type: z.literal("generateImage").describe("Command discriminator."),
     blockId: imageBlockIdSchema.describe("Id of the image block receiving the generated image."),
     prompt: z.string().min(1).describe("The prompt the image was generated from."),
+    referenceImageUrls: referenceImageUrlsSchema.optional(),
     src: z
       .string()
       .min(1)
