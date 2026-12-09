@@ -40,6 +40,8 @@ export const PROGRESS_STEPS = {
   /* Library: your emails and drafts */
   "library.listing": "Looking through your emails",
   "library.duplicating": "Copying the draft",
+  /* content studio */
+  "studio.thumbnails": "Shrinking {count} images to previews",
 } as const;
 
 export type ProgressStep = keyof typeof PROGRESS_STEPS;
