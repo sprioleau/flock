@@ -1764,6 +1764,26 @@ function getIsSameSiteCanonical({
   }
 }
 
+/*
+  Every image the page offers, with no judgement about its prose. `extractPage`
+  refuses a page whose readable text is thin (a client-rendered storefront is
+  mostly images and links) and caps the list for a prompt; a caller that only
+  wants pictures, such as the brand picker, reads them directly.
+*/
+export function extractImageCandidates({
+  html,
+  finalUrl,
+}: {
+  html: string;
+  finalUrl: string;
+}): ImageCandidate[] {
+  let maskedHtml = html;
+  for (const pattern of MASKED_REGION_PATTERNS) {
+    maskedHtml = maskRegions({ html: maskedHtml, pattern });
+  }
+  return collectImageCandidates({ html, maskedHtml, finalUrl });
+}
+
 export function extractPage({
   html,
   finalUrl,

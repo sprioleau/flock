@@ -3,7 +3,7 @@ import {
   type BrandSourceImage,
 } from "@/lib/brand-kit";
 import {
-  extractPage,
+  extractImageCandidates,
   getAttribute,
   toAbsoluteHttpUrl,
 } from "@/lib/content-ingestion/extract-page";
@@ -130,13 +130,15 @@ export async function selectRepresentativeSourceImages({
   finalUrl: string;
   verifyImageUrl?: ImageUrlVerifier;
 }): Promise<BrandSourceImage[]> {
-  const extraction = extractPage({ html, finalUrl });
-  const bodyImages = extraction.isOk
-    ? await selectBodyImages({
-        candidates: extraction.scrape.imageCandidates,
-        verifyImageUrl,
-      })
-    : [];
+  /*
+    Candidates are read straight from the markup. Going through the page's
+    prose extractor would refuse a client-rendered storefront for thin text
+    and would cap the list at 12 header and menu images in document order.
+  */
+  const bodyImages = await selectBodyImages({
+    candidates: extractImageCandidates({ html, finalUrl }),
+    verifyImageUrl,
+  });
   if (bodyImages.length > 0) {
     return bodyImages;
   }

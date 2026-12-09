@@ -246,4 +246,47 @@ describe("selectRepresentativeSourceImages", () => {
 
     expect(images.map((image) => image.url)).toEqual(["https://acme.test/share.jpg"]);
   });
+  it("finds content images that sit after many header images on a long page", async () => {
+    const headerChrome = Array.from(
+      { length: 20 },
+      (_, index) => `<img src="/nav/menu-${index}.png" alt="Menu ${index}" width="24" height="24" />`,
+    ).join("\n");
+    const html = `<!doctype html><html><body>
+      <header>${headerChrome}</header>
+      <p>${PAGE_COPY.repeat(30)}</p>
+      <img src="/shoe-1.jpg" alt="Shoe one" width="900" height="900" />
+      <img src="/shoe-2.jpg" alt="Shoe two" width="900" height="900" />
+      <img src="/shoe-3.jpg" alt="Shoe three" width="900" height="900" />
+    </body></html>`;
+
+    const images = await selectRepresentativeSourceImages({
+      html,
+      finalUrl: "https://acme.test/",
+      verifyImageUrl: async () => true,
+    });
+
+    expect(images.map((image) => image.url)).toEqual([
+      "https://acme.test/shoe-1.jpg",
+      "https://acme.test/shoe-2.jpg",
+      "https://acme.test/shoe-3.jpg",
+    ]);
+  });
+  it("picks content images from a storefront page with too little prose to read", async () => {
+    const html = `<!doctype html><html><head><meta property="og:image" content="/cdn/logo-seo.jpg" /></head><body>
+      <nav><a href="/a">Shop</a><a href="/b">Sale</a></nav>
+      <img src="//cdn.acme.test/hero.jpg?width=2560" alt="" width="2560" height="1442" />
+      <img src="//cdn.acme.test/tile.jpg?width=1024" alt="" width="1024" height="1353" />
+    </body></html>`;
+
+    const images = await selectRepresentativeSourceImages({
+      html,
+      finalUrl: "https://acme.test/",
+      verifyImageUrl: async () => true,
+    });
+
+    expect(images.map((image) => image.url)).toEqual([
+      "https://cdn.acme.test/hero.jpg?width=2560",
+      "https://cdn.acme.test/tile.jpg?width=1024",
+    ]);
+  });
 });
