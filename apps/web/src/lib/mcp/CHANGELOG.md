@@ -12,6 +12,15 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.5.0 (2026-12-09)
+
+New section templates, so `create_email_drafts` accepts four more `templateId` values and `list_section_templates` lists them. Every 1.4 call still works.
+
+- `hero-overlay`: type set on a full-bleed photo under a dark scrim (caps eyebrow, display headline, one line, one CTA).
+- `headline-product`: an oversized headline, then one large product image, a short line and one CTA.
+- `letter`: a round portrait, a personal note and a signature, with no button.
+- `quote-band`: one pull quote at headline size with a tracked caps attribution.
+
 ## 1.4.0 (2026-12-09)
 
 New optional block properties that `edit_email` accepts through `updateBlockProperties` (see `get_edit_schema`). Every 1.3 call still works.

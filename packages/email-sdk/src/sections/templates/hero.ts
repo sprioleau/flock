@@ -11,9 +11,10 @@ import { defineSectionTemplate } from "../types";
 
 /*
   `hero` — one big idea above the fold: full-width image ABOVE a headline,
-  supporting line, and a single CTA button (owner decision: image-above-text,
-  no background images). Reference: react.email/components "one-product" /
-  title-cards patterns.
+  supporting line, and a single CTA button. Reference: react.email/components
+  "one-product" / title-cards patterns. This template keeps the image above
+  the text; the owner has since approved type on photos, and that variant is
+  `hero-overlay` (a background photo under a scrim with the type set on it).
 */
 
 export const heroParamsSchema = z

@@ -119,15 +119,18 @@ const THEME_OWNED_PROPERTY_KEYS = [
 ] as const;
 
 describe("the section catalog", () => {
-  it("ships the eighteen v2 templates, in composition order with variations beside their base", () => {
+  it("ships the twenty-two templates, in composition order with variations beside their base", () => {
     expect(SECTION_TEMPLATE_IDS).toEqual([
       "header",
       "header-centered",
       "hero",
       "hero-split",
+      "hero-overlay",
+      "headline-product",
       "feature-columns",
       "feature-list",
       "article",
+      "letter",
       "image-gallery",
       "cta",
       "product",
@@ -135,6 +138,7 @@ describe("the section catalog", () => {
       "code-sample",
       "testimonial",
       "testimonial-columns",
+      "quote-band",
       "stats",
       "footer",
       "footer-social",
@@ -174,8 +178,17 @@ describe.each(SECTION_TEMPLATES.map((template) => [template.id, template] as con
     it("emits only theme-native blocks: no theme-owned property overrides, no color/font marks", () => {
       const params: unknown = parseDemoParams(template, {});
       const built = template.build({ params, random: createSeededRandom() });
+      /*
+        The one structural exception: type set on a scrimmed background photo
+        sits on the photo, not on the theme's surface, so its ink is paired
+        with the scrim. Only text in a section that carries an overlay may
+        set textColor.
+      */
+      const isOnScrim = built.section.properties.backgroundOverlay !== undefined;
       for (const block of [built.section, ...built.children]) {
-        const propertyKeys = Object.keys(block.properties);
+        const propertyKeys = Object.keys(block.properties).filter(
+          (key) => !(isOnScrim && block.type === "text" && key === "textColor"),
+        );
         for (const themeOwnedKey of THEME_OWNED_PROPERTY_KEYS) {
           expect(propertyKeys).not.toContain(themeOwnedKey);
         }
@@ -223,13 +236,26 @@ describe.each(SECTION_TEMPLATES.map((template) => [template.id, template] as con
       const darkHtml = await renderToHTML(withGlobals(doc, MIDNIGHT));
       /*
         The dark render must carry ZERO of the light theme's palette and
-        vice versa — proof that no color was baked into the scaffold.
+        vice versa — proof that no color was baked into the scaffold. The
+        ink paired with a photo's scrim is structural (see above), so it is
+        the one color allowed to appear under both themes.
       */
+      const scrimInks = new Set(
+        Object.values(doc).flatMap((block) =>
+          block.type === "text" && block.properties.textColor !== undefined ? [block.properties.textColor] : [],
+        ),
+      );
       for (const lightColor of Object.values(CLASSIC_LIGHT)) {
+        if (scrimInks.has(String(lightColor))) continue;
         expect(darkHtml).not.toContain(String(lightColor));
       }
-      expect(darkHtml).toContain(MIDNIGHT.contentBackgroundColor as string);
-      expect(lightHtml).toContain(CLASSIC_LIGHT.contentBackgroundColor as string);
+      /*
+        A section painted with a photo shows the photo, not the content
+        background, so there the theme proves itself through the button.
+      */
+      const themeMarker = scrimInks.size > 0 ? "buttonBackgroundColor" : "contentBackgroundColor";
+      expect(darkHtml).toContain(MIDNIGHT[themeMarker] as string);
+      expect(lightHtml).toContain(CLASSIC_LIGHT[themeMarker] as string);
     });
   },
 );
@@ -575,6 +601,8 @@ describe("chrome the caller did not supply is left out, not invented", () => {
   it.each([
     ["hero", HERO_COPY],
     ["hero-split", HERO_COPY],
+    ["hero-overlay", HERO_COPY],
+    ["headline-product", HERO_COPY],
     ["product", { name: "No. 4 smoother", description: "A hand plane.", price: "$210" }],
     ["pricing", { planName: "Pro", price: "$29", pricePeriod: "per month", features: ["One"] }],
   ] as const)("%s: no button at all when the plan named no call to action", (templateId, copy) => {
@@ -592,6 +620,8 @@ describe("chrome the caller did not supply is left out, not invented", () => {
   it.each([
     ["hero", HERO_COPY],
     ["hero-split", HERO_COPY],
+    ["hero-overlay", HERO_COPY],
+    ["headline-product", HERO_COPY],
     ["product", { name: "No. 4 smoother", description: "A hand plane.", price: "$210" }],
     ["pricing", { planName: "Pro", price: "$29", pricePeriod: "per month", features: ["One"] }],
   ] as const)("%s: renders the button when the caller supplied both halves", (templateId, copy) => {
@@ -605,7 +635,7 @@ describe("chrome the caller did not supply is left out, not invented", () => {
     expect(JSON.stringify(button)).toContain("https://ashgrove-toolworks.example/planes");
   });
 
-  it.each(["hero", "hero-split"] as const)(
+  it.each(["hero", "hero-split", "hero-overlay", "headline-product"] as const)(
     "%s: half a call to action is still no button — a label with nowhere to go is a dead button",
     (templateId) => {
       expect(
@@ -698,6 +728,77 @@ describe("chrome the caller did not supply is left out, not invented", () => {
       expect(buildFrom(templateId, { brandName: "Wes Bos", navLinks: [] }).children).toHaveLength(1);
     },
   );
+
+  it("hero-overlay: paints the photo behind a scrim and sets tracked caps and white display type on it", () => {
+    const built = buildFrom("hero-overlay", {
+      eyebrow: "New season",
+      headline: "Made for the long way round",
+      body: "Out now.",
+      imageSrc: "https://storage.example.com/rehosted/coast.jpg",
+      ctaLabel: "Shop the collection",
+      ctaHref: "https://example.com/new",
+    });
+    expect(built.section.properties.backgroundImageUrl).toBe("https://storage.example.com/rehosted/coast.jpg");
+    expect(built.section.properties.backgroundSize).toBe("cover");
+    expect(built.section.properties.backgroundOverlay).toEqual({ color: "#000000", opacity: 0.45 });
+    const texts = built.children.flatMap((block) => (block.type === "text" ? [block] : []));
+    const [eyebrow, headline] = texts;
+    expect(JSON.stringify(eyebrow!.properties.text)).toContain("New season");
+    expect(eyebrow!.properties.textTransform).toBe("uppercase");
+    expect(eyebrow!.properties.letterSpacing).toBeGreaterThanOrEqual(2);
+    expect(headline!.properties.text.content[0]!.type).toBe("heading");
+    expect(headline!.properties.lineHeight).toBeLessThanOrEqual(1.15);
+    expect(JSON.stringify(headline!.properties.text)).toContain('"fontSize":"52px"');
+    /*
+      Every word on the photo is white over the black scrim, the pair that
+      reads both over the photo and on the scrim-colored fallback.
+    */
+    expect(texts.every((text) => text.properties.textColor === "#ffffff")).toBe(true);
+    expect(built.children.filter((block) => block.type === "button")).toHaveLength(1);
+  });
+
+  it("hero-overlay: falls back to a sized placeholder photo and shows no eyebrow or button it was not given", () => {
+    const built = buildFrom("hero-overlay", { headline: "Hello", body: "There." });
+    expect(built.section.properties.backgroundImageUrl).toBe("https://placehold.co/1200x900.png");
+    expect(built.children.some((block) => block.type === "button")).toBe(false);
+    expect(built.children.filter((block) => block.type === "text")).toHaveLength(2);
+  });
+
+  it("headline-product: the oversized headline comes before the one large product image", () => {
+    const built = buildFrom("headline-product", { headline: "The runner, rebuilt", body: "Lighter." });
+    const leaves = built.children.filter((block) => block.type !== "spacer");
+    expect(leaves.map((block) => block.type)).toEqual(["text", "image", "text"]);
+    const headline = leaves[0]!;
+    expect(headline.type === "text" && JSON.stringify(headline.properties.text)).toContain('"fontSize":"52px"');
+  });
+
+  it("letter: cuts the portrait to an arch, keeps each paragraph apart, and has no button", () => {
+    const built = buildFrom("letter", {
+      note: "First thought.\n\nSecond thought.",
+      signatureName: "Sam Park",
+      signatureRole: "Founder",
+    });
+    const portrait = built.children.find((block) => block.type === "image");
+    expect(portrait?.type === "image" && portrait.properties.shape).toBe("arch-top");
+    const texts = built.children.filter((block) => block.type === "text");
+    expect(texts.slice(0, 2).map((block) => JSON.stringify(block.properties))).toEqual([
+      expect.stringContaining("First thought."),
+      expect.stringContaining("Second thought."),
+    ]);
+    const role = texts.at(-1);
+    expect(role?.type === "text" && role.properties.textTransform).toBe("uppercase");
+    expect(built.children.some((block) => block.type === "button")).toBe(false);
+  });
+
+  it("quote-band: sets the quote at display size with tight leading over a tracked caps attribution", () => {
+    const built = buildFrom("quote-band", { quote: "Less, but better.", attribution: "Dana Wu", role: "Design lead" });
+    const [quote, attribution] = built.children.flatMap((block) => (block.type === "text" ? [block] : []));
+    expect(JSON.stringify(quote!.properties.text)).toContain('"fontSize":"34px"');
+    expect(quote!.properties.lineHeight).toBeLessThanOrEqual(1.2);
+    expect(JSON.stringify(attribution!.properties.text)).toContain("Dana Wu, Design lead");
+    expect(attribution!.properties.textTransform).toBe("uppercase");
+    expect(attribution!.properties.letterSpacing).toBeGreaterThanOrEqual(2);
+  });
 
   it("code-sample: no docs link when the caller pointed at no docs", () => {
     const built = buildFrom("code-sample", {

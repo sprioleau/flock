@@ -82,6 +82,12 @@ const SINGLE_IMAGE_TEMPLATE_CASES: readonly SingleImageTemplateCase[] = [
     placeholderSrc: "https://placehold.co/1200x675.png",
   },
   { templateId: "product", imageEnablingParams: {}, placeholderSrc: "https://placehold.co/600x600.png" },
+  {
+    templateId: "headline-product",
+    imageEnablingParams: {},
+    placeholderSrc: "https://placehold.co/1200x1000.png",
+  },
+  { templateId: "letter", imageEnablingParams: {}, placeholderSrc: "https://placehold.co/400x400.png" },
   { templateId: "header", imageEnablingParams: {}, placeholderSrc: "https://placehold.co/280x80.png" },
   {
     templateId: "header-centered",
@@ -168,8 +174,28 @@ describe("template image-gallery image sources", () => {
   });
 });
 
+describe("template hero-overlay background photo source", () => {
+  function backgroundOf(rawParams: Record<string, unknown>): string | undefined {
+    const template = templateOf("hero-overlay");
+    const params: unknown = template.paramsSchema.parse(rawParams);
+    return template.build({ params, random: createSeededRandom() }).section.properties.backgroundImageUrl;
+  }
+
+  it("paints the supplied imageSrc as the section's background photo, else a sized placeholder", () => {
+    expect(backgroundOf({ imageSrc: REHOSTED_IMAGE_URL })).toBe(REHOSTED_IMAGE_URL);
+    expect(backgroundOf({})).toBe("https://placehold.co/1200x900.png");
+  });
+
+  it("keeps imageSrc out of the model-facing schema while paramsSchema accepts it", () => {
+    const template = templateOf("hero-overlay");
+    expect(template.paramsSchema.safeParse({ imageSrc: REHOSTED_IMAGE_URL }).success).toBe(true);
+    expect(getModelFacingParamsSchema(template).safeParse({ imageSrc: REHOSTED_IMAGE_URL }).success).toBe(false);
+  });
+});
+
 const IMAGE_BEARING_TEMPLATE_IDS = [
   ...SINGLE_IMAGE_TEMPLATE_CASES.map((entry) => entry.templateId),
+  "hero-overlay",
   "image-gallery",
 ];
 

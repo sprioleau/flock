@@ -113,7 +113,12 @@ describe("every catalog template declares what real content it needs", () => {
     for (const template of SECTION_TEMPLATES) {
       const params: unknown = template.paramsSchema.parse({});
       const built = template.build({ params, random: createSeededRandom() });
-      const renderedImageCount = built.children.filter((block) => block.type === "image").length;
+      /*
+        A section painted with a background photo shows that photo too.
+      */
+      const backgroundPhotoCount = built.section.properties.backgroundImageUrl !== undefined ? 1 : 0;
+      const renderedImageCount =
+        built.children.filter((block) => block.type === "image").length + backgroundPhotoCount;
       expect(renderedImageCount).toBeGreaterThanOrEqual(template.contentRequirements.imageCount);
       if (template.contentRequirements.imageCount === 0) {
         expect(renderedImageCount).toBe(0);
