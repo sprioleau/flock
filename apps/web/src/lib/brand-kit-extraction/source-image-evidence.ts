@@ -2,7 +2,11 @@ import {
   MAX_BRAND_SOURCE_IMAGES,
   type BrandSourceImage,
 } from "@/lib/brand-kit";
-import { extractPage } from "@/lib/content-ingestion/extract-page";
+import {
+  extractPage,
+  getAttribute,
+  toAbsoluteHttpUrl,
+} from "@/lib/content-ingestion/extract-page";
 import type { ImageCandidate } from "@/lib/content-ingestion/page-scrape";
 import { isImageUrlRenderable } from "./verify-image-url";
 
@@ -20,11 +24,25 @@ function isDecorativeCandidate(candidate: ImageCandidate): boolean {
     .join(" ")
     .toLowerCase();
   const isLogoOrIcon = /(?:^|[\s/_-])(favicon|icon|logo|sprite)(?:[\s/_.-]|$)/i.test(labels);
+  /*
+    A file or query-wrapped path like "PBSKidsLogo.png" has no delimiter
+    around "logo", so the whole decoded URL path is also checked for it.
+  */
+  const hasLogoInPath = /logo/i.test(
+    (() => {
+      try {
+        const url = new URL(candidate.sourceUrl);
+        return decodeURIComponent(`${url.pathname} ${url.searchParams.get("url") ?? ""}`);
+      } catch {
+        return candidate.sourceUrl;
+      }
+    })(),
+  );
   const isSmall =
     candidate.width !== undefined &&
     candidate.height !== undefined &&
     (candidate.width < 100 || candidate.height < 100);
-  return isLogoOrIcon || isSmall;
+  return isLogoOrIcon || hasLogoInPath || isSmall;
 }
 
 function isThirdPartyMarkCandidate(candidate: ImageCandidate): boolean {
@@ -113,10 +131,26 @@ export async function selectRepresentativeSourceImages({
   verifyImageUrl?: ImageUrlVerifier;
 }): Promise<BrandSourceImage[]> {
   const extraction = extractPage({ html, finalUrl });
-  if (!extraction.isOk) {
-    return [];
+  const bodyImages = extraction.isOk
+    ? await selectBodyImages({
+        candidates: extraction.scrape.imageCandidates,
+        verifyImageUrl,
+      })
+    : [];
+  if (bodyImages.length > 0) {
+    return bodyImages;
   }
-  const rankedCandidates = extraction.scrape.imageCandidates
+  return selectShareImageFallback({ html, finalUrl, verifyImageUrl });
+}
+
+async function selectBodyImages({
+  candidates,
+  verifyImageUrl,
+}: {
+  candidates: ImageCandidate[];
+  verifyImageUrl: ImageUrlVerifier;
+}): Promise<BrandSourceImage[]> {
+  const rankedCandidates = candidates
     .filter(
       (candidate) =>
         !isDecorativeCandidate(candidate) && !isThirdPartyMarkCandidate(candidate),
@@ -136,4 +170,54 @@ export async function selectRepresentativeSourceImages({
     .filter(({ isRenderable }) => isRenderable)
     .slice(0, MAX_BRAND_SOURCE_IMAGES)
     .map(({ candidate }) => toBrandSourceImage(candidate));
+}
+
+/*
+  The page's own share image (og:image, then twitter:image), for pages whose
+  body gave nothing: client-rendered sites whose HTML has no readable content
+  (the page extractor then refuses it outright) or whose images are all chrome.
+  It passes the same logo/icon exclusion and render check as any other image.
+*/
+async function selectShareImageFallback({
+  html,
+  finalUrl,
+  verifyImageUrl,
+}: {
+  html: string;
+  finalUrl: string;
+  verifyImageUrl: ImageUrlVerifier;
+}): Promise<BrandSourceImage[]> {
+  const metaValues = new Map<string, string>();
+  for (const match of html.matchAll(/<meta\b[^>]*>/gi)) {
+    const tag = match[0];
+    const key = (
+      getAttribute({ tag, name: "property" }) ??
+      getAttribute({ tag, name: "name" }) ??
+      ""
+    ).toLowerCase();
+    const content = getAttribute({ tag, name: "content" });
+    if (content !== undefined && content.length > 0 && !metaValues.has(key)) {
+      metaValues.set(key, content);
+    }
+  }
+  for (const key of ["og:image", "og:image:url", "twitter:image"]) {
+    const url = toAbsoluteHttpUrl({ candidate: metaValues.get(key), baseUrl: finalUrl });
+    if (url === undefined) {
+      continue;
+    }
+    const candidate: ImageCandidate = {
+      id: "share-image",
+      sourceUrl: url,
+      origin: "og-image",
+      documentOrder: 0,
+      hints: [],
+    };
+    if (isDecorativeCandidate(candidate) || isThirdPartyMarkCandidate(candidate)) {
+      continue;
+    }
+    if (await verifyImageUrl(url)) {
+      return [toBrandSourceImage(candidate)];
+    }
+  }
+  return [];
 }
