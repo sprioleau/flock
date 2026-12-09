@@ -1,5 +1,5 @@
 {
-  "version": "1.2.0",
+  "version": "1.3.0",
   "tools": {
     "add_comment": "72eb798fd62d5dc1",
     "apply_image": "3caf7de5fbc07031",
@@ -15,6 +15,7 @@
     "edit_flow": "3441f37aedb01037",
     "export_email_html": "9a24b88be4502bf8",
     "generate_images": "a085898d14386d3c",
+    "get_brand_notes": "d403617166dfc42f",
     "get_edit_schema": "51436bba8542c220",
     "get_email_outline": "b44dc7929251204f",
     "get_flow": "5807569d2cd3d657",
@@ -30,6 +31,7 @@
     "list_section_templates": "b2781d24c456a1b0",
     "list_themes": "ee69388e7c18ef77",
     "list_versions": "28dc90d3dc9fa7ef",
+    "open_live_view": "d8fc1163352d4dca",
     "preview_email": "7c82465f07f8ae9d",
     "preview_version": "44820079c83ab6e5",
     "read_web_page": "3227d83b80ba9439",
@@ -42,6 +44,7 @@
     "restore_version": "cd0d9c55d6224714",
     "review_email": "5a604b15cf74fa53",
     "run_flow": "6a49b6dfeee321c7",
+    "save_brand_notes": "0d39a4048e45738a",
     "scrape_brand": "764aeaf9e02bca3b",
     "send_test_email": "a6f93827e90e66bc",
     "undo_edit": "9a24b88be4502bf8",

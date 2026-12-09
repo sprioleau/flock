@@ -249,6 +249,7 @@ const activeBrandKitValidator = v.object({
   socialLinks: v.optional(v.array(storedSocialLinkValidator)),
   colors: v.optional(v.array(brandColorValidator)),
   toneOfVoice: v.optional(toneOfVoiceValidator),
+  notes: v.optional(v.string()),
   emailDesignDoc: v.optional(emailDesignDocValidator),
   imageStyleDoc: v.optional(imageStyleDocValidator),
   revision: v.number(),
@@ -324,6 +325,7 @@ function projectBrandKitRow(row: Doc<"brandKits">): ActiveBrandKitPayload {
     ...(row.socialLinks !== undefined ? { socialLinks: row.socialLinks } : {}),
     ...(row.colors !== undefined ? { colors: row.colors } : {}),
     ...(row.toneOfVoice !== undefined ? { toneOfVoice: row.toneOfVoice } : {}),
+    ...(row.notes !== undefined ? { notes: row.notes } : {}),
     ...(row.emailDesignDoc !== undefined ? { emailDesignDoc: row.emailDesignDoc } : {}),
     ...(row.imageStyleDoc !== undefined ? { imageStyleDoc: row.imageStyleDoc } : {}),
     revision: getEffectiveRevision(row),
@@ -1156,6 +1158,43 @@ export const updateBrandToneOfVoice = mutation({
     }
     await ctx.db.patch(row._id, { toneOfVoice, updatedAtMs: Date.now() });
     return null;
+  },
+});
+
+/*
+  Free-text brand notes on one of the caller's kits (voice, banned words,
+  offer rules), capped at MAX_BRAND_NOTES_LENGTH. "replace" sets the notes
+  ("" clears them); "append" adds a new paragraph after what is there, and is
+  done here so two agents appending at once cannot lose each other's text.
+  The kit is checked against the owner, so someone else's id reads as
+  missing. Like toneOfVoice, notes render nothing, so `revision` stays put.
+*/
+export const MAX_BRAND_NOTES_LENGTH = 4000;
+
+export const updateBrandKitNotes = mutation({
+  args: {
+    sessionId: v.string(),
+    kitId: v.id("brandKits"),
+    notes: v.string(),
+    mode: v.optional(v.union(v.literal("replace"), v.literal("append"))),
+  },
+  returns: v.string(),
+  handler: async (ctx, args) => {
+    const ownerId = await resolveOwnerId(ctx, { claimedSessionId: args.sessionId });
+    const row = await requireOwnedKitRow(ctx, ownerId, args.kitId);
+    const incoming = args.notes.trim();
+    const existing = row.notes ?? "";
+    const next =
+      args.mode === "append" && existing.length > 0 && incoming.length > 0
+        ? `${existing}\n\n${incoming}`
+        : incoming;
+    if (next.length > MAX_BRAND_NOTES_LENGTH) {
+      throw new ConvexError(
+        `Brand notes can be at most ${MAX_BRAND_NOTES_LENGTH} characters and these would be ${next.length}.`,
+      );
+    }
+    await ctx.db.patch(row._id, { notes: next.length === 0 ? undefined : next, updatedAtMs: Date.now() });
+    return next;
   },
 });
 

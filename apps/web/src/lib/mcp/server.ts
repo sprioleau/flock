@@ -35,12 +35,14 @@ import { registerVersionTools } from "./tools-versions";
 import { registerLibraryTools } from "./tools-library";
 import { registerReviewTools } from "./tools-review";
 import { registerStudioTools } from "./tools-studio";
+import { registerFlockPrompts } from "./prompts";
+import { registerSessionTools } from "./tools-session";
 
 /*
   Tool areas that live in their own modules (./tools-<area>.ts). Each
   exports a RegisterTools function; add it here to serve its tools.
 */
-const TOOL_AREAS: RegisterTools[] = [registerLibraryTools, registerBrandTools, registerStudioTools, registerFlowTools, registerImportTools, registerCommentTools, registerVersionTools, registerReviewTools];
+const TOOL_AREAS: RegisterTools[] = [registerLibraryTools, registerBrandTools, registerStudioTools, registerFlowTools, registerImportTools, registerCommentTools, registerVersionTools, registerReviewTools, registerSessionTools, registerFlockPrompts];
 
 /*
   The MCP face of Flock: one McpServer per request (the 2026-07-28 spec is
@@ -59,6 +61,8 @@ const INSTRUCTIONS = [
   "then create_email_drafts with 1 to 3 genuinely different drafts, using the page's real copy.",
   "Every draft result includes a screenshot; show it to the person and offer the editor link.",
   "If the client cannot display images (for example a terminal), give the person the previewUrl and, on a Mac, offer to run `open <url>`.",
+  "At the start of a Flock session, call open_live_view after the first draft exists and offer to open it beside the chat.",
+  "Before writing copy for a brand, call get_brand_notes and follow its voice, banned words and offer rules; save_brand_notes keeps new rules for every future draft.",
   "To change a draft, call get_email_outline for block ids, then edit_email. send_test_email sends only to the signed-in person.",
 ].join(" ");
 

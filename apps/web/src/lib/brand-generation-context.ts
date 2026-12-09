@@ -14,5 +14,9 @@ export interface BrandGenerationContext {
   fonts: { heading: string; body: string };
   colors: BrandColor[];
   imageStyleDoc?: BrandImageStyleDoc;
+  /*
+    The brand's free-text notes, already sanitized by sanitizeBrandNotes.
+  */
+  notes?: string;
   assets: BrandGenerationAsset[];
 }
