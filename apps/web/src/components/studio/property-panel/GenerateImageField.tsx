@@ -1,13 +1,13 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { useConvex } from "convex/react";
 import { GENERATE_IMAGE_MAX_PROMPT_LENGTH, type BlockId } from "@flock/email-sdk";
-import { Check, ImagePlus, Loader2, Sparkles, X } from "lucide-react";
+import { Check, Loader2, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Slider } from "@/components/ui/slider";
 import {
   IMAGE_GENERATION_CREDIT_COST,
   MAX_IMAGES_PER_GENERATION,
@@ -22,7 +22,7 @@ import {
 import { useImagePreviewStore, type GeneratedImageResults } from "@/lib/image-preview-store";
 import { useEditorStore } from "@/lib/editor-store";
 import { cn } from "@/lib/utils";
-import { useUploadImageAsset } from "../library/use-upload-image-asset";
+import { ReferenceImagePicker } from "./ReferenceImagePicker";
 
 /*
   Generate with AI for the image panel: a prompt, optional reference images,
@@ -69,10 +69,7 @@ export function GenerateImageField({ blockId, currentSrc }: GenerateImageFieldPr
     the next reference) until the person removes it.
   */
   const [isCurrentImageIncluded, setIsCurrentImageIncluded] = useState(true);
-  const [uploadedReferenceUrls, setUploadedReferenceUrls] = useState<string[]>([]);
-  const [referenceError, setReferenceError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const { isUploading, uploadImageAsset } = useUploadImageAsset();
+  const [pickedReferenceUrls, setPickedReferenceUrls] = useState<string[]>([]);
   const preview = useImagePreviewStore((state) => state.previewsByBlockId[blockId]);
   const results = useImagePreviewStore((state) => state.resultsByBlockId[blockId]);
 
@@ -81,7 +78,7 @@ export function GenerateImageField({ blockId, currentSrc }: GenerateImageFieldPr
   const currentReferenceUrls = isCurrentImageIncluded && isRealImageSrc(currentSrc) ? [currentSrc] : [];
   const referenceImageUrls = [
     ...currentReferenceUrls,
-    ...uploadedReferenceUrls.filter((url) => !currentReferenceUrls.includes(url)),
+    ...pickedReferenceUrls.filter((url) => !currentReferenceUrls.includes(url)),
   ].slice(0, MAX_REFERENCE_IMAGES_PER_GENERATION);
   const hasRoomForReference = referenceImageUrls.length < MAX_REFERENCE_IMAGES_PER_GENERATION;
   const canAddCurrentImage = isRealImageSrc(currentSrc) && !isCurrentImageIncluded && hasRoomForReference;
@@ -91,16 +88,22 @@ export function GenerateImageField({ blockId, currentSrc }: GenerateImageFieldPr
     if (url === currentSrc) {
       setIsCurrentImageIncluded(false);
     }
-    setUploadedReferenceUrls((urls) => urls.filter((candidate) => candidate !== url));
+    setPickedReferenceUrls((urls) => urls.filter((candidate) => candidate !== url));
   }
 
-  async function uploadReference(file: File) {
-    setReferenceError(null);
-    try {
-      const { url } = await uploadImageAsset(file);
-      setUploadedReferenceUrls((urls) => (urls.includes(url) ? urls : [...urls, url]));
-    } catch (error) {
-      setReferenceError(error instanceof Error ? error.message : "Upload failed");
+  function addReference(url: string) {
+    if (url === currentSrc) {
+      setIsCurrentImageIncluded(true);
+      return;
+    }
+    setPickedReferenceUrls((urls) => (urls.includes(url) ? urls : [...urls, url]));
+  }
+
+  function toggleReference(url: string) {
+    if (referenceImageUrls.includes(url)) {
+      removeReference(url);
+    } else {
+      addReference(url);
     }
   }
 
@@ -175,70 +178,44 @@ export function GenerateImageField({ blockId, currentSrc }: GenerateImageFieldPr
               </button>
             </li>
           ) : null}
-          {hasRoomForReference ? (
-            <li>
-              <button
-                type="button"
-                aria-label="Upload a reference image"
-                title="Upload a reference image"
-                disabled={isGenerating || isUploading}
-                onClick={() => fileInputRef.current?.click()}
-                className="flex size-12 items-center justify-center rounded-md border border-dashed text-muted-foreground hover:border-foreground/40 hover:text-foreground"
-              >
-                {isUploading ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />}
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                hidden
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  if (file !== undefined) {
-                    void uploadReference(file);
-                  }
-                }}
-              />
-            </li>
-          ) : null}
+          <li>
+            <ReferenceImagePicker
+              selectedUrls={referenceImageUrls}
+              canAddMore={hasRoomForReference}
+              isDisabled={isGenerating}
+              onToggle={toggleReference}
+              onUploaded={addReference}
+            />
+          </li>
         </ul>
-        {referenceError !== null ? (
-          <p role="alert" className="text-xs text-destructive">
-            {referenceError}
-          </p>
-        ) : null}
       </div>
 
-      <div className="flex items-center justify-between gap-2">
+      <div className="space-y-1">
         <p id={`${fieldId}-count`} className="text-xs font-medium text-muted-foreground">
           Images
         </p>
-        <ToggleGroup
+        <Slider
+          value={imageCount}
+          min={1}
+          max={MAX_IMAGES_PER_GENERATION}
+          step={1}
+          disabled={isGenerating}
           aria-labelledby={`${fieldId}-count`}
-          variant="outline"
-          size="sm"
-          spacing={0}
-          value={[String(imageCount)]}
-          onValueChange={(groupValue: string[]) => {
-            const next = Number(groupValue[0]);
-            if (IMAGE_COUNT_OPTIONS.includes(next)) {
-              setImageCount(next);
+          aria-valuetext={imageCount === 1 ? "1 image" : `${imageCount} images`}
+          onValueChange={(next) => {
+            const value = Array.isArray(next) ? next[0] : next;
+            if (typeof value === "number") {
+              setImageCount(value);
             }
           }}
-        >
+        />
+        <div className="flex justify-between px-0.5 text-[11px] tabular-nums text-muted-foreground" aria-hidden>
           {IMAGE_COUNT_OPTIONS.map((count) => (
-            <ToggleGroupItem
-              key={count}
-              value={String(count)}
-              aria-label={count === 1 ? "1 image" : `${count} images`}
-              disabled={isGenerating}
-              className="w-9 bg-background text-xs tabular-nums aria-pressed:border-primary/70 aria-pressed:bg-primary/15 aria-pressed:text-foreground data-[pressed]:border-primary/70 data-[pressed]:bg-primary/15"
-            >
+            <span key={count} className={cn(count === imageCount && "font-medium text-foreground")}>
               {count}
-            </ToggleGroupItem>
+            </span>
           ))}
-        </ToggleGroup>
+        </div>
       </div>
 
       <div className="space-y-1">
@@ -246,7 +223,7 @@ export function GenerateImageField({ blockId, currentSrc }: GenerateImageFieldPr
           type="button"
           size="sm"
           className="w-full"
-          disabled={isGenerating || isUploading || trimmedPrompt.length === 0}
+          disabled={isGenerating || trimmedPrompt.length === 0}
           onClick={() =>
             void runGenerateImageFlow({
               blockId,
