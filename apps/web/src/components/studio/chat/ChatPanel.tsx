@@ -1,5 +1,6 @@
 "use client";
 
+import { usePublishSuggestionInbox } from "@/lib/suggestions/suggestion-inbox-store";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import {
@@ -157,9 +158,13 @@ export function ChatPanel() {
   */
   usePublishBlockSuggestion(suggestions);
   const personaAdvisors = usePersonaAdvisors();
-  const pendingRecommendationCount =
-    personaAdvisors.cards.filter((card) => card.appliedState === null).length +
-    (suggestions.visibleSuggestion !== null ? 1 : 0);
+  /*
+    Agent suggestions live on the canvas (pins) and in the toolbar inbox,
+    not in this panel (owner decision "C: Pins plus inbox"). The panel keeps
+    only their brief "Applied, Revert" rows.
+  */
+  usePublishSuggestionInbox(personaAdvisors);
+  const pendingRecommendationCount = suggestions.visibleSuggestion !== null ? 1 : 0;
   const {
     messages,
     status,

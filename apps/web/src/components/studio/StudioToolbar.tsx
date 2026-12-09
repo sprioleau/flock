@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import { BrandKitPanel } from "./brand-kit/BrandKitPanel";
 import { CommentsControl } from "./comments/CommentsControl";
+import { SuggestionInboxButton } from "./suggestions/SuggestionInboxButton";
 import { useDebugMode, useDebugModeControls } from "@/lib/debug/debug-mode";
 import { HistoryPanel } from "./history/HistoryPanel";
 import { OpInspector } from "./inspector/OpInspector";
@@ -121,6 +122,7 @@ export function StudioToolbar({
           <AgentCollaboratorsButton />
         </div>
         <CommentsControl />
+        <SuggestionInboxButton />
 
         <ToolbarGroupDivider />
 

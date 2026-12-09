@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { CheckIcon, ChevronDownIcon, MessageSquarePlusIcon, Undo2Icon } from "lucide-react";
 import type { PersonaAdvisorsController, PersonaCard } from "@/lib/personas/use-persona-advisors";
 import type { SuggestionsController } from "@/lib/suggestions/use-suggestions";
@@ -12,7 +12,6 @@ import {
   resolveSuggestionShortcut,
 } from "@/lib/suggestions/shortcuts";
 import { useIsBlockSuggestionPillMounted } from "@/lib/suggestions/suggestion-surface-store";
-import { useUiSurfaceAttentionRequest } from "@/lib/ui-surfaces";
 import { getIsEditableEventTarget } from "../shortcuts/keyboard-guards";
 import { getIsApplePlatform } from "../shortcuts/shortcut-keys";
 import { cn } from "@/lib/utils";
@@ -170,61 +169,13 @@ export function SuggestionCard({ isPanelExpanded, suggestions, personaAdvisors }
   };
 
   /*
-    "Draw the eye here", answered (lib/ui-surfaces.ts §attention channel). The
-    caller — today /demo step 2's "Show the agents' cards" — NAMES the intent
-    and this region decides what answering it means; nothing outside this file
-    reaches for these elements, and there is no synthesized click anywhere in
-    the path.
-
-    The bug being fixed is a control that did nothing observable: it expanded a
-    chat panel that was often already expanded. So answering has to be
-    unconditional, and it has three parts, none of which is redundant:
-
-    1. UNCOLLAPSE THE TRAY. It collapses independently of the panel and
-       remembers that in localStorage, so a visitor who collapsed it once would
-       get an expanded panel showing no cards — the same dead end one level
-       down. This writes through the real preference (the exact call the tray's
-       own toggle makes), because leaving it collapsed would undo the one thing
-       the press was for.
-    2. SCROLL, THEN FOCUS. `block: "nearest"` is a no-op when the region is
-       already visible and the smallest possible correction when it is not.
-       Focus then takes `preventScroll` because the scroll it would otherwise
-       do itself is the one just done deliberately, with a different alignment.
-    3. HIGHLIGHT. See the ring below — it accompanies focus rather than
-       replacing it.
+    Pending agent suggestions moved to canvas pins and the toolbar inbox
+    (owner decision "C: Pins plus inbox"); this tray keeps the rule
+    suggestion and each applied agent suggestion's brief Revert row.
   */
-  const regionRef = useRef<HTMLDivElement>(null);
-  const [highlightRequestId, setHighlightRequestId] = useState(0);
+  const appliedPersonaCards = personaAdvisors.cards.filter((card) => card.appliedState !== null);
 
-  const hasPendingAttentionFocusRef = useRef(false);
-
-  function revealForAttention(): void {
-    setIsTrayCollapsed(false);
-    hasPendingAttentionFocusRef.current = true;
-    setHighlightRequestId((previousId) => previousId + 1);
-  }
-
-  /*
-    Scroll and focus AFTER the commit, not inside the request: the caller
-    usually expands the chat panel in the same tick, and until that render
-    lands the panel body is still inert, which silently refuses focus.
-  */
-  useEffect(() => {
-    if (!hasPendingAttentionFocusRef.current) {
-      return;
-    }
-    hasPendingAttentionFocusRef.current = false;
-    const region = regionRef.current;
-    if (region === null) {
-      return;
-    }
-    region.scrollIntoView({ block: "nearest" });
-    region.focus({ preventScroll: true });
-  }, [highlightRequestId]);
-
-  useUiSurfaceAttentionRequest("suggestions", revealForAttention);
-
-  if (visibleSuggestion === null && appliedState === null && personaAdvisors.cards.length === 0) {
+  if (visibleSuggestion === null && appliedState === null && appliedPersonaCards.length === 0) {
     return null;
   }
   const tabIndex = isPanelExpanded ? 0 : -1;
@@ -233,15 +184,11 @@ export function SuggestionCard({ isPanelExpanded, suggestions, personaAdvisors }
     Every card a single click could dismiss right now (applied cards are in
     their transient revert state — not dismissible, not counted).
   */
-  const dismissiblePersonaCards = personaAdvisors.cards.filter((card) => card.appliedState === null);
-  const dismissibleCount = dismissiblePersonaCards.length + (visibleSuggestion !== null ? 1 : 0);
+  const dismissibleCount = visibleSuggestion !== null ? 1 : 0;
   const visibleCardCount =
-    personaAdvisors.cards.length + (visibleSuggestion !== null || appliedState !== null ? 1 : 0);
+    appliedPersonaCards.length + (visibleSuggestion !== null || appliedState !== null ? 1 : 0);
 
   const dismissAll = (): void => {
-    for (const card of dismissiblePersonaCards) {
-      personaAdvisors.dismissSuggestion(card.suggestion.id);
-    }
     if (visibleSuggestion !== null) {
       dismiss();
     }
@@ -249,7 +196,6 @@ export function SuggestionCard({ isPanelExpanded, suggestions, personaAdvisors }
 
   return (
     <div
-      ref={regionRef}
       /*
         Programmatically focusable, never in the tab order: this is a
         destination the app can send someone to, not a control they should
@@ -260,7 +206,6 @@ export function SuggestionCard({ isPanelExpanded, suggestions, personaAdvisors }
       tabIndex={-1}
       role="region"
       aria-label="Suggestions"
-      onBlur={() => setHighlightRequestId(0)}
       className={cn(
         "relative flex shrink-0 flex-col gap-2 border-t px-3 py-2",
         /*
@@ -273,38 +218,6 @@ export function SuggestionCard({ isPanelExpanded, suggestions, personaAdvisors }
       )}
       data-testid="suggestion-card"
     >
-      {highlightRequestId > 0 && (
-        /*
-          The loud half: a ring that appears at full strength and fades out on
-          its own over a second.
-
-          NO JS CLOCK. Keying it by the request id restarts the animation on a
-          repeat press (a class that is already applied cannot re-trigger one),
-          and `onAnimationEnd` retires the element — the timing belongs to CSS,
-          which is the same discipline the demo sequencer holds end to end. The
-          `onBlur` above is the other exit, and it is the one that matters
-          under reduced motion.
-
-          REDUCED MOTION KEEPS THE CUE. `motion-reduce:animate-none` drops the
-          fade but NOT the ring: someone who asked for less motion still gets
-          the outline, held until they move focus, rather than a cue that
-          silently does not exist for them.
-
-          It is aria-hidden and pointer-events-none on purpose — the equivalent
-          information reached assistive tech as focus, and this must never sit
-          between the visitor and the Apply button underneath it.
-        */
-        <span
-          key={highlightRequestId}
-          aria-hidden
-          onAnimationEnd={() => setHighlightRequestId(0)}
-          className={cn(
-            "pointer-events-none absolute inset-0 z-10 ring-2 ring-ring ring-inset",
-            "animate-out fade-out duration-1000 fill-mode-forwards motion-reduce:animate-none",
-          )}
-          data-testid="suggestions-attention-ring"
-        />
-      )}
       {/*
         Tray header — always present: the count (live while collapsed) and
         the collapse/expand toggle; Dismiss all only in the expanded state
@@ -350,7 +263,7 @@ export function SuggestionCard({ isPanelExpanded, suggestions, personaAdvisors }
         className="-mx-1 flex max-h-[min(18rem,36vh)] flex-col gap-2 overflow-y-auto overscroll-contain px-1 pb-1"
         data-testid="suggestions-tray"
       >
-      {personaAdvisors.cards.map((card) => (
+      {appliedPersonaCards.map((card) => (
         <PersonaFindingCard
           key={card.suggestion.id}
           card={card}
