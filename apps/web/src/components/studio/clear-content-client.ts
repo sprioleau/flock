@@ -27,31 +27,28 @@ import type { DispatchProvenance } from "@/lib/editor-store";
 */
 
 /*
-  The control itself, in the Blocks panel.
+  The item in a draft's action menu (DraftActionsMenu).
 */
-export const CLEAR_CONTENT_BUTTON_LABEL = "Clear the content";
+export const CLEAR_CONTENT_ACTION_LABEL = "Clear content";
 
+/*
+  The claim card's "Start over" item explains itself with this line.
+*/
 export const CLEAR_CONTENT_BLURB =
   "Keep this design and start the writing again from scratch.";
 
 /*
-  The confirmation step. This throws away work, so it is never one click.
+  Afterwards: the toast. There is no confirmation step; the toast's Undo puts
+  the whole clear back in one go, so the toast also says what stayed.
 */
-export const CLEAR_CONTENT_CONFIRM_TITLE = "Replace all the words with placeholders?";
+export const CLEAR_CONTENT_DONE_MESSAGE = "Content cleared";
 
-export const CLEAR_CONTENT_CONFIRM_BODY =
-  "Every heading, paragraph, button, link, code snippet and image in this email is replaced with placeholder content — so you keep the design and write it again from scratch. Your layout, your colours and your logo stay exactly as they are.";
+export const CLEAR_CONTENT_DONE_DESCRIPTION = "Layout, theme and brand stay as they are.";
 
-export const CLEAR_CONTENT_CONFIRM_ACTION = "Clear the content";
+export const CLEAR_CONTENT_UNDO_ACTION = "Undo";
 
-export const CLEAR_CONTENT_CANCEL_ACTION = "Keep my content";
-
-/*
-  Afterwards.
-*/
-export const CLEAR_CONTENT_DONE_MESSAGE = "Placeholder content is in. Start writing.";
-
-export const CLEAR_CONTENT_UNDO_ACTION = "Put my content back";
+export const CLEAR_CONTENT_UNDO_FAILED_MESSAGE =
+  "We couldn't put the content back. Restore it from History.";
 
 export const CLEAR_CONTENT_NOTHING_MESSAGE =
   "This email is already nothing but placeholders.";
@@ -121,7 +118,9 @@ export function createClearContentBatchId(newId: () => string = () => crypto.ran
 
 export interface ClearContentInput {
   store: ClearContentStore;
-  /** Groups every op of this clear. Generate with {@link createClearContentBatchId}. */
+  /*
+    Groups every op of this clear. Generate with createClearContentBatchId.
+  */
   batchId: string;
 }
 

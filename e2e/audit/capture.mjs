@@ -857,7 +857,6 @@ function buildScenarios(boot) {
     }),
   );
   scenarios.push(studio("dialog-saved-sections", async (page) => clickTestId(page, "open-saved-sections-manager")));
-  scenarios.push(studio("dialog-clear-content", async (page) => clickTestId(page, "clear-content-open")));
   scenarios.push(
     studio("dialog-brand-apply", async (page) => {
       await clickTestId(page, "theme-menu-trigger");

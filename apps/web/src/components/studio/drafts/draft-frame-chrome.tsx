@@ -8,6 +8,7 @@ import { useOptimisticRename } from "@/components/rename/use-optimistic-rename";
 import { cn } from "@/lib/utils";
 import { useConvex } from "convex/react";
 import { DraftBrandPill } from "../brand-kit/DraftBrandPill";
+import { useDraftGroupCanvasBridge } from "./draft-group-canvas-bridge";
 import { renameDraft } from "./rename-draft";
 import type { DraftListEntry } from "./use-canvas-drafts";
 
@@ -174,7 +175,9 @@ export function GenerationGlowBorder() {
   The Figma-frame-style name label above a frame. Active label is visually
   distinct and renames inline on double-click (writes `documents.name` —
   user-facing half of the §10.2 dual naming; `agentName` stays read-only in
-  the selector menu). Inactive labels activate their frame on click.
+  the selector menu). "Rename" in the draft's action menu opens the same
+  editor through the canvas bridge. Inactive labels activate their frame on
+  click.
 */
 export function DraftFrameLabel({
   draft,
@@ -194,6 +197,22 @@ export function DraftFrameLabel({
     name: draft.name,
     rename: (name) => renameDraft({ convexClient, documentId: draft._id, name }),
   });
+  /*
+    A "Rename" picked from the draft's action menu: claim the request and
+    open the editor here.
+  */
+  useEffect(
+    () =>
+      useDraftGroupCanvasBridge.subscribe((state) => {
+        if (state.renamingDraftId !== draft._id) {
+          return;
+        }
+        state.setRenamingDraftId(null);
+        setNameInput(displayName);
+        setIsRenaming(true);
+      }),
+    [draft._id, displayName],
+  );
 
   function commitRename(): void {
     setIsRenaming(false);

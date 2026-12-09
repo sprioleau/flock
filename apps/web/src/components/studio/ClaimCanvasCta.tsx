@@ -1,6 +1,6 @@
 "use client";
 
-import { EraserIcon, EyeOffIcon, MoreHorizontalIcon, Undo2Icon } from "lucide-react";
+import { EraserIcon, EyeOffIcon, MoreHorizontalIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { AccountPopover } from "@/components/auth/AccountPopover";
 import { Button } from "@/components/ui/button";
@@ -11,12 +11,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { toast } from "@/components/ui/toast";
 import { SAVE_WORK_TITLE } from "@/lib/auth/magic-link-copy";
 import { useFlockAuth } from "@/lib/auth/use-flock-auth";
 import { CanvasPill, CanvasPillText, CanvasPillTile } from "./canvas-pill/CanvasPill";
-import { useClearContent } from "./ClearContentAction";
-import { CLEAR_CONTENT_BLURB, CLEAR_CONTENT_UNDO_ACTION } from "./clear-content-client";
+import { useEditorStore } from "@/lib/editor-store";
+import { CLEAR_CONTENT_BLURB } from "./clear-content-client";
+import { useClearDraftContent } from "./use-clear-draft-content";
 import { cn } from "@/lib/utils";
 import { RETENTION_LINE, getExpiryWarning } from "@/lib/unclaimed-work";
 
@@ -31,8 +31,9 @@ import { RETENTION_LINE, getExpiryWarning } from "@/lib/unclaimed-work";
   aligned to its left edge. When the canvas is narrow it collapses to its
   status tile; the title stays as the button's accessible name.
 
-  The "⋯" menu beside it holds "Start over" (the Blocks panel's clear the
-  content, same confirmation and same one-click undo) and "Hide the save card".
+  The "⋯" menu beside it holds "Start over" (Clear content from a draft's
+  action menu, run on the active draft, with the same Undo toast) and "Hide
+  the save card".
 
   The form is the shared MagicLinkForm in the shared AccountPopover, so it
   reads "Save your work" here, in the account menus and on the login card.
@@ -49,15 +50,9 @@ const DISMISSED_KEY = "flock:claim-cta-dismissed";
 
 export function ClaimCanvasCta({ lastEditedAtMs }: { lastEditedAtMs?: number }) {
   const auth = useFlockAuth();
-  const clear = useClearContent({
-    onOutcome: ({ isCleared, message }) => {
-      if (isCleared) {
-        toast.success(message, { description: "Changed your mind? Put it back from the ⋯ menu." });
-        return;
-      }
-      toast.info(message);
-    },
-  });
+  const clearDraftContent = useClearDraftContent();
+  const activeDocumentId = useEditorStore((state) => state.documentId);
+  const isDocumentReady = useEditorStore((state) => state.isDocumentReady);
   const anchorRef = useRef<HTMLDivElement>(null);
   /*
     Read lazily: there is no sessionStorage on the server, but the card never
@@ -165,22 +160,16 @@ export function ClaimCanvasCta({ lastEditedAtMs }: { lastEditedAtMs?: number }) 
         >
           <DropdownMenuItem
             className="items-start py-2 [&_svg]:mt-0.5"
-            disabled={!clear.isDocumentReady}
-            onClick={clear.requestClear}
+            disabled={!isDocumentReady || activeDocumentId === null}
+            onClick={() => {
+              if (activeDocumentId !== null) {
+                void clearDraftContent({ documentId: activeDocumentId });
+              }
+            }}
           >
             <EraserIcon />
             <MenuItemText title="Start over" detail={CLEAR_CONTENT_BLURB} />
           </DropdownMenuItem>
-          {clear.hasUndo ? (
-            <DropdownMenuItem
-              className="items-start py-2 [&_svg]:mt-0.5"
-              disabled={clear.isRevertPending}
-              onClick={() => void clear.undoClear()}
-            >
-              <Undo2Icon />
-              <MenuItemText title={CLEAR_CONTENT_UNDO_ACTION} detail="Undo the last start over" />
-            </DropdownMenuItem>
-          ) : null}
           <DropdownMenuSeparator />
           <DropdownMenuItem className="items-start py-2 [&_svg]:mt-0.5" onClick={handleDismiss}>
             <EyeOffIcon />
@@ -188,7 +177,6 @@ export function ClaimCanvasCta({ lastEditedAtMs }: { lastEditedAtMs?: number }) 
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {clear.confirmDialog}
     </CanvasPill>
   );
 }

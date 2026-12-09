@@ -65,11 +65,13 @@ import {
   getWholeFramesZoomPercent,
   type CanvasContentBounds,
 } from "./canvas-zoom";
-import { DraftGroupMoveDraftMenu } from "./DraftGroupMoveDraftMenu";
+import { DraftActionsMenu, DraftContextMenu } from "./DraftActionsMenu";
+import { buildDraftActionsModel, getDraftContextMenuDocumentId } from "./draft-actions";
 import { DraftGroupSection } from "./DraftGroupSection";
 import { useDraftGroupCanvasBridge } from "./draft-group-canvas-bridge";
 import { UNGROUPED_DRAFT_GROUP_KEY, buildDraftGroupLayout } from "./draft-group-layout";
 import { useDraftGroupActions } from "./use-draft-group-actions";
+import { useDraftActions } from "./use-draft-actions";
 import { CanvasContextMenu } from "./CanvasContextMenu";
 import { getCanvasMenuAnchorPoint, getIsKeyboardContextMenu } from "./canvas-context-menu-anchor";
 import { createNextDraft } from "./create-next-draft";
@@ -173,6 +175,19 @@ export function DraftFramesCanvas({
   const [contextMenuPoint, setContextMenuPoint] = useState<{ x: number; y: number } | null>(
     null,
   );
+  /*
+    The right-click menu on a draft: which draft, and where it opened.
+  */
+  const [draftContextMenu, setDraftContextMenu] = useState<{
+    documentId: string;
+    point: { x: number; y: number };
+  } | null>(null);
+  const { getDraftActionHandlers, deleteDialog: draftDeleteDialog } = useDraftActions({
+    drafts: drafts ?? [],
+    activeDocumentId,
+    onActivateDraft,
+    onMoveDraft: moveDraftToGroup,
+  });
   const renamingGroupKey = useDraftGroupCanvasBridge((state) => state.renamingGroupKey);
   const setRenamingGroupKey = useDraftGroupCanvasBridge((state) => state.setRenamingGroupKey);
   /*
@@ -373,10 +388,21 @@ export function DraftFramesCanvas({
   }
 
   /*
-    The canvas menu opens only on empty canvas: a right-click on a draft, a
-    block or a control keeps the browser's own menu.
+    A right-click on a draft (its title bar or its email, but not text being
+    edited, see getDraftContextMenuDocumentId) opens that draft's action
+    menu. The canvas menu opens only on empty canvas: a right-click on a
+    control or in editable text keeps the browser's own menu.
   */
   function handleCanvasContextMenu(event: ReactMouseEvent<HTMLDivElement>): void {
+    const draftDocumentId = getDraftContextMenuDocumentId(event.target);
+    if (draftDocumentId !== null) {
+      event.preventDefault();
+      setDraftContextMenu({
+        documentId: draftDocumentId,
+        point: { x: event.clientX, y: event.clientY },
+      });
+      return;
+    }
     if (!getIsCanvasPanRegion(event.target) || getIsInteractiveCanvasTarget(event.target)) {
       return;
     }
@@ -753,6 +779,23 @@ export function DraftFramesCanvas({
     ...(draftGroups ?? []).map((group) => ({ groupId: group._id, name: group.name })),
   ];
 
+  function getDraftActionsModel(draft: DraftListEntry, groupKey: string) {
+    return buildDraftActionsModel({
+      currentGroupId: groupKey,
+      groups: moveDestinations,
+      draftCount: drafts?.length ?? 0,
+      isImported: draft.htmlImport?.sourceDocumentId !== undefined,
+    });
+  }
+
+  const contextMenuDraft =
+    draftContextMenu === null
+      ? null
+      : (drafts ?? []).find((draft) => draft._id === draftContextMenu.documentId) ?? null;
+  const contextMenuGroupKey =
+    groupRows.find((row) => row.drafts.some((draft) => draft._id === contextMenuDraft?._id))
+      ?.key ?? UNGROUPED_DRAFT_GROUP_KEY;
+
   function renderDraftFrame(draft: DraftListEntry, groupKey: string) {
     const isActive = draft._id === activeDocumentId;
     const isGenerationTarget = draft._id === generationTargetDocumentId;
@@ -764,12 +807,10 @@ export function DraftFramesCanvas({
       }
     }
     const frameActions = (
-      <DraftGroupMoveDraftMenu
-        draftId={draft._id}
+      <DraftActionsMenu
         draftName={draft.name}
-        currentGroupId={groupKey}
-        groups={moveDestinations}
-        onMoveDraft={moveDraftToGroup}
+        model={getDraftActionsModel(draft, groupKey)}
+        handlers={getDraftActionHandlers({ draft, groupKey })}
       />
     );
     if (liveEditorIds.has(draft._id)) {
@@ -943,6 +984,20 @@ export function DraftFramesCanvas({
         activeDraftName={activeDraft?.name ?? null}
         isCreateAvailable={isCreateGroupAvailable && (drafts?.length ?? 0) > 0}
       />
+
+      {contextMenuDraft !== null && draftContextMenu !== null ? (
+        <DraftContextMenu
+          point={draftContextMenu.point}
+          draftName={contextMenuDraft.name}
+          model={getDraftActionsModel(contextMenuDraft, contextMenuGroupKey)}
+          handlers={getDraftActionHandlers({
+            draft: contextMenuDraft,
+            groupKey: contextMenuGroupKey,
+          })}
+          onClose={() => setDraftContextMenu(null)}
+        />
+      ) : null}
+      {draftDeleteDialog}
 
       {/*
         The pill dock owns both bottom corners. The canvas hands it what only

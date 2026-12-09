@@ -38,7 +38,7 @@ import {
   type DraftGroupLayoutDraft,
   type DraftGroupLayoutGroup,
 } from "../drafts/draft-group-layout";
-import { getDraftGroupMoveDestinations } from "../drafts/DraftGroupMoveDraftMenu";
+import { getDraftGroupMoveDestinations } from "../drafts/draft-actions";
 import { useCanvasDrafts } from "../drafts/use-canvas-drafts";
 import { useDraftGroupActions } from "../drafts/use-draft-group-actions";
 import { BLOCK_TREE_NAV_SCOPE_ATTRIBUTE } from "../shortcuts/use-block-tree-keyboard";

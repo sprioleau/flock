@@ -13,16 +13,14 @@ import {
   clearContent,
   createClearContentBatchId,
   CLEAR_CONTENT_BATCH_PREFIX,
+  CLEAR_CONTENT_ACTION_LABEL,
   CLEAR_CONTENT_BLURB,
-  CLEAR_CONTENT_BUTTON_LABEL,
-  CLEAR_CONTENT_CANCEL_ACTION,
-  CLEAR_CONTENT_CONFIRM_ACTION,
-  CLEAR_CONTENT_CONFIRM_BODY,
-  CLEAR_CONTENT_CONFIRM_TITLE,
+  CLEAR_CONTENT_DONE_DESCRIPTION,
   CLEAR_CONTENT_DONE_MESSAGE,
   CLEAR_CONTENT_FAILED_MESSAGE,
   CLEAR_CONTENT_NOTHING_MESSAGE,
   CLEAR_CONTENT_UNDO_ACTION,
+  CLEAR_CONTENT_UNDO_FAILED_MESSAGE,
   type ClearContentStore,
 } from "./clear-content-client";
 
@@ -73,14 +71,12 @@ function createStoreStub(
 
 describe("what the user reads", () => {
   const allCopy = [
-    CLEAR_CONTENT_BUTTON_LABEL,
+    CLEAR_CONTENT_ACTION_LABEL,
     CLEAR_CONTENT_BLURB,
-    CLEAR_CONTENT_CONFIRM_TITLE,
-    CLEAR_CONTENT_CONFIRM_BODY,
-    CLEAR_CONTENT_CONFIRM_ACTION,
-    CLEAR_CONTENT_CANCEL_ACTION,
     CLEAR_CONTENT_DONE_MESSAGE,
+    CLEAR_CONTENT_DONE_DESCRIPTION,
     CLEAR_CONTENT_UNDO_ACTION,
+    CLEAR_CONTENT_UNDO_FAILED_MESSAGE,
     CLEAR_CONTENT_NOTHING_MESSAGE,
     CLEAR_CONTENT_FAILED_MESSAGE,
   ];
@@ -104,18 +100,17 @@ describe("what the user reads", () => {
     }
   });
 
-  it("says what goes and what stays before anything is dispatched", () => {
-    for (const goes of ["heading", "paragraph", "button", "link", "code snippet", "image"]) {
-      expect(CLEAR_CONTENT_CONFIRM_BODY).toContain(goes);
-    }
-    for (const stays of ["layout", "colours", "logo"]) {
-      expect(CLEAR_CONTENT_CONFIRM_BODY).toContain(stays);
+  it("tells the person what stayed, since nothing asks before the clear", () => {
+    for (const stays of ["layout", "theme", "brand"]) {
+      expect(CLEAR_CONTENT_DONE_DESCRIPTION.toLowerCase()).toContain(stays);
     }
   });
 
-  it("gives the confirmation two clearly-labelled ways out", () => {
-    expect(CLEAR_CONTENT_CONFIRM_ACTION).not.toBe(CLEAR_CONTENT_CANCEL_ACTION);
-    expect(CLEAR_CONTENT_CANCEL_ACTION.toLowerCase()).not.toBe("cancel");
+  it("follows the UI copy rules: no em-dashes and no Oxford commas", () => {
+    for (const line of allCopy) {
+      expect(line).not.toContain("\u2014");
+      expect(line).not.toMatch(/, and /);
+    }
   });
 });
 

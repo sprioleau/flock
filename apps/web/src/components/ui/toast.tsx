@@ -30,6 +30,16 @@ export interface ToastOptions {
     Auto-dismiss delay. Defaults to 4 seconds.
   */
   durationMs?: number;
+  /*
+    One button beside the message, e.g. Undo. Pressing it runs `onClick`
+    and dismisses the toast.
+  */
+  action?: ToastAction;
+}
+
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
 }
 
 interface ToastRecord {
@@ -38,6 +48,7 @@ interface ToastRecord {
   message: string;
   description?: string;
   durationMs: number;
+  action?: ToastAction;
 }
 
 const DEFAULT_TOAST_DURATION_MS = 4000;
@@ -87,6 +98,7 @@ function addToast({
     variant,
     message,
     ...(options?.description === undefined ? {} : { description: options.description }),
+    ...(options?.action === undefined ? {} : { action: options.action }),
     durationMs: options?.durationMs ?? DEFAULT_TOAST_DURATION_MS,
   };
   toastRecords = [...toastRecords, record];
@@ -211,6 +223,18 @@ function ToastItem({ record }: { record: ToastRecord }) {
           <p className="mt-0.5 text-sm leading-snug text-muted-foreground">{record.description}</p>
         )}
       </div>
+      {record.action !== undefined && (
+        <button
+          type="button"
+          onClick={() => {
+            record.action?.onClick();
+            setIsLeaving(true);
+          }}
+          className="shrink-0 cursor-pointer rounded-md border bg-background px-2.5 py-1 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {record.action.label}
+        </button>
+      )}
       <button
         type="button"
         onClick={() => setIsLeaving(true)}
