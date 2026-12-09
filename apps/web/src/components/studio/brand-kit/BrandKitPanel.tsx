@@ -18,6 +18,7 @@ import { useOptimisticRename } from "@/components/rename/use-optimistic-rename";
 import { InlineError } from "@/components/ui/async-state";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
+import { buildBrandKitReadyToastOptions } from "./brand-kit-ready-toast";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -293,12 +294,17 @@ export function BrandKitPanel({
       });
       return;
     }
-    toast.success("Brand kit ready", {
-      description: "Review it in chat or choose how to apply it to this canvas.",
-      durationMs: 7_000,
-    });
+    /*
+      No modal here: the person is usually reading the result in chat, and a
+      dialog over it blurs the card they just asked for. The toast offers
+      Apply, and each draft's "Updated brand available" pill stays as the
+      lasting way in.
+    */
+    toast.success("Brand kit ready", buildBrandKitReadyToastOptions({
+      onApply: () => setIsApplyPromptOpen(true),
+    }));
     if (canvasId !== null && sessionId !== null) {
-      void bindSessionKitToCanvas({ canvasId, sessionId }).then(() => setIsApplyPromptOpen(true));
+      void bindSessionKitToCanvas({ canvasId, sessionId });
     }
   }, [
     acknowledgeGeneration,
