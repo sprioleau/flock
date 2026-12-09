@@ -148,4 +148,102 @@ describe("selectRepresentativeSourceImages", () => {
       "https://posthog.com/static/product-tour.png",
     ]);
   });
+  it("reads lazy-loaded images whose src is only a placeholder", async () => {
+    const placeholder = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+    const html = `<!doctype html><html><body>
+      <p>${PAGE_COPY}</p>
+      <img src="${placeholder}" data-src="//cdn.acme.test/hero.jpg" alt="Hero" width="1200" height="800" />
+      <img src="${placeholder}" data-srcset="/small.jpg 400w, /large.jpg 1200w" alt="Large" width="1200" height="800" />
+    </body></html>`;
+
+    const images = await selectRepresentativeSourceImages({
+      html,
+      finalUrl: "https://acme.test/",
+      verifyImageUrl: async () => true,
+    });
+
+    expect(images.map((image) => image.url)).toEqual([
+      "https://cdn.acme.test/hero.jpg",
+      "https://acme.test/large.jpg",
+    ]);
+  });
+
+  describe("when the page has no readable body", () => {
+    const NAV_ONLY = `<ul>${Array.from({ length: 6 }, (_, i) => `<li><a href="/p${i}">Link ${i}</a></li>`).join("")}</ul>`;
+
+    it("falls back to the og:image, preferring it over twitter:image", async () => {
+      const html = `<!doctype html><html><head>
+        <meta property="og:image" content="/_next/image?url=%2Fshare.png&amp;w=675" />
+        <meta name="twitter:image" content="/twitter.png" />
+      </head><body>${NAV_ONLY}</body></html>`;
+      const verifyImageUrl = vi.fn(async () => true);
+
+      const images = await selectRepresentativeSourceImages({
+        html,
+        finalUrl: "https://kids.test/",
+        verifyImageUrl,
+      });
+
+      expect(images).toEqual([{ url: "https://kids.test/_next/image?url=%2Fshare.png&w=675" }]);
+    });
+
+    it("uses twitter:image when there is no og:image", async () => {
+      const html = `<html><head><meta name="twitter:image" content="https://kids.test/t.png" /></head><body>${NAV_ONLY}</body></html>`;
+
+      const images = await selectRepresentativeSourceImages({
+        html,
+        finalUrl: "https://kids.test/",
+        verifyImageUrl: async () => true,
+      });
+
+      expect(images.map((image) => image.url)).toEqual(["https://kids.test/t.png"]);
+    });
+
+    it("excludes a share image whose file name contains logo, even in a wrapped URL", async () => {
+      const html = `<html><head><meta property="og:image" content="/_next/image?url=%2Fimages%2FKidsLogo.png&amp;w=675" /></head><body>${NAV_ONLY}</body></html>`;
+
+      expect(
+        await selectRepresentativeSourceImages({
+          html,
+          finalUrl: "https://kids.test/",
+          verifyImageUrl: async () => true,
+        }),
+      ).toEqual([]);
+    });
+
+    it("still excludes a logo or icon share image and one that does not render", async () => {
+      const logoHtml = `<html><head><meta property="og:image" content="/assets/logo.png" /></head><body>${NAV_ONLY}</body></html>`;
+      const deadHtml = `<html><head><meta property="og:image" content="/share.png" /></head><body>${NAV_ONLY}</body></html>`;
+
+      expect(
+        await selectRepresentativeSourceImages({
+          html: logoHtml,
+          finalUrl: "https://kids.test/",
+          verifyImageUrl: async () => true,
+        }),
+      ).toEqual([]);
+      expect(
+        await selectRepresentativeSourceImages({
+          html: deadHtml,
+          finalUrl: "https://kids.test/",
+          verifyImageUrl: async () => false,
+        }),
+      ).toEqual([]);
+    });
+  });
+
+  it("falls back to the share image when every body image is filtered out", async () => {
+    const html = `<!doctype html><html><head><meta property="og:image" content="/share.jpg" /></head><body>
+      <p>${PAGE_COPY}</p>
+      <img src="/icon.png" alt="Menu icon" width="32" height="32" />
+    </body></html>`;
+
+    const images = await selectRepresentativeSourceImages({
+      html,
+      finalUrl: "https://acme.test/",
+      verifyImageUrl: async () => true,
+    });
+
+    expect(images.map((image) => image.url)).toEqual(["https://acme.test/share.jpg"]);
+  });
 });

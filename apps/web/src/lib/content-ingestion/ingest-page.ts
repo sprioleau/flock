@@ -233,15 +233,19 @@ function toPayload({
 }
 
 /*
-  Which template param carries an image address, per template. Only the seven
+  Which template param carries an image address, per template. Only the ten
   image-bearing templates appear; everything else gets no image.
 
   The gallery is the odd one out: its images are an ARRAY, so its address lives
-  on each element rather than on the params object.
+  on each element rather than on the params object. `hero-overlay` takes its
+  imageSrc like the others and paints it as the section's background photo.
 */
 const SINGLE_IMAGE_TEMPLATE_IDS = new Set([
   "hero",
   "hero-split",
+  "hero-overlay",
+  "headline-product",
+  "letter",
   "article",
   "product",
   "header",

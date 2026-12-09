@@ -12,12 +12,21 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
-## 1.5.0 (2026-12-09)
+## 1.6.0 (2026-12-09)
 
-A new section template and a change to how removals treat columns. Every 1.4 call still works.
+A new section template and a change to how removals treat columns. Every 1.5 call still works.
 
 - `create_email_drafts` and `list_section_templates`: new `image-mosaic` template, one large image on the left (60%) beside two stacked images on the right, with an optional short heading above. Params: `images` (exactly 3, alt text each) and optional `heading`.
 - Removing a column's last block (through `edit_email` or any other path) now leaves that column in place as an empty slot when its row has other columns, instead of deleting the column. A row's only column still goes with the row. Empty slots never appear in exported or sent HTML, plain text or previews.
+
+## 1.5.0 (2026-12-09)
+
+New section templates, so `create_email_drafts` accepts four more `templateId` values and `list_section_templates` lists them. Every 1.4 call still works.
+
+- `hero-overlay`: type set on a full-bleed photo under a dark scrim (caps eyebrow, display headline, one line, one CTA).
+- `headline-product`: an oversized headline, then one large product image, a short line and one CTA.
+- `letter`: a round portrait, a personal note and a signature, with no button.
+- `quote-band`: one pull quote at headline size with a tracked caps attribution.
 
 ## 1.4.0 (2026-12-09)
 

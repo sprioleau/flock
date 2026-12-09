@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type {
+  BackgroundOverlay,
   Block,
   ButtonBlock,
   CodeBlock,
@@ -10,7 +11,9 @@ import type {
   LinkBlock,
   SectionBlock,
   SpacerBlock,
+  ImageShape,
   TextBlock,
+  TextTransform,
 } from "../schema/blocks";
 import type { TextAlign } from "../schema/globals";
 import { generateBlockId, ROOT_BLOCK_ID, type BlockType, type RandomFn } from "../schema/ids";
@@ -178,7 +181,25 @@ export function resolveImageSrc({ src, width, height }: ResolveImageSrcInput): s
   Only structural knobs are expressible; theme-owned styling is not.
 */
 export type LeafSpec =
-  | { kind: "text"; text: TextDoc; textAlign?: TextAlign }
+  | {
+      kind: "text";
+      text: TextDoc;
+      textAlign?: TextAlign;
+      /*
+        Block typography: the type scale is structure, not theme (tight
+        leading on a display headline, tracked caps on an eyebrow).
+      */
+      letterSpacing?: number;
+      lineHeight?: number;
+      textTransform?: TextTransform;
+      /*
+        Theme-owned everywhere EXCEPT type set on a section's background
+        photo, where the scrim (not the theme) decides what reads. Only
+        sections composed with `setBackgroundPhoto` may use it; the catalog
+        test holds it to sections that carry a backgroundOverlay.
+      */
+      textColor?: string;
+    }
   | { kind: "button"; label: string; href: string; align?: TextAlign }
   | {
       kind: "image";
@@ -187,6 +208,10 @@ export type LeafSpec =
       width?: number;
       href?: string;
       align?: TextAlign;
+      /*
+        A one-click shape (circle, pill, arches): structural, like width.
+      */
+      shape?: ImageShape;
     }
   | { kind: "divider" }
   | {
@@ -225,6 +250,10 @@ export function buildLeafBlock({ spec, parentId, allocateId }: BuildLeafBlockInp
         properties: {
           text: spec.text,
           ...(spec.textAlign !== undefined ? { textAlign: spec.textAlign } : {}),
+          ...(spec.textColor !== undefined ? { textColor: spec.textColor } : {}),
+          ...(spec.letterSpacing !== undefined ? { letterSpacing: spec.letterSpacing } : {}),
+          ...(spec.lineHeight !== undefined ? { lineHeight: spec.lineHeight } : {}),
+          ...(spec.textTransform !== undefined ? { textTransform: spec.textTransform } : {}),
         },
       };
       return block;
@@ -255,6 +284,7 @@ export function buildLeafBlock({ spec, parentId, allocateId }: BuildLeafBlockInp
           ...(spec.width !== undefined ? { width: spec.width } : {}),
           ...(spec.href !== undefined ? { href: spec.href } : {}),
           ...(spec.align !== undefined ? { align: spec.align } : {}),
+          ...(spec.shape !== undefined ? { shape: spec.shape } : {}),
         },
       };
       return block;
@@ -334,9 +364,20 @@ export interface SectionComposer {
   */
   addColumns(columns: ColumnSpec[]): void;
   /*
+    Paint the section with a full-bleed background photo under a scrim, so
+    type can sit on the picture. The scrim is part of the structure: without
+    it, text over a photo has no guaranteed contrast.
+  */
+  setBackgroundPhoto(photo: BackgroundPhotoSpec): void;
+  /*
     Finish composing: the exact `{ section, children }` addSection payload.
   */
   finish(): SectionBuildResult;
+}
+
+export interface BackgroundPhotoSpec {
+  url: string;
+  overlay: BackgroundOverlay;
 }
 
 export function createSectionComposer(random: RandomFn = Math.random): SectionComposer {
@@ -344,6 +385,7 @@ export function createSectionComposer(random: RandomFn = Math.random): SectionCo
   const sectionId = allocateId("section");
   const childrenIds: string[] = [];
   const children: Block[] = [];
+  let sectionProperties: SectionBlock["properties"] = {};
 
   return {
     sectionId,
@@ -357,15 +399,111 @@ export function createSectionComposer(random: RandomFn = Math.random): SectionCo
       childrenIds.push(rowId);
       children.push(...blocks);
     },
+    setBackgroundPhoto: ({ url, overlay }) => {
+      sectionProperties = {
+        backgroundImageUrl: url,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+        backgroundRepeat: "no-repeat",
+        backgroundOverlay: overlay,
+      };
+    },
     finish: () => {
       const section: SectionBlock = {
         id: sectionId,
         type: "section",
         parentId: ROOT_BLOCK_ID,
         childrenIds,
-        properties: {},
+        properties: sectionProperties,
       };
       return { section, children };
     },
+  };
+}
+
+/*
+  ---------------------------------------------------------------------------
+  Display type: the editorial type scale
+  ---------------------------------------------------------------------------
+*/
+
+/*
+  The scale strong marketing email uses and a centred 32px h1 lacks: display
+  headlines 3 to 4x the 14 to 16px body, with tight leading, and eyebrows as
+  small tracked capitals rather than plain small text. Sizes are fontSize-only
+  textStyle marks (structural, like footer small print); colors and fonts stay
+  with the theme.
+*/
+export const DISPLAY_HEADLINE_FONT_SIZE = 52;
+export const DISPLAY_QUOTE_FONT_SIZE = 34;
+export const LEAD_FONT_SIZE = 16;
+export const EYEBROW_FONT_SIZE = 12;
+export const EYEBROW_LETTER_SPACING = 3;
+
+export interface TypeLeafInput {
+  content: string;
+  textAlign?: TextAlign;
+  /*
+    Only for type set on a scrimmed background photo; see LeafSpec.
+  */
+  textColor?: string;
+}
+
+/*
+  A short label in bold, tracked capitals. The stored copy keeps its case;
+  textTransform shows it as caps.
+*/
+export function eyebrowLeaf({ content, textAlign, textColor }: TypeLeafInput): LeafSpec {
+  return {
+    kind: "text",
+    text: textDocOf([
+      paragraphNode([
+        textRun(content, [{ type: "bold" }, { type: "textStyle", attrs: { fontSize: `${EYEBROW_FONT_SIZE}px` } }]),
+      ]),
+    ]),
+    letterSpacing: EYEBROW_LETTER_SPACING,
+    textTransform: "uppercase",
+    ...(textAlign !== undefined ? { textAlign } : {}),
+    ...(textColor !== undefined ? { textColor } : {}),
+  };
+}
+
+/*
+  A level-1 headline at display size with tight leading and slightly tight tracking.
+*/
+export function displayHeadlineLeaf({
+  content,
+  textAlign,
+  textColor,
+  fontSize = DISPLAY_HEADLINE_FONT_SIZE,
+}: TypeLeafInput & { fontSize?: number }): LeafSpec {
+  return {
+    kind: "text",
+    text: textDocOf([
+      headingNode({
+        level: 1,
+        content: [textRun(content, [{ type: "textStyle", attrs: { fontSize: `${fontSize}px` } }])],
+      }),
+    ]),
+    lineHeight: 1.05,
+    letterSpacing: -1,
+    ...(textAlign !== undefined ? { textAlign } : {}),
+    ...(textColor !== undefined ? { textColor } : {}),
+  };
+}
+
+/*
+  Support copy at lead size, so the display headline reads as about 3x the
+  body rather than 4x a footnote.
+*/
+export function leadLeaf({ content, textAlign, textColor }: TypeLeafInput): LeafSpec {
+  return {
+    kind: "text",
+    text: textDocOf([
+      paragraphNode([textRun(content, [{ type: "textStyle", attrs: { fontSize: `${LEAD_FONT_SIZE}px` } }])]),
+    ]),
+    lineHeight: 1.6,
+    ...(textAlign !== undefined ? { textAlign } : {}),
+    ...(textColor !== undefined ? { textColor } : {}),
   };
 }

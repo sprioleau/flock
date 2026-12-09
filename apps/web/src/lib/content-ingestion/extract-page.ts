@@ -1104,6 +1104,32 @@ function findOgImageTag(html: string): { url: string; index: number } | undefine
   return undefined;
 }
 
+/*
+  The picture URL an `<img>` points at. Lazy-loading themes ship a `data:`
+  placeholder (or nothing) in `src` and keep the real address in a
+  `data-*` attribute, so a placeholder `src` loses to those. `src` wins when
+  it is a real address, then `srcset`, then the lazy attributes.
+*/
+const LAZY_IMAGE_SRC_ATTRIBUTES = ["data-src", "data-lazy-src", "data-original"];
+const LAZY_IMAGE_SRCSET_ATTRIBUTES = ["srcset", "data-srcset", "data-lazy-srcset"];
+
+function readImgTagUrl(tag: string): string | undefined {
+  const src = getAttribute({ tag, name: "src" });
+  if (src !== undefined && src.length > 0 && !src.toLowerCase().startsWith("data:")) {
+    return src;
+  }
+  for (const name of LAZY_IMAGE_SRCSET_ATTRIBUTES) {
+    const srcset = getAttribute({ tag, name });
+    const largest = srcset === undefined ? undefined : readLargestSrcsetUrl(srcset);
+    if (largest !== undefined && !largest.toLowerCase().startsWith("data:")) return largest;
+  }
+  for (const name of LAZY_IMAGE_SRC_ATTRIBUTES) {
+    const lazySrc = getAttribute({ tag, name });
+    if (lazySrc !== undefined && lazySrc.length > 0) return lazySrc;
+  }
+  return src !== undefined && src.length > 0 ? src : undefined;
+}
+
 function collectRawImageCandidates(maskedHtml: string, html: string): RawImageCandidate[] {
   const raw: RawImageCandidate[] = [];
 
@@ -1181,14 +1207,7 @@ function collectRawImageCandidates(maskedHtml: string, html: string): RawImageCa
   */
   for (const imgMatch of maskedHtml.matchAll(/<img\b[^>]*>/gi)) {
     const tag = imgMatch[0];
-    const src = getAttribute({ tag, name: "src" });
-    const srcset = getAttribute({ tag, name: "srcset" });
-    const rawUrl =
-      src !== undefined && src.length > 0
-        ? src
-        : srcset === undefined
-          ? undefined
-          : readLargestSrcsetUrl(srcset);
+    const rawUrl = readImgTagUrl(tag);
     if (rawUrl === undefined) continue;
     const alt = getAttribute({ tag, name: "alt" });
     raw.push({

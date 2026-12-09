@@ -24,7 +24,6 @@ import {
   inksOn,
   MIN_BODY_CONTRAST,
   mixColors,
-  pickReadable,
   type DemoPalette,
   type SurfaceInks,
 } from "./palette";
@@ -32,19 +31,27 @@ import type { DemoBrandImage, DemoBrandImageRole, DemoBrandInput, DemoDraft, Dem
 
 /*
   Turns a demo brand into three visually distinct, finished-looking campaign
-  drafts for the landing canvas. Layout AND color treatment differ per draft:
+  drafts for the landing canvas. Layout AND color treatment differ per draft,
+  so no two share a skeleton:
 
-    1. "Hero launch"   LIGHT. White page, brand color as the accent only.
-                       Full-bleed hero photo, big centered headline + CTA,
-                       2-up product grid on a cream band, perks strip.
-    2. "Field journal" TINTED. Cream page, the brand's SECONDARY color for
-                       labels and a solid pull-quote band. Editorial masthead,
-                       inset feature photo, alternating image/text chapters,
-                       outlined CTA.
-    3. "Season sale"   BOLD. Secondary-color announcement strip, a solid
-                       primary-color banner with oversized type, full-bleed
-                       photo, 3-up product cards, promo-code box, and a footer
-                       inverted onto the brand's deepest color.
+    1. "Hero launch"   ONE WHITE GROUND. The headline is set on the full-bleed
+                       hero photo under a scrim, then a 2-up product grid on
+                       the same white, the CTA repeated, and a perks strip.
+    2. "Field journal" CREAM GROUND, ONE BAND. Masthead, a left-aligned
+                       display title, a studio note beside an arch- or
+                       pill-cut photo, alternating chapters, and a single
+                       deliberate band of the secondary color for a pull
+                       quote at display size.
+    3. "Season sale"   BOLD BANDS. Announcement strip, an oversized headline
+                       answered by a photo, 3-up cards on a solid brand-color
+                       band, the code at numeral size back on white, and a
+                       footer inverted onto the brand's deepest color.
+
+  Shared craft rules (pattern study, 2026-12-09): display headlines at about
+  3x the 16px body with tight leading; eyebrows in tracked caps through
+  textTransform; one action verb per draft, repeated, with secondary actions
+  as text links; and surfaces that either stay one ground or change by a
+  clear band, never a near-identical tint.
 
   Every text color is chosen against the surface it actually sits on
   (palette.inksOn), never inherited from a theme painted for another surface.
@@ -304,44 +311,6 @@ function addImage(
 }
 
 /*
-  A photograph spanning the full content width, edge to edge. With an
-  absolute URL it is painted as a `cover` background on a fixed-height band,
-  slightly taller than the photo's own aspect, so the sides are cropped a
-  touch: scraped campaign art often carries thin white bars baked into its
-  edges, and this keeps them out of frame. A relative URL (no asset origin)
-  falls back to a plain full-width image block.
-*/
-function addFullBleedPhoto(
-  { builder, context }: DraftScope,
-  { image, href, maxHeight }: { image: DemoBrandImage | undefined; href: string; maxHeight: number },
-) {
-  if (image === undefined) {
-    return;
-  }
-  const src = context.resolveAsset(image.src);
-  const width = context.contentWidth;
-  if (isSafeBackgroundImageUrl(src)) {
-    const aspect = image.width / Math.max(1, image.height);
-    const height = Math.round(Math.min(maxHeight, Math.max(260, width / (aspect * 0.88))));
-    const sectionId = builder.addSection({
-      backgroundImageUrl: src,
-      backgroundSize: "cover",
-      backgroundPosition: "center",
-      backgroundRepeat: "no-repeat",
-      innerBackgroundColor: context.palette.deep,
-      paddingTop: 0,
-      paddingBottom: 0,
-      paddingLeft: 0,
-      paddingRight: 0,
-    });
-    builder.addSpacer(sectionId, { height });
-    return;
-  }
-  const sectionId = builder.addSection({ paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 });
-  addImage({ builder, context }, { parentId: sectionId, image, width, href });
-}
-
-/*
   A photo cell: a column painted with the photo as a `cover` background over
   a fixed-height spacer, so every cell in a grid crops to the same shape
   (mixed portrait, square and wide source art lines up, and baked-in edge
@@ -459,7 +428,195 @@ function addFooter(scope: DraftScope, { inks, isInverted }: { inks: SurfaceInks;
 
 /*
   ---------------------------------------------------------------------------
-  Draft 1: Hero launch (light)
+  Display type
+  ---------------------------------------------------------------------------
+*/
+
+/*
+  The type scale the drafts share: display headlines at about 3x the 16px
+  body with tight leading, and eyebrows as small tracked capitals. Caps come
+  from textTransform, so the stored copy keeps its case and stays editable.
+*/
+const BODY_SIZE = 16;
+const EYEBROW_SIZE = 12;
+const EYEBROW_TRACKING = 3;
+const DISPLAY_LINE_HEIGHT = 1.05;
+
+type Align = "left" | "center";
+
+type TypeSpec = {
+  parentId: string;
+  text: string;
+  color: string;
+  align?: Align;
+  paddingTop?: number;
+  paddingBottom?: number;
+  paddingLeft?: number;
+  paddingRight?: number;
+};
+
+function sidePadding({ paddingTop, paddingLeft, paddingRight }: Pick<TypeSpec, "paddingTop" | "paddingLeft" | "paddingRight">) {
+  return {
+    ...(paddingTop !== undefined ? { paddingTop } : {}),
+    ...(paddingLeft !== undefined ? { paddingLeft } : {}),
+    ...(paddingRight !== undefined ? { paddingRight } : {}),
+  };
+}
+
+function addEyebrow(builder: DocumentBuilder, spec: TypeSpec) {
+  builder.addText(spec.parentId, {
+    text: textDoc(paragraph([run(spec.text, { size: EYEBROW_SIZE, isBold: true, color: spec.color })])),
+    ...(spec.align !== undefined ? { textAlign: spec.align } : {}),
+    textColor: spec.color,
+    letterSpacing: EYEBROW_TRACKING,
+    textTransform: "uppercase",
+    paddingBottom: spec.paddingBottom ?? 14,
+    ...sidePadding(spec),
+  });
+}
+
+function addDisplayHeadline(builder: DocumentBuilder, spec: TypeSpec & { size: number; font?: string; isItalic?: boolean }) {
+  builder.addText(spec.parentId, {
+    text: textDoc(
+      heading({ level: 1 }, [
+        run(spec.text, {
+          size: spec.size,
+          color: spec.color,
+          ...(spec.font !== undefined ? { font: spec.font } : {}),
+          ...(spec.isItalic === true ? { isItalic: true } : {}),
+        }),
+      ]),
+    ),
+    ...(spec.align !== undefined ? { textAlign: spec.align } : {}),
+    textColor: spec.color,
+    lineHeight: DISPLAY_LINE_HEIGHT,
+    letterSpacing: -1,
+    paddingBottom: spec.paddingBottom ?? 18,
+    ...sidePadding(spec),
+  });
+}
+
+function addBody(builder: DocumentBuilder, spec: TypeSpec & { size?: number }) {
+  builder.addText(spec.parentId, {
+    text: textDoc(paragraph([run(spec.text, { size: spec.size ?? BODY_SIZE, color: spec.color })])),
+    ...(spec.align !== undefined ? { textAlign: spec.align } : {}),
+    textColor: spec.color,
+    lineHeight: 1.6,
+    paddingBottom: spec.paddingBottom ?? 24,
+    ...sidePadding(spec),
+  });
+}
+
+/*
+  A white button for a photo or a dark band, labelled in the brand color
+  when it reads, else the brand's deepest ink.
+*/
+function reversedButton(palette: DemoPalette) {
+  const fill = "#ffffff";
+  return {
+    backgroundColor: fill,
+    textColor:
+      getContrast({ foreground: palette.primary, background: fill }) >= MIN_BODY_CONTRAST ? palette.primary : palette.deep,
+  };
+}
+
+/*
+  A band color that reads as a deliberate change of surface against the page,
+  never a near-identical tint of it: the preferred color when it stands far
+  enough off the page, otherwise the brand's deepest color.
+*/
+const MIN_BAND_CONTRAST = 1.5;
+
+function deliberateBand({ preferred, page, palette }: { preferred: string; page: string; palette: DemoPalette }): string {
+  return getContrast({ foreground: preferred, background: page }) >= MIN_BAND_CONTRAST ? preferred : palette.deep;
+}
+
+/*
+  ---------------------------------------------------------------------------
+  Type on a photo
+  ---------------------------------------------------------------------------
+*/
+
+/*
+  The scrim the overlay hero sits under: the brand's deepest color (palette
+  guarantees white reads on it at 7:1) at half strength over the photo. Where
+  a client drops background images it shows the solid scrim, so the white
+  type still reads.
+*/
+const SCRIM_OPACITY = 0.5;
+
+function addOverlayHero(
+  { builder, context }: DraftScope,
+  {
+    image,
+    eyebrow,
+    headline,
+    body,
+    cta,
+  }: { image: DemoBrandImage | undefined; eyebrow: string; headline: string; body: string; cta: { label: string; href: string } },
+) {
+  const { palette } = context;
+  const scrim = palette.deep;
+  const ink = "#ffffff";
+  const muted = mixColors({ from: ink, to: scrim, amount: 0.12 });
+  const src = image === undefined ? null : context.resolveAsset(image.src);
+  const hasBackgroundPhoto = src !== null && isSafeBackgroundImageUrl(src);
+  if (!hasBackgroundPhoto && image !== undefined) {
+    /*
+      No absolute URL to paint: the photo goes above and the type sits on
+      the solid scrim color instead.
+    */
+    const photoId = builder.addSection({ paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 });
+    addImage({ builder, context }, { parentId: photoId, image, width: context.contentWidth });
+  }
+  const sectionId = builder.addSection({
+    ...(hasBackgroundPhoto
+      ? {
+          backgroundImageUrl: src,
+          backgroundSize: "cover" as const,
+          backgroundPosition: "center" as const,
+          backgroundRepeat: "no-repeat" as const,
+          backgroundOverlay: { color: scrim, opacity: SCRIM_OPACITY },
+        }
+      : {}),
+    innerBackgroundColor: scrim,
+    paddingTop: 128,
+    paddingBottom: 120,
+    paddingLeft: 0,
+    paddingRight: 0,
+  });
+  addEyebrow(builder, { parentId: sectionId, text: eyebrow, color: ink, align: "center", paddingLeft: 48, paddingRight: 48 });
+  addDisplayHeadline(builder, {
+    parentId: sectionId,
+    text: headline,
+    size: 52,
+    color: ink,
+    align: "center",
+    paddingLeft: 48,
+    paddingRight: 48,
+  });
+  addBody(builder, {
+    parentId: sectionId,
+    text: body,
+    size: 17,
+    color: muted,
+    align: "center",
+    paddingBottom: 32,
+    paddingLeft: 72,
+    paddingRight: 72,
+  });
+  builder.addButton(sectionId, {
+    label: cta.label,
+    href: cta.href,
+    align: "center",
+    ...reversedButton(palette),
+    paddingBottom: 0,
+  });
+}
+
+/*
+  ---------------------------------------------------------------------------
+  Draft 1: Hero launch (one white ground, type on the photo)
   ---------------------------------------------------------------------------
 */
 
@@ -467,7 +624,6 @@ function buildHeroLaunch(context: DraftContext, seed: string): DemoDraft {
   const { palette } = context;
   const copy = buildHeroLaunchCopy(context.register, context.copy);
   const page = inksOn({ palette, background: palette.white });
-  const band = inksOn({ palette, background: palette.cream });
   const builder = createDocumentBuilder({
     seed,
     globals: draftGlobals({
@@ -477,6 +633,7 @@ function buildHeroLaunch(context: DraftContext, seed: string): DemoDraft {
     }),
   });
   const scope = { builder, context };
+  const launchHref = `${context.siteUrl}/new`;
 
   /*
     Header: logo left, small nav right.
@@ -508,66 +665,41 @@ function buildHeroLaunch(context: DraftContext, seed: string): DemoDraft {
     paddingBottom: 0,
   });
 
-  const [heroImage] = context.pickImages(["hero", "lifestyle"], { count: 1 });
-  addFullBleedPhoto(scope, { image: heroImage, href: context.siteUrl, maxHeight: 400 });
-
   /*
-    Headline block.
+    The headline set on the photo itself.
   */
-  const leadId = builder.addSection({
-    innerBackgroundColor: page.background,
-    paddingTop: 52,
-    paddingBottom: 56,
-    paddingLeft: 56,
-    paddingRight: 56,
-  });
-  builder.addText(leadId, {
-    text: textDoc(paragraph([run(copy.eyebrow.toUpperCase(), { size: 12, isBold: true, color: page.accent })])),
-    textAlign: "center",
-    textColor: page.accent,
-    paddingBottom: 14,
-  });
-  builder.addText(leadId, {
-    text: textDoc(heading({ level: 1 }, [run(copy.headline, { size: 40, color: page.heading })])),
-    textAlign: "center",
-    textColor: page.heading,
-    paddingBottom: 18,
-  });
-  builder.addText(leadId, {
-    text: textDoc(paragraph([run(copy.body, { size: 16, color: page.body })])),
-    textAlign: "center",
-    textColor: page.body,
-    paddingBottom: 32,
-  });
-  builder.addButton(leadId, {
-    label: copy.cta,
-    href: `${context.siteUrl}/new`,
-    align: "center",
-    ...buttonOn({ fill: palette.primary, background: page.background }),
-    paddingBottom: 0,
+  const [heroImage] = context.pickImages(["hero", "lifestyle"], { count: 1 });
+  addOverlayHero(scope, {
+    image: heroImage,
+    eyebrow: copy.eyebrow,
+    headline: copy.headline,
+    body: copy.body,
+    cta: { label: copy.cta, href: launchHref },
   });
 
   /*
-    2-up product grid on the cream band.
+    2-up product grid on the same white ground: one calm surface, with the
+    photography carrying the pace.
   */
   const availableShots = context.pickProductShots({ count: 4 });
   const gridShots = availableShots.slice(0, availableShots.length - (availableShots.length % 2));
   const gridId = builder.addSection({
-    innerBackgroundColor: band.background,
-    paddingTop: 52,
-    paddingBottom: 28,
+    innerBackgroundColor: page.background,
+    paddingTop: 64,
+    paddingBottom: 56,
     paddingLeft: 32,
     paddingRight: 32,
   });
+  addEyebrow(builder, { parentId: gridId, text: copy.gridEyebrow, color: page.accent, align: "center", paddingBottom: 12 });
   builder.addText(gridId, {
-    text: textDoc(
-      heading({ level: 2 }, [run(copy.gridTitle, { size: 28, color: band.heading })]),
-      paragraph([run(copy.gridIntro, { size: 15, color: band.body })], "center"),
-    ),
+    text: textDoc(heading({ level: 2 }, [run(copy.gridTitle, { size: 36, color: page.heading })])),
     textAlign: "center",
-    textColor: band.heading,
-    paddingBottom: 32,
+    textColor: page.heading,
+    lineHeight: 1.1,
+    letterSpacing: -0.5,
+    paddingBottom: 12,
   });
+  addBody(builder, { parentId: gridId, text: copy.gridIntro, color: page.body, align: "center", paddingBottom: 36 });
   for (let start = 0; start < gridShots.length; start += 2) {
     const pair = gridShots.slice(start, start + 2).map((shot) => ({
       shot,
@@ -583,7 +715,7 @@ function buildHeroLaunch(context: DraftContext, seed: string): DemoDraft {
         rowId: photoRow,
         image: item.shot.image,
         widthPercent: 48,
-        height: 252,
+        height: 300,
         href: item.href,
       });
     });
@@ -598,8 +730,8 @@ function buildHeroLaunch(context: DraftContext, seed: string): DemoDraft {
       }
       const columnId = builder.addColumn(nameRow, { widthPercent: 48 });
       builder.addText(columnId, {
-        text: textDoc(heading({ level: 3 }, [run(item.name, { size: 18, color: band.heading })])),
-        textColor: band.heading,
+        text: textDoc(heading({ level: 3 }, [run(item.name, { size: 18, color: page.heading })])),
+        textColor: page.heading,
         paddingTop: 16,
         paddingBottom: 6,
       });
@@ -613,34 +745,49 @@ function buildHeroLaunch(context: DraftContext, seed: string): DemoDraft {
       builder.addLink(columnId, {
         text: copy.productLink,
         href: item.href,
-        textColor: band.accent,
+        textColor: page.accent,
         fontSize: 14,
         isUnderlined: false,
-        paddingBottom: 28,
+        paddingBottom: 32,
       });
     });
   }
+  /*
+    The same action again, once the reader has seen the range.
+  */
+  builder.addButton(gridId, {
+    label: copy.cta,
+    href: launchHref,
+    align: "center",
+    ...buttonOn({ fill: palette.primary, background: page.background }),
+    paddingTop: 8,
+    paddingBottom: 0,
+  });
 
   /*
-    Perks strip.
+    Perks strip under a hairline, labels in tracked caps.
   */
   const perksId = builder.addSection({
     innerBackgroundColor: page.background,
-    paddingTop: 36,
-    paddingBottom: 12,
+    paddingTop: 8,
+    paddingBottom: 24,
     paddingLeft: 24,
     paddingRight: 24,
+  });
+  builder.addDivider(perksId, {
+    color: mixColors({ from: page.heading, to: page.background, amount: 0.85 }),
+    paddingLeft: 16,
+    paddingRight: 16,
+    paddingBottom: 32,
   });
   const perksRow = builder.addRow(perksId);
   for (const perk of copy.perks) {
     const columnId = builder.addColumn(perksRow, { widthPercent: 33, paddingLeft: 6, paddingRight: 6 });
+    addEyebrow(builder, { parentId: columnId, text: perk.title, color: page.heading, align: "center", paddingBottom: 6 });
     builder.addText(columnId, {
-      text: textDoc(
-        paragraph([run(perk.title, { size: 14, isBold: true, color: page.heading })], "center"),
-        paragraph([run(perk.detail, { size: 13, color: page.muted })], "center"),
-      ),
+      text: textDoc(paragraph([run(perk.detail, { size: 13, color: page.muted })], "center")),
       textAlign: "center",
-      textColor: page.body,
+      textColor: page.muted,
       paddingBottom: 12,
     });
   }
@@ -651,15 +798,27 @@ function buildHeroLaunch(context: DraftContext, seed: string): DemoDraft {
 
 /*
   ---------------------------------------------------------------------------
-  Draft 2: Field journal (tinted, secondary color)
+  Draft 2: Field journal (cream ground, one deliberate color band)
   ---------------------------------------------------------------------------
 */
+
+/*
+  The scene photo with the tallest shape, for a shaped cut: an arch wants a
+  portrait, and a landscape photo cut to an arch squashes into a lozenge.
+*/
+function pickTallestScene(context: DraftContext): DemoBrandImage | undefined {
+  const scenes = context.pickImages(["lifestyle", "hero"], { count: 8 });
+  return [...scenes].sort((left, right) => left.width / left.height - right.width / right.height)[0];
+}
 
 function buildFieldJournal(context: DraftContext, seed: string): DemoDraft {
   const { palette } = context;
   const copy = buildFieldJournalCopy(context.register, context.copy);
   const page = inksOn({ palette, background: palette.cream, accent: palette.secondary });
-  const quoteBand = inksOn({ palette, background: palette.secondary });
+  const quoteBand = inksOn({
+    palette,
+    background: deliberateBand({ preferred: palette.secondary, page: page.background, palette }),
+  });
   const builder = createDocumentBuilder({
     seed,
     globals: draftGlobals({
@@ -673,7 +832,7 @@ function buildFieldJournal(context: DraftContext, seed: string): DemoDraft {
   const rule = mixColors({ from: page.heading, to: page.background, amount: 0.78 });
 
   /*
-    Masthead: centered logo between two hairlines.
+    Masthead: centered logo, then the issue line in tracked caps between two hairlines.
   */
   const mastheadId = builder.addSection({
     innerBackgroundColor: page.background,
@@ -683,77 +842,87 @@ function buildFieldJournal(context: DraftContext, seed: string): DemoDraft {
     paddingRight: 40,
   });
   addLogo(scope, { parentId: mastheadId, width: 104, align: "center", inks: page });
-  builder.addDivider(mastheadId, { color: rule, paddingTop: 28, paddingBottom: 12 });
-  builder.addText(mastheadId, {
-    text: textDoc(paragraph([run(copy.issue.toUpperCase(), { size: 11, isBold: true, color: page.accent })])),
-    textAlign: "center",
-    textColor: page.accent,
-    paddingBottom: 12,
-  });
+  builder.addDivider(mastheadId, { color: rule, paddingTop: 28, paddingBottom: 14 });
+  addEyebrow(builder, { parentId: mastheadId, text: copy.issue, color: page.accent, align: "center", paddingBottom: 14 });
   builder.addDivider(mastheadId, { color: rule, paddingBottom: 0 });
 
   /*
-    Title and lede.
+    Title and lede, left aligned at display size.
   */
   const titleId = builder.addSection({
     innerBackgroundColor: page.background,
-    paddingTop: 44,
-    paddingBottom: 0,
+    paddingTop: 56,
+    paddingBottom: 8,
     paddingLeft: 48,
     paddingRight: 48,
   });
-  builder.addText(titleId, {
-    text: textDoc(heading({ level: 1 }, [run(copy.headline, { size: 42, color: page.heading })])),
-    textColor: page.heading,
-    paddingBottom: 16,
-  });
+  addEyebrow(builder, { parentId: titleId, text: copy.kicker, color: page.accent, paddingBottom: 16 });
+  addDisplayHeadline(builder, { parentId: titleId, text: copy.headline, size: 48, color: page.heading, paddingBottom: 20 });
   builder.addText(titleId, {
     text: textDoc(
-      paragraph([run(copy.lede, { size: 18, isItalic: true, color: page.muted, font: palette.headingFont })]),
+      paragraph([run(copy.lede, { size: 19, isItalic: true, color: page.muted, font: palette.headingFont })]),
     ),
     textColor: page.muted,
-    paddingBottom: 32,
+    lineHeight: 1.5,
+    paddingBottom: 40,
   });
 
   /*
-    Inset feature photograph.
+    A note from the studio with a shaped photo: a portrait is cut to an arch
+    and sits beside the note; a landscape is cut to a pill across the full
+    width above it, since a narrow pill would shrink to a sliver.
   */
-  const [featureImage] = context.pickImages(["lifestyle", "hero"], { count: 1 });
-  const featureId = builder.addSection({
+  const noteImage = pickTallestScene(context);
+  const noteId = builder.addSection({
     innerBackgroundColor: page.background,
     paddingTop: 0,
-    paddingBottom: 0,
-    paddingLeft: 32,
-    paddingRight: 32,
+    paddingBottom: 48,
+    paddingLeft: 40,
+    paddingRight: 40,
   });
-  const featureRow = builder.addRow(featureId);
-  addPhotoColumn(scope, {
-    rowId: featureRow,
-    image: featureImage,
-    widthPercent: 100,
-    height: 340,
-    href: context.siteUrl,
-  });
-
-  /*
-    Intro paragraph.
-  */
-  const introId = builder.addSection({
-    innerBackgroundColor: page.background,
-    paddingTop: 36,
-    paddingBottom: 12,
-    paddingLeft: 48,
-    paddingRight: 48,
-  });
-  builder.addText(introId, {
+  const isPortraitNote = noteImage !== undefined && noteImage.width / noteImage.height < 0.95;
+  let noteColumn = noteId;
+  if (noteImage !== undefined && isPortraitNote) {
+    const noteRow = builder.addRow(noteId);
+    const imageColumn = builder.addColumn(noteRow, { widthPercent: 44, verticalAlign: "middle" });
+    builder.addImage(imageColumn, {
+      src: context.resolveAsset(noteImage.src),
+      alt: noteImage.alt,
+      width: Math.round(((context.contentWidth - 80) * 44) / 100),
+      align: "center",
+      href: context.siteUrl,
+      shape: "arch-top",
+      paddingBottom: 0,
+    });
+    addGutterColumn(builder, { rowId: noteRow, widthPercent: 6 });
+    noteColumn = builder.addColumn(noteRow, { widthPercent: 50, verticalAlign: "middle" });
+  } else if (noteImage !== undefined) {
+    builder.addImage(noteId, {
+      src: context.resolveAsset(noteImage.src),
+      alt: noteImage.alt,
+      width: context.contentWidth - 80,
+      align: "center",
+      href: context.siteUrl,
+      shape: "pill",
+      paddingBottom: 32,
+    });
+  }
+  addEyebrow(builder, { parentId: noteColumn, text: copy.noteLabel, color: page.accent, paddingBottom: 12 });
+  builder.addText(noteColumn, {
     text: textDoc(
       paragraph([
-        run(withPeriod(context.brand.tagline), { size: 16, isBold: true, color: page.heading }),
-        run(` ${copy.intro}`, { size: 16, color: page.body }),
+        run(withPeriod(context.brand.tagline), { size: BODY_SIZE, isBold: true, color: page.heading }),
+        run(` ${copy.intro}`, { size: BODY_SIZE, color: page.body }),
       ]),
     ),
     textColor: page.body,
-    paddingBottom: 24,
+    lineHeight: 1.65,
+    paddingBottom: 14,
+  });
+  builder.addText(noteColumn, {
+    text: textDoc(paragraph([run(copy.signOff, { size: 17, isItalic: true, color: page.heading, font: palette.headingFont })])),
+    textColor: page.heading,
+    paddingBottom: 0,
   });
 
   /*
@@ -763,10 +932,11 @@ function buildFieldJournal(context: DraftContext, seed: string): DemoDraft {
   const chaptersId = builder.addSection({
     innerBackgroundColor: page.background,
     paddingTop: 16,
-    paddingBottom: 48,
+    paddingBottom: 64,
     paddingLeft: 32,
     paddingRight: 32,
   });
+  builder.addDivider(chaptersId, { color: rule, paddingLeft: 16, paddingRight: 16, paddingBottom: 48 });
   copy.chapters.forEach((chapter, index) => {
     const isImageFirst = index % 2 === 0;
     const rowId = builder.addRow(chaptersId);
@@ -774,24 +944,23 @@ function buildFieldJournal(context: DraftContext, seed: string): DemoDraft {
     function addChapterImage() {
       const shot = chapterShots[index];
       if (shot !== undefined) {
-        addPhotoColumn(scope, { rowId, image: shot.image, widthPercent: 48, height: 280, href });
+        addPhotoColumn(scope, { rowId, image: shot.image, widthPercent: 48, height: 300, href });
       }
     }
     function addChapterText() {
       const columnId = builder.addColumn(rowId, { widthPercent: 46, verticalAlign: "middle" });
+      addEyebrow(builder, { parentId: columnId, text: chapter.label, color: page.accent, paddingBottom: 10 });
       builder.addText(columnId, {
-        text: textDoc(paragraph([run(chapter.label.toUpperCase(), { size: 11, isBold: true, color: page.accent })])),
-        textColor: page.accent,
-        paddingBottom: 8,
-      });
-      builder.addText(columnId, {
-        text: textDoc(heading({ level: 2 }, [run(chapter.title, { size: 24, color: page.heading })])),
+        text: textDoc(heading({ level: 2 }, [run(chapter.title, { size: 28, color: page.heading })])),
         textColor: page.heading,
-        paddingBottom: 10,
+        lineHeight: 1.1,
+        letterSpacing: -0.5,
+        paddingBottom: 12,
       });
       builder.addText(columnId, {
         text: textDoc(paragraph([run(chapter.body, { size: 15, color: page.body })])),
         textColor: page.body,
+        lineHeight: 1.6,
         paddingBottom: 14,
       });
       builder.addLink(columnId, {
@@ -813,67 +982,53 @@ function buildFieldJournal(context: DraftContext, seed: string): DemoDraft {
       addChapterImage();
     }
     if (index < copy.chapters.length - 1) {
-      builder.addSpacer(chaptersId, { height: 40 });
+      builder.addSpacer(chaptersId, { height: 48 });
     }
   });
 
   /*
-    Pull quote on a solid band of the secondary color.
+    The one deliberate band: a pull quote at display size on the secondary color.
   */
   const quoteId = builder.addSection({
     innerBackgroundColor: quoteBand.background,
-    paddingTop: 56,
-    paddingBottom: 52,
-    paddingLeft: 64,
-    paddingRight: 64,
-  });
-  builder.addDivider(quoteId, {
-    color: quoteBand.heading,
-    thickness: 2,
-    paddingLeft: 212,
-    paddingRight: 212,
-    paddingBottom: 28,
+    paddingTop: 72,
+    paddingBottom: 68,
+    paddingLeft: 56,
+    paddingRight: 56,
   });
   builder.addText(quoteId, {
     text: textDoc(
       heading({ level: 2, align: "center" }, [
-        run(`“${copy.quote}”`, { size: 28, isItalic: true, color: quoteBand.heading, font: palette.headingFont }),
+        run(`“${copy.quote}”`, { size: 36, isItalic: true, color: quoteBand.heading, font: palette.headingFont }),
       ]),
     ),
     textAlign: "center",
     textColor: quoteBand.heading,
-    paddingBottom: 18,
+    lineHeight: 1.15,
+    letterSpacing: -0.5,
+    paddingBottom: 24,
   });
-  builder.addText(quoteId, {
-    text: textDoc(
-      paragraph([
-        run(`— ${copy.quoteAttribution}`.toUpperCase(), { size: 11, isBold: true, color: quoteBand.muted }),
-      ]),
-    ),
-    textAlign: "center",
-    textColor: quoteBand.muted,
-    paddingBottom: 0,
-  });
+  addEyebrow(builder, { parentId: quoteId, text: copy.quoteAttribution, color: quoteBand.muted, align: "center", paddingBottom: 0 });
 
   /*
     Closing call to action, outlined button.
   */
   const closingId = builder.addSection({
     innerBackgroundColor: page.background,
-    paddingTop: 52,
-    paddingBottom: 52,
+    paddingTop: 64,
+    paddingBottom: 56,
     paddingLeft: 56,
     paddingRight: 56,
   });
   builder.addText(closingId, {
-    text: textDoc(
-      heading({ level: 2, align: "center" }, [run(copy.closingTitle, { size: 26, color: page.heading })]),
-      paragraph([run(copy.closingBody, { size: 15, color: page.body })], "center"),
-    ),
+    text: textDoc(heading({ level: 2, align: "center" }, [run(copy.closingTitle, { size: 34, color: page.heading })])),
     textAlign: "center",
-    textColor: page.body,
-    paddingBottom: 26,
+    textColor: page.heading,
+    lineHeight: 1.1,
+    letterSpacing: -0.5,
+    paddingBottom: 12,
   });
+  addBody(builder, { parentId: closingId, text: copy.closingBody, color: page.body, align: "center", paddingBottom: 28 });
   builder.addButton(closingId, {
     label: copy.cta,
     href: `${context.siteUrl}/journal`,
@@ -892,7 +1047,7 @@ function buildFieldJournal(context: DraftContext, seed: string): DemoDraft {
 
 /*
   ---------------------------------------------------------------------------
-  Draft 3: Season sale (bold)
+  Draft 3: Season sale (bold color bands, headline first)
   ---------------------------------------------------------------------------
 */
 
@@ -900,18 +1055,24 @@ function buildSeasonSale(context: DraftContext, seed: string): DemoDraft {
   const { palette } = context;
   const copy = buildSeasonSaleCopy(context.register, context.copy);
   const page = inksOn({ palette, background: palette.white });
-  const strip = inksOn({ palette, background: palette.secondary });
-  const banner = inksOn({ palette, background: palette.primary });
-  const band = inksOn({ palette, background: palette.cream });
+  const strip = inksOn({
+    palette,
+    background: deliberateBand({ preferred: palette.secondary, page: palette.white, palette }),
+  });
+  const banner = inksOn({
+    palette,
+    background: deliberateBand({ preferred: palette.primary, page: palette.white, palette }),
+  });
   const footer = inksOn({ palette, background: palette.deep });
   const builder = createDocumentBuilder({
     seed,
     globals: draftGlobals({ palette, page, canvas: palette.cream }),
   });
   const scope = { builder, context };
+  const saleHref = `${context.siteUrl}/sale`;
 
   /*
-    Announcement strip in the secondary color.
+    Announcement strip in tracked caps.
   */
   const stripId = builder.addSection({
     innerBackgroundColor: strip.background,
@@ -920,12 +1081,7 @@ function buildSeasonSale(context: DraftContext, seed: string): DemoDraft {
     paddingLeft: 24,
     paddingRight: 24,
   });
-  builder.addText(stripId, {
-    text: textDoc(paragraph([run(copy.strip.toUpperCase(), { size: 11, isBold: true, color: strip.heading })])),
-    textAlign: "center",
-    textColor: strip.heading,
-    paddingBottom: 0,
-  });
+  addEyebrow(builder, { parentId: stripId, text: copy.strip, color: strip.heading, align: "center", paddingBottom: 0 });
 
   /*
     Centered logo.
@@ -933,146 +1089,158 @@ function buildSeasonSale(context: DraftContext, seed: string): DemoDraft {
   const headerId = builder.addSection({
     innerBackgroundColor: page.background,
     paddingTop: 28,
-    paddingBottom: 28,
+    paddingBottom: 8,
     paddingLeft: 32,
     paddingRight: 32,
   });
   addLogo(scope, { parentId: headerId, width: 120, align: "center", inks: page });
 
   /*
-    Solid primary banner with oversized type and a reversed button.
+    Headline first, oversized, then the photo answers it.
   */
-  const bannerId = builder.addSection({
-    innerBackgroundColor: banner.background,
-    paddingTop: 60,
-    paddingBottom: 60,
-    paddingLeft: 40,
-    paddingRight: 40,
+  const leadId = builder.addSection({
+    innerBackgroundColor: page.background,
+    paddingTop: 40,
+    paddingBottom: 56,
+    paddingLeft: 32,
+    paddingRight: 32,
   });
-  builder.addText(bannerId, {
-    text: textDoc(paragraph([run(copy.eyebrow.toUpperCase(), { size: 13, isBold: true, color: banner.heading })])),
-    textAlign: "center",
-    textColor: banner.heading,
-    paddingBottom: 10,
-  });
-  builder.addText(bannerId, {
-    text: textDoc(heading({ level: 1 }, [run(copy.headline, { size: 58, color: banner.heading })])),
-    textAlign: "center",
-    textColor: banner.heading,
-    paddingBottom: 16,
-  });
-  builder.addText(bannerId, {
-    text: textDoc(paragraph([run(copy.subhead, { size: 17, color: banner.body })])),
-    textAlign: "center",
-    textColor: banner.body,
-    paddingLeft: 24,
-    paddingRight: 24,
+  addEyebrow(builder, { parentId: leadId, text: copy.eyebrow, color: page.accent, align: "center", paddingBottom: 14 });
+  addDisplayHeadline(builder, {
+    parentId: leadId,
+    text: copy.headline,
+    size: 64,
+    color: page.heading,
+    align: "center",
     paddingBottom: 32,
   });
-  const reversedFill = banner.heading;
-  builder.addButton(bannerId, {
-    label: copy.cta,
-    href: `${context.siteUrl}/sale`,
+  const [saleImage] = context.pickImages(["lifestyle", "hero"], { count: 1, skip: 1 });
+  const leadPhotoRow = builder.addRow(leadId);
+  addPhotoColumn(scope, { rowId: leadPhotoRow, image: saleImage, widthPercent: 100, height: 340, href: saleHref });
+  addBody(builder, {
+    parentId: leadId,
+    text: copy.subhead,
+    size: 17,
+    color: page.body,
     align: "center",
-    backgroundColor: reversedFill,
-    textColor:
-      getContrast({ foreground: palette.primary, background: reversedFill }) >= MIN_BODY_CONTRAST
-        ? palette.primary
-        : pickReadable({ background: reversedFill, candidates: ["#ffffff", "#111111"] }),
+    paddingTop: 28,
+    paddingBottom: 24,
+    paddingLeft: 32,
+    paddingRight: 32,
+  });
+  builder.addButton(leadId, {
+    label: copy.cta,
+    href: saleHref,
+    align: "center",
+    ...buttonOn({ fill: palette.primary, background: page.background }),
     horizontalPadding: 40,
     verticalPadding: 17,
+    paddingTop: 0,
     paddingBottom: 0,
   });
 
-  const [saleImage] = context.pickImages(["lifestyle", "hero"], { count: 1, skip: 1 });
-  addFullBleedPhoto(scope, { image: saleImage, href: `${context.siteUrl}/sale`, maxHeight: 440 });
-
   /*
-    3-up product cards: white cards on the cream band.
+    3-up product cards on a solid band of the brand color.
   */
   const availableCardShots = context.pickProductShots({ count: 6 });
   const cardShots = availableCardShots.length >= 6 ? availableCardShots : availableCardShots.slice(0, 3);
   const cardsPerRow = Math.min(3, cardShots.length);
   const gridId = builder.addSection({
-    innerBackgroundColor: band.background,
-    paddingTop: 52,
-    paddingBottom: 12,
-    paddingLeft: 18,
-    paddingRight: 18,
+    innerBackgroundColor: banner.background,
+    paddingTop: 56,
+    paddingBottom: 32,
+    paddingLeft: 24,
+    paddingRight: 24,
   });
   builder.addText(gridId, {
-    text: textDoc(heading({ level: 2 }, [run(copy.gridTitle, { size: 28, color: band.heading })])),
+    text: textDoc(heading({ level: 2 }, [run(copy.gridTitle, { size: 36, color: banner.heading })])),
     textAlign: "center",
-    textColor: band.heading,
-    paddingBottom: 28,
+    textColor: banner.heading,
+    lineHeight: 1.1,
+    letterSpacing: -0.5,
+    paddingBottom: 32,
   });
-  const cardWidths = cardsPerRow === 3 ? [33, 34, 33] : cardsPerRow === 2 ? [50, 50] : [100];
+  const cardWidths = cardsPerRow === 3 ? [31, 3.5, 31, 3.5, 31] : cardsPerRow === 2 ? [48, 4, 48] : [100];
   for (let start = 0; start < cardShots.length; start += cardsPerRow) {
-    const trio = cardShots.slice(start, start + cardsPerRow).map((shot, offset) => {
-      const index = start + offset;
-      return { index, shot, name: shot.name, href: productHref(context, shot.name), widthPercent: cardWidths[offset] };
-    });
-    /*
-      A seamless photo strip over a white caption panel: every photo crops to
-      the same height whatever its source shape.
-    */
-    const photoRow = builder.addRow(gridId);
-    for (const item of trio) {
-      addPhotoColumn(scope, {
-        rowId: photoRow,
-        image: item.shot.image,
-        widthPercent: item.widthPercent,
-        height: 188,
-        href: item.href,
+    const trio = cardShots.slice(start, start + cardsPerRow).map((shot, offset) => ({
+      index: start + offset,
+      shot,
+      name: shot.name,
+      href: productHref(context, shot.name),
+    }));
+    type CardCell = { item: (typeof trio)[number]; rowId: string; widthPercent: number };
+    function addCardRow(addCell: (cell: CardCell) => void) {
+      const rowId = builder.addRow(gridId);
+      trio.forEach((item, position) => {
+        if (position > 0) {
+          addGutterColumn(builder, { rowId, widthPercent: cardWidths[position * 2 - 1] });
+        }
+        addCell({ item, rowId, widthPercent: cardWidths[position * 2] });
       });
     }
-    const captionRow = builder.addRow(gridId, { backgroundColor: page.background });
-    for (const item of trio) {
-      const columnId = builder.addColumn(captionRow, {
-        widthPercent: item.widthPercent,
-        backgroundColor: page.background,
+    addCardRow(({ item, rowId, widthPercent }) =>
+      addPhotoColumn(scope, { rowId, image: item.shot.image, widthPercent, height: 200, href: item.href }),
+    );
+    addCardRow(({ item, rowId, widthPercent }) => {
+      const columnId = builder.addColumn(rowId, { widthPercent });
+      addEyebrow(builder, {
+        parentId: columnId,
+        text: copy.cardBadges[item.index],
+        color: banner.heading,
+        paddingTop: 16,
+        paddingBottom: 6,
       });
       builder.addText(columnId, {
-        text: textDoc(
-          paragraph([
-            run(copy.cardBadges[item.index].toUpperCase(), { size: 11, isBold: true, color: page.accent }),
-          ]),
-          heading({ level: 3 }, [run(item.name, { size: 16, color: page.heading })]),
-          paragraph([run(copy.cardLink, { size: 13, isBold: true, color: page.heading, href: item.href })]),
-        ),
-        textColor: page.body,
-        paddingTop: 18,
-        paddingBottom: 20,
-        paddingLeft: 16,
-        paddingRight: 12,
+        text: textDoc(heading({ level: 3 }, [run(item.name, { size: 16, color: banner.heading })])),
+        textColor: banner.heading,
+        paddingTop: 0,
+        paddingBottom: 8,
       });
-    }
-    builder.addSpacer(gridId, { height: 18 });
+      builder.addLink(columnId, {
+        text: copy.cardLink,
+        href: item.href,
+        textColor: banner.heading,
+        fontSize: 13,
+        isUnderlined: true,
+        paddingBottom: 0,
+      });
+    });
+    builder.addSpacer(gridId, { height: 28 });
   }
 
   /*
-    Promo code box.
+    The code, back on white, at numeral size, and the same action once more.
   */
   const codeId = builder.addSection({
-    innerBackgroundColor: band.background,
-    paddingTop: 18,
-    paddingBottom: 52,
-    paddingLeft: 25,
-    paddingRight: 25,
+    innerBackgroundColor: page.background,
+    paddingTop: 56,
+    paddingBottom: 60,
+    paddingLeft: 40,
+    paddingRight: 40,
+  });
+  addEyebrow(builder, { parentId: codeId, text: copy.codeIntro, color: page.heading, align: "center", paddingBottom: 10 });
+  builder.addText(codeId, {
+    text: textDoc(heading({ level: 2, align: "center" }, [run(copy.code, { size: 48, color: page.accent })])),
+    textAlign: "center",
+    textColor: page.accent,
+    lineHeight: 1.05,
+    letterSpacing: 4,
+    paddingBottom: 10,
   });
   builder.addText(codeId, {
-    text: textDoc(
-      paragraph([run(copy.codeIntro, { size: 14, color: page.body })], "center"),
-      heading({ level: 2, align: "center" }, [run(copy.code, { size: 34, color: page.accent })]),
-      paragraph([run(copy.codeFinePrint, { size: 12, color: page.muted })], "center"),
-    ),
+    text: textDoc(paragraph([run(copy.codeFinePrint, { size: 13, color: page.muted })], "center")),
     textAlign: "center",
-    textColor: page.body,
-    backgroundColor: page.background,
-    paddingTop: 28,
-    paddingBottom: 26,
-    paddingLeft: 24,
-    paddingRight: 24,
+    textColor: page.muted,
+    paddingBottom: 28,
+  });
+  builder.addButton(codeId, {
+    label: copy.cta,
+    href: saleHref,
+    align: "center",
+    ...buttonOn({ fill: palette.primary, background: page.background }),
+    horizontalPadding: 40,
+    verticalPadding: 17,
+    paddingBottom: 0,
   });
 
   addFooter(scope, { inks: footer, isInverted: true });

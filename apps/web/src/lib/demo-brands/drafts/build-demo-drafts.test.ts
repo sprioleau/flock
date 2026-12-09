@@ -158,6 +158,70 @@ function photoSourcesOf(doc: EmailDocument): string[] {
   });
 }
 
+/*
+  Font sizes of a text block's runs, with the heading default for unsized runs.
+*/
+function runSizesOf(block: Block): number[] {
+  if (block.type !== "text") {
+    return [];
+  }
+  return block.properties.text.content.flatMap((node) =>
+    (node.content ?? []).flatMap((inline) => {
+      if (inline.type !== "text") {
+        return [];
+      }
+      const style = inline.marks?.find((mark) => mark.type === "textStyle");
+      return [style?.type === "textStyle" && style.attrs.fontSize !== undefined ? parseInt(style.attrs.fontSize, 10) : 32];
+    }),
+  );
+}
+
+/*
+  The section a block belongs to.
+*/
+function sectionOf(doc: EmailDocument, block: Block): string | undefined {
+  let current: Block | undefined = block;
+  while (current !== undefined && current.parentId !== null && current.parentId !== "root") {
+    current = doc[current.parentId];
+  }
+  return current?.type === "section" ? current.id : undefined;
+}
+
+/*
+  Every action the reader can take: button labels, link blocks and linked
+  text. Chrome is left out: the footer's legal links and the masthead's
+  navigation (any section carrying the logo).
+*/
+function actionLabelsOf(doc: EmailDocument): string[] {
+  const sectionIds = sectionIdsOf(doc);
+  const footerId = sectionIds[sectionIds.length - 1];
+  const chromeIds = new Set([
+    footerId,
+    ...Object.values(doc).flatMap((block) =>
+      block.type === "image" && block.properties.role === "logo" ? [sectionOf(doc, block)] : [],
+    ),
+  ]);
+  return Object.values(doc).flatMap((block) => {
+    if (chromeIds.has(sectionOf(doc, block))) {
+      return [];
+    }
+    if (block.type === "button") {
+      return [block.properties.label];
+    }
+    if (block.type === "link") {
+      return [block.properties.text];
+    }
+    if (block.type === "text") {
+      return block.properties.text.content.flatMap((node) =>
+        (node.content ?? []).flatMap((inline) =>
+          inline.type === "text" && inline.marks?.some((mark) => mark.type === "link") === true ? [inline.text] : [],
+        ),
+      );
+    }
+    return [];
+  });
+}
+
 describe("buildDemoDrafts", () => {
   for (const brand of buildAllBrands()) {
     describe(brand.name, () => {
@@ -320,6 +384,128 @@ describe("buildDemoDrafts", () => {
       it("gives each draft a structurally different layout", () => {
         const structures = drafts.map((draft) => structureOf(draft.doc));
         expect(new Set(structures).size).toBe(3);
+      });
+
+      it("opens the launch draft with type set on the photo, readable over its scrim", () => {
+        const doc = drafts[0].doc;
+        const hero = doc[doc.root.childrenIds[1]];
+        expect(hero?.type).toBe("section");
+        if (hero?.type !== "section") {
+          return;
+        }
+        expect(hero.properties.backgroundImageUrl).toBeDefined();
+        const overlay = hero.properties.backgroundOverlay;
+        expect(overlay).toBeDefined();
+        if (overlay === undefined) {
+          return;
+        }
+        /*
+          The scrim is strong enough to quiet the photo, and every word on it
+          reads on the solid scrim color clients fall back to.
+        */
+        expect(overlay.opacity).toBeGreaterThanOrEqual(0.4);
+        const texts = hero.childrenIds.map((id) => doc[id]).filter((block) => block.type === "text");
+        expect(texts.length).toBeGreaterThanOrEqual(3);
+        for (const text of texts) {
+          for (const textRun of coloredRunsOf(doc, text)) {
+            expect(contrastOf(textRun.color, overlay.color), textRun.text).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+        const [eyebrow] = texts;
+        expect(eyebrow?.type === "text" && eyebrow.properties.textTransform).toBe("uppercase");
+        expect(eyebrow?.type === "text" && (eyebrow.properties.letterSpacing ?? 0)).toBeGreaterThanOrEqual(2);
+      });
+
+      it("sets every draft's headline at display scale with tight leading", () => {
+        for (const draft of drafts) {
+          const headlines = blocksOfType(draft.doc, "text").flatMap((block) =>
+            block.type === "text" && block.properties.text.content.some((node) => node.type === "heading" && node.attrs.level === 1)
+              ? [block]
+              : [],
+          );
+          expect(headlines, draft.name).toHaveLength(1);
+          const [headline] = headlines;
+          if (headline?.type !== "text") {
+            return;
+          }
+          const size = Math.max(...runSizesOf(headline));
+          /*
+            About 3x the 16px body.
+          */
+          expect(size, draft.name).toBeGreaterThanOrEqual(48);
+          expect(headline.properties.lineHeight ?? 1.3, draft.name).toBeLessThanOrEqual(1.15);
+        }
+      });
+
+      it("sets small labels as tracked caps, never as copy typed in capitals", () => {
+        for (const draft of drafts) {
+          const eyebrows = blocksOfType(draft.doc, "text").filter(
+            (block) => block.type === "text" && block.properties.textTransform === "uppercase",
+          );
+          expect(eyebrows.length, draft.name).toBeGreaterThanOrEqual(2);
+          for (const block of eyebrows) {
+            expect(block.type === "text" && (block.properties.letterSpacing ?? 0), draft.name).toBeGreaterThanOrEqual(2);
+          }
+          for (const block of blocksOfType(draft.doc, "text")) {
+            if (block.type !== "text" || block.properties.textTransform === "uppercase") {
+              continue;
+            }
+            for (const node of block.properties.text.content) {
+              for (const inline of node.content ?? []) {
+                if (inline.type !== "text" || !/[a-z]/i.test(inline.text) || inline.text.trim().split(/\s+/).length < 2) {
+                  continue;
+                }
+                expect(inline.text, `${draft.name}: hand-capitalized label`).not.toBe(inline.text.toUpperCase());
+              }
+            }
+          }
+        }
+      });
+
+      it("repeats one action verb across each draft's buttons and links", () => {
+        for (const draft of drafts) {
+          const actions = actionLabelsOf(draft.doc);
+          expect(actions.length, draft.name).toBeGreaterThanOrEqual(2);
+          const verbs = new Set(actions.map((label) => label.trim().split(/\s+/)[0]?.toLowerCase()));
+          expect([...verbs], `${draft.name}: ${actions.join(" | ")}`).toHaveLength(1);
+        }
+      });
+
+      it("keeps one ground or changes it by a clear band, never a near-identical tint", () => {
+        for (const draft of drafts) {
+          const surfaces = sectionIdsOf(draft.doc).map((sectionId) => {
+            const section = draft.doc[sectionId];
+            if (section?.type !== "section") {
+              return undefined;
+            }
+            return section.properties.backgroundOverlay?.color ?? section.properties.innerBackgroundColor;
+          });
+          surfaces.forEach((surface, index) => {
+            const previous = surfaces[index - 1];
+            if (index === 0 || surface === undefined || previous === undefined || surface === previous) {
+              return;
+            }
+            expect(contrastOf(surface, previous), `${draft.name}: ${previous} then ${surface}`).toBeGreaterThanOrEqual(1.4);
+          });
+        }
+      });
+
+      it("never stacks two sections with the same layout signature", () => {
+        for (const draft of drafts) {
+          const signatures = structureOf(draft.doc).split("|");
+          signatures.forEach((signature, index) => {
+            expect(signature, `${draft.name} section ${index}`).not.toBe(signatures[index - 1]);
+          });
+        }
+      });
+
+      it("cuts at least one photo to a shape", () => {
+        const shapes = drafts.flatMap((draft) =>
+          blocksOfType(draft.doc, "image").flatMap((block) =>
+            block.type === "image" && block.properties.shape !== undefined ? [block.properties.shape] : [],
+          ),
+        );
+        expect(shapes.length).toBeGreaterThan(0);
       });
 
       it("is deterministic for the same brand", () => {

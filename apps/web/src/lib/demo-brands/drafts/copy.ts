@@ -45,15 +45,19 @@ export function buildHeroLaunchCopy(register: VoiceRegister, context: CopyContex
   const lead = product(context, 0);
   return {
     nav: ["Shop", "New in", "Stories"],
-    eyebrow: { lively: "Just landed", refined: "Introducing", warm: "New this season" }[register],
+    eyebrow: { lively: "Just landed", refined: "The new season", warm: "New this season" }[register],
     headline: context.tagline,
     body: {
       lively: `${lead} just dropped and we can't stop talking about it. Get in early, before everyone else catches on.`,
       refined: `Introducing ${lead}. Considered in every detail and made to be lived with for years, it anchors our new collection.`,
       warm: `Meet ${lead}, our newest arrival, made with the same care that goes into everything at ${context.name}. Take a first look before it's everywhere.`,
     }[register],
-    cta: { lively: "Shop the drop", refined: "Discover the collection", warm: "Shop the collection" }[register],
-    gridTitle: { lively: "Fresh picks", refined: "The collection", warm: "Shop the edit" }[register],
+    /*
+      Every action in this draft is "Shop": the button twice, the product links once each.
+    */
+    cta: { lively: "Shop the drop", refined: "Shop the collection", warm: "Shop the new season" }[register],
+    gridEyebrow: "The edit",
+    gridTitle: { lively: "Fresh picks", refined: "The collection", warm: "Our favorites" }[register],
     gridIntro: {
       lively: "The pieces our team keeps stealing from the sample rack.",
       refined: "A considered selection from the new season.",
@@ -72,7 +76,10 @@ export function buildFieldJournalCopy(register: VoiceRegister, context: CopyCont
   const featured = product(context, 1);
   return {
     issue: `The ${context.name} Journal · Issue 07`,
+    kicker: "Field notes",
     headline: `The making of ${featured}`,
+    noteLabel: "From the studio",
+    signOff: `The ${context.name} team`,
     lede: {
       lively: "Sketches, scrapped prototypes and one very long road trip. Here's the unfiltered story.",
       refined: "From first sketch to finished piece: a closer look at how our newest work comes together.",
@@ -90,7 +97,7 @@ export function buildFieldJournalCopy(register: VoiceRegister, context: CopyCont
         label: "Chapter two",
         title: product(context, 2),
         body: `${product(context, 2)} is the piece our team reaches for first. Here's why it quietly became a favorite, and how to make it yours.`,
-        link: "See it up close →",
+        link: "Read chapter two →",
       },
     ],
     quote: {
@@ -99,6 +106,9 @@ export function buildFieldJournalCopy(register: VoiceRegister, context: CopyCont
       warm: "We'd rather make one thing well than ten things fast.",
     }[register],
     quoteAttribution: `The ${context.name} design team`,
+    /*
+      Every action in this draft is "Read": the chapter links and the closing button.
+    */
     closingTitle: "Keep reading",
     closingBody: "The full story, with behind-the-scenes photos and notes from the team, is waiting on the journal.",
     cta: "Read the full journal",

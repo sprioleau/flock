@@ -8,12 +8,16 @@ import { footerDetailedTemplate } from "./templates/footer-detailed";
 import { footerSocialTemplate } from "./templates/footer-social";
 import { headerTemplate } from "./templates/header";
 import { headerCenteredTemplate } from "./templates/header-centered";
+import { headlineProductTemplate } from "./templates/headline-product";
 import { heroTemplate } from "./templates/hero";
+import { heroOverlayTemplate } from "./templates/hero-overlay";
 import { heroSplitTemplate } from "./templates/hero-split";
 import { imageGalleryTemplate } from "./templates/image-gallery";
 import { imageMosaicTemplate } from "./templates/image-mosaic";
+import { letterTemplate } from "./templates/letter";
 import { pricingTemplate } from "./templates/pricing";
 import { productTemplate } from "./templates/product";
+import { quoteBandTemplate } from "./templates/quote-band";
 import { statsTemplate } from "./templates/stats";
 import { testimonialTemplate } from "./templates/testimonial";
 import { testimonialColumnsTemplate } from "./templates/testimonial-columns";
@@ -23,7 +27,9 @@ import type { SectionTemplate } from "./types";
   SECTION CATALOG v2 (Phase 7.2 seeded eight; §10 gallery expansion added ten
   variations) — patterns translated from the React Email components taxonomy
   (react.email/components, MIT; structural/visual reference only — every
-  builder emits our own theme-native blocks).
+  builder emits our own theme-native blocks). The 2026-12-09 type-led set
+  (hero-overlay, headline-product, letter, quote-band) adds the display type
+  scale, type on photos and shaped imagery.
 
   Listed in typical email composition order (header → hero → content →
   social proof → footer), variations grouped beside their base template; the
@@ -35,9 +41,12 @@ export const SECTION_TEMPLATES: readonly SectionTemplate[] = [
   headerCenteredTemplate,
   heroTemplate,
   heroSplitTemplate,
+  heroOverlayTemplate,
+  headlineProductTemplate,
   featureColumnsTemplate,
   featureListTemplate,
   articleTemplate,
+  letterTemplate,
   imageGalleryTemplate,
   imageMosaicTemplate,
   ctaTemplate,
@@ -46,6 +55,7 @@ export const SECTION_TEMPLATES: readonly SectionTemplate[] = [
   codeSampleTemplate,
   testimonialTemplate,
   testimonialColumnsTemplate,
+  quoteBandTemplate,
   statsTemplate,
   footerTemplate,
   footerSocialTemplate,

@@ -1,10 +1,10 @@
 {
-  "version": "1.5.0",
+  "version": "1.6.0",
   "tools": {
     "add_comment": "72eb798fd62d5dc1",
     "apply_image": "3caf7de5fbc07031",
     "apply_theme": "4d58aab89a149e45",
-    "create_email_drafts": "63d8f5212058db10",
+    "create_email_drafts": "853b9f0cb036cf87",
     "create_flow": "c62d0c14b58aca48",
     "delete_draft": "f3d5492fa69be0e2",
     "delete_email": "a64c6efbe8095dad",
