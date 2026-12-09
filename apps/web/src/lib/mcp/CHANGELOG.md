@@ -12,6 +12,10 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.0.1 (2026-12-09)
+
+- Slow tools stream live progress (`notifications/progress`) when the client sends a progressToken: plain-language steps from `PROGRESS_STEPS` in `progress.ts`, a step total, and a heartbeat every 4 seconds with the time elapsed during long waits.
+
 ## 1.0.0 (2026-12-09)
 
 First production release. On by default; set `FLOCK_MCP_ENABLED=false` to turn it off.
