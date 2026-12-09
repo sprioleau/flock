@@ -3,6 +3,7 @@
 import { api } from "@convex/_generated/api";
 import { useQuery } from "convex/react";
 import { useCallback, useState } from "react";
+import posthog from "posthog-js";
 import { getOrCreateSessionId } from "@/lib/session";
 import { authClient } from "./auth-client";
 import { isAuthEnabled } from "./config";
@@ -183,6 +184,7 @@ async function requestMagicLink({
     if (error) {
       return { status: "failed", message: describeMagicLinkError(error) };
     }
+    posthog.capture("magic_link_requested");
     return { status: "sent", email: trimmedEmail };
   } catch {
     return { status: "failed", message: OFFLINE_FAILURE_MESSAGE };

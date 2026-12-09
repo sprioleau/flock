@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import posthog from "posthog-js";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { MAX_TEST_SEND_RECIPIENTS } from "@/app/api/send-test-email/contract";
@@ -288,6 +289,7 @@ export function useSendTestEmail(): SendTestEmailControl {
             The first row seeds the next open; the rest are not remembered.
           */
           saveLastUsedRecipient(validation.recipients[0]!);
+          posthog.capture("test_email_sent", { recipient_count: result.recipients.length });
           setSendState({ status: "sent", recipients: result.recipients });
           /*
             The confirmation is a toast, not a muted line in the form: it
