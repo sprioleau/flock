@@ -1,0 +1,505 @@
+import "server-only";
+import { api } from "@convex/_generated/api";
+import type { Id } from "@convex/_generated/dataModel";
+import type { EmailDocument } from "@flock/email-sdk";
+import { toBrandGenerationContext, type BrandKitContextInput } from "@/app/api/chat/brand-context";
+import {
+  DEFAULT_IMAGE_ASPECT_RATIO,
+  IMAGE_GENERATION_CREDIT_COST,
+  MAX_IMAGES_PER_GENERATION,
+  type ImageAspectRatio,
+} from "@/app/api/generate-image/constants";
+import {
+  generateEmailImage,
+  isImageGenerationMocked,
+  prepareReferenceImages,
+} from "@/app/api/generate-image/generation";
+import { guardUrl } from "@/lib/brand-kit-extraction/url-guard";
+import type { McpCaller } from "./caller";
+import type { EmailScreenshot } from "./email-screenshot";
+import { createImageCandidateStore, type ImageCandidate } from "./image-candidates";
+import {
+  createConvexBackend,
+  loadOwnedDraft,
+  McpToolError,
+  previewDoc,
+  previewDraft,
+  type DraftPreview,
+} from "./tools";
+import { runStoredContentAction } from "@/lib/headless-content-action";
+
+/*
+  IMAGES OVER MCP, with one rule from the person who owns Flock: only an
+  image someone KEEPS is stored. Generating makes candidates; nothing goes
+  to Convex storage or the content studio until a candidate is applied.
+
+    generate_images  Flock's own model (FLUX.2 klein on Cloudflare, the
+                     one the image panel uses). Charges credits, returns
+                     previews and candidate ids. Stores nothing.
+    apply_image      Stores ONE candidate in the content studio and sets it
+                     on an image block. Unapplied candidates expire.
+    upload_image     The person's own agent made the image elsewhere. An
+                     upload is an explicit "keep", so it is stored, and can
+                     be set on a block in the same call.
+
+  A data: URL never enters a document. Candidate previews are rendered from
+  an in-memory copy of the draft; the stored draft only ever gets the https
+  URL that storage hands back.
+*/
+
+const candidateStore = createImageCandidateStore();
+
+const MAX_UPLOAD_BYTES = 8_000_000;
+const ALLOWED_UPLOAD_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+
+interface ImageBlockTarget {
+  documentId: Id<"documents">;
+  canvasId: Id<"canvases">;
+  name: string;
+  doc: EmailDocument;
+  blockId: string;
+  currentSrc: string | null;
+}
+
+/*
+  Placeholder art is not a subject worth keeping: using it as a reference
+  would ask the model to redraw a grey box.
+*/
+function isRealImageUrl(src: unknown): src is string {
+  return typeof src === "string" && src.startsWith("https://") && !src.includes("placehold.co");
+}
+
+async function loadImageBlock({
+  caller,
+  documentId,
+  blockId,
+}: {
+  caller: McpCaller;
+  documentId: string;
+  blockId: string;
+}): Promise<ImageBlockTarget> {
+  const draft = await loadOwnedDraft(caller, documentId);
+  const block = draft.doc[blockId];
+  if (block === undefined) {
+    throw new McpToolError(`No block ${blockId} in this draft. Call get_email_outline for block ids.`);
+  }
+  if (block.type !== "image") {
+    throw new McpToolError(`Block ${blockId} is a ${block.type} block, not an image block.`);
+  }
+  const src = (block.properties as { src?: unknown }).src;
+  return { ...draft, blockId, currentSrc: isRealImageUrl(src) ? src : null };
+}
+
+/*
+  The brand's look feeds the image prompt, as it does in the editor.
+*/
+async function readBrandGenerationContext(caller: McpCaller, canvasId: Id<"canvases"> | null) {
+  const resolved =
+    canvasId === null
+      ? await caller.convex.query(api.brandKits.getActiveBrandKit, { sessionId: caller.sessionId })
+      : await caller.convex.query(api.brandKits.getBrandKitForCanvas, { canvasId });
+  if (resolved === null) {
+    return null;
+  }
+  const kit = "kit" in resolved ? resolved.kit : resolved;
+  return toBrandGenerationContext(kit as unknown as BrandKitContextInput);
+}
+
+function withImageInBlock({ doc, blockId, src, alt }: { doc: EmailDocument; blockId: string; src: string; alt: string }) {
+  const block = doc[blockId];
+  if (block === undefined) {
+    return doc;
+  }
+  return {
+    ...doc,
+    [blockId]: { ...block, properties: { ...block.properties, src, alt } },
+  } as EmailDocument;
+}
+
+export interface GeneratedCandidate {
+  candidateId: string;
+  alt: string;
+  /*
+    The image alone, or the whole email with it in place when a block was
+    named.
+  */
+  preview: EmailScreenshot | { base64: string; mimeType: string };
+}
+
+export interface GenerateImagesResult {
+  candidates: GeneratedCandidate[];
+  failedCount: number;
+  creditsCharged: number;
+  usedReference: boolean;
+  expiresInMinutes: number;
+}
+
+export async function generateImages({
+  caller,
+  prompt,
+  count,
+  aspectRatio,
+  referenceImageUrls,
+  documentId,
+  blockId,
+  shouldUseBlockImage,
+  onProgress,
+}: {
+  caller: McpCaller;
+  prompt: string;
+  count: number;
+  aspectRatio: ImageAspectRatio | null;
+  referenceImageUrls: string[];
+  documentId: string | null;
+  blockId: string | null;
+  shouldUseBlockImage: boolean;
+  onProgress: (message: string) => Promise<void>;
+}): Promise<GenerateImagesResult> {
+  if (blockId !== null && documentId === null) {
+    throw new McpToolError("Pass documentId with blockId.");
+  }
+  const target =
+    documentId !== null && blockId !== null ? await loadImageBlock({ caller, documentId, blockId }) : null;
+  const draft = target ?? (documentId === null ? null : await loadOwnedDraft(caller, documentId));
+
+  /*
+    As in the image panel: the block's own image is the reference by
+    default, so "make her jump" edits the photo that is there.
+  */
+  const references = [...referenceImageUrls];
+  if (target?.currentSrc && shouldUseBlockImage && !references.includes(target.currentSrc)) {
+    references.unshift(target.currentSrc);
+  }
+  const imageCount = Math.min(Math.max(1, Math.floor(count)), MAX_IMAGES_PER_GENERATION);
+  const isMocked = isImageGenerationMocked({});
+  const creditCost = isMocked ? 0 : imageCount * IMAGE_GENERATION_CREDIT_COST;
+  if (creditCost > 0) {
+    const charge = await caller.convex.mutation(api.authCredits.spend, {
+      sessionId: caller.sessionId,
+      amount: creditCost,
+    });
+    if (!charge.isAllowed) {
+      throw new McpToolError(
+        `Not enough credits: ${imageCount} image${imageCount === 1 ? "" : "s"} cost ${creditCost}. They refill automatically.`,
+      );
+    }
+  }
+
+  let referenceImages: Blob[] = [];
+  if (!isMocked && references.length > 0) {
+    await onProgress("Reading the reference images");
+    const prepared = await prepareReferenceImages({ urls: references });
+    if (!prepared.isPrepared) {
+      throw new McpToolError(prepared.message);
+    }
+    referenceImages = prepared.images;
+  }
+
+  const brandGenerationContext = await readBrandGenerationContext(caller, draft?.canvasId ?? null);
+  await onProgress(`Generating ${imageCount} image${imageCount === 1 ? "" : "s"}`);
+  const outcomes = await Promise.all(
+    Array.from({ length: imageCount }, (_unused, variation) =>
+      generateEmailImage({
+        prompt,
+        brandGenerationContext,
+        referenceImages,
+        variation,
+        aspectRatio: aspectRatio ?? DEFAULT_IMAGE_ASPECT_RATIO,
+      }),
+    ),
+  );
+
+  const candidates: GeneratedCandidate[] = [];
+  for (const outcome of outcomes) {
+    if (!outcome.isGenerated) {
+      continue;
+    }
+    const candidate = candidateStore.put({
+      ownerUserId: caller.userId,
+      base64: outcome.base64,
+      mimeType: outcome.mimeType,
+      alt: outcome.alt,
+      prompt,
+    });
+    candidates.push({ candidateId: candidate.candidateId, alt: outcome.alt, preview: outcome });
+  }
+  if (candidates.length === 0) {
+    const firstFailure = outcomes.find((outcome) => !outcome.isGenerated);
+    throw new McpToolError(
+      firstFailure !== undefined && !firstFailure.isGenerated
+        ? `No image was generated: ${firstFailure.message}`
+        : "No image was generated. Try again.",
+    );
+  }
+
+  /*
+    Preview each candidate IN the email, the way clicking a choice previews
+    it on the canvas. Rendered from an in-memory copy: the stored draft is
+    untouched until apply_image.
+  */
+  if (target !== null) {
+    await onProgress("Rendering the email with each image");
+    for (const candidate of candidates) {
+      const stored = candidateStore.get({ candidateId: candidate.candidateId, ownerUserId: caller.userId });
+      if (stored === null) {
+        continue;
+      }
+      candidate.preview = await previewDoc({
+        doc: withImageInBlock({
+          doc: target.doc,
+          blockId: target.blockId,
+          src: `data:${stored.mimeType};base64,${stored.base64}`,
+          alt: stored.alt,
+        }),
+        width: "desktop",
+      });
+    }
+  }
+
+  return {
+    candidates,
+    failedCount: outcomes.length - candidates.length,
+    creditsCharged: creditCost,
+    usedReference: references.length > 0,
+    expiresInMinutes: candidateStore.ttlMinutes,
+  };
+}
+
+/*
+  Bytes to Convex storage, registered in the caller's content studio.
+*/
+async function storeInContentStudio({
+  caller,
+  bytes,
+  mimeType,
+  kind,
+  name,
+  alt,
+  prompt,
+  sourceUrl,
+}: {
+  caller: McpCaller;
+  bytes: Uint8Array;
+  mimeType: string;
+  kind: "generated" | "uploaded";
+  name: string | null;
+  alt: string | null;
+  prompt: string | null;
+  sourceUrl: string | null;
+}): Promise<string> {
+  const postUrl = await caller.convex.mutation(api.files.generateUploadUrl, {});
+  const upload = await fetch(postUrl, {
+    method: "POST",
+    headers: { "Content-Type": mimeType },
+    body: new Blob([bytes.buffer as ArrayBuffer], { type: mimeType }),
+  });
+  if (!upload.ok) {
+    throw new McpToolError("The image could not be saved. Try again.");
+  }
+  const { storageId } = (await upload.json()) as { storageId: Id<"_storage"> };
+  const registered = await caller.convex.mutation(api.assets.register, {
+    sessionId: caller.sessionId,
+    storageId,
+    kind,
+    ...(name === null ? {} : { name: name.slice(0, 80) }),
+    ...(alt === null ? {} : { alt }),
+    ...(prompt === null ? {} : { prompt }),
+    ...(sourceUrl === null ? {} : { sourceUrl }),
+  });
+  return registered.url;
+}
+
+async function setBlockImage({
+  caller,
+  origin,
+  target,
+  src,
+  alt,
+}: {
+  caller: McpCaller;
+  origin: string;
+  target: ImageBlockTarget;
+  src: string;
+  alt: string;
+}): Promise<DraftPreview> {
+  if (!src.startsWith("https://")) {
+    /*
+      The guard the person asked for: an email must never carry an inline
+      base64 image, so only a stored https URL can reach a block.
+    */
+    throw new McpToolError("Only an https image URL can be set on a block.");
+  }
+  const result = await runStoredContentAction({
+    backend: createConvexBackend(caller),
+    documentId: target.documentId,
+    name: "updateBlockProperties",
+    input: { name: "updateBlockProperties", blockId: target.blockId, properties: { src, alt } },
+    context: {
+      authorId: caller.userId,
+      undoOwnerId: caller.sessionId,
+      author: "agent",
+      caller: "mcp",
+      batchId: crypto.randomUUID(),
+    },
+  });
+  if (!result.isOk) {
+    throw new McpToolError(
+      `The image was saved but not set on the block: ${result.errors.map((error) => error.message).join(" ")}`,
+    );
+  }
+  return previewDraft({ caller, origin, documentId: target.documentId, width: "desktop" });
+}
+
+export interface AppliedImage {
+  url: string;
+  preview: DraftPreview;
+}
+
+/*
+  Keep one image: a candidate from generate_images (stored now, for the
+  first time) or an image already in the content studio (used as is).
+*/
+export async function applyImage({
+  caller,
+  origin,
+  documentId,
+  blockId,
+  candidateId,
+  imageUrl,
+  alt,
+}: {
+  caller: McpCaller;
+  origin: string;
+  documentId: string;
+  blockId: string;
+  candidateId: string | null;
+  imageUrl: string | null;
+  alt: string | null;
+}): Promise<AppliedImage> {
+  if ((candidateId === null) === (imageUrl === null)) {
+    throw new McpToolError("Pass exactly one of candidateId (from generate_images) or imageUrl.");
+  }
+  const target = await loadImageBlock({ caller, documentId, blockId });
+  let url: string;
+  let finalAlt = alt;
+  if (candidateId !== null) {
+    const candidate: ImageCandidate | null = candidateStore.get({ candidateId, ownerUserId: caller.userId });
+    if (candidate === null) {
+      throw new McpToolError(
+        `Candidate ${candidateId} has expired or was never made. Run generate_images again (it keeps candidates for ${candidateStore.ttlMinutes} minutes).`,
+      );
+    }
+    url = await storeInContentStudio({
+      caller,
+      bytes: new Uint8Array(Buffer.from(candidate.base64, "base64")),
+      mimeType: candidate.mimeType,
+      kind: "generated",
+      name: null,
+      alt: alt ?? candidate.alt,
+      prompt: candidate.prompt,
+      sourceUrl: null,
+    });
+    candidateStore.delete(candidateId);
+    finalAlt = alt ?? candidate.alt;
+  } else {
+    url = imageUrl as string;
+  }
+  const preview = await setBlockImage({ caller, origin, target, src: url, alt: finalAlt ?? "" });
+  return { url, preview };
+}
+
+async function readUploadBytes({
+  url,
+  base64,
+  mimeType,
+}: {
+  url: string | null;
+  base64: string | null;
+  mimeType: string | null;
+}): Promise<{ bytes: Uint8Array; mimeType: string }> {
+  if ((url === null) === (base64 === null)) {
+    throw new McpToolError("Pass exactly one of url or base64.");
+  }
+  if (base64 !== null) {
+    const type = mimeType ?? "image/png";
+    if (!ALLOWED_UPLOAD_TYPES.has(type)) {
+      throw new McpToolError("Upload a PNG, JPEG, WebP or GIF image.");
+    }
+    const bytes = new Uint8Array(Buffer.from(base64.replace(/^data:[^,]+,/, ""), "base64"));
+    if (bytes.byteLength === 0 || bytes.byteLength > MAX_UPLOAD_BYTES) {
+      throw new McpToolError("The image is empty or larger than 8 MB.");
+    }
+    return { bytes, mimeType: type };
+  }
+  const guarded = await guardUrl(url as string);
+  if (!guarded.isAllowed) {
+    throw new McpToolError(`That image URL can't be fetched: ${guarded.reason}`);
+  }
+  const response = await fetch(guarded.url, { redirect: "error", signal: AbortSignal.timeout(20_000) }).catch(
+    () => null,
+  );
+  if (response === null || !response.ok) {
+    throw new McpToolError("The image URL could not be downloaded.");
+  }
+  const type = (response.headers.get("content-type") ?? "").split(";")[0]?.trim() ?? "";
+  if (!ALLOWED_UPLOAD_TYPES.has(type)) {
+    throw new McpToolError("The URL is not a PNG, JPEG, WebP or GIF image.");
+  }
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_UPLOAD_BYTES) {
+    throw new McpToolError("The image is empty or larger than 8 MB.");
+  }
+  return { bytes, mimeType: type };
+}
+
+export interface UploadedImage {
+  url: string;
+  preview: DraftPreview | null;
+}
+
+/*
+  An image the person's own agent made. Uploading IS the intent to keep it,
+  so it goes straight to the content studio as "uploaded".
+*/
+export async function uploadImage({
+  caller,
+  origin,
+  url,
+  base64,
+  mimeType,
+  name,
+  alt,
+  documentId,
+  blockId,
+}: {
+  caller: McpCaller;
+  origin: string;
+  url: string | null;
+  base64: string | null;
+  mimeType: string | null;
+  name: string | null;
+  alt: string | null;
+  documentId: string | null;
+  blockId: string | null;
+}): Promise<UploadedImage> {
+  if ((documentId === null) !== (blockId === null)) {
+    throw new McpToolError("Pass documentId and blockId together to set the image on a block.");
+  }
+  const target =
+    documentId !== null && blockId !== null ? await loadImageBlock({ caller, documentId, blockId }) : null;
+  const upload = await readUploadBytes({ url, base64, mimeType });
+  const storedUrl = await storeInContentStudio({
+    caller,
+    bytes: upload.bytes,
+    mimeType: upload.mimeType,
+    kind: "uploaded",
+    name,
+    alt,
+    prompt: null,
+    sourceUrl: url,
+  });
+  const preview =
+    target === null ? null : await setBlockImage({ caller, origin, target, src: storedUrl, alt: alt ?? "" });
+  return { url: storedUrl, preview };
+}
+

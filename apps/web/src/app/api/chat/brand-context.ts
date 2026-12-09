@@ -39,7 +39,7 @@ function safeContextText(text: string, maxLength: number): string {
     .slice(0, maxLength);
 }
 
-interface BrandKitContextInput {
+export interface BrandKitContextInput {
   name: string;
   sourceUrl?: string;
   fonts: { heading: string; body: string };
@@ -52,7 +52,7 @@ interface BrandKitContextInput {
   socialImageConfirmedAtMs?: number;
 }
 
-function toBrandGenerationContext(brandKit: BrandKitContextInput): BrandGenerationContext {
+export function toBrandGenerationContext(brandKit: BrandKitContextInput): BrandGenerationContext {
   const assets: BrandGenerationAsset[] = (brandKit.sourceImages ?? [])
     .filter((image) => image.url.startsWith("https://"))
     .slice(0, 5)

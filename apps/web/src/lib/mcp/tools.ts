@@ -61,7 +61,7 @@ interface LoadedDraft {
   email. So every tool that takes a draft id first checks that the draft's
   canvas is one of the caller's own.
 */
-async function loadOwnedDraft(caller: McpCaller, documentKey: string): Promise<LoadedDraft> {
+export async function loadOwnedDraft(caller: McpCaller, documentKey: string): Promise<LoadedDraft> {
   const payload = await caller.convex.query(api.documents.getDocumentByKey, { documentKey });
   if (payload === null) {
     throw new McpToolError(`No draft with id ${documentKey}.`);
@@ -100,7 +100,7 @@ export interface DraftPreview {
   screenshot: EmailScreenshot;
 }
 
-async function previewDoc({
+export async function previewDoc({
   doc,
   width,
 }: {
@@ -526,7 +526,7 @@ export async function createDrafts({
   ---------------------------------------------------------------------------
 */
 
-function createConvexBackend(caller: McpCaller): StoredDocumentBackend {
+export function createConvexBackend(caller: McpCaller): StoredDocumentBackend {
   return {
     getDocument: (args) => caller.convex.query(api.documents.getDocument, args),
     applyOperations: (args) => caller.convex.mutation(api.documents.applyOperations, args),

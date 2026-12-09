@@ -98,6 +98,9 @@ describe("/api/mcp", () => {
         "send_test_email",
         "list_section_templates",
         "get_edit_schema",
+        "generate_images",
+        "apply_image",
+        "upload_image",
       ]),
     );
   });
