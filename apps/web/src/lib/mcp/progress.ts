@@ -65,6 +65,11 @@ export const PROGRESS_STEPS = {
     Comments
   */
   "comments.reading": "Reading the comments on your emails",
+  /* Versions: history, undo and restore */
+  "versions.reading": "Reading the draft's history",
+  "versions.rendering": "Taking a screenshot of version {version}",
+  "versions.undoing": "Undoing the latest change",
+  "versions.restoring": "Restoring version {version}",
 } as const;
 
 export type ProgressStep = keyof typeof PROGRESS_STEPS;
