@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { checkDocumentIntegrity, emailDocumentSchema, renderToHTML, type EmailDocument } from "@flock/email-sdk";
 import { blockToMarkup, compileEditScript, formatEditScriptError, fromMarkup, toMarkup } from "@flock/markup";
-import { importHtmlEmail } from "./html-email-import";
+import { importHtmlEmail, MAX_HTML_IMPORT_BYTES } from "./html-email-import";
 
 /*
   MARKUP CONFORMANCE OVER REAL EMAILS.
@@ -121,6 +121,85 @@ describe("markup conformance corpus", () => {
     if (reportPath !== undefined && reportPath !== "") writeFileSync(reportPath, JSON.stringify(stats));
     expect(stats.length).toBe(CORPUS.length);
   });
+});
+
+/*
+  TALL EMAILS.
+
+  The corpus emails are mostly one-screen to a few screens long. To check the
+  library on very tall, content-heavy marketing emails, this stitches the
+  corpus bodies together, in order, into documents just under the importer's
+  512 KB import cap. Every email appears in exactly one tall document, and each tall
+  document holds hundreds of sections and well over a thousand blocks.
+*/
+
+const TALL_HTML_BYTE_BUDGET = MAX_HTML_IMPORT_BYTES - 1024;
+const utf8 = new TextEncoder();
+
+function bodyOf(html: string): string {
+  const match = /<body[^>]*>([\s\S]*)<\/body>/i.exec(html);
+  return match ? match[1] : html;
+}
+
+function stitchTallEmails(emails: CorpusEmail[]): CorpusEmail[] {
+  const tallEmails: CorpusEmail[] = [];
+  let names: string[] = [];
+  let bodies: string[] = [];
+  let byteCount = 0;
+
+  function flush() {
+    if (bodies.length === 0) return;
+    tallEmails.push({
+      name: `${names[0]} .. ${names[names.length - 1]} (${names.length} emails)`,
+      html: `<!DOCTYPE html><html><body>${bodies.join("\n")}</body></html>`,
+    });
+    names = [];
+    bodies = [];
+    byteCount = 0;
+  }
+
+  for (const email of emails) {
+    const body = bodyOf(email.html);
+    const bodyByteCount = utf8.encode(body).byteLength + 1;
+    if (byteCount + bodyByteCount > TALL_HTML_BYTE_BUDGET) flush();
+    names.push(email.name);
+    bodies.push(body);
+    byteCount += bodyByteCount;
+  }
+  flush();
+  return tallEmails;
+}
+
+const TALL_EMAILS = stitchTallEmails(CORPUS);
+
+describe("markup conformance on very tall emails", () => {
+  test("every corpus email lands in a tall document", () => {
+    const stitchedCount = TALL_EMAILS.reduce((sum, email) => sum + Number(/\((\d+) emails\)/.exec(email.name)?.[1]), 0);
+    expect(stitchedCount).toBe(CORPUS.length);
+  });
+
+  for (const email of TALL_EMAILS) {
+    test(email.name, async () => {
+      const { document: doc } = importHtmlEmail({ html: email.html, baseUrl: "https://example.com/" });
+      const sectionIds = (doc.root?.childrenIds ?? []) as string[];
+      expect(sectionIds.length).toBeGreaterThan(100);
+      expect(Object.keys(doc).length).toBeGreaterThan(1000);
+
+      const back = fromMarkup(toMarkup(doc));
+      expect(normalize(back)).toEqual(normalize(doc));
+      expect(checkDocumentIntegrity(back).errors).toEqual([]);
+
+      const [originalHtml, roundTrippedHtml] = await Promise.all([renderToHTML(doc), renderToHTML(back)]);
+      expect(roundTrippedHtml).toBe(originalHtml);
+
+      const replaceEverySection = sectionIds
+        .map((sectionId) => `replace ${sectionId} ${blockToMarkup(doc, sectionId)}`)
+        .join("\n");
+      const replaced = compileEditScript({ doc, script: replaceEverySection });
+      if (!replaced.isOk) throw new Error(formatEditScriptError(replaced.error));
+      expect(normalize(replaced.doc)).toEqual(normalize(doc));
+    }, 60_000);
+  }
 });
 
 export type { EmailDocument };
