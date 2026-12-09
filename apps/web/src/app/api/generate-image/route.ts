@@ -8,15 +8,16 @@ import {
   type GenerateImageErrorResponseBody,
   type GenerateImageResponseBody,
 } from "./contract";
-import { generateAndStoreImages, isImageGenerationMocked } from "./generation";
+import { generateImages, isImageGenerationMocked } from "./generation";
 
 /*
   POST /api/generate-image — the image panel's Generate with AI button (the
   agent path calls the same core module from the /api/chat executor).
 
   Makes one to three images from a prompt and optional reference images on
-  the Flows image model, stores each in the person's library, and returns
-  their https URLs. The panel applies the first and offers the rest.
+  the Flows image model and returns them as base64. Nothing is stored: the
+  panel previews them and uploads only the one the person applies, so a run
+  they don't like leaves nothing behind in Convex.
 
   Billing matches a Flows Generate image run: IMAGE_GENERATION_CREDIT_COST
   per image, charged up front for the whole run. Mock runs (x-flock-mock, or
@@ -60,11 +61,10 @@ export async function POST(request: Request) {
 
   const sessionId = getSessionIdFromCookieHeader(request.headers.get("cookie"));
   const brandContext = await resolveBrandContext({ sessionId, documentId });
-  const outcome = await generateAndStoreImages({
+  const outcome = await generateImages({
     prompt,
     count,
     referenceImageUrls,
-    sessionId,
     isMockForced,
     brandGenerationContext: brandContext?.generation ?? null,
     ...(aspectRatio === undefined ? {} : { aspectRatio }),

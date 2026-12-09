@@ -28,9 +28,10 @@ export type GenerateImageRequestBody = z.infer<typeof generateImageRequestBodySc
 
 export interface GenerateImageResponseBody {
   /*
-    Stored, library-registered images in the order they were made.
+    The images in the order they were made, NOT stored anywhere: the panel
+    previews them from base64 and uploads only the one the person applies.
   */
-  images: { src: string; alt: string }[];
+  images: { base64: string; mimeType: string; alt: string }[];
   /*
     Images that didn't finish (they still cost credits, as in Flows).
   */

@@ -368,6 +368,13 @@ describe("imageBlockSchema", () => {
     expect(imageBlockSchema.safeParse(missingAlt).success).toBe(false);
   });
 
+  it("refuses an inline data: image, so an unapplied AI preview can never be saved or sent", () => {
+    const inline = { ...validImage, properties: { src: "data:image/png;base64,AAAA", alt: "x" } };
+    expect(imageBlockSchema.safeParse(inline).success).toBe(false);
+    const padded = { ...validImage, properties: { src: "  DATA:image/png;base64,AAAA", alt: "x" } };
+    expect(imageBlockSchema.safeParse(padded).success).toBe(false);
+  });
+
   it("requires a non-empty src", () => {
     const image = { ...validImage, properties: { src: "", alt: "x" } };
     expect(imageBlockSchema.safeParse(image).success).toBe(false);

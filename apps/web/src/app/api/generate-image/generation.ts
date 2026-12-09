@@ -404,50 +404,48 @@ export interface GeneratedImage {
   alt: string;
 }
 
-export type GenerateAndStoreImagesOutcome =
-  | { isOk: true; images: GeneratedImage[]; failedCount: number }
+/*
+  An image that exists only in memory: what the panel previews before the
+  person applies one. Never stored, never sent to Convex.
+*/
+export interface UnstoredImage {
+  base64: string;
+  mimeType: string;
+  alt: string;
+}
+
+export type GenerateImagesOutcome =
+  | { isOk: true; images: UnstoredImage[]; failedCount: number }
   | { isOk: false; message: string };
 
-export interface GenerateAndStoreImagesInput {
+export interface GenerateImagesInput {
   prompt: string;
   /*
     One to three. Each image is a separate model call with a fresh seed.
   */
   count?: number;
   referenceImageUrls?: readonly string[];
-  /*
-    The calling browser's anonymous session id (or null when the request
-    carried no session cookie) — the library the generation registers under.
-  */
-  sessionId: string | null;
   aspectRatio?: ImageAspectRatio;
   isMockForced?: boolean;
   brandGenerationContext?: BrandGenerationContext | null;
   env?: Record<string, string | undefined>;
   fetchImpl?: typeof fetch;
-  /*
-    Overridable in tests (the real one needs Convex).
-  */
-  storeImage?: typeof storeImageInConvex;
 }
 
 /*
-  Model → storage + library registration → durable https URLs + alt, for
-  one to three images in parallel. Succeeds when at least one image lands;
-  failedCount says how many did not.
+  Model only: one to three images in parallel, kept in memory. Succeeds when
+  at least one image lands; failedCount says how many did not.
 */
-export async function generateAndStoreImages({
+export async function generateImages({
   prompt,
   count = 1,
   referenceImageUrls = [],
-  sessionId,
   aspectRatio,
   isMockForced = false,
   brandGenerationContext = null,
   env = process.env,
   fetchImpl = fetch,
-  storeImage = storeImageInConvex,
-}: GenerateAndStoreImagesInput): Promise<GenerateAndStoreImagesOutcome> {
+}: GenerateImagesInput): Promise<GenerateImagesOutcome> {
   const imageCount = Math.min(Math.max(1, Math.floor(count)), MAX_IMAGES_PER_GENERATION);
   const isMocked = isImageGenerationMocked({ isMockForced, env });
   let referenceImages: Blob[] = [];
@@ -460,7 +458,7 @@ export async function generateAndStoreImages({
   }
 
   const results = await Promise.all(
-    Array.from({ length: imageCount }, async (_unused, variation): Promise<GeneratedImage | string> => {
+    Array.from({ length: imageCount }, async (_unused, variation): Promise<UnstoredImage | string> => {
       const generation = await generateEmailImage({
         prompt,
         brandGenerationContext,
@@ -474,22 +472,64 @@ export async function generateAndStoreImages({
       if (!generation.isGenerated) {
         return generation.message;
       }
-      const storage = await storeImage({
-        base64: generation.base64,
-        mimeType: generation.mimeType,
-        ...(sessionId === null ? {} : { registration: { sessionId, prompt, alt: generation.alt } }),
-      });
-      if (!storage.isStored) {
-        return "The image was made but couldn't be saved. Try again.";
-      }
-      return { src: storage.src, alt: generation.alt };
+      return { base64: generation.base64, mimeType: generation.mimeType, alt: generation.alt };
     }),
   );
 
-  const images = results.filter((result): result is GeneratedImage => typeof result !== "string");
+  const images = results.filter((result): result is UnstoredImage => typeof result !== "string");
   if (images.length === 0) {
     const firstMessage = results.find((result): result is string => typeof result === "string");
     return { isOk: false, message: firstMessage ?? "The image didn't finish. Try again." };
   }
   return { isOk: true, images, failedCount: results.length - images.length };
+}
+
+export type GenerateAndStoreImagesOutcome =
+  | { isOk: true; images: GeneratedImage[]; failedCount: number }
+  | { isOk: false; message: string };
+
+export interface GenerateAndStoreImagesInput extends GenerateImagesInput {
+  /*
+    The calling browser's anonymous session id (or null when the request
+    carried no session cookie) — the library the images register under.
+  */
+  sessionId: string | null;
+  /*
+    Overridable in tests (the real one needs Convex).
+  */
+  storeImage?: typeof storeImageInConvex;
+}
+
+/*
+  Generate, then store and register every image. Only for callers whose
+  request IS the intent to keep the result, such as the agent's
+  generateImage, which puts its one image straight on a block. The panel
+  uses generateImages and stores only the image the person applies.
+*/
+export async function generateAndStoreImages({
+  sessionId,
+  storeImage = storeImageInConvex,
+  ...generationInput
+}: GenerateAndStoreImagesInput): Promise<GenerateAndStoreImagesOutcome> {
+  const generation = await generateImages(generationInput);
+  if (!generation.isOk) {
+    return generation;
+  }
+  const stored = await Promise.all(
+    generation.images.map(async (image): Promise<GeneratedImage | null> => {
+      const storage = await storeImage({
+        base64: image.base64,
+        mimeType: image.mimeType,
+        ...(sessionId === null
+          ? {}
+          : { registration: { sessionId, prompt: generationInput.prompt, alt: image.alt } }),
+      });
+      return storage.isStored ? { src: storage.src, alt: image.alt } : null;
+    }),
+  );
+  const images = stored.filter((image): image is GeneratedImage => image !== null);
+  if (images.length === 0) {
+    return { isOk: false, message: "The image was made but couldn't be saved. Try again." };
+  }
+  return { isOk: true, images, failedCount: generation.failedCount + stored.length - images.length };
 }

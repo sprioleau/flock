@@ -451,6 +451,12 @@ export const imageBlockSchema = z
         src: z
           .string()
           .min(1)
+          /*
+            Hard guard for AI previews: base64 images live only in the
+            browser's preview store and must never reach a document, a
+            send or an export.
+          */
+          .refine((value) => !/^\s*data:/i.test(value), "Image src must be a hosted URL, not an inline data: image.")
           .describe("Absolute URL of the image (https://…). Email clients cannot load relative or data: URLs reliably."),
         alt: z
           .string()

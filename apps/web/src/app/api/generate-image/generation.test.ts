@@ -10,6 +10,7 @@ import {
   deriveImageAltFromPrompt,
   buildImageModelPrompt,
   generateAndStoreImages,
+  generateImages,
   generateEmailImage,
   REFERENCE_IMAGE_PROMPT_LINE,
   storeImageInConvex,
@@ -170,6 +171,20 @@ describe("buildImageModelPrompt", () => {
   it("has no reference rule for a prompt-only image", () => {
     const prompt = buildImageModelPrompt({ prompt: "a lighthouse", brandGenerationContext: null });
     expect(prompt).not.toContain(REFERENCE_IMAGE_PROMPT_LINE);
+  });
+});
+
+describe("generateImages", () => {
+  it("returns the run's images in memory, ready to preview, without storing any", async () => {
+    const { fetchImpl, calls } = await createFakeFetch();
+    const outcome = await generateImages({ prompt: "a lighthouse", count: 2, env: CLOUDFLARE_ENV, fetchImpl });
+    expect(outcome.isOk).toBe(true);
+    if (!outcome.isOk) return;
+    expect(outcome.images).toEqual([
+      { base64: GENERATED_BASE64, mimeType: "image/png", alt: "a lighthouse" },
+      { base64: GENERATED_BASE64, mimeType: "image/png", alt: "a lighthouse" },
+    ]);
+    expect(calls.every((call) => call.url.startsWith("https://api.cloudflare.com/"))).toBe(true);
   });
 });
 
