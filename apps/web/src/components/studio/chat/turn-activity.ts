@@ -44,6 +44,7 @@ export interface ActivityPhrase {
 */
 export const READ_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   "getBlockDetails",
+  "getBlock",
   "readWebPage",
   "listAssets",
 ]);
@@ -82,6 +83,33 @@ function getSkillActivityPhrase(input: Readonly<Record<string, unknown>>): Activ
   return typeof firstName === "string" && Object.hasOwn(SKILL_ACTIVITY_PHRASES, firstName)
     ? SKILL_ACTIVITY_PHRASES[firstName]
     : DEFAULT_SKILL_ACTIVITY_PHRASE;
+}
+
+/*
+  The markup variant's edit script, phrased by its first line's verb — the
+  same words the matching JSON tool used to show.
+*/
+const EDIT_SCRIPT_PHRASES_BY_VERB: Readonly<Record<string, ActivityPhrase>> = {
+  set: { present: "Restyling", past: "Restyled" },
+  unset: { present: "Restyling", past: "Restyled" },
+  theme: { present: "Updating the overall look", past: "Updated the overall look" },
+  text: { present: "Rewriting the wording", past: "Rewrote the wording" },
+  insert: { present: "Adding", past: "Added" },
+  replace: { present: "Swapping", past: "Swapped" },
+  remove: { present: "Removing", past: "Removed" },
+  move: { present: "Moving", past: "Moved" },
+};
+
+function getEditScriptActivityPhrase(input: Readonly<Record<string, unknown>>): ActivityPhrase {
+  const script = typeof input.script === "string" ? input.script : "";
+  const verbs = new Set(
+    script
+      .split("\n")
+      .map((line) => line.trim().split(/\s/)[0] ?? "")
+      .filter((verb) => Object.hasOwn(EDIT_SCRIPT_PHRASES_BY_VERB, verb)),
+  );
+  if (verbs.size === 1) return EDIT_SCRIPT_PHRASES_BY_VERB[[...verbs][0]!]!;
+  return { present: "Editing your email", past: "Edited your email" };
 }
 
 /*
@@ -145,6 +173,8 @@ const ACTIVITY_PHRASES: Readonly<Record<string, ActivityEntry>> = {
   */
   readWebPage: { present: "Reading the page you linked", past: "Read the page you linked" },
   loadSkill: getSkillActivityPhrase,
+  getBlock: { present: "Taking a closer look", past: "Took a closer look" },
+  edit: getEditScriptActivityPhrase,
 };
 
 /*

@@ -669,7 +669,19 @@ export type FlockChatTools = {
   };
   proposeEdits: { input: ProposeEditsInput; output: ProposeEditsToolOutput };
   listAssets: { input: ListAssetsInput; output: ListAssetsToolOutput };
+  /*
+    The "markup" pipeline variant (api/chat/markup-variant.ts): one edit
+    script the BROWSER compiles and applies, and a read of one block as
+    markup.
+  */
+  edit: { input: { script: string }; output: EditScriptToolOutput };
+  getBlock: { input: { blockId: BlockId }; output: { markup: string } | { error: string } };
 };
+
+export interface EditScriptToolOutput {
+  status: "applied";
+  changeCount: number;
+}
 
 /*
   The typed UI message flowing over /api/chat in both directions.

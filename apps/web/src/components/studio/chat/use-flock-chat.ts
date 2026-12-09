@@ -70,6 +70,12 @@ import {
   readTurnPageTheme,
 } from "../drafts/theme-candidates";
 import { getOrCreateSessionId } from "@/lib/session";
+import { EDIT_TOOL_NAME } from "@flock/markup";
+import {
+  applyEditScript,
+  getIsTurnCompleteAfterEdits,
+  type EditScriptStoreLike,
+} from "./apply-edit-script";
 import { requestUiSurfaceOpen } from "@/lib/ui-surfaces";
 import { scrollBlockIntoView } from "../add-blocks/scroll-block-into-view";
 import { createAgentDrafts } from "../drafts/create-agent-drafts";
@@ -664,13 +670,23 @@ function createFlockChatController({
       }
       const { toolName, toolCallId, input } = toolCall;
       const isClientResultEditorTool = CLIENT_RESULT_EDITOR_TOOL_NAMES.has(toolName);
+      const isEditScriptTool = toolName === EDIT_TOOL_NAME;
       if (
-        (!CONTENT_TOOL_NAMES.has(toolName) && !isClientResultEditorTool) ||
+        (!CONTENT_TOOL_NAMES.has(toolName) && !isClientResultEditorTool && !isEditScriptTool) ||
         appliedToolCallIds.has(toolCallId)
       ) {
         return;
       }
       appliedToolCallIds.add(toolCallId);
+
+      /*
+        The markup variant's edit script: compiled here against the document
+        this turn is editing, then dispatched as ordinary operations.
+      */
+      if (isEditScriptTool) {
+        runEditScriptTool({ toolCallId, input });
+        return;
+      }
 
       /*
         undo / redo / createDraft: do the real work, then report what it did.
@@ -875,6 +891,13 @@ function createFlockChatController({
         return false;
       }
       if (turnState.autoContinuationCount >= MAX_AUTO_CONTINUATIONS_PER_TURN) {
+        return false;
+      }
+      /*
+        A step of successful edit scripts that already carries the reply
+        needs no "Done." call (see getIsTurnCompleteAfterEdits).
+      */
+      if (getIsTurnCompleteAfterEdits(messages.at(-1))) {
         return false;
       }
       if (lastAssistantMessageIsCompleteWithToolCalls({ messages })) {
@@ -1162,6 +1185,58 @@ function createFlockChatController({
     there. The op is reported exactly like the active path (optimistic:
     local apply result; the overlay drops-and-notices on a server reject).
   */
+  /*
+    Apply one `edit` script (markup pipeline variant) and report the outcome.
+    Lands on the turn's own document even after a mid-turn draft switch, like
+    every other content op.
+  */
+  function runEditScriptTool({ toolCallId, input }: { toolCallId: string; input: unknown }): void {
+    const store = getIsTurnDocumentActive() ? useEditorStore : getTurnDocumentStore();
+    if (store === null) {
+      void chat.addToolOutput({
+        state: "output-error",
+        tool: EDIT_TOOL_NAME,
+        toolCallId,
+        errorText: serializeApplyFailure({
+          failureKind: "terminal",
+          errors: [{ code: "target_not_found", message: "The document this turn was editing is no longer available." }],
+        }),
+      });
+      return;
+    }
+    const result = applyEditScript({
+      store: store as unknown as EditScriptStoreLike,
+      input,
+      dispatchMeta: {
+        caller: "tool",
+        author: "agent",
+        authorId: chat.id,
+        batchId: turnState.batchId,
+        threadId: chat.id,
+      },
+    });
+    if (!result.isOk) {
+      void chat.addToolOutput({
+        state: "output-error",
+        tool: EDIT_TOOL_NAME,
+        toolCallId,
+        errorText: serializeApplyFailure(result.failure),
+      });
+      return;
+    }
+    if (getIsTurnDocumentActive()) {
+      const firstNewSection = result.operations.find((operation) => operation.name === "addSection");
+      if (firstNewSection !== undefined && firstNewSection.name === "addSection") {
+        scrollBlockIntoView(firstNewSection.section.id);
+      }
+    }
+    void chat.addToolOutput({
+      tool: EDIT_TOOL_NAME,
+      toolCallId,
+      output: { status: "applied", changeCount: result.operations.length },
+    });
+  }
+
   function applyOpToInactiveTurnDocument({
     toolName,
     toolCallId,

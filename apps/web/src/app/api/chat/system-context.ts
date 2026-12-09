@@ -57,7 +57,15 @@ const DOCUMENT_CONTEXT_NOTE = `## Document context
 
 The current document state is attached as the final user message, marked [DOCUMENT CONTEXT]. It is authoritative — trust it over anything earlier in the conversation. It is a compressed outline: text is truncated and most properties are omitted, so call getBlockDetails when an edit depends on a block's exact current contents. When the user says "this" or "the selected" block, use the id under "## Selection".`;
 
-const HTML_IMPORT_REFINEMENT_NOTE = `## Refining imported HTML
+/*
+  The markup variant's counterpart of DOCUMENT_CONTEXT_NOTE: the attached
+  view is the whole email as markup, not a lossy outline.
+*/
+export const DOCUMENT_CONTEXT_NOTE_MARKUP = `## Document context
+
+The current document state is attached as the final user message, marked [DOCUMENT CONTEXT]. It is authoritative: trust it over anything earlier in the conversation. It shows the whole email as markup with every block's id and property, so you rarely need to read a block first. A very long email is shown as a compressed outline instead; then call getBlock for the blocks you will change. When the user says "this" or "the selected" block, use the id under "## Selection".`;
+
+export const HTML_IMPORT_REFINEMENT_NOTE = `## Refining imported HTML
 
 When the fresh document context includes [HTML IMPORT CONTEXT], the current Flock document is an already validated, best-effort conversion. If the user asks to improve it, inspect exact blocks and make changes through the normal editor tools. Use the report to prioritize visible conversion losses and stay within supported Flock primitives. Do not treat the retained source snapshot as executable markup, silently invent missing source content, or claim that unsupported source constructs were preserved.`;
 
@@ -103,7 +111,7 @@ When the fresh document context includes [HTML IMPORT CONTEXT], the current Floc
   and out of buildToolGuidance (every section there is gated on one action
   being registered).
 */
-const USER_FACING_CONDUCT_NOTE = `## Talking to the user
+export const USER_FACING_CONDUCT_NOTE = `## Talking to the user
 
 Your visible replies must read like a helpful design partner, never an engineer's log:
 - NEVER include block ids (sec_a1b2, btn_x9k3, "root", …), tool names, operation names, schema or validation details, batch ids, or any other internal identifiers in your prose. Ids are for tool calls only. Refer to blocks by what the user sees: "the button", "the headline", "the second section".
