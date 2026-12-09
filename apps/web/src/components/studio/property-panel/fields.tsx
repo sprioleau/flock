@@ -2,7 +2,7 @@
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useId } from "react";
-import { AlignCenter, AlignLeft, AlignRight, X } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, RotateCcw, X } from "lucide-react";
 import type { TextAlign } from "@flock/email-sdk";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -244,43 +244,54 @@ export function PercentSliderField({
   const endCoalescing = useEndCoalescing();
   const sliderPercent = clampNumber({ value: valuePercent ?? max, min, max });
 
+  const isCleared = valuePercent === undefined;
+
+  /*
+    Label row on top (with the reset beside it), a full-width slider, then
+    the readout BELOW it: the percent leads, the exact pixels trail on the
+    right, so the slider gets the panel's whole width.
+  */
   return (
-    <FieldShell label={label} helpText={helpText}>
-      <div className="flex items-center gap-2">
-        <Slider
-          value={sliderPercent}
-          min={min}
-          max={max}
-          step={step}
-          aria-label={label}
-          onValueChange={(next) => onCommit(next as number)}
-          onValueCommitted={() => endCoalescing()}
-        />
-        <span
-          className="w-16 shrink-0 text-right font-mono type-caption text-muted-foreground tabular-nums"
-          data-slot="slider-readout"
-        >
-          {valuePercent === undefined ? clearedLabel : `${valuePercent}%`}
-          {valuePercent !== undefined && detailText !== undefined && (
-            <span className="block type-caption text-muted-foreground">{detailText}</span>
-          )}
-        </span>
-        {onClear !== undefined && valuePercent !== undefined && (
+    <div className="space-y-1.5" data-slot="panel-field">
+      <div className="flex h-5 items-center justify-between gap-2">
+        <p title={helpText} className="text-xs font-medium text-muted-foreground">
+          {label}
+        </p>
+        {onClear !== undefined && !isCleared && (
           <Button
             variant="ghost"
-            size="icon-xs"
-            aria-label={`Clear ${label.toLowerCase()}`}
+            size="xs"
+            className="h-5 gap-1 px-1.5 text-xs text-muted-foreground hover:text-foreground"
+            aria-label={`Reset ${label.toLowerCase()}`}
             title={`Reset to ${clearedLabel}`}
             onClick={() => {
               onClear();
               endCoalescing();
             }}
           >
-            <X />
+            <RotateCcw className="size-3" aria-hidden />
+            Reset
           </Button>
         )}
       </div>
-    </FieldShell>
+      <Slider
+        value={sliderPercent}
+        min={min}
+        max={max}
+        step={step}
+        aria-label={label}
+        aria-valuetext={isCleared ? clearedLabel : detailText === undefined ? `${valuePercent}%` : `${valuePercent}%, ${detailText}`}
+        onValueChange={(next) => onCommit(next as number)}
+        onValueCommitted={() => endCoalescing()}
+      />
+      <div
+        className="flex items-baseline justify-between text-xs tabular-nums"
+        data-slot="slider-readout"
+      >
+        <span className="font-medium text-foreground">{isCleared ? clearedLabel : `${valuePercent}%`}</span>
+        {!isCleared && detailText !== undefined && <span className="text-muted-foreground">{detailText}</span>}
+      </div>
+    </div>
   );
 }
 

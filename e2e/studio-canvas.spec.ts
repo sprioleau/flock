@@ -81,6 +81,44 @@ test.describe("studio canvas", () => {
       .toBe(true);
   });
 
+  test("keeps a selected leaf's outline inside its column", async ({ page }) => {
+    /*
+      Regression (owner review, 8 Dec 2026): a leaf draws its outline 4px
+      outside itself, so an image filling its column drew past the column's
+      own outline. Where a leaf touches its parent's edge the outline must
+      come in to the leaf's bounds.
+    */
+    const documentId = await openStudioOnDemoDocument(page);
+    const canvasRoot = getCanvasRoot(page, documentId);
+    const leaf = canvasRoot
+      .locator("[data-block-type=column] :is([data-block-type=image], [data-block-type=text], [data-block-type=button])")
+      .first();
+    await leaf.scrollIntoViewIfNeeded();
+    await leaf.click({ position: { x: 4, y: 4 } });
+    await expect(leaf).toHaveAttribute("data-selected", "true");
+
+    await expect
+      .poll(() =>
+        leaf.evaluate((element) => {
+          const column = element.parentElement?.closest("[data-block-id]");
+          if (column === null || column === undefined) {
+            return null;
+          }
+          const leafBox = element.getBoundingClientRect();
+          const columnBox = column.getBoundingClientRect();
+          const outline = getComputedStyle(element, "::after");
+          const spill = Math.max(
+            columnBox.left - (leafBox.left + parseFloat(outline.left)),
+            leafBox.right - parseFloat(outline.right) - columnBox.right,
+            columnBox.top - (leafBox.top + parseFloat(outline.top)),
+            leafBox.bottom - parseFloat(outline.bottom) - columnBox.bottom,
+          );
+          return spill <= 0.5;
+        }),
+      )
+      .toBe(true);
+  });
+
   test("scopes every block to the canvas of the document being edited", async ({ page }) => {
     /*
       Block ids are per document, not globally unique: two drafts forked from

@@ -22,6 +22,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { BlockId } from "@flock/email-sdk";
 import { rowStateClassName } from "@/components/app-shell/nav-styles";
 import { scrollBlockIntoView } from "@/components/studio/add-blocks/scroll-block-into-view";
+import { getBlockLevelTextClassName, getLevelForKind } from "@/lib/block-level-accent";
 import { buildLayerTree, type Layer, type LayerKind } from "@/lib/block-layers";
 import { useEditorStore } from "@/lib/editor-store";
 import { getAncestorIds } from "@/lib/get-ancestor-ids";
@@ -134,7 +135,11 @@ export function LayersPanel({ isVisible }: { isVisible: boolean }) {
               scrollBlockIntoView(layer.id);
             }}
           >
-            <Icon className="size-4 shrink-0" aria-hidden />
+            <Icon
+              className={cn("size-4 shrink-0", getBlockLevelTextClassName({ level: getLevelForKind({ kind: layer.kind }) }))}
+              data-level={getLevelForKind({ kind: layer.kind })}
+              aria-hidden
+            />
             <span className="shrink-0">{layer.label}</span>
             {layer.detail !== null && (
               <span className="min-w-0 truncate text-xs text-muted-foreground">{layer.detail}</span>

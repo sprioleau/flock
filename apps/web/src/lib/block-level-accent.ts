@@ -3,12 +3,12 @@ import type { Block, BlockType } from "@flock/email-sdk";
 /*
   Canvas outline treatments for blocks.
 
-  One colour per STATE, not per nesting level: the selection, the selected
-  block's parent, a hover-preview from the breadcrumb, the pointer guide and
-  a drop target each have their own token (globals.css, --canvas-*). The old
-  four level hues (sky, violet, orange, fuchsia) competed with persona and
-  agent colours and with the active draft ring, and the breadcrumb bar now
-  names the level in words, so colour no longer has to.
+  Colour says the LEVEL, stroke says the STATE. Each nesting level owns a
+  hue (globals.css, --canvas-level-*): content sky, column violet, row
+  orange, section emerald. The same hue marks the outline, the block tag,
+  the breadcrumb and the Layers icon, so you can tell a column from its row
+  at a glance. Solid vs dashed and stroke weight say selected, preview,
+  parent or pointer. Only a drop target swaps to its own token and tint.
 
   Every stroke width and outward offset is divided by --canvas-zoom (set on
   the canvas scene by DraftFramesCanvas), so outlines keep the same on-screen
@@ -54,6 +54,59 @@ export function getBlockLevel({ block }: { block: BlockLike }): BlockLevel {
   Where the ::after overlay sits. Class strings are written out in full:
   Tailwind cannot see assembled names.
 */
+/*
+  Sets the level's hue on the shell as --block-level-color (strokes) and
+  --block-level-strong (tag fill). Nested shells set their own, so each
+  block reads its own level.
+*/
+const LEVEL_COLOR_CLASS_NAMES: Record<BlockLevel, string> = {
+  content:
+    "[--block-level-color:var(--canvas-level-content)] [--block-level-strong:var(--canvas-level-content-strong)]",
+  column:
+    "[--block-level-color:var(--canvas-level-column)] [--block-level-strong:var(--canvas-level-column-strong)]",
+  row: "[--block-level-color:var(--canvas-level-row)] [--block-level-strong:var(--canvas-level-row-strong)]",
+  section:
+    "[--block-level-color:var(--canvas-level-section)] [--block-level-strong:var(--canvas-level-section-strong)]",
+};
+
+/*
+  The level's hue as a text colour, for icons in app chrome (Layers).
+*/
+const LEVEL_TEXT_CLASS_NAMES: Record<BlockLevel, string> = {
+  content: "text-canvas-level-content",
+  column: "text-canvas-level-column",
+  row: "text-canvas-level-row",
+  section: "text-canvas-level-section",
+};
+
+/*
+  The level's strong fill with white text, for the selected block's tag
+  and the current breadcrumb segment.
+*/
+const LEVEL_FILL_CLASS_NAMES: Record<BlockLevel, string> = {
+  content: "bg-canvas-level-content-strong text-white",
+  column: "bg-canvas-level-column-strong text-white",
+  row: "bg-canvas-level-row-strong text-white",
+  section: "bg-canvas-level-section-strong text-white",
+};
+
+export function getBlockLevelTextClassName({ level }: { level: BlockLevel }): string {
+  return LEVEL_TEXT_CLASS_NAMES[level];
+}
+
+export function getBlockLevelFillClassName({ level }: { level: BlockLevel }): string {
+  return LEVEL_FILL_CLASS_NAMES[level];
+}
+
+/*
+  Layers rows carry a display kind (heading and logo are text and image
+  blocks shown under their own names); anything that is not a container is
+  content.
+*/
+export function getLevelForKind({ kind }: { kind: string }): BlockLevel {
+  return kind === "section" || kind === "row" || kind === "column" ? kind : "content";
+}
+
 const LEVEL_GEOMETRY_CLASS_NAMES: Record<BlockLevel, string> = {
   /*
     Leaves draw 4px outside their bounds so the stroke clears the glyphs,
@@ -71,25 +124,25 @@ const LEVEL_GEOMETRY_CLASS_NAMES: Record<BlockLevel, string> = {
 /*
   Stroke per state. SOLID means "this block IS the selection" and nothing
   else wears it; everything else is dashed.
-  - selected: 3px solid selection colour.
-  - preview: 2px dashed selection colour (a breadcrumb segment is hovered;
+  - selected: 3px solid level colour.
+  - preview: 2px dashed level colour (a breadcrumb segment is hovered;
     clicking it makes this the solid selection).
-  - parent: faint 1.5px dashed selection colour on the selected block's
+  - parent: faint 1.5px dashed level colour on the selected block's
     parent, so the container you would climb to is visible.
-  - pointer: 1px dashed guide, ONLY on the innermost hovered block (`:hover`
+  - pointer: 1px dashed level colour at 70%, ONLY on the innermost hovered block (`:hover`
     matches every ancestor, so ancestors holding a hovered block opt out).
   - drop: the container a drag would land in, in the drop token with a tint
     no other state uses.
 */
 const STATE_STROKE_CLASS_NAMES: Record<BlockOutlineState, string> = {
   selected:
-    "after:border-solid after:border-canvas-selection after:border-[length:calc(3px/var(--canvas-zoom,1))]",
+    "after:border-solid after:border-(color:--block-level-color) after:border-[length:calc(3px/var(--canvas-zoom,1))]",
   preview:
-    "after:border-dashed after:border-canvas-selection after:border-[length:calc(2px/var(--canvas-zoom,1))]",
+    "after:border-dashed after:border-(color:--block-level-color) after:border-[length:calc(2px/var(--canvas-zoom,1))]",
   parent:
-    "after:border-dashed after:border-canvas-selection/55 after:border-[length:calc(1.5px/var(--canvas-zoom,1))]",
+    "after:border-dashed after:border-(color:--block-level-color)/55 after:border-[length:calc(1.5px/var(--canvas-zoom,1))]",
   pointer:
-    "after:border-dashed after:border-canvas-guide [&:hover:not(:has([data-block-id]:hover))]:after:border-[length:calc(1px/var(--canvas-zoom,1))]",
+    "after:border-dashed after:border-(color:--block-level-color)/70 [&:hover:not(:has([data-block-id]:hover))]:after:border-[length:calc(1px/var(--canvas-zoom,1))]",
   drop: "bg-canvas-drop-tint after:border-dashed after:border-canvas-drop after:border-[length:calc(2px/var(--canvas-zoom,1))]",
 };
 
@@ -103,5 +156,6 @@ export function getBlockOutlineClassName({
   block: BlockLike;
   state: BlockOutlineState;
 }): string {
-  return `${LEVEL_GEOMETRY_CLASS_NAMES[getBlockLevel({ block })]} ${STATE_STROKE_CLASS_NAMES[state]}`;
+  const level = getBlockLevel({ block });
+  return `${LEVEL_COLOR_CLASS_NAMES[level]} ${LEVEL_GEOMETRY_CLASS_NAMES[level]} ${STATE_STROKE_CLASS_NAMES[state]}`;
 }

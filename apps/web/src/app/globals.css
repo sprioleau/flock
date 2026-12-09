@@ -69,6 +69,14 @@
   --color-canvas-comment: var(--canvas-comment);
   --color-canvas-comment-foreground: var(--canvas-comment-foreground);
   --color-canvas-active-draft: var(--canvas-active-draft);
+  --color-canvas-level-content: var(--canvas-level-content);
+  --color-canvas-level-column: var(--canvas-level-column);
+  --color-canvas-level-row: var(--canvas-level-row);
+  --color-canvas-level-section: var(--canvas-level-section);
+  --color-canvas-level-content-strong: var(--canvas-level-content-strong);
+  --color-canvas-level-column-strong: var(--canvas-level-column-strong);
+  --color-canvas-level-row-strong: var(--canvas-level-row-strong);
+  --color-canvas-level-section-strong: var(--canvas-level-section-strong);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -124,6 +132,23 @@
   --canvas-comment: oklch(0.769 0.188 70.08);
   --canvas-comment-foreground: oklch(0.279 0.077 45.635);
   --canvas-active-draft: var(--foreground);
+  /*
+    One hue per nesting level, shared by the canvas outline, the block tag,
+    the breadcrumb and the Layers icon. Strokes sit on email pixels, which
+    never follow the app theme, so there is no dark variant. Against white:
+    content sky-600 4.1:1, column violet-500 4.2:1, row orange-600 3.6:1,
+    section emerald-600 3.8:1 (all above the 3:1 non-text floor) and 5:1 or
+    better on the dark panel. Fuchsia, purple, teal, lime and rose are left
+    to the agents. The -strong fills (-700) carry white tag text at AA.
+  */
+  --canvas-level-content: oklch(0.588 0.158 241.966);
+  --canvas-level-column: oklch(0.606 0.25 292.717);
+  --canvas-level-row: oklch(0.646 0.222 41.116);
+  --canvas-level-section: oklch(0.596 0.145 163.225);
+  --canvas-level-content-strong: oklch(0.5 0.134 242.749);
+  --canvas-level-column-strong: oklch(0.491 0.27 292.581);
+  --canvas-level-row-strong: oklch(0.553 0.195 38.402);
+  --canvas-level-section-strong: oklch(0.508 0.118 165.612);
   --accent: oklch(0.93 0.034 272.788);
   --accent-foreground: oklch(0.257 0.09 281.288);
   --destructive: oklch(0.577 0.245 27.325);

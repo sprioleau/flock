@@ -42,6 +42,7 @@ import { getDraftGroupMoveDestinations } from "../drafts/DraftGroupMoveDraftMenu
 import { useCanvasDrafts } from "../drafts/use-canvas-drafts";
 import { useDraftGroupActions } from "../drafts/use-draft-group-actions";
 import { BLOCK_TREE_NAV_SCOPE_ATTRIBUTE } from "../shortcuts/use-block-tree-keyboard";
+import { getBlockLevel, getBlockLevelFillClassName, type BlockLevel } from "@/lib/block-level-accent";
 
 /*
   One step of the selected block's path. blockId null is the email itself
@@ -51,6 +52,11 @@ import { BLOCK_TREE_NAV_SCOPE_ATTRIBUTE } from "../shortcuts/use-block-tree-keyb
 export interface CanvasBreadcrumbStep {
   blockId: BlockId | null;
   label: string;
+  /*
+    The block's nesting level, so the current step wears the same hue as
+    its canvas outline. Absent on the email step.
+  */
+  level?: BlockLevel;
 }
 
 /*
@@ -73,7 +79,7 @@ export function getCanvasBreadcrumbPath({
   const blockSteps = [...getAncestorIds({ doc, blockId: selectedBlockId }), selectedBlockId]
     .map((blockId) => doc[blockId])
     .filter((block) => block !== undefined)
-    .map((block) => ({ blockId: block.id, label: getBlockPathLabel({ block, doc }) }));
+    .map((block) => ({ blockId: block.id, label: getBlockPathLabel({ block, doc }), level: getBlockLevel({ block }) }));
   return [
     { blockId: null, label: root === undefined ? "Email" : getBlockPathLabel({ block: root, doc }) },
     ...blockSteps,
@@ -438,7 +444,12 @@ export function CanvasBreadcrumbBarView({
                     {isCurrent ? (
                       <span
                         aria-current="location"
-                        className="inline-flex h-7 min-w-0 items-center rounded-[7px] bg-canvas-selection px-2.5 font-semibold text-canvas-selection-foreground"
+                        className={cn(
+                          "inline-flex h-7 min-w-0 items-center rounded-[7px] px-2.5 font-semibold",
+                          step.level === undefined
+                            ? "bg-canvas-selection text-canvas-selection-foreground"
+                            : getBlockLevelFillClassName({ level: step.level }),
+                        )}
                       >
                         <span className="truncate">{step.label}</span>
                       </span>

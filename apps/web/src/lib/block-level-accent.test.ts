@@ -3,6 +3,7 @@ import type { BlockType } from "@flock/email-sdk";
 import { BLOCK_TYPE_LABELS } from "./block-display-label";
 import {
   getBlockLevel,
+  getLevelForKind,
   getBlockOutlineClassName,
   type BlockOutlineState,
 } from "./block-level-accent";
@@ -40,10 +41,25 @@ describe("outline states", () => {
     }
   });
 
-  it("gives selection, pointer guide and drop target three different tokens", () => {
-    expect(outlineOf("row", "selected")).toContain("after:border-canvas-selection");
-    expect(outlineOf("row", "pointer")).toContain("after:border-canvas-guide");
+  it("colours each level with its own hue in every non-drop state", () => {
+    const levelTokens = {
+      text: "--canvas-level-content",
+      column: "--canvas-level-column",
+      row: "--canvas-level-row",
+      section: "--canvas-level-section",
+    } as const;
+    for (const [type, token] of Object.entries(levelTokens) as [keyof typeof levelTokens, string][]) {
+      for (const state of ["selected", "preview", "parent", "pointer"] as const) {
+        const className = outlineOf(type, state);
+        expect(className).toContain(`[--block-level-color:var(${token})]`);
+        expect(className).toContain("after:border-(color:--block-level-color)");
+      }
+    }
+  });
+
+  it("gives a drop target its own token instead of the level hue", () => {
     expect(outlineOf("row", "drop")).toContain("after:border-canvas-drop");
+    expect(outlineOf("row", "drop")).not.toContain("after:border-(color:--block-level-color)");
   });
 
   it("keeps every stroke at screen size by dividing by the canvas zoom", () => {
@@ -63,5 +79,15 @@ describe("outline states", () => {
         expect(geometry(state)).toBe(geometry("selected"));
       }
     }
+  });
+});
+
+describe("layer kinds", () => {
+  it("maps display kinds to the level their block sits at", () => {
+    expect(getLevelForKind({ kind: "section" })).toBe("section");
+    expect(getLevelForKind({ kind: "row" })).toBe("row");
+    expect(getLevelForKind({ kind: "column" })).toBe("column");
+    expect(getLevelForKind({ kind: "heading" })).toBe("content");
+    expect(getLevelForKind({ kind: "logo" })).toBe("content");
   });
 });

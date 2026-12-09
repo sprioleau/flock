@@ -11,7 +11,7 @@ import {
 import { useDraggable } from "@dnd-kit/core";
 import { LEAF_BLOCK_TYPES, type Block, type BlockType } from "@flock/email-sdk";
 import { getBlockPathLabel } from "@/lib/block-display-label";
-import { getBlockOutlineClassName, type BlockOutlineState } from "@/lib/block-level-accent";
+import { getBlockLevel, getBlockOutlineClassName, type BlockOutlineState } from "@/lib/block-level-accent";
 import { useEditorStore } from "@/lib/editor-store";
 import { cn } from "@/lib/utils";
 import { BlockActionRow } from "./BlockActionRow";
@@ -166,6 +166,11 @@ export function BlockShell({ block, children, className }: BlockShellProps) {
       data-dragging={isDragging || undefined}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
+      onPointerEnter={(event) => {
+        if (getBlockLevel({ block }) === "content") {
+          markOutlineFlush(event.currentTarget);
+        }
+      }}
       className={cn(
         "relative",
         isEditingText ? "cursor-auto" : "cursor-pointer",
@@ -280,6 +285,30 @@ export function getSelectionChromePlacement({
 }
 
 /*
+  A leaf's outline is drawn 4px outside it. Where the leaf touches an edge
+  of its parent block (an image filling its column) or of the email, that
+  stroke would spill past the parent's outline or be clipped by the frame,
+  so the shell is marked and its outline comes in to the block's own edges
+  on that axis (block-level-accent reads data-outline-flush and
+  data-outline-flush-y). Runs when the block is selected and when the
+  pointer enters it, since both draw the outline.
+*/
+export function markOutlineFlush(shell: HTMLElement) {
+  const container =
+    shell.parentElement?.closest<HTMLElement>("[data-block-id]") ??
+    shell.closest<HTMLElement>("[data-dnd-canvas-root]");
+  if (container === null) {
+    return;
+  }
+  const shellRect = shell.getBoundingClientRect();
+  const containerRect = container.getBoundingClientRect();
+  const isFlushX = shellRect.left - containerRect.left < 4 || containerRect.right - shellRect.right < 4;
+  const isFlushY = shellRect.top - containerRect.top < 4 || containerRect.bottom - shellRect.bottom < 4;
+  shell.toggleAttribute("data-outline-flush", isFlushX);
+  shell.toggleAttribute("data-outline-flush-y", isFlushY);
+}
+
+/*
   Free room above and below the block inside the frame, in screen pixels.
 */
 function measureRoom(shell: HTMLElement): { roomAbove: number; roomBelow: number } {
@@ -289,22 +318,7 @@ function measureRoom(shell: HTMLElement): { roomAbove: number; roomBelow: number
   }
   const shellRect = shell.getBoundingClientRect();
   const rootRect = canvasRoot.getBoundingClientRect();
-  /*
-    A leaf's outline is drawn 4px outside it. On a block that touches the
-    email's left or right edge that stroke would be clipped by the frame, so
-    the shell is marked and its outline comes in to the block's own edges
-    (block-level-accent reads data-outline-flush).
-  */
-  const isFlushWithEmailEdge =
-    shellRect.left - rootRect.left < 4 || rootRect.right - shellRect.right < 4;
-  shell.toggleAttribute("data-outline-flush", isFlushWithEmailEdge);
-  /*
-    The same for the top and bottom: the email now starts right under the
-    draft's title bar, so the first block's stroke comes in too.
-  */
-  const isFlushWithEmailEnd =
-    shellRect.top - rootRect.top < 4 || rootRect.bottom - shellRect.bottom < 4;
-  shell.toggleAttribute("data-outline-flush-y", isFlushWithEmailEnd);
+  markOutlineFlush(shell);
   return { roomAbove: shellRect.top - rootRect.top, roomBelow: rootRect.bottom - shellRect.bottom };
 }
 
@@ -391,7 +405,7 @@ function BlockSelectionHeader({ block, children }: { block: Block; children: Rea
         Hidden while the block's text is being edited, like the toolbar:
         the formatting toolbar sits above the text and would cover it.
       */
-      className="inline-flex h-[26px] shrink-0 select-none items-center self-start whitespace-nowrap rounded-[7px] bg-canvas-selection px-2 text-xs font-semibold text-canvas-selection-foreground shadow-sm in-data-editing:hidden"
+      className="inline-flex h-[26px] shrink-0 select-none items-center self-start whitespace-nowrap rounded-[7px] bg-(--block-level-strong) px-2 text-xs font-semibold text-white shadow-sm in-data-editing:hidden"
       data-testid={`block-tag-${block.id}`}
       data-side={placement.tag}
     >

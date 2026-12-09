@@ -140,12 +140,12 @@ beforeEach(() => {
 });
 
 describe("the selected block", () => {
-  it("is the only block with a SOLID stroke, in the selection token", () => {
+  it("is the only block with a SOLID stroke, in its level colour", () => {
     for (const block of everyLevel) {
       editorState.selectedBlockId = block.id;
       const className = shellClassName(block);
       expect(className).toContain("after:border-solid");
-      expect(className).toContain("after:border-canvas-selection");
+      expect(className).toContain("after:border-(color:--block-level-color) ");
       for (const other of everyLevel.filter((candidate) => candidate !== block)) {
         expect(shellClassName(other)).not.toContain("after:border-solid");
       }
@@ -169,27 +169,27 @@ describe("the selected block", () => {
 });
 
 describe("the selection's parent", () => {
-  it("wears a faint dashed outline in the selection colour", () => {
+  it("wears a faint dashed outline in its level colour", () => {
     editorState.selectedBlockId = leaf.id;
     const parent = stubDoc[leaf.parentId ?? ""]!;
     const className = shellClassName(parent);
     expect(className).toContain("after:border-dashed");
-    expect(className).toContain("after:border-canvas-selection/55");
+    expect(className).toContain("after:border-(color:--block-level-color)/55");
   });
 
   it("is not drawn on grandparents", () => {
     editorState.selectedBlockId = leaf.id;
-    expect(shellClassName(row)).not.toContain("after:border-canvas-selection");
+    expect(shellClassName(row)).not.toContain("after:border-(color:--block-level-color)/55");
   });
 });
 
 describe("the breadcrumb hover-preview", () => {
-  it("dashes the previewed ancestor in the selection colour", () => {
+  it("dashes the previewed ancestor in its level colour", () => {
     editorState.selectedBlockId = leaf.id;
     editorState.hoverPreviewBlockId = section.id;
     const className = shellClassName(section);
     expect(className).toContain("after:border-dashed");
-    expect(className).toContain("after:border-canvas-selection");
+    expect(className).toContain("after:border-(color:--block-level-color) ");
   });
 
   it("never downgrades the block that is ALSO the selection", () => {
@@ -202,7 +202,7 @@ describe("the breadcrumb hover-preview", () => {
 describe("the pointer guide", () => {
   it("shows only on the innermost hovered block", () => {
     const className = shellClassName(row);
-    expect(className).toContain("after:border-canvas-guide");
+    expect(className).toContain("after:border-(color:--block-level-color)/70");
     expect(className).toContain("[&:hover:not(:has([data-block-id]:hover))]:after:border-");
     expect(className).not.toContain("hover:after:border ");
   });
@@ -214,7 +214,7 @@ describe("the drop target", () => {
     const className = shellClassName(column);
     expect(className).toContain("bg-canvas-drop-tint");
     expect(className).toContain("after:border-canvas-drop");
-    expect(className).not.toContain("after:border-canvas-guide");
+    expect(className).not.toContain("after:border-(color:--block-level-color)");
   });
 
   it("wins over a selected container during a drag", () => {
