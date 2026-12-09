@@ -49,6 +49,13 @@ export const PROGRESS_STEPS = {
   "brands.themes": "Reading the email's brand themes",
   "brands.applying": "Applying the {name} theme to {count}",
   "brands.rendering": "Taking a screenshot of {name}",
+  /*
+    Flows
+  */
+  "flow.renaming": "Renaming the flow",
+  "flow.editing": "Applying change {index} of {count}: {action}",
+  "flow.arranging": "Arranging the flow into columns",
+  "flow.running": "Running step {index} of {count}: {name}",
 } as const;
 
 export type ProgressStep = keyof typeof PROGRESS_STEPS;
