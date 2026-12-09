@@ -103,6 +103,10 @@ async function newContext(browser, { isChatOpen = false, isRailOpen = true } = {
     },
   );
   await routeAssets(context);
+  /*
+    No agent runs: the only suggestions are the ones a shot stages.
+  */
+  await context.route("**/api/personas**", (route) => route.abort());
   await context.route("**/api/send-test-email", (route) =>
     route.fulfill({
       status: 200,
@@ -223,7 +227,7 @@ async function library(browser) {
     "spring-launch-hero.jpg": "hero-canvas.jpg",
     "product-tour.jpg": "feature-drafts.jpg",
     "brand-refresh.jpg": "feature-brand-node.jpg",
-    "editor-closeup.jpg": "feature-suggestions.jpg",
+    "editor-closeup.jpg": "feature-flow-recipe.jpg",
     "blocks-panel.jpg": "feature-blocks.jpg",
     "chat-preview.jpg": "feature-chat.jpg",
   };
@@ -266,48 +270,6 @@ function emailCanvas(page) {
 async function scrollFrameToTop(page) {
   await activeFrame(page).getByTestId("draft-frame-label").scrollIntoViewIfNeeded();
   await page.waitForTimeout(500);
-}
-
-/*
-  Agent presence for the agents state: Tone Police reading the headline
-  and two findings, on the intro above the button and the hero image below
-  it, so no cursor sits on the CTA.
-*/
-async function stageAgents(page, documentId) {
-  await clearFindings(documentId);
-  const ids = await page.evaluate(() => {
-    const frame = document.querySelector('[data-testid="draft-frame"][data-active="true"]');
-    const texts = [...frame.querySelectorAll("[data-block-type=text]")];
-    return {
-      headline: texts[2]?.getAttribute("data-block-id"),
-      intro: texts[3]?.getAttribute("data-block-id"),
-      hero: frame.querySelectorAll("[data-block-type=image]")[1]?.getAttribute("data-block-id"),
-    };
-  });
-  await convex.mutation(anyApi.personas.setPersonaStatus, {
-    documentId,
-    slug: AGENTS[0],
-    status: "thinking",
-    selectedBlockId: ids.headline,
-  });
-  await recordFinding(documentId, {
-    slug: AGENTS[1],
-    name: "QA Reviewer",
-    color: "#9333ea",
-    blockId: ids.hero,
-    title: "Say what the button gives",
-    description: "“Try Flock free” works. “Design my first email” tells the reader what happens next.",
-  });
-  await recordFinding(documentId, {
-    slug: AGENTS[2],
-    name: "Styling Recommender",
-    color: "#0f766e",
-    blockId: ids.intro,
-    title: "Tighten the intro",
-    description: "Cut the intro to one line so the button sits higher on a phone.",
-  });
-  await page.waitForTimeout(3500);
-  await hideChrome(page);
 }
 
 /*
@@ -467,7 +429,7 @@ const CAPTURES = {
     panels: { isChatOpen: false, isRailOpen: false },
     /*
       A narrow canvas zoomed until the first two drafts fill it, so both
-      read at feature size.
+      headlines read at full email width.
     */
     viewport: { width: 1000, height: 720 },
     async run(page) {
@@ -480,18 +442,13 @@ const CAPTURES = {
       return { shots: { "feature-drafts.canvas": page.getByTestId("draft-frames-canvas") } };
     },
   },
-  agents: {
+  chat: {
     panels: { isChatOpen: true, isRailOpen: false },
     async run(page, documentId) {
       await setCanvasZoom(page, 100);
       await scrollFrameToTop(page);
-      await stageAgents(page, documentId);
-      const shots = {
-        "feature-suggestions.canvas": await snapClip(page, await wideCanvasClip(page, 560), "feature-suggestions.canvas"),
-        "feature-suggestions.panel": await snap(page.getByTestId("suggestions-tray"), "feature-suggestions.panel"),
-      };
       await clearFindings(documentId);
-      await page.waitForTimeout(1500);
+      const shots = {};
       /*
         Selecting the headline attaches it to the chat, so the request
         reads as being about that block.
@@ -517,8 +474,15 @@ const CAPTURES = {
       const gallery = page.getByTestId("flow-recipe-hero-banner");
       await gallery.waitFor({ timeout: 60_000 });
       await hideChrome(page);
-      await gallery.evaluate((element) => element.scrollIntoView({ block: "center" }));
-      await page.waitForTimeout(1200);
+      /*
+        A first visit plays the Flows intro, which moves the gallery, so
+        scroll again once it has settled.
+      */
+      for (const delay of [2500, 1000]) {
+        await page.waitForTimeout(delay);
+        await gallery.evaluate((element) => element.scrollIntoView({ block: "center" }));
+      }
+      await page.waitForTimeout(800);
       const recipe = await box(gallery);
       const recipeShot = await snapClip(
         page,
@@ -752,6 +716,86 @@ const RECORDINGS = {
     },
   },
   /*
+    Email 2 feature: two suggestions are already in the inbox; Tone Police
+    finds a third on the headline, and once its card is ready the cursor
+    flies from the block to the toolbar inbox, the button wiggles and the
+    badge ticks from 2 to 3. A narrow window keeps the headline and the
+    inbox close enough to share one shot.
+  */
+  "feature-inbox": {
+    panels: { isChatOpen: false, isRailOpen: false },
+    viewport: { width: 1000, height: 760 },
+    async run(page, documentId) {
+      await clearFindings(documentId);
+      await setCanvasZoom(page, 100);
+      const blocks = activeFrame(page).locator("[data-block-type=text]");
+      const ids = await page.evaluate(() => {
+        const frame = document.querySelector('[data-testid="draft-frame"][data-active="true"]');
+        const texts = [...frame.querySelectorAll("[data-block-type=text]")];
+        return {
+          headline: texts[2]?.getAttribute("data-block-id"),
+          intro: texts[3]?.getAttribute("data-block-id"),
+          button: frame.querySelector("[data-block-type=button]")?.getAttribute("data-block-id"),
+        };
+      });
+      await recordFinding(documentId, {
+        slug: AGENTS[1],
+        name: "QA Reviewer",
+        color: "#9333ea",
+        blockId: ids.button,
+        title: "Say what the button gives",
+        description: "Design my first email tells the reader what happens next.",
+      });
+      await recordFinding(documentId, {
+        slug: AGENTS[2],
+        name: "Styling Recommender",
+        color: "#0f766e",
+        blockId: ids.intro,
+        title: "Tighten the intro",
+        description: "One line keeps the button higher on a phone.",
+      });
+      const inbox = page.getByTestId("suggestion-inbox-button");
+      await page.waitForFunction(
+        () => document.querySelector('[data-testid="suggestion-inbox-button"]')?.getAttribute("aria-label")?.includes("2 pending"),
+        null,
+        { timeout: 30_000 },
+      );
+      /*
+        The earlier cursors fade once their presentation window closes.
+      */
+      await page.waitForTimeout(9000);
+      await blocks.nth(2).evaluate((element) => element.scrollIntoView({ block: "center", inline: "center" }));
+      await page.waitForTimeout(800);
+      await hideChrome(page);
+      await page.mouse.move(5, 700);
+      const inboxBox = await box(inbox);
+      const headline = await box(blocks.nth(2));
+      const right = inboxBox.x + inboxBox.width + 48;
+      const clip = { x: right - 660, y: 0, width: 700, height: Math.min(760, headline.y + headline.height + 150) };
+      await recordRegion(page, { name: "feature-inbox", clip }, async (mark) => {
+        await page.waitForTimeout(200);
+        mark("found");
+        await recordFinding(documentId, {
+          slug: AGENTS[0],
+          name: "Tone Police",
+          color: "#e11d48",
+          blockId: ids.headline,
+          title: "Warm up the headline",
+          description: "Lead with what the reader gets.",
+        });
+        await page.waitForFunction(
+          () => document.querySelector('[data-testid="suggestion-inbox-button"]')?.getAttribute("aria-label")?.includes("3 pending"),
+          null,
+          { timeout: 30_000 },
+        );
+        mark("landed");
+        await page.waitForTimeout(1200);
+        mark("end");
+      });
+      await clearFindings(documentId);
+    },
+  },
+  /*
     Email 3 hero: a fresh copy of the subject line flow, run for real with
     the model call stubbed, so the step glows, its inputs animate and the
     five subject lines land in the step and its Output.
@@ -854,15 +898,15 @@ const SHOTS = {
     ],
   },
   "feature-blocks": {
-    frame: [520, 400],
+    frame: [520, 360],
     gradient: "indigo",
     matte: "#f3f1ff",
     layers: [
-      { source: "feature-blocks.panel", crop: { x: 0, y: 48, width: 280, height: 372 }, scale: 1.42, at: [31, 31] },
+      { source: "feature-blocks.panel", crop: { x: 0, y: 48, width: 280, height: 372 }, scale: 1.3, at: [31, 31] },
     ],
   },
   "feature-toolbar": {
-    frame: [520, 400],
+    frame: [520, 360],
     gradient: "indigo",
     matte: "#f3f1ff",
     recording: "feature-toolbar",
@@ -872,10 +916,10 @@ const SHOTS = {
     },
   },
   "feature-drafts": {
-    frame: [520, 400],
+    frame: [520, 360],
     gradient: "indigo",
     matte: "#f3f1ff",
-    layers: [{ source: "feature-drafts.canvas", crop: { x: 0, y: 0, width: 856, height: 624 }, scale: 0.68, at: [31, 31] }],
+    layers: [{ source: "feature-drafts.canvas", scale: 0.6, at: [31, 31] }],
   },
   "hero-agents": {
     frame: [600, 400],
@@ -899,7 +943,7 @@ const SHOTS = {
     },
   },
   "feature-chat": {
-    frame: [520, 400],
+    frame: [520, 360],
     gradient: "lime",
     matte: "#ffffff",
     layers: [
@@ -907,14 +951,24 @@ const SHOTS = {
       { source: "feature-chat.panel", scale: 1.16, at: [56, 216], isFloating: true },
     ],
   },
-  "feature-suggestions": {
-    frame: [520, 400],
+  "feature-inbox": {
+    frame: [520, 360],
     gradient: "lime",
     matte: "#ffffff",
-    layers: [
-      { source: "feature-suggestions.canvas", crop: { x: 0, y: 0, width: 900, height: 560 }, scale: 0.68, at: [31, 31] },
-      { source: "feature-suggestions.panel", scale: 1.05, at: [196, 196], isFloating: true },
-    ],
+    recording: "feature-inbox",
+    layers: [{ source: "frame", crop: { x: 0, y: 0, width: 700, height: 557 }, scale: 0.76, at: [31, 31] }],
+    /*
+      Opens on the badge at 3 with the cursor back on the headline, fades
+      to the cursor settling there, then plays the flight to the inbox.
+    */
+    timeline(marks) {
+      const end = marks.landed + 0.7;
+      return [
+        { hold: end, duration: 0.6 },
+        { fade: [end, marks.found + 1.6], duration: 0.3 },
+        { play: [marks.found + 1.6, end] },
+      ];
+    },
   },
   "hero-flow": {
     frame: [600, 400],
@@ -922,8 +976,8 @@ const SHOTS = {
     matte: "#f3f1ff",
     recording: "hero-flow",
     layers: [
-      { source: "frame", crop: { x: 0, y: 0, width: 900, height: 640 }, scale: 0.66, at: [36, 36] },
-      { source: "frame", crop: "output", scale: 0.8, at: [424, 196], isFloating: true },
+      { source: "frame", crop: { x: 0, y: 0, width: 900, height: 640 }, scale: 0.74, at: [36, 36] },
+      { source: "frame", crop: "output", scale: 0.88, at: [404, 196], isFloating: true },
     ],
     timeline(marks) {
       const end = marks.filled + 1;
@@ -935,13 +989,13 @@ const SHOTS = {
     },
   },
   "feature-flow-recipe": {
-    frame: [520, 400],
+    frame: [520, 360],
     gradient: "lavender",
     matte: "#ffffff",
     layers: [{ source: "feature-flow-recipe.gallery", crop: { x: 8, y: 14, width: 706, height: 405 }, scale: 1.3, at: [31, 31] }],
   },
   "feature-brand-node": {
-    frame: [520, 400],
+    frame: [520, 360],
     gradient: "lavender",
     matte: "#ffffff",
     layers: [{ source: "feature-brand-node.canvas", scale: 1.0, at: [31, 31] }],

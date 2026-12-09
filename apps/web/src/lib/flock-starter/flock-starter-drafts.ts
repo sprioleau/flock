@@ -15,23 +15,25 @@ import {
   a different part of the product with shots of the real UI:
 
     1. "Meet Flock"       LIGHT. The launch: another draft on the canvas, then
-                          three feature rows (blocks, inline text, drafts
-                          side by side) and a dark closing band.
+                          three stacked features (blocks, inline text,
+                          drafts side by side) and a dark closing band.
     2. "Agents on review" DARK HERO. The agents: live agent cursors on a
                           draft, how a review works in three steps, chat
-                          and the suggestions tray.
+                          and the suggestions inbox.
     3. "Flows"            TINTED. Flows: a brief and the brand kit wired
                           into a step that writes copy, then a recipe and
-                          the Brand step as two-up cards with a closing
-                          checklist.
+                          the Brand step as stacked features with a
+                          closing checklist.
 
   Every shot is of the light theme, taken from the exact UI it shows and
-  set on one soft gradient per email by e2e/audit/flock-demo-shots. The
-  three heroes and the toolbar shot are looping GIFs whose first frame is
-  the finished state, since Outlook on Windows shows only that frame.
+  set on one soft gradient per email by e2e/audit/flock-demo-shots. Every
+  shot runs the full content width so its UI text reads at email size. The
+  agents and flow heroes, the toolbar and the inbox shots are looping GIFs
+  whose first frame is the finished state, since Outlook on Windows shows
+  only that frame.
 
-  The rounded corners of the smaller shots are baked into the files over
-  the colour of the band they sit on, because Outlook drops border-radius.
+  The rounded corners of the shots are baked into the files over the
+  colour of the band they sit on, because Outlook drops border-radius.
 
   Same discipline as the demo brand drafts: every text colour is set for
   the surface it sits on, every image has alt text and an explicit width,
@@ -96,19 +98,19 @@ export const FLOCK_STARTER_IMAGES = {
     file: "feature-blocks.jpg",
     alt: "The Blocks panel with Text, Heading, Button and Image blocks to drag onto a draft",
     width: 1040,
-    height: 800,
+    height: 720,
   },
   textToolbar: {
     file: "feature-toolbar.gif",
     alt: "The formatting toolbar with style, bold, italic, size and color controls above a selected headline",
     width: 1040,
-    height: 800,
+    height: 720,
   },
   drafts: {
     file: "feature-drafts.jpg",
     alt: "Two Flock drafts side by side on the canvas, one light and one dark",
     width: 1040,
-    height: 800,
+    height: 720,
   },
   heroAgents: {
     file: "hero-agents.gif",
@@ -116,17 +118,17 @@ export const FLOCK_STARTER_IMAGES = {
     width: 1200,
     height: 800,
   },
-  suggestions: {
-    file: "feature-suggestions.jpg",
-    alt: "Two suggestion cards, one from Styling Recommender and one from QA Reviewer, over a draft the agents are reviewing",
+  inbox: {
+    file: "feature-inbox.gif",
+    alt: "The toolbar inbox showing 3 suggestions after the Tone Police cursor carried its headline fix up to it",
     width: 1040,
-    height: 800,
+    height: 720,
   },
   chat: {
     file: "feature-chat.jpg",
     alt: "The Flock chat box with the selected headline attached and a request to make it warmer and shorter",
     width: 1040,
-    height: 800,
+    height: 720,
   },
   heroFlow: {
     file: "hero-flow.gif",
@@ -138,13 +140,13 @@ export const FLOCK_STARTER_IMAGES = {
     file: "feature-flow-recipe.jpg",
     alt: "The Hero banner recipe card with its seven steps and a Try button",
     width: 1040,
-    height: 800,
+    height: 720,
   },
   brandNode: {
     file: "feature-brand-node.jpg",
     alt: "The Brand step of a flow with the Flock logo and six brand colors wired into the next step",
     width: 1040,
-    height: 800,
+    height: 720,
   },
 } as const satisfies Record<string, ImageSpec>;
 
@@ -302,12 +304,11 @@ function addLead(
 }
 
 /*
-  A feature row: the shot on one side, the words on the other. `isImageFirst`
-  alternates the sides down the email. On a phone the columns stack, image
-  first either way would be nicer, but stacking order follows the source,
-  so the words-first rows put a heading above their shot, which still reads.
+  A feature: the shot full width, then its label, heading and words below
+  it, so the UI in the shot reads at full email width and the order is the
+  same on a phone.
 */
-function addFeatureRow(
+function addFeature(
   scope: DraftScope,
   {
     sectionId,
@@ -315,7 +316,6 @@ function addFeatureRow(
     label,
     title,
     body,
-    isImageFirst,
     textColors,
   }: {
     sectionId: string;
@@ -323,37 +323,20 @@ function addFeatureRow(
     label: string;
     title: string;
     body: string;
-    isImageFirst: boolean;
     textColors: { label: string; heading: string; body: string };
   },
 ) {
   const { builder } = scope;
-  const row = builder.addRow(sectionId);
-  function addShot() {
-    const column = builder.addColumn(row, { widthPercent: 50, verticalAlign: "middle" });
-    addImage(scope, { parentId: column, image, width: 252 });
-  }
-  function addWords() {
-    const column = builder.addColumn(row, { widthPercent: 50, verticalAlign: "middle" });
-    builder.addText(column, {
-      text: textDoc(
-        paragraph([run(label.toUpperCase(), { size: 11, isBold: true, color: textColors.label })]),
-        heading({ level: 3 }, [run(title, { size: 21, color: textColors.heading })]),
-        paragraph([run(body, { size: 15, color: textColors.body })]),
-      ),
-      textColor: textColors.body,
-      paddingLeft: isImageFirst ? 28 : 0,
-      paddingRight: isImageFirst ? 0 : 28,
-      paddingBottom: 0,
-    });
-  }
-  if (isImageFirst) {
-    addShot();
-    addWords();
-  } else {
-    addWords();
-    addShot();
-  }
+  addImage(scope, { parentId: sectionId, image, width: 520, paddingBottom: 22 });
+  builder.addText(sectionId, {
+    text: textDoc(
+      paragraph([run(label.toUpperCase(), { size: 11, isBold: true, color: textColors.label })]),
+      heading({ level: 3 }, [run(title, { size: 22, color: textColors.heading })]),
+      paragraph([run(body, { size: 16, color: textColors.body })]),
+    ),
+    textColor: textColors.body,
+    paddingBottom: 0,
+  });
 }
 
 function addFooter(scope: DraftScope, { background, ink }: { background: string; ink: string }) {
@@ -451,36 +434,33 @@ function buildMeetFlock(resolve: (file: string) => string): FlockStarterDraft {
     paddingBottom: 36,
   });
   const textColors = { label: COLORS.indigo, heading: COLORS.ink, body: COLORS.body };
-  addFeatureRow(scope, {
+  addFeature(scope, {
     sectionId: featuresId,
     image: FLOCK_STARTER_IMAGES.blocksPanel,
     label: "Blocks",
     title: "Drag in what you need",
     body: "Text, images, buttons and columns snap into place. Every block has its own settings.",
-    isImageFirst: true,
     textColors,
   });
-  builder.addSpacer(featuresId, { height: 32 });
-  addFeatureRow(scope, {
+  builder.addSpacer(featuresId, { height: 44 });
+  addFeature(scope, {
     sectionId: featuresId,
     image: FLOCK_STARTER_IMAGES.textToolbar,
     label: "Inline editing",
     title: "Polish words where they live",
     body: "Select a line and the toolbar is right there for type, color and alignment.",
-    isImageFirst: false,
     textColors,
   });
-  builder.addSpacer(featuresId, { height: 32 });
-  addFeatureRow(scope, {
+  builder.addSpacer(featuresId, { height: 44 });
+  addFeature(scope, {
     sectionId: featuresId,
     image: FLOCK_STARTER_IMAGES.drafts,
     label: "Drafts",
     title: "Try ideas side by side",
     body: "Keep every variation on one canvas and send the one that wins.",
-    isImageFirst: true,
     textColors,
   });
-  builder.addSpacer(featuresId, { height: 32 });
+  builder.addSpacer(featuresId, { height: 44 });
 
   const closeId = builder.addSection({
     innerBackgroundColor: COLORS.night,
@@ -579,7 +559,7 @@ function buildAgentsOnReview(resolve: (file: string) => string): FlockStarterDra
   const steps = [
     { number: "1", title: "Ask", body: "Type what you want in chat, like a warmer headline or a shorter intro." },
     { number: "2", title: "Review", body: "Agents read the draft with live cursors and flag what needs a look." },
-    { number: "3", title: "Apply", body: "Each fix lands in the suggestions panel. Apply it or let it go." },
+    { number: "3", title: "Apply", body: "Each fix lands in your inbox. Apply it or let it go." },
   ];
   const stepsRow = builder.addRow(stepsId);
   steps.forEach((step) => {
@@ -605,23 +585,21 @@ function buildAgentsOnReview(resolve: (file: string) => string): FlockStarterDra
     paddingRight: 40,
   });
   const textColors = { label: COLORS.indigo, heading: COLORS.ink, body: COLORS.body };
-  addFeatureRow(scope, {
+  addFeature(scope, {
     sectionId: showcaseId,
     image: FLOCK_STARTER_IMAGES.chat,
     label: "Chat",
     title: "Say it in plain words",
     body: "Ask for a change the way you would ask a teammate. Flock edits the draft in place.",
-    isImageFirst: true,
     textColors,
   });
-  builder.addSpacer(showcaseId, { height: 32 });
-  addFeatureRow(scope, {
+  builder.addSpacer(showcaseId, { height: 44 });
+  addFeature(scope, {
     sectionId: showcaseId,
-    image: FLOCK_STARTER_IMAGES.suggestions,
-    label: "Suggestions",
-    title: "Fixes, not a to-do list",
-    body: "Every finding comes with the change ready to go and a note on why it matters.",
-    isImageFirst: false,
+    image: FLOCK_STARTER_IMAGES.inbox,
+    label: "Inbox",
+    title: "Fixes land in your inbox",
+    body: "Each agent carries its finding up to the inbox with the change ready to go and a note on why it matters. Apply it or let it go.",
     textColors,
   });
 
@@ -695,9 +673,9 @@ function buildBrandToInbox(resolve: (file: string) => string): FlockStarterDraft
   const cardsId = builder.addSection({
     innerBackgroundColor: COLORS.white,
     paddingTop: 48,
-    paddingBottom: 40,
-    paddingLeft: 32,
-    paddingRight: 32,
+    paddingBottom: 48,
+    paddingLeft: 40,
+    paddingRight: 40,
   });
   addLead(builder, {
     parentId: cardsId,
@@ -710,33 +688,23 @@ function buildBrandToInbox(resolve: (file: string) => string): FlockStarterDraft
     bodyColor: COLORS.body,
     paddingBottom: 32,
   });
-  const cards = [
-    {
-      image: FLOCK_STARTER_IMAGES.flowRecipe,
-      title: "Start from a recipe",
-      body: "Open a ready-made flow like Hero banner, swap in your brief and press Run flow.",
-    },
-    {
-      image: FLOCK_STARTER_IMAGES.brandNode,
-      title: "Your brand, wired in",
-      body: "Scan your site once for a brand kit. Wire it into any step and your logo, colors and voice come along.",
-    },
-  ];
-  const cardsRow = builder.addRow(cardsId);
-  cards.forEach((card, index) => {
-    if (index > 0) {
-      builder.addColumn(cardsRow, { widthPercent: 4 });
-    }
-    const column = builder.addColumn(cardsRow, { widthPercent: 48, verticalAlign: "top" });
-    addImage(scope, { parentId: column, image: card.image, width: 256, paddingBottom: 18 });
-    builder.addText(column, {
-      text: textDoc(
-        heading({ level: 3 }, [run(card.title, { size: 19, color: COLORS.ink })]),
-        paragraph([run(card.body, { size: 15, color: COLORS.body })]),
-      ),
-      textColor: COLORS.body,
-      paddingBottom: 0,
-    });
+  const textColors = { label: COLORS.indigo, heading: COLORS.ink, body: COLORS.body };
+  addFeature(scope, {
+    sectionId: cardsId,
+    image: FLOCK_STARTER_IMAGES.flowRecipe,
+    label: "Recipes",
+    title: "Start from a recipe",
+    body: "Open a ready-made flow like Hero banner, swap in your brief and press Run flow.",
+    textColors,
+  });
+  builder.addSpacer(cardsId, { height: 44 });
+  addFeature(scope, {
+    sectionId: cardsId,
+    image: FLOCK_STARTER_IMAGES.brandNode,
+    label: "Brand kit",
+    title: "Your brand, wired in",
+    body: "Scan your site once for a brand kit. Wire it into any step and your logo, colors and voice come along.",
+    textColors,
   });
 
   const checklistId = builder.addSection({
