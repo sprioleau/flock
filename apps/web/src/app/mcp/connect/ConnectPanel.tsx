@@ -36,7 +36,7 @@ function buildDesktopConfig({ token, origin, bridgePath }: { token: string; orig
 }
 
 function buildClaudeCodeTokenCommand({ token, origin }: { token: string; origin: string }) {
-  return `claude mcp add --transport http flock ${origin}/api/mcp --header "Authorization: Bearer ${token}"`;
+  return `claude mcp add --transport http --scope user flock ${origin}/api/mcp --header "Authorization: Bearer ${token}"`;
 }
 
 function CopyButton({ value, label }: { value: string; label: string }) {
@@ -88,7 +88,7 @@ function InlineCode({ children }: { children: ReactNode }) {
 export function ConnectorSetup({ origin }: { origin: string }) {
   const [client, setClient] = useState<ClientKind>("claude");
   const url = `${origin}/api/mcp`;
-  const codeCommand = `claude mcp add --transport http flock ${url}`;
+  const codeCommand = `claude mcp add --transport http --scope user flock ${url}`;
 
   return (
     <div className="flex flex-col gap-4">
@@ -123,7 +123,9 @@ export function ConnectorSetup({ origin }: { origin: string }) {
             <Step number={1}>Run this in a terminal.</Step>
             <Step number={2}>
               Start <InlineCode>claude</InlineCode>, run <InlineCode>/mcp</InlineCode>, pick flock and choose
-              Authenticate. Your browser opens Flock so you can sign in and allow access.
+              Authenticate. Your browser opens Flock so you can sign in and allow access. Keep Claude Code open on
+              that screen until it says it is connected; if you see &ldquo;localhost refused to connect&rdquo;, choose
+              Authenticate again.
             </Step>
           </ol>
           <CodeBlock shown={codeCommand} copied={codeCommand} copyLabel="Copy command" />
