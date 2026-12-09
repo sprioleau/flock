@@ -1,22 +1,26 @@
 import "server-only";
-import { McpServer, type CallToolResult, type ServerContext } from "@modelcontextprotocol/server";
+import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { createDraftInputSchema, emailActionRegistry, SECTION_TEMPLATES } from "@flock/email-sdk";
 import { z } from "zod";
 import { IMAGE_ASPECT_RATIOS, IMAGE_GENERATION_CREDIT_COST } from "@/app/api/generate-image/constants";
 import type { McpCaller } from "./caller";
 import { applyImage, generateImages, uploadImage } from "./images";
 import { MCP_SERVER_NAME, MCP_SERVER_VERSION } from "./config";
-import { createToolProgress, type ToolProgress } from "./progress";
+import { createProgress, errorResult, screenshotBlocks, type RegisterTools } from "./tool-kit";
+
+/*
+  Tool areas that live in their own modules (./tools-<area>.ts). Each
+  exports a RegisterTools function; add it here to serve its tools.
+*/
+const TOOL_AREAS: RegisterTools[] = [];
 import {
   createDrafts,
   editDraft,
   getDraftOutline,
-  McpToolError,
   previewDraft,
   readWebPage,
   scrapeBrand,
   sendTestEmail,
-  type DraftPreview,
 } from "./tools";
 
 /*
@@ -86,54 +90,6 @@ function readEditSchema(name: string): string | null {
 
 function describeContentActions(): string {
   return CONTENT_ACTIONS.map((action) => `- ${action.name}: ${action.description.split(". ")[0]}.`).join("\n");
-}
-
-function screenshotBlocks(preview: DraftPreview): CallToolResult["content"] {
-  return [
-    {
-      type: "text",
-      text: `Draft "${preview.name}" (id ${preview.documentId}). Open it in Flock: ${preview.editorUrl}${
-        preview.screenshot.isTruncated ? "\nThe screenshot shows the top of a long email." : ""
-      }`,
-    },
-    {
-      type: "image",
-      data: preview.screenshot.base64,
-      mimeType: preview.screenshot.mimeType,
-    },
-  ];
-}
-
-function errorResult(error: unknown): CallToolResult {
-  const message =
-    error instanceof McpToolError
-      ? error.message
-      : "Flock hit an unexpected error running that tool. Try again, or open Flock to continue by hand.";
-  if (!(error instanceof McpToolError)) {
-    console.error("[mcp] tool failed", error);
-  }
-  return { isError: true, content: [{ type: "text", text: message }] };
-}
-
-/*
-  Report progress when the client asked for it (it sent a progress token).
-  Long steps (a brand scrape takes up to two minutes) stay visibly alive.
-*/
-/*
-  Progress for one tool call, sent only when the client asked for it.
-  total is a best guess at the step count; tools that learn it later
-  (one step per draft or edit) correct it with setTotal.
-*/
-function createProgress(ctx: ServerContext, total?: number): ToolProgress {
-  const progressToken = ctx.mcpReq._meta?.progressToken;
-  return createToolProgress({
-    ...(total === undefined ? {} : { total }),
-    send:
-      progressToken === undefined
-        ? null
-        : (notification) =>
-            ctx.mcpReq.notify({ method: "notifications/progress", params: { progressToken, ...notification } }),
-  });
 }
 
 export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; origin: string }): McpServer {
@@ -543,6 +499,10 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
       }
     },
   );
+
+  for (const registerTools of TOOL_AREAS) {
+    registerTools({ server, caller, origin });
+  }
 
   return server;
 }
