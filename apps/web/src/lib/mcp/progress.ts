@@ -61,6 +61,10 @@ export const PROGRESS_STEPS = {
   "import.converting": "Converting the HTML into editable blocks",
   "import.saving": "Saving the imported draft",
   "import.rendering": "Taking a screenshot of the imported draft",
+  /*
+    Comments
+  */
+  "comments.reading": "Reading the comments on your emails",
 } as const;
 
 export type ProgressStep = keyof typeof PROGRESS_STEPS;
