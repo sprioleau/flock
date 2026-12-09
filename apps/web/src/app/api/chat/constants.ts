@@ -78,11 +78,14 @@ export const MOCK_MODEL_ID = "flock-mock-chat-model";
     the implementation in there and flip this env var to compare).
   - "skills"         — single-pass with progressive disclosure: a small core
     toolset plus skills that turn more tools on (see skills.ts). IMPLEMENTED.
+  - "markup"         — skills, with every block-editing tool replaced by one
+    `edit` tool: the model reads the email as markup and writes short edit
+    lines (see markup-variant.ts and packages/markup). IMPLEMENTED.
 
   Select with the FLOCK_PIPELINE_VARIANT env var; unknown values fall back
   to "single-pass".
 */
-export const PIPELINE_VARIANTS = ["single-pass", "triage-execute", "skills"] as const;
+export const PIPELINE_VARIANTS = ["single-pass", "triage-execute", "skills", "markup"] as const;
 
 export type PipelineVariant = (typeof PIPELINE_VARIANTS)[number];
 

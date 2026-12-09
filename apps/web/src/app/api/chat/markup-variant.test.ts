@@ -1,0 +1,44 @@
+import { describe, expect, test, vi } from "vitest";
+
+vi.mock("@/lib/content-ingestion/ingest-page", () => ({ readWebPage: async () => ({}), ingestPage: async () => ({}) }));
+
+import { createDemoDocument } from "@flock/email-sdk";
+import { generateDocumentOutline } from "@flock/agent";
+import {
+  MARKUP_CORE_TOOL_NAMES,
+  MARKUP_SKILLS,
+  MARKUP_STATIC_INSTRUCTIONS,
+  TOOLS_REPLACED_BY_EDIT,
+  getMarkupActiveToolNames,
+  withMarkupDocumentView,
+} from "./markup-variant";
+import { chatActionRegistry } from "./registry";
+import { buildSystemContext } from "./system-context";
+
+describe("markup variant", () => {
+  test("no replaced tool is reachable through a skill", () => {
+    const everyTool = getMarkupActiveToolNames(MARKUP_SKILLS.map((skill) => skill.name));
+    for (const name of TOOLS_REPLACED_BY_EDIT) expect(everyTool).not.toContain(name);
+    for (const name of MARKUP_CORE_TOOL_NAMES) expect(everyTool).toContain(name);
+  });
+
+  test("every replaced tool is a real registry action (no stale names)", () => {
+    for (const name of TOOLS_REPLACED_BY_EDIT) expect(chatActionRegistry.actionsByName.has(name)).toBe(true);
+  });
+
+  test("the static prompt keeps the scope rules and drops the JSON operation docs", () => {
+    expect(MARKUP_STATIC_INSTRUCTIONS).toContain("## How far a request reaches");
+    expect(MARKUP_STATIC_INSTRUCTIONS).toContain("## Properties by block type");
+    expect(MARKUP_STATIC_INSTRUCTIONS).not.toContain("## Operation semantics");
+    expect(MARKUP_STATIC_INSTRUCTIONS).not.toContain("updateBlockProperties");
+  });
+
+  test("the document context carries the full markup instead of the outline", () => {
+    const doc = createDemoDocument();
+    const { documentContext } = buildSystemContext({ doc });
+    const markupContext = withMarkupDocumentView({ documentContext, doc });
+    expect(markupContext).not.toContain(generateDocumentOutline({ doc }));
+    expect(markupContext).toContain("<button id=btn_prim");
+    expect(markupContext).toContain("## Selection");
+  });
+});

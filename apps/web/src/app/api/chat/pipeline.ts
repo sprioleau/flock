@@ -47,6 +47,19 @@ import {
 } from "./skills";
 import type { ChargeImageCredits } from "./generate-image-command";
 import { buildChatTools } from "./tools";
+import { EDIT_TOOL_NAME, READ_BLOCK_TOOL_NAME } from "@flock/markup";
+import {
+  buildMarkupLoadedSkillsContext,
+  createEditTool,
+  createMarkupLoadSkillTool,
+  createReadBlockTool,
+  getMarkupActiveToolNames,
+  getMarkupSkillsLoadedByToolCalls,
+  MARKUP_STATIC_INSTRUCTIONS,
+  routeMarkupSkills,
+  TOOLS_REPLACED_BY_EDIT,
+  withMarkupDocumentView,
+} from "./markup-variant";
 import { wrapModelWithTransientOverloadRetry } from "./transient-overload-retry";
 import { wrapModelWithBudget } from "@/lib/model-budget";
 
@@ -322,13 +335,18 @@ export function createToolCallRepairer({
   instead of every tool's guidance. Everything else (context, repair,
   telemetry, streaming) is shared so the two stay comparable.
 */
-type StreamingPipelineVariant = Extract<PipelineVariant, "single-pass" | "skills">;
+type StreamingPipelineVariant = Extract<PipelineVariant, "single-pass" | "skills" | "markup">;
 
 async function runStreamingPipeline(
   input: ChatPipelineInput,
   variant: StreamingPipelineVariant,
 ): Promise<void> {
-  const isUsingSkills = variant === "skills";
+  /*
+    "markup" is the skills pipeline with block editing moved into one `edit`
+    tool (markup-variant.ts), so everything gated on skills applies to it.
+  */
+  const isUsingMarkup = variant === "markup";
+  const isUsingSkills = variant === "skills" || isUsingMarkup;
   const {
     model,
     modelId,
@@ -433,9 +451,18 @@ async function runStreamingPipeline(
     calls during the turn; prepareStep reads it before every step.
   */
   const loadedSkillNames = new Set<string>();
-  const tools: ToolSet = isUsingSkills
-    ? { ...registryTools, [LOAD_SKILL_TOOL_NAME]: createLoadSkillTool(loadedSkillNames) }
-    : registryTools;
+  const tools: ToolSet = isUsingMarkup
+    ? {
+        ...Object.fromEntries(
+          Object.entries(registryTools).filter(([name]) => !TOOLS_REPLACED_BY_EDIT.has(name)),
+        ),
+        [EDIT_TOOL_NAME]: createEditTool(),
+        [READ_BLOCK_TOOL_NAME]: createReadBlockTool(doc),
+        [LOAD_SKILL_TOOL_NAME]: createMarkupLoadSkillTool(loadedSkillNames),
+      }
+    : isUsingSkills
+      ? { ...registryTools, [LOAD_SKILL_TOOL_NAME]: createLoadSkillTool(loadedSkillNames) }
+      : registryTools;
   const { staticInstructions: singlePassStaticInstructions, documentContext: baseDocumentContext } =
     buildSystemContext({
     doc,
@@ -494,15 +521,27 @@ async function runStreamingPipeline(
     resubmission round is just completing already-approved calls, so it
     doesn't need fresh document context — skip the append in that case.
   */
-  const toolLoadedSkillNames = isUsingSkills ? getSkillsLoadedByToolCalls(convertedMessages) : [];
-  const routedSkillNames = isUsingSkills ? routeSkills(convertedMessages) : [];
+  const toolLoadedSkillNames = isUsingMarkup
+    ? getMarkupSkillsLoadedByToolCalls(convertedMessages)
+    : isUsingSkills
+      ? getSkillsLoadedByToolCalls(convertedMessages)
+      : [];
+  const routedSkillNames = isUsingMarkup
+    ? routeMarkupSkills(convertedMessages)
+    : isUsingSkills
+      ? routeSkills(convertedMessages)
+      : [];
   for (const name of [...toolLoadedSkillNames, ...routedSkillNames]) loadedSkillNames.add(name);
-  const staticInstructions = isUsingSkills
-    ? buildSkillsStaticInstructions(singlePassStaticInstructions)
-    : singlePassStaticInstructions;
-  const documentContext = isUsingSkills
-    ? `${baseDocumentContext}\n\n${buildLoadedSkillsContext({ routedSkillNames, toolLoadedSkillNames })}`
-    : baseDocumentContext;
+  const staticInstructions = isUsingMarkup
+    ? MARKUP_STATIC_INSTRUCTIONS
+    : isUsingSkills
+      ? buildSkillsStaticInstructions(singlePassStaticInstructions)
+      : singlePassStaticInstructions;
+  const documentContext = isUsingMarkup
+    ? `${withMarkupDocumentView({ documentContext: baseDocumentContext, doc })}\n\n${buildMarkupLoadedSkillsContext({ routedSkillNames, toolLoadedSkillNames })}`
+    : isUsingSkills
+      ? `${baseDocumentContext}\n\n${buildLoadedSkillsContext({ routedSkillNames, toolLoadedSkillNames })}`
+      : baseDocumentContext;
 
   const hasTrailingToolMessage = convertedMessages.at(-1)?.role === "tool";
   const modelMessages: ModelMessage[] = hasTrailingToolMessage
@@ -534,7 +573,9 @@ async function runStreamingPipeline(
     ...(isUsingSkills
       ? {
           prepareStep: async () => ({
-            activeTools: getActiveToolNames(loadedSkillNames),
+            activeTools: isUsingMarkup
+              ? getMarkupActiveToolNames(loadedSkillNames)
+              : getActiveToolNames(loadedSkillNames),
           }),
         }
       : {}),
@@ -635,6 +676,7 @@ const chatPipelinesByVariant: Record<PipelineVariant, (input: ChatPipelineInput)
   {
     "single-pass": (input) => runStreamingPipeline(input, "single-pass"),
     skills: (input) => runStreamingPipeline(input, "skills"),
+    markup: (input) => runStreamingPipeline(input, "markup"),
     "triage-execute": runTriageExecutePipeline,
   };
 
