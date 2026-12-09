@@ -8,6 +8,7 @@ import {
   textDoc,
   type DocumentBuilder,
 } from "../demo-brands/drafts/document-builder";
+import { FOOTER_ORIGIN_LINE, UNSUBSCRIBE_HREF } from "../demo-brands/drafts/footer-lines";
 
 /*
   The three Flock emails every new canvas opens on. Each one is a real
@@ -54,7 +55,6 @@ export const FLOCK_STARTER_ASSET_ORIGIN = "https://flockto.email";
 const SITE_URL = "https://flockto.email";
 const TRY_URL = `${SITE_URL}/start`;
 const FLOWS_URL = `${SITE_URL}/flows`;
-const UNSUBSCRIBE_HREF = "*|UNSUB|*";
 
 const FONT_STACK = "Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif";
 
@@ -360,6 +360,8 @@ function addFooter(scope: DraftScope, { background, ink }: { background: string;
       paragraph(
         [
           run("You are getting this because you asked to hear about Flock.", { size: 12, color: ink }),
+          lineBreak(),
+          run(FOOTER_ORIGIN_LINE, { size: 12, color: ink }),
           lineBreak(),
           run("Unsubscribe", { size: 12, color: ink, href: UNSUBSCRIBE_HREF }),
           run("  ·  ", { size: 12, color: ink }),

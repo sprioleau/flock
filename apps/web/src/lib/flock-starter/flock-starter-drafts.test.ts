@@ -93,7 +93,7 @@ describe("buildFlockStarterDrafts", () => {
     }
   });
 
-  it("points every button at an absolute URL and carries an unsubscribe link", () => {
+  it("points every button at an absolute URL and carries a Resend unsubscribe link", () => {
     for (const [index] of drafts.entries()) {
       const blocks = blocksOf(index);
       for (const block of blocks) {
@@ -101,7 +101,14 @@ describe("buildFlockStarterDrafts", () => {
           expect(block.properties.href).toMatch(/^https:\/\//);
         }
       }
-      expect(JSON.stringify(blocks)).toContain("*|UNSUB|*");
+      expect(JSON.stringify(blocks)).toContain('"href":"{{{RESEND_UNSUBSCRIBE_URL}}}"');
+      expect(JSON.stringify(blocks)).not.toContain("*|UNSUB|*");
+    }
+  });
+
+  it("signs every footer with the Atlanta line instead of a postal address", () => {
+    for (const [index] of drafts.entries()) {
+      expect(JSON.stringify(blocksOf(index))).toContain("Made in Atlanta.");
     }
   });
 

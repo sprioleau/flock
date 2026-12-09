@@ -67,10 +67,10 @@ function sectionIdsOf(doc: EmailDocument): string[] {
   return doc.root.childrenIds;
 }
 
-function containsUnsubscribe(doc: EmailDocument, sectionId: string): boolean {
-  return JSON.stringify(
-    Object.values(doc).filter((block) => block.parentId === sectionId),
-  ).includes("*|UNSUB|*");
+function footerJsonOf(doc: EmailDocument): string {
+  const sectionIds = sectionIdsOf(doc);
+  const footerId = sectionIds[sectionIds.length - 1];
+  return JSON.stringify(Object.values(doc).filter((block) => block.parentId === footerId));
 }
 
 /*
@@ -167,10 +167,17 @@ describe("buildDemoDrafts", () => {
         }
       });
 
-      it("closes every draft with a footer carrying an unsubscribe link", () => {
+      it("closes every draft with a footer carrying a Resend unsubscribe link", () => {
         for (const draft of drafts) {
-          const sectionIds = sectionIdsOf(draft.doc);
-          expect(containsUnsubscribe(draft.doc, sectionIds[sectionIds.length - 1])).toBe(true);
+          const footerJson = footerJsonOf(draft.doc);
+          expect(footerJson).toContain('"href":"{{{RESEND_UNSUBSCRIBE_URL}}}"');
+          expect(footerJson).not.toContain("*|UNSUB|*");
+        }
+      });
+
+      it("signs every footer with the Atlanta line instead of a postal address", () => {
+        for (const draft of drafts) {
+          expect(footerJsonOf(draft.doc)).toContain("Made in Atlanta.");
         }
       });
 

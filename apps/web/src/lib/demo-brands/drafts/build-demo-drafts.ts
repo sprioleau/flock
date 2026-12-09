@@ -16,6 +16,7 @@ import {
   textDoc,
   type DocumentBuilder,
 } from "./document-builder";
+import { FOOTER_ORIGIN_LINE, UNSUBSCRIBE_HREF } from "./footer-lines";
 import {
   buildPalette,
   buttonOn,
@@ -51,8 +52,6 @@ import type { DemoBrandImage, DemoBrandImageRole, DemoBrandInput, DemoDraft, Dem
   Pure and deterministic: ids are seeded from the slug and draft index, and
   every color and font comes from the brand kit.
 */
-
-const UNSUBSCRIBE_HREF = "*|UNSUB|*";
 
 /*
   Non-breaking spaces: plain runs of spaces collapse to one in HTML.
@@ -398,6 +397,7 @@ function addFooter(scope: DraftScope, { inks, isInverted }: { inks: SurfaceInks;
   builder.addText(sectionId, {
     text: textDoc(
       paragraph([run(footerCopy.reason, { size: 12, color: inks.muted })]),
+      paragraph([run(FOOTER_ORIGIN_LINE, { size: 12, color: inks.muted })]),
       paragraph([
         run(footerCopy.links[0], { size: 12, color: inks.heading, href: `${context.siteUrl}/email/view` }),
         run(DOT_SEPARATOR, { size: 12, color: inks.muted }),
