@@ -23,7 +23,7 @@ export const DEMO_BRAND_KITS: DemoBrand[] = [patagonia, starbucks, allbirds].map
 /*
   The save contract (saveBrandKit) only accepts absolute http(s) URLs for
   representative images, so the fixtures keep their photos in `images`.
-  When a demo kit needs to be persisted, project it onto the serving origin:
+  When a demo kit needs to be persisted, project it onto an asset origin:
   asset URLs become absolute and the first images (heroes first) become the
   kit's sourceImages.
 */
