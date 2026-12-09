@@ -123,7 +123,9 @@ export function ConnectorSetup({ origin }: { origin: string }) {
             <Step number={1}>Run this in a terminal.</Step>
             <Step number={2}>
               Start <InlineCode>claude</InlineCode>, run <InlineCode>/mcp</InlineCode>, pick flock and choose
-              Authenticate. Your browser opens Flock so you can sign in and allow access.
+              Authenticate. Your browser opens Flock so you can sign in and allow access. Keep Claude Code open on
+              that screen until it says it is connected; if you see &ldquo;localhost refused to connect&rdquo;, choose
+              Authenticate again.
             </Step>
           </ol>
           <CodeBlock shown={codeCommand} copied={codeCommand} copyLabel="Copy command" />
