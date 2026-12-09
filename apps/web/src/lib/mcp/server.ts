@@ -163,7 +163,16 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
               text: `${brand.isReused ? "Using your saved brand" : "Saved a new brand kit"} (brandKitId ${brand.kitId}).\n${brand.summary}`,
             },
           ],
-          structuredContent: { brandKitId: brand.kitId, name: brand.name, isReused: brand.isReused },
+          /*
+            Clients that show structuredContent show it INSTEAD of the text
+            (Claude Code does), so everything the text says is here too.
+          */
+          structuredContent: {
+            brandKitId: brand.kitId,
+            name: brand.name,
+            isReused: brand.isReused,
+            summary: brand.summary,
+          },
         };
       } catch (error) {
         return errorResult(error);
@@ -230,6 +239,7 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
           content,
           structuredContent: {
             canvasId: created.canvasId,
+            notes: created.notes,
             drafts: created.drafts.map((draft) => ({
               documentId: draft.documentId,
               name: draft.name,
