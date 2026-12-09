@@ -12,6 +12,21 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.1.0 (2026-12-09)
+
+Sign-in and the rest of the Flock surface: 33 tools, up from 12. Every 1.0 call still works.
+
+- Sign-in: MCP clients connect with OAuth (dynamic client registration, PKCE, resource indicators). Access tokens are bound to `/api/mcp`, carry the `flock` scope and stop working when the person signs out or disconnects the app on `/mcp/connect`. Pasted tokens still work.
+- Emails and drafts: `list_emails`, `rename_email`, `rename_draft`, `duplicate_draft`, `delete_draft`, `delete_email` and `export_email_html`.
+- Brands and themes: `list_brands`, `use_brand`, `list_themes` and `apply_theme`.
+- Content studio: `list_images`, `rename_image` and `delete_image`.
+- Flows: `list_flows`, `get_flow`, `create_flow`, `edit_flow`, `run_flow`, `get_flow_run` and `delete_flow`. Runs use the same server code as the canvas.
+- Deletes and paid flow runs return `confirmation_required` with a preview and a one-time `confirmationId`; call again with it to go ahead.
+- Errors read `Error <CODE>: <message>` with a `Next:` step, and carry `{ code, message, next }` in structuredContent.
+- Optional `idempotencyKey` on `generate_images`, `scrape_brand`, `create_email_drafts`, `upload_image`, `duplicate_draft`, `create_flow` and `run_flow` replays the first result for 30 minutes.
+- List tools page with `cursor` and `nextCursor`. List and outline tools declare an `outputSchema`.
+- `create_email_drafts` no longer reports sections it added itself as left out.
+
 ## 1.0.1 (2026-12-09)
 
 - Slow tools stream live progress (`notifications/progress`) when the client sends a progressToken: plain-language steps from `PROGRESS_STEPS` in `progress.ts`, a step total, and a heartbeat every 4 seconds with the time elapsed during long waits.
