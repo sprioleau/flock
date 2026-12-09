@@ -47,7 +47,8 @@ describe("resolveWelcomeDestination", () => {
   twice: when the link is requested, and again when it is opened, after its
   verify endpoint has run `decodeURIComponent` over the value. A plain
   `?next=/studio?doc=…` passed the first check and failed the second with
-  "Invalid callbackURL".
+  "Invalid callbackURL" before Better Auth 1.7; the encoding stays so links
+  already sitting in inboxes keep working.
 */
 describe("magic-link callbackURL", () => {
   const SITE = "https://flockto.email";
@@ -83,14 +84,12 @@ describe("magic-link callbackURL", () => {
     return auth.handler(new Request(sentUrl));
   }
 
-  it("fails the way production did with a plain next (the bug)", async () => {
-    const legacy = `/api/auth/welcome?${new URLSearchParams({ next: "/studio?doc=k57abc" })}`;
-    const opened = await openMagicLink(legacy);
-    expect(opened.status).toBe(403);
-    expect(await opened.text()).toContain("Invalid callbackURL");
-  });
-
-  it.each(["/studio?doc=k57abc123", "/studio?doc=k57abc&tab=layers", "/studio"])(
+  it.each([
+    "/studio?doc=k57abc123",
+    "/studio?doc=k57abc&tab=layers",
+    "/studio",
+    "/mcp/sign-in?client_id=c1&redirect_uri=http%3A%2F%2Flocalhost%3A53682%2Fcallback&sig=a%2Bb%3D",
+  ])(
     "opens the link and lands back on %s",
     async (returnTo) => {
       const opened = await openMagicLink(buildWelcomeCallbackURL(returnTo));

@@ -70,12 +70,51 @@ describe("/api/mcp", () => {
     expect(resolveMcpCallerMock).not.toHaveBeenCalled();
   });
 
-  it("refuses a caller without a valid Flock session with 401 and a bearer challenge", async () => {
+  it("answers a request with no token with a 401 that points MCP clients at the resource metadata", async () => {
     vi.stubEnv("FLOCK_MCP_ENABLED", "true");
-    resolveMcpCallerMock.mockResolvedValue({ isOk: false, status: 401, message: "Sign in at /mcp/connect" });
+    resolveMcpCallerMock.mockResolvedValue({ isOk: false, status: 401, message: "Sign in to use Flock." });
     const response = await POST(rpc(initialize, { authorization: "" }));
     expect(response.status).toBe(401);
-    expect(response.headers.get("www-authenticate")).toContain("Bearer");
+    const challenge = response.headers.get("www-authenticate") ?? "";
+    expect(challenge).toMatch(/^Bearer /);
+    expect(challenge).toContain(
+      'resource_metadata="http://localhost:3300/.well-known/oauth-protected-resource/api/mcp"',
+    );
+    expect(challenge).toContain('scope="flock"');
+    /*
+      RFC 6750 §3.1: no error code when the request carried no credentials.
+    */
+    expect(challenge).not.toContain("error=");
+  });
+
+  it("marks a rejected token as invalid_token so the client signs in again", async () => {
+    vi.stubEnv("FLOCK_MCP_ENABLED", "true");
+    resolveMcpCallerMock.mockResolvedValue({
+      isOk: false,
+      status: 401,
+      error: "invalid_token",
+      message: "That access token is invalid or expired.",
+    });
+    const response = await POST(rpc(initialize, { authorization: "Bearer a.b.c" }));
+    expect(response.status).toBe(401);
+    const challenge = response.headers.get("www-authenticate") ?? "";
+    expect(challenge).toContain('error="invalid_token"');
+    expect(challenge).toContain("resource_metadata=");
+  });
+
+  it("answers a token without the flock scope with 403 insufficient_scope", async () => {
+    vi.stubEnv("FLOCK_MCP_ENABLED", "true");
+    resolveMcpCallerMock.mockResolvedValue({
+      isOk: false,
+      status: 403,
+      error: "insufficient_scope",
+      message: "This connection needs the flock scope.",
+    });
+    const response = await POST(rpc(initialize, { authorization: "Bearer a.b.c" }));
+    expect(response.status).toBe(403);
+    const challenge = response.headers.get("www-authenticate") ?? "";
+    expect(challenge).toContain('error="insufficient_scope"');
+    expect(challenge).toContain('scope="flock"');
   });
 
   it("serves the Flock tools to a signed-in caller over a 2025-era client handshake", async () => {

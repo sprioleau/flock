@@ -7,15 +7,17 @@ import { AuthPageLayout } from "@/components/auth/AuthPageLayout";
 import { Button } from "@/components/ui/button";
 import { resolveMcpCaller } from "@/lib/mcp/caller";
 import { isMcpEnabled, SESSION_COOKIE_NAMES } from "@/lib/mcp/config";
-import { ConnectPanel } from "./ConnectPanel";
+import { ConnectedApps, ConnectorSetup, TokenSetup } from "./ConnectPanel";
 
 /*
-  /mcp/connect: how a signed-in person connects Claude to Flock in the
-  development slice. 404 when FLOCK_MCP_ENABLED is "false".
+  /mcp/connect: how someone connects Claude to Flock. 404 when
+  FLOCK_MCP_ENABLED is "false".
 
-  It gives the person setup for Claude Desktop and Claude Code built around
-  their own session token, the same one their browser already holds. OAuth
-  replaces this page before the server is offered to anyone else.
+  The way to connect is the endpoint URL as a custom connector: Claude then
+  signs the person in through Flock (OAuth, convex/authMcp.ts), so this page
+  needs no sign-in to show it. A signed-in person also sees the apps they
+  have connected, with Disconnect, and the older pasted-token setup folded
+  away for configurations made before OAuth.
 */
 
 export const dynamic = "force-dynamic";
@@ -26,7 +28,7 @@ export const metadata: Metadata = {
 };
 
 const TITLE = "Connect Claude to Flock";
-const DESCRIPTION = "Draft, edit and preview your emails from Claude Desktop or Claude Code.";
+const DESCRIPTION = "Draft, edit and preview your emails from Claude, Claude Desktop or Claude Code.";
 
 async function readSessionToken(): Promise<string | null> {
   const store = await cookies();
@@ -58,16 +60,8 @@ export default async function McpConnectPage() {
           new Request("http://localhost/api/mcp", { headers: { authorization: `Bearer ${token}` } }),
         );
 
-  if (token === null || resolved === null || !resolved.isOk) {
-    return (
-      <AuthPageLayout title={TITLE} description={DESCRIPTION}>
-        <div className="flex flex-col gap-4">
-          <p className="text-sm text-muted-foreground">Sign in first, then come back to this page.</p>
-          <Button render={<Link href="/login" />}>Sign in to Flock</Button>
-        </div>
-      </AuthPageLayout>
-    );
-  }
+  const origin = await readOrigin();
+  const isSignedIn = token !== null && resolved !== null && resolved.isOk;
 
   return (
     <AuthPageLayout
@@ -76,12 +70,27 @@ export default async function McpConnectPage() {
       width="wide"
       footer={<p>Ask Claude to scrape a brand, draft from a web page, show previews and send you a test.</p>}
     >
-      <ConnectPanel
-        token={token}
-        email={resolved.caller.email}
-        origin={await readOrigin()}
-        bridgePath={path.join(process.cwd(), "scripts", "flock-mcp-bridge.mjs")}
-      />
+      <div className="flex flex-col gap-6">
+        <ConnectorSetup origin={origin} />
+        {isSignedIn ? (
+          <>
+            <ConnectedApps />
+            <TokenSetup
+              token={token}
+              email={resolved.caller.email}
+              origin={origin}
+              bridgePath={path.join(process.cwd(), "scripts", "flock-mcp-bridge.mjs")}
+            />
+          </>
+        ) : (
+          <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
+            <p className="text-sm text-muted-foreground">Sign in to see the apps you have connected.</p>
+            <Button variant="outline" size="sm" render={<Link href="/login" />}>
+              Sign in
+            </Button>
+          </div>
+        )}
+      </div>
     </AuthPageLayout>
   );
 }
