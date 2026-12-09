@@ -12,7 +12,7 @@ import {
   resolveSurfacePalette,
   SURFACE_TEXT_MIN_CONTRAST,
 } from "../render/surface";
-import { SECTION_SPACINGS, SECTION_SURFACES } from "../schema/blocks";
+import { SECTION_SPACINGS, SECTION_SURFACES, type Block } from "../schema/blocks";
 import { createEmptyDocument, emailDocumentSchema, type EmailDocument } from "../store/document";
 import { checkDocumentIntegrity } from "../store/integrity";
 import { getSectionTemplate, SECTION_TEMPLATE_IDS, SECTION_TEMPLATES } from "./catalog";
@@ -201,9 +201,16 @@ describe.each(SECTION_TEMPLATES.map((template) => [template.id, template] as con
       const { surface, spacing } = built.section.properties;
       if (surface !== undefined) expect(SECTION_SURFACES).toContain(surface);
       if (spacing !== undefined) expect(SECTION_SPACINGS).toContain(spacing);
+      /*
+        The second: a fixed-aspect tile's gutters are part of its layout's
+        geometry (a mosaic's sides only meet with known gaps), so an image
+        with an aspect may set its own padding.
+      */
+      const isTileGutter = (block: Block, key: string): boolean =>
+        block.type === "image" && block.properties.aspect !== undefined && key.startsWith("padding");
       for (const block of [built.section, ...built.children]) {
         const propertyKeys = Object.keys(block.properties).filter(
-          (key) => !(isOnScrim && block.type === "text" && key === "textColor"),
+          (key) => !(isOnScrim && block.type === "text" && key === "textColor") && !isTileGutter(block, key),
         );
         for (const themeOwnedKey of THEME_OWNED_PROPERTY_KEYS) {
           expect(propertyKeys).not.toContain(themeOwnedKey);
@@ -352,6 +359,13 @@ describe("template-specific structure", () => {
     });
     expect(built.children.filter((block) => block.type === "row")).toHaveLength(2);
     expect(built.children.filter((block) => block.type === "image")).toHaveLength(4);
+    /*
+      Every tile is cropped to one proportion, so photos of different shapes
+      still make an even grid.
+    */
+    expect(
+      built.children.flatMap((block) => (block.type === "image" ? [block.properties.aspect] : [])),
+    ).toEqual(["4:5", "4:5", "4:5", "4:5"]);
   });
 
   it("image-mosaic: one large image at 60% beside two stacked images at 40%", () => {
@@ -377,6 +391,45 @@ describe("template-specific structure", () => {
       column.childrenIds.map((leafId) => (blocksById.get(leafId)!.properties as { alt: string }).alt),
     );
     expect(altsByColumn).toEqual([["Lead"], ["Top", "Bottom"]]);
+    /*
+      A square lead at 60% is as tall as two 4:3 tiles stacked at 40%
+      (0.6 = 2 x 0.4 x 3/4), so the two sides meet whatever the photos are.
+    */
+    const aspectsByColumn = columns.map((column) =>
+      column.childrenIds.map((leafId) => (blocksById.get(leafId)!.properties as { aspect?: string }).aspect),
+    );
+    expect(aspectsByColumn).toEqual([["1:1"], ["4:3", "4:3"]]);
+    /*
+      With its gutters, each side is exactly as tall as the other at any
+      content width and under any theme image padding the mosaic leaves to
+      the theme (here 24px and 0px).
+    */
+    const RATIOS: Record<string, number> = { "1:1": 1, "4:3": 4 / 3 };
+    function columnHeight({ column, width, themePadding }: { column: Block; width: number; themePadding: number }) {
+      const columnWidth = (width * (column.properties as { widthPercent: number }).widthPercent) / 100;
+      return column.childrenIds.reduce((total, leafId) => {
+        const image = blocksById.get(leafId)!.properties as {
+          aspect: string;
+          paddingTop?: number;
+          paddingRight?: number;
+          paddingBottom?: number;
+          paddingLeft?: number;
+        };
+        const imageWidth = columnWidth - (image.paddingLeft ?? themePadding) - (image.paddingRight ?? themePadding);
+        return (
+          total +
+          imageWidth / RATIOS[image.aspect]! +
+          (image.paddingTop ?? themePadding) +
+          (image.paddingBottom ?? themePadding)
+        );
+      }, 0);
+    }
+    for (const width of [552, 320]) {
+      for (const themePadding of [24, 0]) {
+        const [lead, stack] = columns.map((column) => columnHeight({ column, width, themePadding }));
+        expect(stack).toBeCloseTo(lead!, 6);
+      }
+    }
   });
 
   it("image-mosaic: an optional heading leads the section, and the mosaic needs exactly three images", () => {

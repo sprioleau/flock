@@ -202,6 +202,23 @@ export const imageShapeSchema = z
   );
 
 /*
+  A fixed proportion (width:height) an image is shown at, as a centred
+  crop: how a grid or mosaic keeps its tiles even when the source photos
+  differ. The same presets the image proxy crops to, so export and send can
+  point the src at a cropped copy. A shape that needs its own proportion
+  (circle, arches) wins over it, and a crop the user saved wins over both.
+*/
+export const IMAGE_ASPECTS = ["1:1", "4:5", "4:3", "3:2", "16:9"] as const;
+
+export type ImageAspect = (typeof IMAGE_ASPECTS)[number];
+
+export const imageAspectSchema = z
+  .enum(IMAGE_ASPECTS)
+  .describe(
+    'Fixed proportion (width:height) the image is shown at, as a centred crop: "1:1", "4:5", "4:3", "3:2" or "16:9". Omit to show the whole image at its own proportion.',
+  );
+
+/*
   Crop record for an image. Email clients cannot crop (object-fit and
   negative margins are unreliable in Gmail and Outlook), so a crop is BAKED:
   the editor cuts a new file from `originalSrc` and stores it as the block's
@@ -636,6 +653,7 @@ export const imageBlockSchema = z
             "Corner radius of the image in pixels. Overrides globals.imageBorderRadius for this image only. Word-engine Outlook squares rounded corners off (same limitation as button corners), so treat it as a progressive enhancement.",
           ),
         shape: imageShapeSchema.optional(),
+        aspect: imageAspectSchema.optional(),
         crop: imageCropSchema.optional(),
         borderWidth: z
           .number()

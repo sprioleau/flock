@@ -2251,8 +2251,8 @@ exports[`template image-gallery > renders default-params HTML that matches its s
                                             style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                             <img
                                               alt="Workspace with the new editor open"
-                                              src="https://placehold.co/600x400.png"
-                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;margin-left:auto;margin-right:auto" />
+                                              src="https://placehold.co/600x750.png"
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:0.8;object-fit:cover;margin-left:auto;margin-right:auto" />
                                           </td>
                                         </tr>
                                       </tbody>
@@ -2275,8 +2275,8 @@ exports[`template image-gallery > renders default-params HTML that matches its s
                                             style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                             <img
                                               alt="Close-up of the section catalog"
-                                              src="https://placehold.co/600x400.png"
-                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;margin-left:auto;margin-right:auto" />
+                                              src="https://placehold.co/600x750.png"
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:0.8;object-fit:cover;margin-left:auto;margin-right:auto" />
                                           </td>
                                         </tr>
                                       </tbody>
@@ -2299,8 +2299,8 @@ exports[`template image-gallery > renders default-params HTML that matches its s
                                             style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                             <img
                                               alt="Finished email on a phone screen"
-                                              src="https://placehold.co/600x400.png"
-                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;margin-left:auto;margin-right:auto" />
+                                              src="https://placehold.co/600x750.png"
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:0.8;object-fit:cover;margin-left:auto;margin-right:auto" />
                                           </td>
                                         </tr>
                                       </tbody>
@@ -2419,7 +2419,7 @@ exports[`template image-mosaic > renders default-params HTML that matches its sn
                                             <img
                                               alt="The new collection laid out on a table"
                                               src="https://placehold.co/600x600.png"
-                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;margin-left:auto;margin-right:auto" />
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1;object-fit:cover;margin-left:auto;margin-right:auto" />
                                           </td>
                                         </tr>
                                       </tbody>
@@ -2439,11 +2439,11 @@ exports[`template image-mosaic > renders default-params HTML that matches its sn
                                         <tr style="width:100%">
                                           <td
                                             data-id="__react-email-column"
-                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                            style="padding-top:0px;padding-bottom:12px;padding-left:8px;padding-right:0px">
                                             <img
                                               alt="Close-up of the fabric texture"
                                               src="https://placehold.co/600x450.png"
-                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;margin-left:auto;margin-right:auto" />
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1.3333333333333333;object-fit:cover;margin-left:auto;margin-right:auto" />
                                           </td>
                                         </tr>
                                       </tbody>
@@ -2459,11 +2459,11 @@ exports[`template image-mosaic > renders default-params HTML that matches its sn
                                         <tr style="width:100%">
                                           <td
                                             data-id="__react-email-column"
-                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                            style="padding-top:0px;padding-bottom:24px;padding-left:8px;padding-right:0px">
                                             <img
                                               alt="The collection styled outdoors"
                                               src="https://placehold.co/600x450.png"
-                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;margin-left:auto;margin-right:auto" />
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1.3333333333333333;object-fit:cover;margin-left:auto;margin-right:auto" />
                                           </td>
                                         </tr>
                                       </tbody>

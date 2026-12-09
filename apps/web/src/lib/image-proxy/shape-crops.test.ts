@@ -72,6 +72,13 @@ describe("applyShapeCropsForDelivery", () => {
     expect(verified.isOk && getImageProxyTransform(verified.params)).toEqual({ kind: "preset", preset: "4:5" });
   });
 
+  it("crops a grid tile to the aspect it asks for, copying an outside image first", async () => {
+    const rehostImage = vi.fn(async () => REHOSTED);
+    const src = await deliver({ src: OUTSIDE, alt: "", aspect: "4:3" }, { rehostImage });
+    expect(rehostImage).toHaveBeenCalledWith(OUTSIDE);
+    expect(getImageProxyTransform(verifiedParamsOf(src))).toEqual({ kind: "preset", preset: "4:3" });
+  });
+
   it("never replaces a crop the user saved", async () => {
     const crop = { originalSrc: STORED, croppedSrc: `${ORIGIN}/i/mine/sig`, x: 0, y: 0, width: 1, height: 0.5 };
     expect(await deliver({ src: crop.croppedSrc, alt: "", shape: "circle", crop })).toBe(crop.croppedSrc);

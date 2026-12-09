@@ -133,7 +133,7 @@ describe("template image-gallery image sources", () => {
     });
     expect(sources).toEqual([
       REHOSTED_IMAGE_URL,
-      "https://placehold.co/600x400.png",
+      "https://placehold.co/600x750.png",
       "https://storage.example.com/rehosted/desk-1a44.png",
     ]);
   });
@@ -150,7 +150,7 @@ describe("template image-gallery image sources", () => {
     const images = built.children.filter((block) => block.type === "image");
     expect(images.map((block) => block.properties.src)).toEqual([
       REHOSTED_IMAGE_URL,
-      "https://placehold.co/600x400.png",
+      "https://placehold.co/600x750.png",
     ]);
     expect(images.map((block) => block.properties.href)).toEqual([
       "https://example.com/look",

@@ -14,8 +14,10 @@ import { PRODUCTION_SITE_ORIGIN } from "../site-origin";
   decides which images need one). Before an email leaves Flock as HTML (the
   export dialog, a test send, the MCP export), every shaped image without a
   crop of its own is pointed at a signed /i/ proxy URL for its shape's
-  preset, e.g. the centred square for a circle. The proxy works the crop
-  out from the image itself, so nothing here needs the image's size.
+  preset, e.g. the centred square for a circle. An image with a fixed
+  `aspect` (a grid or mosaic tile) takes the same path to its own preset.
+  The proxy works the crop out from the image itself, so nothing here needs
+  the image's size.
 
   The stored document is untouched: the canvas keeps the original (CSS
   holds the shape there) and the crop tool still opens on the whole image.

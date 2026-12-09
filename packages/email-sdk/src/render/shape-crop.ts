@@ -1,4 +1,4 @@
-import type { ImageBlock, ImageCrop, ImageShape } from "../schema/blocks";
+import type { ImageAspect, ImageBlock, ImageCrop, ImageShape } from "../schema/blocks";
 import type { EmailDocument } from "../store/document";
 
 /*
@@ -24,9 +24,14 @@ import type { EmailDocument } from "../store/document";
   applyShapeCrops points the src at a cropped copy for export and send.
   The block keeps its original src, so the crop tool still opens on the
   whole image and a crop the user saves always wins.
+
+  An image with no shape can ask for a proportion of its own with `aspect`
+  (a grid or mosaic tile, so tiles from photos of different proportions
+  line up). It takes the same path: CSS on the canvas, a cropped copy on
+  export. A shape that needs a proportion wins over it.
 */
 
-export type ShapeCropPreset = "1:1" | "4:5";
+export type ShapeCropPreset = ImageAspect;
 
 export interface ShapeCropAspect {
   preset: ShapeCropPreset;
@@ -35,6 +40,14 @@ export interface ShapeCropAspect {
   */
   ratio: number;
 }
+
+const ASPECT_RATIOS: Record<ImageAspect, number> = {
+  "1:1": 1,
+  "4:5": 4 / 5,
+  "4:3": 4 / 3,
+  "3:2": 3 / 2,
+  "16:9": 16 / 9,
+};
 
 const SHAPE_CROP_ASPECTS: Record<ImageShape, ShapeCropAspect | null> = {
   circle: { preset: "1:1", ratio: 1 },
@@ -54,15 +67,19 @@ export function getActiveImageCrop(properties: { src: string; crop?: ImageCrop }
 }
 
 /*
-  The aspect an image should be cropped to for its shape, or null when it
-  needs none: no shape, a shape that fits any proportion, or a crop the
-  user already made.
+  The aspect an image should be cropped to, or null when it needs none: a
+  crop the user already made, or no shape that needs a proportion and no
+  aspect of its own. A shape's proportion wins over the image's aspect.
 */
 export function getShapeCropAspect(properties: ImageBlock["properties"]): ShapeCropAspect | null {
-  if (properties.shape === undefined || getActiveImageCrop(properties) !== null) {
+  if (getActiveImageCrop(properties) !== null) {
     return null;
   }
-  return SHAPE_CROP_ASPECTS[properties.shape];
+  const shapeAspect = properties.shape === undefined ? null : SHAPE_CROP_ASPECTS[properties.shape];
+  if (shapeAspect !== null) {
+    return shapeAspect;
+  }
+  return properties.aspect === undefined ? null : { preset: properties.aspect, ratio: ASPECT_RATIOS[properties.aspect] };
 }
 
 /*
