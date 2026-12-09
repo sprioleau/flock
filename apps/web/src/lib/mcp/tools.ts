@@ -26,6 +26,7 @@ import { computeNextDraftName } from "@/components/studio/drafts/draft-naming";
 import { deriveBrandCompositionTreatment } from "@/components/studio/drafts/brand-composition-treatment";
 import { readDefaultBrandThemeGlobals } from "@/components/studio/drafts/theme-candidates";
 import type { McpCaller } from "./caller";
+import { silentProgress, type ToolProgress } from "./progress";
 import { captureEmailScreenshot, type EmailScreenshot, type EmailScreenshotWidth } from "./email-screenshot";
 
 /*
@@ -116,18 +117,20 @@ export async function previewDraft({
   origin,
   documentId,
   width,
+  progress = silentProgress,
 }: {
   caller: McpCaller;
   origin: string;
   documentId: string;
   width: EmailScreenshotWidth;
+  progress?: ToolProgress;
 }): Promise<DraftPreview> {
   const draft = await loadOwnedDraft(caller, documentId);
   return {
     documentId: draft.documentId,
     name: draft.name,
     editorUrl: buildEditorUrl({ origin, documentId: draft.documentId }),
-    screenshot: await previewDoc({ doc: draft.doc, width }),
+    screenshot: await progress.during("draft.rendering", () => previewDoc({ doc: draft.doc, width })),
   };
 }
 
@@ -157,16 +160,26 @@ export async function getDraftOutline({
 
 const MAX_PAGE_TEXT_CHARS = 12_000;
 
-export async function readWebPage({ url }: { url: string }): Promise<string> {
+export async function readWebPage({
+  url,
+  progress = silentProgress,
+}: {
+  url: string;
+  progress?: ToolProgress;
+}): Promise<string> {
   const normalizedUrl = normalizeWebsiteUrl(url);
   if (!validateUrlSyntax(normalizedUrl).isAllowed) {
     throw new McpToolError("That is not a public web address.");
   }
-  const result = await ingestPage({
-    url: normalizedUrl,
-    sessionId: null,
-    classify: createPageClassifier({ isMockRun: false }),
-  });
+  const result = await progress.during(
+    { step: "page.reading", values: { host: hostOf(normalizedUrl) ?? normalizedUrl } },
+    () =>
+      ingestPage({
+        url: normalizedUrl,
+        sessionId: null,
+        classify: createPageClassifier({ isMockRun: false }),
+      }),
+  );
   if (!result.isOk) {
     throw new McpToolError(result.message);
   }
@@ -256,19 +269,21 @@ export async function scrapeBrand({
   caller,
   url,
   shouldRefresh,
-  onProgress,
+  progress = silentProgress,
 }: {
   caller: McpCaller;
   url: string;
   shouldRefresh: boolean;
-  onProgress: (message: string) => Promise<void>;
+  progress?: ToolProgress;
 }): Promise<BrandSummary> {
   const normalizedUrl = normalizeWebsiteUrl(url);
   if (!validateUrlSyntax(normalizedUrl).isAllowed) {
     throw new McpToolError("That is not a public web address.");
   }
   const host = hostOf(normalizedUrl);
+  const hostLabel = host ?? normalizedUrl;
   if (!shouldRefresh && host !== null) {
+    await progress.step("brand.lookup", { host: hostLabel });
     const kits = await caller.convex.query(api.brandKits.listBrandKits, { sessionId: caller.sessionId });
     const existing = kits.find((kit) => kit.sourceUrl !== undefined && hostOf(kit.sourceUrl) === host);
     if (existing !== undefined) {
@@ -297,18 +312,33 @@ export async function scrapeBrand({
     throw new McpToolError("You've used today's AI allowance. It refills automatically, try again later.");
   }
 
-  await onProgress("Reading the site and its brand");
+  /*
+    generateBrandKit reports three phases; each gets its own heartbeat so
+    the minute-long model call still shows time passing.
+  */
+  let phaseDone: (() => void) | null = null;
+  let phaseTracking: Promise<void> = Promise.resolve();
+  function startPhase(step: "brand.reading-site" | "brand.finding-identity" | "brand.building-kit") {
+    phaseDone?.();
+    const settled = new Promise<void>((resolve) => {
+      phaseDone = resolve;
+    });
+    phaseTracking = progress.during({ step, values: { host: hostLabel } }, () => settled);
+  }
   const result = await generateBrandKit({
     url: normalizedUrl,
     onProgress: async (step) => {
-      await onProgress(`Brand scrape: ${step}`);
+      startPhase(`brand.${step}`);
     },
+  }).finally(() => {
+    phaseDone?.();
   });
+  await phaseTracking;
   if (!result.isOk) {
     throw new McpToolError(result.message);
   }
 
-  await onProgress("Saving the brand kit");
+  await progress.step("brand.saving");
   await caller.convex.mutation(api.brandKits.createBrandKit, { sessionId: caller.sessionId });
   let imageIndex = 0;
   const rehosted = await rehostSourceImages({
@@ -403,16 +433,18 @@ export async function createDrafts({
   emailName,
   brandKitId,
   drafts,
-  onProgress,
+  progress = silentProgress,
 }: {
   caller: McpCaller;
   origin: string;
   emailName: string;
   brandKitId: string | null;
   drafts: NonNullable<CreateDraftInput["drafts"]>;
-  onProgress: (message: string) => Promise<void>;
+  progress?: ToolProgress;
 }): Promise<CreatedDrafts> {
   assertSectionParamsAreValid(drafts);
+  progress.setTotal(1 + drafts.length * 2);
+  await progress.step("drafts.preparing");
   const command = resolveCreateDraftCommand({ drafts });
   const notes: string[] = [];
 
@@ -469,7 +501,8 @@ export async function createDrafts({
     if (plan === undefined) {
       continue;
     }
-    await onProgress(`Composing draft ${index + 1} of ${composed.length}`);
+    const label = plan.name ?? `Draft ${index + 1}`;
+    await progress.step("drafts.composing", { index: index + 1, count: composed.length, name: label });
     let documentId = first.documentId;
     let name = firstName;
     if (index > 0) {
@@ -507,14 +540,15 @@ export async function createDrafts({
         `"${name}": ${droppedSectionCount} section${droppedSectionCount === 1 ? " was" : "s were"} left out and ${substitutedSectionCount} rebuilt with a sibling template, because their copy did not fill the template you named.`,
       );
     }
-    await onProgress(`Rendering a preview of "${name}"`);
     const payload = await caller.convex.query(api.documents.getDocument, { documentId });
     const doc = emailDocumentSchema.parse(payload?.doc);
     previews.push({
       documentId,
       name,
       editorUrl: buildEditorUrl({ origin, documentId }),
-      screenshot: await previewDoc({ doc, width: "desktop" }),
+      screenshot: await progress.during({ step: "drafts.rendering", values: { name } }, () =>
+        previewDoc({ doc, width: "desktop" }),
+      ),
     });
   }
   return { canvasId, drafts: previews, notes };
@@ -550,12 +584,16 @@ export async function editDraft({
   origin,
   documentId,
   actions,
+  progress = silentProgress,
 }: {
   caller: McpCaller;
   origin: string;
   documentId: string;
   actions: Array<{ name: string } & Record<string, unknown>>;
+  progress?: ToolProgress;
 }): Promise<EditOutcome> {
+  progress.setTotal(actions.length + 2);
+  await progress.step("draft.loading");
   const draft = await loadOwnedDraft(caller, documentId);
   const backend = createConvexBackend(caller);
   const batchId = crypto.randomUUID();
@@ -566,6 +604,7 @@ export async function editDraft({
     if (action === undefined) {
       continue;
     }
+    await progress.step("draft.editing", { index: index + 1, count: actions.length, action: action.name });
     const result = await runStoredContentAction({
       backend,
       documentId: draft.documentId,
@@ -589,7 +628,7 @@ export async function editDraft({
     }
     appliedCount += 1;
   }
-  const preview = await previewDraft({ caller, origin, documentId: draft.documentId, width: "desktop" });
+  const preview = await previewDraft({ caller, origin, documentId: draft.documentId, width: "desktop", progress });
   return { appliedCount, failure, preview };
 }
 
@@ -609,10 +648,12 @@ export async function sendTestEmail({
   caller,
   documentId,
   subject,
+  progress = silentProgress,
 }: {
   caller: McpCaller;
   documentId: string;
   subject: string | null;
+  progress?: ToolProgress;
 }): Promise<string> {
   if (caller.email === null || caller.isAnonymous) {
     throw new McpToolError("Sign in to Flock with an email address first; test sends go to your own inbox.");
@@ -628,11 +669,16 @@ export async function sendTestEmail({
   if (!reservation.isAllowed) {
     throw new McpToolError(reservation.refusalMessage);
   }
-  const outcome = await sendTestEmailWithResend({
-    doc: draft.doc,
-    to: [caller.email],
-    ...(subject === null ? {} : { subject }),
-  });
+  const email = caller.email;
+  const outcome = await progress.during(
+    { step: "send.sending", values: { email } },
+    () =>
+      sendTestEmailWithResend({
+        doc: draft.doc,
+        to: [email],
+        ...(subject === null ? {} : { subject }),
+      }),
+  );
   if (!outcome.isSent) {
     throw new McpToolError(`The test email was not sent: ${outcome.message}`);
   }
