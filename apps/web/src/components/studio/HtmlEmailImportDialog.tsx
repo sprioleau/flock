@@ -4,6 +4,7 @@ import { useRef, useState, type ChangeEvent } from "react";
 import { useConvex } from "convex/react";
 import { AlertTriangleIcon, FileUpIcon, UploadIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
+import posthog from "posthog-js";
 import { api } from "@convex/_generated/api";
 import {
   MAX_HTML_IMPORT_BYTES,
@@ -223,6 +224,10 @@ export function HtmlEmailImportDialog({
         sanitizedHtml: result.sanitizedHtml,
         warnings: result.report.warnings,
         unsupportedFeatures: result.report.unsupportedFeatures,
+      });
+      posthog.capture("html_email_imported", {
+        warning_count: result.report.warnings.length,
+        unsupported_feature_count: result.report.unsupportedFeatures.length,
       });
       setIsOpen(false);
       router.push(`/studio?doc=${created.documentId}`);

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import posthog from "posthog-js";
 import { MagicLinkForm } from "@/components/auth/MagicLinkForm";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/auth-client";
@@ -39,6 +40,7 @@ export function LoginPanel() {
         setIsEntering(false);
         return;
       }
+      posthog.capture("anonymous_session_started");
       router.push(STUDIO_PATH);
     } catch {
       setEntryError("We couldn't reach Flock. Check your connection and try again.");

@@ -3,6 +3,7 @@
 import "@xyflow/react/dist/style.css";
 import "./flows.css";
 import { api } from "@convex/_generated/api";
+import posthog from "posthog-js";
 import type { Id } from "@convex/_generated/dataModel";
 import {
   applyNodeChanges,
@@ -279,6 +280,7 @@ function FlowCanvas({
               toast.error(body?.message ?? "The run didn't finish. Try again.");
               return;
             }
+            posthog.capture("flow_step_run");
           } catch {
             toast.error("The run didn't finish. Check your connection and try again.");
             return;
