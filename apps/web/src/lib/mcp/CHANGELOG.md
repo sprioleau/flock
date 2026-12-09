@@ -12,6 +12,14 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.3.0 (2026-12-09)
+
+Three new tools (49 in all) and the server's first prompts. Every 1.2 call still works.
+
+- `open_live_view` hands back the editor link for a draft (or the newest email) plus its preview link, and tells the agent to open it beside the chat, since the editor updates live.
+- Brand notes: `get_brand_notes` and `save_brand_notes` (replace or append, 4000 characters). Notes ride along on brand kits and shape every future draft, review and flow run.
+- Prompts that clients show as slash commands: `draft_email`, `review_and_fix`, `address_comments` and `import_and_rebrand`.
+
 ## 1.2.0 (2026-12-09)
 
 Thirteen new tools (46 in all) and preview links. Every 1.1 call still works.
