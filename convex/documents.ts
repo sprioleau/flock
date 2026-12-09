@@ -6,12 +6,14 @@ import {
   createStarterDocument,
   emailDocumentSchema,
   withRemoveBlockCascadeDefault,
+  type EmailDocument,
   type Operation,
 } from "@flock/email-sdk";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { buildFlockStarterDrafts } from "../apps/web/src/lib/flock-starter/flock-starter-drafts";
 import { inheritCanvasOwners, recordCanvasOwnerFromCaller } from "./canvases";
 import {
   createEmptyCleanupStats,
@@ -84,6 +86,66 @@ async function computeAppendGroupOrderIndex(
   );
 }
 
+/*
+  Inserts one draft: its row, its blocks and the version 0 snapshot every
+  point-in-time read replays from.
+*/
+async function insertDraftDocument(
+  ctx: MutationCtx,
+  {
+    canvasId,
+    sessionId,
+    name,
+    doc,
+    groupId,
+    isDemo,
+    now,
+  }: {
+    canvasId: Id<"canvases">;
+    sessionId: string;
+    name: string;
+    doc: EmailDocument;
+    groupId: Id<"draftGroups"> | undefined;
+    isDemo: boolean;
+    now: number;
+  },
+): Promise<Id<"documents">> {
+  const documentId = await ctx.db.insert("documents", {
+    canvasId,
+    sessionId,
+    name,
+    orderIndex: await computeAppendOrderIndex(ctx, canvasId),
+    ...(groupId !== undefined
+      ? { groupId, groupOrderIndex: await computeAppendGroupOrderIndex(ctx, canvasId, groupId) }
+      : {}),
+    headVersion: 0,
+    /*
+      Written only when true, so an ordinary draft's row is byte-identical
+      to the rows every release before this one wrote.
+    */
+    ...(isDemo ? { isDemo: true } : {}),
+    createdAtMs: now,
+    updatedAtMs: now,
+  });
+  for (const block of Object.values(doc)) {
+    await ctx.db.insert("blocks", {
+      documentId,
+      blockId: block.id,
+      type: block.type,
+      parentId: block.parentId,
+      childrenIds: block.childrenIds as string[],
+      properties: block.properties as Record<string, unknown>,
+    });
+  }
+  await ctx.db.insert("snapshots", {
+    documentId,
+    version: 0,
+    doc: doc as Record<string, unknown>,
+    createdAtMs: now,
+  });
+  return documentId;
+}
+
 export const createDocument = mutation({
   args: {
     sessionId: v.string(),
@@ -110,6 +172,13 @@ export const createDocument = mutation({
       starter sections would only pollute the generated result.
     */
     shouldSeedEmpty: v.optional(v.boolean()),
+    /*
+      Open a NEW canvas on the three Flock demo emails instead of the single
+      designed starter email. Opt-in so every other caller (tests, flows,
+      added drafts) keeps the one-draft starter it always got. Ignored when
+      `canvasId` is given or another seed flag is set.
+    */
+    shouldSeedFlockStarters: v.optional(v.boolean()),
     /*
       Provision this draft as the scratch document of a /demo run.
 
@@ -165,55 +234,56 @@ export const createDocument = mutation({
       groupId = args.groupId;
     }
     /*
-      Every new document/draft opens on the designed starter email (Resend-
-      welcome-style; see createStarterDocument) — never empty. Two exceptions:
+      Every new document/draft opens on a designed email, never empty: the
+      starter email, or the three Flock emails for a new studio canvas (see
+      shouldSeedFlockStarters). Exceptions:
       the deterministic every-block-type sample (tests/demos) and the blank
       seed the AI draft-generation flow composes into.
     */
     const isDemo = args.isDemo === true;
+    const isNewCanvas = args.canvasId === undefined;
+    const isStarterSeed =
+      args.shouldSeedFlockStarters === true &&
+      isNewCanvas &&
+      !isDemo &&
+      args.shouldSeedSample !== true &&
+      args.shouldSeedEmpty !== true;
+    /*
+      The Flock seed is the three demo emails (buildFlockStarterDrafts): the
+      first becomes this draft, the other two follow it on the canvas.
+    */
+    const starterDrafts = isStarterSeed ? buildFlockStarterDrafts() : [];
     const doc = isDemo
       ? createDemoDocument()
       : args.shouldSeedSample === true
         ? createSampleDocument()
         : args.shouldSeedEmpty === true
           ? createEmptyDocument()
-          : createStarterDocument();
-    const documentId = await ctx.db.insert("documents", {
+          : isStarterSeed
+            ? starterDrafts[0]!.doc
+            : createStarterDocument();
+    const documentId = await insertDraftDocument(ctx, {
       canvasId,
       sessionId: args.sessionId,
-      name: args.name ?? "Draft 1",
-      orderIndex: await computeAppendOrderIndex(ctx, canvasId),
-      ...(groupId !== undefined
-        ? { groupId, groupOrderIndex: await computeAppendGroupOrderIndex(ctx, canvasId, groupId) }
-        : {}),
-      headVersion: 0,
-      /*
-        Written only when true, so an ordinary draft's row is byte-identical
-        to the rows every release before this one wrote.
-      */
-      ...(isDemo ? { isDemo: true } : {}),
-      createdAtMs: now,
-      updatedAtMs: now,
+      name: args.name ?? (isStarterSeed ? starterDrafts[0]!.name : "Draft 1"),
+      doc,
+      groupId,
+      isDemo,
+      now,
     });
-    for (const block of Object.values(doc)) {
-      await ctx.db.insert("blocks", {
-        documentId,
-        blockId: block.id,
-        type: block.type,
-        parentId: block.parentId,
-        childrenIds: block.childrenIds as string[],
-        properties: block.properties as Record<string, unknown>,
-      });
+    if (isStarterSeed) {
+      for (const draft of starterDrafts.slice(1)) {
+        await insertDraftDocument(ctx, {
+          canvasId,
+          sessionId: args.sessionId,
+          name: draft.name,
+          doc: draft.doc,
+          groupId: undefined,
+          isDemo: false,
+          now,
+        });
+      }
     }
-    /*
-      Version 0 snapshot: the anchor every point-in-time read replays from.
-    */
-    await ctx.db.insert("snapshots", {
-      documentId,
-      version: 0,
-      doc: doc as Record<string, unknown>,
-      createdAtMs: now,
-    });
     return { documentId, canvasId };
   },
 });

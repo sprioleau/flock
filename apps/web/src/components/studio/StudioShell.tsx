@@ -37,7 +37,7 @@ import { StudioTour } from "./tour/StudioTour";
 
   Document lifecycle: `/studio?doc=<id>` loads that document (the id is the
   capability). No param → create one for this browser's anonymous session
-  (seeded with the designed starter email, "Draft 1") and replaceState the
+  (seeded with the three Flock starter emails) and replaceState the
   URL so a reload restores
   it. An invalid or deleted id → a clean error state with a create-new
   action. The reactive `getDocumentByKey` subscription is THE live feed:
@@ -86,7 +86,8 @@ export function StudioShell() {
   const documentKey = requestedDocumentKey ?? createdDocumentKey;
 
   /*
-    No ?doc= param → create a fresh seeded draft once, then adopt its id.
+    No ?doc= param → create a fresh canvas once, then adopt its first
+    draft's id. No name: the server names the starter drafts it seeds.
   */
   useEffect(() => {
     if (documentKey !== null || isExpiredCanvasLink || isCreateRequestedRef.current) {
@@ -96,7 +97,7 @@ export function StudioShell() {
     convexClient
       .mutation(api.documents.createDocument, {
         sessionId: getOrCreateSessionId(),
-        name: "Draft 1",
+        shouldSeedFlockStarters: true,
       })
       .then(({ documentId }) => {
         window.history.replaceState(null, "", `/studio?doc=${documentId}`);
