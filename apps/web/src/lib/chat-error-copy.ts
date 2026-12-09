@@ -2,12 +2,15 @@
   User-facing copy for a chat turn that failed before the AI could answer.
 
   The raw provider text (a Gemini quota dump, a 400 body, a fetch failure) is
-  never shown. It is classified here into a short title, an optional detail
+  never shown. The one exception is a JSON error response from the chat
+  route itself, whose `message` is written for people: that is shown as is. It is classified here into a short title, an optional detail
   line and whether retrying makes sense. The raw text stays available to the
   caller for a "Copy error details" action only.
 */
 
 export type ChatErrorKind =
+  | "out_of_credits"
+  | "server_message"
   | "daily_limit"
   | "rate_limited"
   | "provider_rejected"
@@ -29,6 +32,10 @@ export interface ChatErrorCopyInput {
   */
   code?: string;
   rawText: string;
+  /*
+    The clock a reset time is measured against (tests pin it).
+  */
+  nowMs?: number;
 }
 
 const MS_PER_SECOND = 1_000;
@@ -103,7 +110,78 @@ function getDailyLimitCopy(retryAfterMs: number | undefined): ChatErrorCopy {
   };
 }
 
-export function getChatErrorCopy({ code, rawText }: ChatErrorCopyInput): ChatErrorCopy {
+/*
+  The JSON body the chat route sends with a non-2xx status (400 bad request,
+  429 out of credits). The AI SDK's chat transport throws it as the Error's
+  message, unparsed, so this is where it is read back.
+*/
+export interface ChatHttpErrorBody {
+  error: string;
+  message?: string;
+  /*
+    ISO time the allowance refills, sent with out_of_credits.
+  */
+  resetAt?: string;
+}
+
+export function parseChatHttpErrorBody(rawText: string): ChatHttpErrorBody | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== "object" || parsed === null) {
+    return undefined;
+  }
+  const { error, message, resetAt } = parsed as Record<string, unknown>;
+  if (typeof error !== "string") {
+    return undefined;
+  }
+  return {
+    error,
+    ...(typeof message === "string" && message.trim().length > 0 ? { message: message.trim() } : {}),
+    ...(typeof resetAt === "string" ? { resetAt } : {}),
+  };
+}
+
+const OUT_OF_CREDITS_FALLBACK_TITLE = "You've used today's AI allowance.";
+
+/*
+  Copy for a JSON error response, or undefined when the body carries nothing
+  worth showing (no message), so the generic card stands.
+*/
+function getHttpErrorCopy({ body, nowMs }: { body: ChatHttpErrorBody; nowMs: number }): ChatErrorCopy | undefined {
+  if (body.error === "out_of_credits") {
+    const resetAtMs = body.resetAt === undefined ? Number.NaN : Date.parse(body.resetAt);
+    const retryAfterMs = Number.isFinite(resetAtMs) && resetAtMs > nowMs ? resetAtMs - nowMs : undefined;
+    return {
+      kind: "out_of_credits",
+      title: body.message ?? OUT_OF_CREDITS_FALLBACK_TITLE,
+      /*
+        Retrying cannot help until the allowance refills.
+      */
+      canRetry: false,
+      ...(retryAfterMs === undefined
+        ? { detail: "It refills soon." }
+        : { detail: `It refills in ${formatApproximateDuration(retryAfterMs)}.`, retryAfterMs }),
+    };
+  }
+  if (body.message === undefined) {
+    return undefined;
+  }
+  return { kind: "server_message", title: body.message, canRetry: true };
+}
+
+export function getChatErrorCopy({ code, rawText, nowMs = Date.now() }: ChatErrorCopyInput): ChatErrorCopy {
+  const httpBody = code === undefined ? parseChatHttpErrorBody(rawText) : undefined;
+  const httpCopy = httpBody === undefined ? undefined : getHttpErrorCopy({ body: httpBody, nowMs });
+  if (httpCopy !== undefined) {
+    return httpCopy;
+  }
+  if (httpBody !== undefined) {
+    return { kind: "unknown", title: "Something went wrong while responding.", canRetry: true };
+  }
   if (code === "network_failed" || NETWORK_PATTERN.test(rawText)) {
     return {
       kind: "network_failed",

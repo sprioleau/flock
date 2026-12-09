@@ -99,6 +99,22 @@ describe("ChatMessageList error card", () => {
     expect(markup).toContain("Copy error details");
   });
 
+  it("shows the server's out-of-credits message from a 429 and offers no retry", () => {
+    const markup = renderWithError(
+      new Error(
+        JSON.stringify({
+          error: "out_of_credits",
+          message: "You've used today's AI allowance.",
+        }),
+      ),
+    );
+
+    expect(markup).toContain("You&#x27;ve used today&#x27;s AI allowance.");
+    expect(markup).not.toContain("Something went wrong while responding.");
+    expect(markup).not.toMatch(/>Retry</);
+    expect(markup).toContain("Copy error details");
+  });
+
   it("keeps Retry for a short rate limit", () => {
     const markup = renderWithError(new Error("429 Too Many Requests"));
 

@@ -217,6 +217,58 @@ test.describe("canvas keyboard editing", () => {
     await expect.poll(readHeroChildren).toBe("img_hero,txt_lead,btn_prim");
   });
 
+  test("a block dragged by its handle moves back on undo and again on redo", async ({ page }) => {
+    const documentId = await openStudio(page);
+    const readHeroChildren = () =>
+      page.evaluate(() => window.__flockEditorStore?.getState().doc.sec_hero?.childrenIds.join(","));
+    await expect.poll(readHeroChildren).toBe("txt_lead,img_hero,btn_prim");
+    await selectBlock(page, { documentId, blockId: "img_hero" });
+    /*
+      Center the target first: a drop within 56px of the canvas edge
+      auto-scrolls the canvas under a still pointer.
+    */
+    await getBlock(page, { documentId, blockId: "btn_prim" }).evaluate((element) =>
+      element.scrollIntoView({ block: "center" }),
+    );
+
+    /*
+      A person's drag: press the handle, travel past the 4px activation
+      distance, then aim at the lower half of the button below as it looks
+      NOW (the lifted block leaves the layout, so everything under it moves
+      up once the drag starts), and release.
+    */
+    const handle = page.getByRole("button", { name: "Drag to move block" });
+    const handleBox = await handle.boundingBox();
+    if (handleBox === null) {
+      throw new Error("The drag handle has no box.");
+    }
+    const startX = handleBox.x + handleBox.width / 2;
+    const startY = handleBox.y + handleBox.height / 2;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX, startY + 12, { steps: 4 });
+    const targetBox = await getBlock(page, { documentId, blockId: "btn_prim" }).boundingBox();
+    if (targetBox === null) {
+      throw new Error("The drop target has no box.");
+    }
+    const dropX = targetBox.x + targetBox.width / 2;
+    const dropY = targetBox.y + targetBox.height * 0.8;
+    await page.mouse.move(dropX, dropY, { steps: 20 });
+    await page.mouse.move(dropX, dropY + 1, { steps: 2 });
+    await page.mouse.up();
+
+    await expect.poll(readHeroChildren).toBe("txt_lead,btn_prim,img_hero");
+    await expectEditorSettled(page);
+
+    await selectBlock(page, { documentId, blockId: "txt_lead" });
+    await expect(getUndoButton(page)).toBeEnabled();
+    await page.keyboard.press(`${MOD}+z`);
+    await expect.poll(readHeroChildren).toBe("txt_lead,img_hero,btn_prim");
+    await expect(getRedoButton(page)).toBeEnabled();
+    await page.keyboard.press(`${MOD}+Shift+z`);
+    await expect.poll(readHeroChildren).toBe("txt_lead,btn_prim,img_hero");
+  });
+
   test("an applied agent suggestion undoes and redoes from the keyboard", async ({ page }) => {
     const documentId = await openStudio(page);
     const appliedLabel = "Start your free trial";

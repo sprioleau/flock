@@ -174,6 +174,10 @@ export type ChatRequestBody = z.infer<typeof chatRequestBodySchema>;
 */
 export interface ChatRequestErrorResponse {
   error: "invalid_json" | "invalid_request" | "invalid_document";
+  /*
+    One plain sentence for the person; the chat error card shows it.
+  */
+  message?: string;
   issues: { code: string; message: string; path: string }[];
 }
 

@@ -33,10 +33,15 @@ export type CreditCharge = {
   isUnlimited: boolean;
   remaining: number | null;
   message: string;
+  /*
+    When the caller's allowance refills (epoch ms), when a bucket applies.
+    Lets a refusal say when to come back.
+  */
+  resetsAtMs?: number;
 };
 
 const OUT_OF_CREDITS_MESSAGE =
-  "You've used today's AI allowance. It refills automatically — try again later.";
+  "You've used today's AI allowance.";
 
 export async function chargeCreditForRequest(args: {
   request: Request;
@@ -93,6 +98,7 @@ export async function chargeCreditForRequest(args: {
       */
       remaining: result.balance === null ? null : result.balance.remaining,
       message: result.isAllowed ? "" : OUT_OF_CREDITS_MESSAGE,
+      ...(result.balance === null ? {} : { resetsAtMs: result.balance.resetsAtMs }),
     };
   } catch (error) {
     console.warn("[credits] allowance check failed; letting the request through", error);

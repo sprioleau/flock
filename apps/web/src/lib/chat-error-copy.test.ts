@@ -150,3 +150,85 @@ describe("formatApproximateDuration", () => {
     expect(formatApproximateDuration(durationMs)).toBe(expected);
   });
 });
+
+/*
+  What the AI SDK's chat transport throws for a non-2xx response: an Error
+  whose message is the raw response body.
+*/
+const OUT_OF_CREDITS_BODY = JSON.stringify({
+  error: "out_of_credits",
+  message: "You've used today's AI allowance.",
+});
+
+describe("getChatErrorCopy for a JSON error response from the chat route", () => {
+  const nowMs = Date.UTC(2026, 11, 9, 12, 0, 0);
+
+  it("shows the out-of-credits message from the server and offers no retry", () => {
+    const copy = getChatErrorCopy({ rawText: OUT_OF_CREDITS_BODY, nowMs });
+
+    expect(copy.kind).toBe("out_of_credits");
+    expect(copy.title).toBe(
+      "You've used today's AI allowance.",
+    );
+    expect(copy.detail).toBe("It refills soon.");
+    expect(copy.canRetry).toBe(false);
+  });
+
+  it("adds when the allowance refills when the server sends a reset time", () => {
+    const resetAt = new Date(nowMs + 3 * 3_600_000).toISOString();
+    const copy = getChatErrorCopy({
+      rawText: JSON.stringify({ ...JSON.parse(OUT_OF_CREDITS_BODY), resetAt }),
+      nowMs,
+    });
+
+    expect(copy.detail).toBe("It refills in about 3 hours.");
+    expect(copy.retryAfterMs).toBe(3 * 3_600_000);
+    expect(copy.canRetry).toBe(false);
+  });
+
+  it("ignores a reset time that is unreadable or already past", () => {
+    for (const resetAt of ["soon", new Date(nowMs - 60_000).toISOString(), 42]) {
+      const copy = getChatErrorCopy({
+        rawText: JSON.stringify({ ...JSON.parse(OUT_OF_CREDITS_BODY), resetAt }),
+        nowMs,
+      });
+      expect(copy.detail).toBe("It refills soon.");
+    }
+  });
+
+  it("falls back to its own out-of-credits wording when the server sends no message", () => {
+    const copy = getChatErrorCopy({ rawText: JSON.stringify({ error: "out_of_credits" }), nowMs });
+
+    expect(copy.title).toBe("You've used today's AI allowance.");
+    expect(copy.canRetry).toBe(false);
+  });
+
+  it("shows any other server message and keeps retry", () => {
+    const copy = getChatErrorCopy({
+      rawText: JSON.stringify({
+        error: "invalid_request",
+        message: "Flock couldn't read that request. Reload the page, then try again.",
+        issues: [{ code: "too_small", message: "Array must contain at least 1 element(s)", path: "messages" }],
+      }),
+      nowMs,
+    });
+
+    expect(copy.kind).toBe("server_message");
+    expect(copy.title).toBe("Flock couldn't read that request. Reload the page, then try again.");
+    expect(copy.canRetry).toBe(true);
+  });
+
+  it("falls back to the generic card for a JSON error without a message, or a non-JSON body", () => {
+    const withoutMessage = getChatErrorCopy({
+      rawText: JSON.stringify({ error: "invalid_json", issues: [] }),
+      nowMs,
+    });
+    const htmlBody = getChatErrorCopy({ rawText: "<html><body>504 Gateway Timeout</body></html>", nowMs });
+    const blankMessage = getChatErrorCopy({ rawText: JSON.stringify({ error: "x", message: "  " }), nowMs });
+
+    for (const copy of [withoutMessage, htmlBody, blankMessage]) {
+      expect(copy.title).toBe("Something went wrong while responding.");
+      expect(copy.canRetry).toBe(true);
+    }
+  });
+});

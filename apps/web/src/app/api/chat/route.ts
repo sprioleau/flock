@@ -41,6 +41,14 @@ import { resolveChatModel } from "./provider";
   pure — it makes no network calls — so the lookup belongs here.
 */
 
+/*
+  People-facing copy the chat card shows for a refused request (the issues
+  beside it are for logs and "Copy error details").
+*/
+const BAD_REQUEST_MESSAGE = "Flock couldn't read that request. Reload the page, then try again.";
+const INVALID_DOCUMENT_MESSAGE =
+  "This email has a structure problem Flock can't edit safely. Reload the page, then try again.";
+
 function badRequest(body: ChatRequestErrorResponse): Response {
   return Response.json(body, { status: 400 });
 }
@@ -52,6 +60,7 @@ export async function POST(request: Request) {
   } catch {
     return badRequest({
       error: "invalid_json",
+      message: BAD_REQUEST_MESSAGE,
       issues: [{ code: "invalid_json", message: "Request body is not valid JSON.", path: "" }],
     });
   }
@@ -60,6 +69,7 @@ export async function POST(request: Request) {
   if (!parsedBody.success) {
     return badRequest({
       error: "invalid_request",
+      message: BAD_REQUEST_MESSAGE,
       issues: parsedBody.error.issues.map((issue) => ({
         code: issue.code,
         message: issue.message,
@@ -97,6 +107,7 @@ export async function POST(request: Request) {
   if (!integrity.isValid) {
     return badRequest({
       error: "invalid_document",
+      message: INVALID_DOCUMENT_MESSAGE,
       issues: integrity.errors.map((error) => ({
         code: error.code,
         message: error.message,
@@ -165,8 +176,15 @@ export async function POST(request: Request) {
   */
   const charge = await chargeCreditForRequest({ request, isMockRun: isUsingMockModel });
   if (!charge.isAllowed) {
+    /*
+      resetAt (ISO) lets the chat card say when the allowance refills.
+    */
     return Response.json(
-      { error: "out_of_credits", message: charge.message },
+      {
+        error: "out_of_credits",
+        message: charge.message,
+        ...(charge.resetsAtMs === undefined ? {} : { resetAt: new Date(charge.resetsAtMs).toISOString() }),
+      },
       { status: 429 },
     );
   }
