@@ -2,13 +2,16 @@ import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { CLOUDFLARE_IMAGE_MODEL_ID } from "@/lib/flows/cloudflare-image";
 import { NO_TEXT_IN_IMAGE_LINE } from "@/lib/flows/image-prompt";
+import type { BrandGenerationContext } from "@/lib/brand-generation-context";
 import { MOCK_IMAGE_MODEL_ID } from "./constants";
 import { generateImageRequestBodySchema } from "./contract";
 import {
   base64ToUint8Array,
   deriveImageAltFromPrompt,
+  buildImageModelPrompt,
   generateAndStoreImages,
   generateEmailImage,
+  REFERENCE_IMAGE_PROMPT_LINE,
   storeImageInConvex,
 } from "./generation";
 
@@ -125,6 +128,7 @@ describe("generateEmailImage", () => {
     const form = calls[0]!.form!;
     expect(calls[0]!.url).toContain(CLOUDFLARE_IMAGE_MODEL_ID);
     expect(form.get("prompt")).toContain("a red jacket on a snowy ridge");
+    expect(form.get("prompt")).toContain(REFERENCE_IMAGE_PROMPT_LINE);
     expect(form.get("prompt")).toContain(NO_TEXT_IN_IMAGE_LINE);
     expect(form.get("width")).toBe("1200");
     expect(form.get("height")).toBe("600");
@@ -144,6 +148,28 @@ describe("generateEmailImage", () => {
     expect(outcome.isGenerated).toBe(false);
     if (outcome.isGenerated) return;
     expect(outcome.message).toMatch(/quota/i);
+  });
+});
+
+describe("buildImageModelPrompt", () => {
+  const brandGenerationContext = { brandName: "Acme" } as BrandGenerationContext;
+
+  it("leads with the keep-the-subject rule and leaves brand notes out when references ride along", () => {
+    const prompt = buildImageModelPrompt({
+      prompt: "her jumping with her hands in the air",
+      brandGenerationContext,
+      referenceImageCount: 1,
+    });
+    expect(prompt.startsWith(REFERENCE_IMAGE_PROMPT_LINE)).toBe(true);
+    expect(prompt).toContain("Request: her jumping with her hands in the air");
+    expect(prompt).toBe(
+      buildImageModelPrompt({ prompt: "her jumping with her hands in the air", brandGenerationContext: null, referenceImageCount: 1 }),
+    );
+  });
+
+  it("has no reference rule for a prompt-only image", () => {
+    const prompt = buildImageModelPrompt({ prompt: "a lighthouse", brandGenerationContext: null });
+    expect(prompt).not.toContain(REFERENCE_IMAGE_PROMPT_LINE);
   });
 });
 

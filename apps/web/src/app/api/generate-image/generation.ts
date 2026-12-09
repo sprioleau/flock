@@ -120,17 +120,33 @@ export function isImageGenerationMocked({
 }
 
 /*
+  Leads the prompt when reference images ride along. Without it the model
+  treats them as loose inspiration and invents a new subject.
+*/
+export const REFERENCE_IMAGE_PROMPT_LINE =
+  "Use the reference image as the subject: keep the same person, product or object, with the same appearance, face, hair, clothing and colors. Change only what the request below asks for.";
+
+/*
   The prompt the model sees: the person's words, the brand's look when a
   brand is known (its name dropped, since the model's safety check flags
   painted trademarks), and the no-text rule Flows uses.
+
+  With reference images the brand context is left out: the references
+  carry the look, and the long brand notes drown out a short request like
+  "her jumping with her hands in the air".
 */
 export function buildImageModelPrompt({
   prompt,
   brandGenerationContext,
+  referenceImageCount = 0,
 }: {
   prompt: string;
   brandGenerationContext: BrandGenerationContext | null;
+  referenceImageCount?: number;
 }): string {
+  if (referenceImageCount > 0) {
+    return withNoTextInImage(`${REFERENCE_IMAGE_PROMPT_LINE}\n\nRequest: ${prompt.trim()}`);
+  }
   return withNoTextInImage(
     withoutBrandName({
       prompt: buildBrandedImagePrompt({ prompt, context: brandGenerationContext }),
@@ -200,7 +216,11 @@ export async function generateEmailImage({
   env = process.env,
   fetchImpl = fetch,
 }: GenerateEmailImageInput): Promise<GenerateEmailImageOutcome> {
-  const modelPrompt = buildImageModelPrompt({ prompt, brandGenerationContext });
+  const modelPrompt = buildImageModelPrompt({
+    prompt,
+    brandGenerationContext,
+    referenceImageCount: isMockForced ? 0 : referenceImages.length,
+  });
   const startMs = performance.now();
   const config = readCloudflareImageConfig(env);
   const isUsingMock = isMockForced || config === null;

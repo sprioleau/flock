@@ -207,7 +207,7 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
         nothing extra.
       */}
       {properties.role === "logo" && <BrandLogoPromptRow blockId={block.id} />}
-      <GenerateImageField blockId={block.id} currentSrc={properties.src} />
+      <GenerateImageField key={block.id} blockId={block.id} currentSrc={properties.src} />
       <TextField
         label="Alt text"
         value={properties.alt}
