@@ -1,29 +1,51 @@
 "use client";
 
+import type { ConvexReactClient } from "convex/react";
 import type { BlockId } from "@flock/email-sdk";
+import { api } from "@convex/_generated/api";
+import type { Id } from "@convex/_generated/dataModel";
 import {
   GENERATE_IMAGE_API_PATH,
   type GenerateImageErrorResponseBody,
   type GenerateImageResponseBody,
 } from "@/app/api/generate-image/contract";
 import { useEditorStore } from "@/lib/editor-store";
-import { useImagePreviewStore, type GeneratedImageChoice } from "@/lib/image-preview-store";
+import { useImagePreviewStore } from "@/lib/image-preview-store";
+import { getOrCreateSessionId } from "@/lib/session";
 
 /*
-  The image panel's Generate with AI flow:
+  The image panel's Generate with AI flow, apply-only:
 
-  1. The canvas overlays the block while POST /api/generate-image runs.
-  2. The server makes one to three images, stores each in the library and
-     returns their https URLs.
-  3. The first image is decoded, then applied as ONE updateBlockProperties
-     op { src, alt }; the others stay in the preview store so the panel can
-     offer them. Picking another is one more op, so undo walks back.
+  1. Generate: POST /api/generate-image makes one to three images and sends
+     them back as base64. Nothing is stored.
+  2. Preview: the first choice paints over the block on the canvas from a
+     data URI; picking another swaps the preview. The document is untouched.
+  3. Apply: upload ONLY the selected image to Convex storage, register it in
+     the content studio library, pre-decode its https URL, then commit ONE
+     updateBlockProperties op { src, alt }. Discard drops the run instead.
 
-  On failure nothing is committed; the panel shows the message.
+  So a run the person doesn't like leaves nothing in Convex, and the
+  document (and so every send and export) only ever holds https URLs.
 
   Plain module functions (not hooks): the flow must survive panel unmounts /
   selection changes; all state lives in the two stores.
 */
+
+function toDataUri(base64: string, mimeType: string): string {
+  return `data:${mimeType};base64,${base64}`;
+}
+
+/*
+  Browser-side base64 → bytes (the upload POSTs raw binary, never base64).
+*/
+function base64ToBytes(base64: string): Uint8Array {
+  const binary = window.atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}
 
 /*
   Resolve once the browser has the URL decoded, so the swap doesn't flicker.
@@ -58,7 +80,9 @@ export async function runGenerateImageFlow({
   referenceImageUrls,
   documentId = null,
 }: GenerateImageFlowInput): Promise<void> {
-  useImagePreviewStore.getState().beginGenerating(blockId, { prompt, count });
+  const store = useImagePreviewStore.getState();
+  store.clearResults(blockId);
+  store.beginGenerating(blockId, { prompt, count });
 
   let body: GenerateImageResponseBody;
   try {
@@ -87,29 +111,80 @@ export async function runGenerateImageFlow({
     return;
   }
 
-  const [firstImage] = body.images;
-  if (firstImage === undefined) {
+  if (body.images.length === 0) {
     useImagePreviewStore.getState().markError(blockId, "The image service sent back no image.");
     return;
   }
   useImagePreviewStore.getState().setResults(blockId, {
     prompt,
-    images: body.images,
+    images: body.images.map((image) => ({ ...image, dataUri: toDataUri(image.base64, image.mimeType) })),
+    selectedIndex: 0,
     failedCount: body.failedCount,
   });
-  await preloadImage(firstImage.src);
-  applyGeneratedImage({ blockId, image: firstImage });
   useImagePreviewStore.getState().clearPreview(blockId);
 }
 
 /*
-  Put one generated image on the block: one op, one undo step.
+  Paint another choice on the canvas. Nothing is stored or committed.
 */
-export function applyGeneratedImage({ blockId, image }: { blockId: BlockId; image: GeneratedImageChoice }): boolean {
-  const result = useEditorStore.getState().dispatch({
-    name: "updateBlockProperties",
-    blockId,
-    properties: { src: image.src, alt: image.alt },
-  });
-  return result.isOk;
+export function previewGeneratedImage({ blockId, index }: { blockId: BlockId; index: number }): void {
+  useImagePreviewStore.getState().selectResult(blockId, index);
+}
+
+/*
+  Drop the run: the previews go, and nothing was ever stored.
+*/
+export function discardGeneratedImages({ blockId }: { blockId: BlockId }): void {
+  useImagePreviewStore.getState().clearResults(blockId);
+  useImagePreviewStore.getState().clearPreview(blockId);
+}
+
+/*
+  Keep the selected choice: upload it, register it in the content studio,
+  and put its https URL on the block as one undoable op.
+*/
+export async function applyGeneratedImage({
+  blockId,
+  convexClient,
+}: {
+  blockId: BlockId;
+  convexClient: ConvexReactClient;
+}): Promise<void> {
+  const results = useImagePreviewStore.getState().resultsByBlockId[blockId];
+  const image = results?.images[results.selectedIndex];
+  if (results === undefined || image === undefined) {
+    return;
+  }
+  useImagePreviewStore.getState().beginApplying(blockId);
+  try {
+    const postUrl = await convexClient.mutation(api.files.generateUploadUrl, {});
+    const uploadResponse = await fetch(postUrl, {
+      method: "POST",
+      headers: { "Content-Type": image.mimeType },
+      body: new Blob([base64ToBytes(image.base64).buffer as ArrayBuffer], { type: image.mimeType }),
+    });
+    if (!uploadResponse.ok) {
+      throw new Error(`Upload failed with status ${uploadResponse.status}`);
+    }
+    const { storageId } = (await uploadResponse.json()) as { storageId: Id<"_storage"> };
+    const { url: src } = await convexClient.mutation(api.assets.register, {
+      sessionId: getOrCreateSessionId(),
+      storageId,
+      kind: "generated",
+      alt: image.alt,
+      prompt: results.prompt,
+    });
+    await preloadImage(src);
+    useEditorStore.getState().dispatch({
+      name: "updateBlockProperties",
+      blockId,
+      properties: { src, alt: image.alt },
+    });
+    discardGeneratedImages({ blockId });
+  } catch (error) {
+    console.error("generate-image apply failed", error);
+    useImagePreviewStore
+      .getState()
+      .markError(blockId, "The image couldn't be saved. Try Apply again.");
+  }
 }

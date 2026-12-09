@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { useConvex } from "convex/react";
 import { GENERATE_IMAGE_MAX_PROMPT_LENGTH, type BlockId } from "@flock/email-sdk";
 import { Check, ImagePlus, Loader2, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,8 +13,13 @@ import {
   MAX_IMAGES_PER_GENERATION,
   MAX_REFERENCE_IMAGES_PER_GENERATION,
 } from "@/app/api/generate-image/constants";
-import { applyGeneratedImage, runGenerateImageFlow } from "@/lib/generate-image-flow";
-import { useImagePreviewStore, type GeneratedImageChoice } from "@/lib/image-preview-store";
+import {
+  applyGeneratedImage,
+  discardGeneratedImages,
+  previewGeneratedImage,
+  runGenerateImageFlow,
+} from "@/lib/generate-image-flow";
+import { useImagePreviewStore, type GeneratedImageResults } from "@/lib/image-preview-store";
 import { useEditorStore } from "@/lib/editor-store";
 import { cn } from "@/lib/utils";
 import { useUploadImageAsset } from "../library/use-upload-image-asset";
@@ -22,10 +28,11 @@ import { useUploadImageAsset } from "../library/use-upload-image-asset";
   Generate with AI for the image panel: a prompt, optional reference images,
   and how many images to make (one to three).
 
-  The run happens in generate-image-flow.ts: the server stores every image in
-  the library, the first lands on the block, and the rest show here as
-  choices. Clicking a choice swaps it onto the block as one undoable op.
-  Each image costs the same credits as a Flows Generate image run.
+  The run happens in generate-image-flow.ts: the images come back unstored,
+  the selected one previews on the canvas, and only Apply uploads it to the
+  content studio and commits it to the block (one undoable op). Discard
+  leaves nothing behind. Each image costs the same credits as a Flows
+  Generate image run, charged when it is made.
 */
 
 const IMAGE_COUNT_OPTIONS = Array.from({ length: MAX_IMAGES_PER_GENERATION }, (_unused, index) => index + 1);
@@ -53,6 +60,7 @@ export interface GenerateImageFieldProps {
 
 export function GenerateImageField({ blockId, currentSrc }: GenerateImageFieldProps) {
   const fieldId = useId();
+  const convexClient = useConvex();
   const documentId = useEditorStore((state) => state.documentId);
   const [prompt, setPrompt] = useState("");
   const [imageCount, setImageCount] = useState(1);
@@ -68,7 +76,7 @@ export function GenerateImageField({ blockId, currentSrc }: GenerateImageFieldPr
   const preview = useImagePreviewStore((state) => state.previewsByBlockId[blockId]);
   const results = useImagePreviewStore((state) => state.resultsByBlockId[blockId]);
 
-  const isGenerating = preview?.status === "generating";
+  const isGenerating = preview?.status === "generating" || preview?.status === "applying";
   const trimmedPrompt = prompt.trim();
   const currentReferenceUrls = isCurrentImageIncluded && isRealImageSrc(currentSrc) ? [currentSrc] : [];
   const referenceImageUrls = [
@@ -265,51 +273,60 @@ export function GenerateImageField({ blockId, currentSrc }: GenerateImageFieldPr
         </p>
       ) : null}
 
-      {results !== undefined && results.images.length > 1 ? (
-        <GeneratedImageChoices blockId={blockId} currentSrc={currentSrc} images={results.images} />
-      ) : null}
-      {results !== undefined && results.failedCount > 0 && preview === undefined ? (
-        <p className="text-xs text-muted-foreground">
-          {results.failedCount === 1 ? "1 image" : `${results.failedCount} images`} didn&apos;t finish.
-        </p>
+      {results !== undefined ? (
+        <GeneratedImageChoices
+          blockId={blockId}
+          results={results}
+          isApplying={preview?.status === "applying"}
+          onApply={() => void applyGeneratedImage({ blockId, convexClient })}
+        />
       ) : null}
     </div>
   );
 }
 
+/*
+  The run's images, previewed on the canvas until one is applied. Only
+  Apply stores anything.
+*/
 function GeneratedImageChoices({
   blockId,
-  currentSrc,
-  images,
+  results,
+  isApplying,
+  onApply,
 }: {
   blockId: BlockId;
-  currentSrc: string | undefined;
-  images: GeneratedImageChoice[];
+  results: GeneratedImageResults;
+  isApplying: boolean;
+  onApply: () => void;
 }) {
   const labelId = useId();
+  const isSingle = results.images.length === 1;
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2 rounded-md border bg-background p-2">
       <p id={labelId} className="text-xs font-medium text-muted-foreground">
-        Pick an image <span className="font-normal text-muted-foreground/70">(click to apply)</span>
+        {isSingle ? "Previewing on the canvas" : "Pick one to preview on the canvas"}
       </p>
-      <ul className="grid grid-cols-3 gap-1.5" aria-labelledby={labelId}>
-        {images.map((image, index) => {
-          const isApplied = image.src === currentSrc;
+      <ul className={cn("grid gap-1.5", isSingle ? "grid-cols-1" : "grid-cols-3")} aria-labelledby={labelId}>
+        {results.images.map((image, index) => {
+          const isSelected = index === results.selectedIndex;
           return (
-            <li key={image.src}>
+            <li key={index}>
               <button
                 type="button"
-                aria-label={`Use generated image ${index + 1}`}
-                aria-pressed={isApplied}
-                onClick={() => applyGeneratedImage({ blockId, image })}
+                aria-label={`Preview generated image ${index + 1}`}
+                aria-pressed={isSelected}
+                disabled={isApplying}
+                onClick={() => previewGeneratedImage({ blockId, index })}
                 className={cn(
-                  "relative block aspect-[4/3] w-full overflow-hidden rounded-md border-2 border-border hover:border-foreground/40",
-                  isApplied && "border-primary hover:border-primary",
+                  "relative block w-full overflow-hidden rounded-md border-2 border-border hover:border-foreground/40",
+                  isSingle ? "aspect-[2/1]" : "aspect-[4/3]",
+                  isSelected && "border-primary hover:border-primary",
                 )}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element -- generated image from storage */}
-                <img src={image.src} alt="" className="size-full object-cover" />
-                {isApplied ? (
+                {/* eslint-disable-next-line @next/next/no-img-element -- in-memory preview, never stored */}
+                <img src={image.dataUri} alt="" className="size-full object-cover" />
+                {isSelected && !isSingle ? (
                   <span className="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-primary text-primary-foreground">
                     <Check className="size-2.5" />
                   </span>
@@ -319,6 +336,30 @@ function GeneratedImageChoices({
           );
         })}
       </ul>
+      {results.failedCount > 0 ? (
+        <p className="text-xs text-muted-foreground">
+          {results.failedCount === 1 ? "1 image" : `${results.failedCount} images`} didn&apos;t finish.
+        </p>
+      ) : null}
+      <div className="flex gap-1.5">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="flex-1"
+          disabled={isApplying}
+          onClick={() => discardGeneratedImages({ blockId })}
+        >
+          Discard
+        </Button>
+        <Button type="button" size="sm" className="flex-1" disabled={isApplying} onClick={onApply}>
+          {isApplying ? <Loader2 className="animate-spin" /> : <Check />}
+          {isApplying ? "Saving…" : "Apply"}
+        </Button>
+      </div>
+      <p className="text-[11px] text-muted-foreground">
+        Only the image you apply is saved to your content studio.
+      </p>
     </div>
   );
 }
