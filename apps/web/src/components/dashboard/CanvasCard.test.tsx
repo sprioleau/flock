@@ -1,4 +1,5 @@
 import { isValidElement, type ReactElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createStarterDocument } from "@flock/email-sdk";
 import type { Id } from "@convex/_generated/dataModel";
@@ -116,27 +117,27 @@ describe("CanvasThumbnail", () => {
 describe("CanvasCard", () => {
   it("names an untitled email by its date rather than Draft 1", () => {
     useQuery.mockReturnValue([firstDocument]);
-    const onRename = vi.fn();
-    const tree = CanvasCard({
-      entry: {
-        canvasId: "canvas_one" as Id<"canvases">,
-        title: "Draft 1",
-        isTitleDerived: true,
-        draftCount: 1,
-        entryDocumentId: firstDocument.documentId,
-        draftPreviews: [firstDocument],
-        createdAtMs: Date.UTC(2026, 11, 7, 12),
-        updatedAtMs: 0,
-      },
-      nowMs: 0,
-      onRename,
-      onDelete: vi.fn(),
-      sessionId: "session-owner",
-    });
-    const title = collectElements(tree).find(
-      (element) => element.props["data-testid"] === "canvas-card-title",
+    const markup = renderToStaticMarkup(
+      <CanvasCard
+        entry={{
+          canvasId: "canvas_one" as Id<"canvases">,
+          title: "Draft 1",
+          isTitleDerived: true,
+          draftCount: 1,
+          entryDocumentId: firstDocument.documentId,
+          draftPreviews: [firstDocument],
+          createdAtMs: Date.UTC(2026, 11, 7, 12),
+          updatedAtMs: 0,
+        }}
+        nowMs={0}
+        onRename={vi.fn()}
+        rename={vi.fn()}
+        onDelete={vi.fn()}
+        sessionId="session-owner"
+      />,
     );
-    expect(String(title?.props.title)).toMatch(/^Untitled email, /);
+    const title = markup.match(/<h2[^>]*title="([^"]*)"[^>]*data-testid="canvas-card-title"/)?.[1];
+    expect(title).toMatch(/^Untitled email, /);
     expect(useQuery).toHaveBeenCalledWith(expect.anything(), {
       canvasId: "canvas_one",
       sessionId: "session-owner",

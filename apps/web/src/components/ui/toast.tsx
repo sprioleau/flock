@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
   App-wide toast system: an imperative `toast.success("…")` API callable from
   anywhere (no hook or context needed — a module-level store bridges into
   React via useSyncExternalStore), rendered by the single `<Toaster />`
-  mounted in the root layout. Toasts slide up from the very bottom of the
+  mounted in the root layout. Toasts slide down from the top centre of the
   viewport, auto-dismiss, and come in success / error / warning / info
   variants with a semantic icon + color (tokens only, so dark mode is free).
 */
@@ -125,20 +125,25 @@ export const toast = {
   ---------------------------------------------------------------------------
 */
 
+/*
+  Each variant tints its border and sits its icon in a soft round badge of
+  the same colour, so a success or an error reads at a glance from across
+  the screen instead of as one more grey card.
+*/
 const VARIANT_PRESENTATION: Record<
   ToastVariant,
-  { Icon: typeof CircleCheckIcon; iconClassName: string }
+  { Icon: typeof CircleCheckIcon; iconClassName: string; borderClassName: string }
 > = {
-  success: { Icon: CircleCheckIcon, iconClassName: "text-success" },
-  error: { Icon: CircleAlertIcon, iconClassName: "text-destructive" },
-  warning: { Icon: TriangleAlertIcon, iconClassName: "text-warning" },
-  info: { Icon: InfoIcon, iconClassName: "text-info" },
+  success: { Icon: CircleCheckIcon, iconClassName: "bg-success/15 text-success", borderClassName: "border-success/40" },
+  error: { Icon: CircleAlertIcon, iconClassName: "bg-destructive/15 text-destructive", borderClassName: "border-destructive/40" },
+  warning: { Icon: TriangleAlertIcon, iconClassName: "bg-warning/15 text-warning", borderClassName: "border-warning/40" },
+  info: { Icon: InfoIcon, iconClassName: "bg-info/15 text-info", borderClassName: "border-info/40" },
 };
 
 /*
   The single toast viewport — mount ONCE in the root layout. Pinned to the
-  very bottom of the viewport, centered; stacks bottom-up when several
-  toasts are live. The region itself is click-through (pointer-events-none)
+  top centre of the viewport, clear of dialog footers and their buttons;
+  stacks downward when several toasts are live. The region itself is click-through (pointer-events-none)
   so it never blocks the UI underneath.
 */
 export function Toaster() {
@@ -153,7 +158,7 @@ export function Toaster() {
       aria-live="polite"
       aria-label="Notifications"
       role="region"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-[100] flex flex-col items-center gap-2 px-4 pb-4"
+      className="pointer-events-none fixed inset-x-0 top-0 z-[100] flex flex-col items-center gap-2 px-4 pt-3"
       data-testid="toaster"
     >
       {liveToasts.map((record) => (
@@ -183,31 +188,34 @@ function ToastItem({ record }: { record: ToastRecord }) {
     return () => window.clearTimeout(removeTimer);
   }, [isLeaving, record.id]);
 
-  const { Icon, iconClassName } = VARIANT_PRESENTATION[record.variant];
+  const { Icon, iconClassName, borderClassName } = VARIANT_PRESENTATION[record.variant];
 
   return (
     <div
       role="status"
       className={cn(
-        "pointer-events-auto flex w-full max-w-sm items-start gap-2.5 rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg",
+        "pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-xl border bg-popover py-3 pr-3 pl-3 text-popover-foreground shadow-xl",
+        borderClassName,
         isLeaving
-          ? "animate-out fade-out slide-out-to-bottom-4 duration-200 fill-mode-forwards"
-          : "animate-in fade-in slide-in-from-bottom-4 duration-300",
+          ? "animate-out fade-out slide-out-to-top-4 duration-200 fill-mode-forwards"
+          : "animate-in fade-in slide-in-from-top-4 duration-300",
       )}
       data-testid={`toast-${record.variant}`}
     >
-      <Icon className={cn("mt-0.5 size-4 shrink-0", iconClassName)} aria-hidden />
+      <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-full", iconClassName)}>
+        <Icon className="size-5" aria-hidden />
+      </span>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium leading-snug">{record.message}</p>
+        <p className="text-sm font-semibold leading-snug">{record.message}</p>
         {record.description !== undefined && (
-          <p className="mt-0.5 text-xs leading-snug text-muted-foreground">{record.description}</p>
+          <p className="mt-0.5 text-sm leading-snug text-muted-foreground">{record.description}</p>
         )}
       </div>
       <button
         type="button"
         onClick={() => setIsLeaving(true)}
         aria-label="Dismiss notification"
-        className="shrink-0 cursor-pointer rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="shrink-0 cursor-pointer self-start rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <XIcon className="size-3.5" aria-hidden />
       </button>

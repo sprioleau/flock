@@ -14,6 +14,7 @@ import {
   saveLastUsedRecipient,
   validateRecipients,
 } from "./send-test-email-client";
+import { announceTestSendResult } from "./send-test-email-toast";
 
 /**
  * The state behind every "send a test" surface.
@@ -288,6 +289,12 @@ export function useSendTestEmail(): SendTestEmailControl {
           */
           saveLastUsedRecipient(validation.recipients[0]!);
           setSendState({ status: "sent", recipients: result.recipients });
+          /*
+            The confirmation is a toast, not a muted line in the form: it
+            is the moment the user wants to be sure of, and it outlives the
+            dialog if they close it straight away.
+          */
+          announceTestSendResult(result);
           return;
         }
         setSendState({
@@ -295,14 +302,13 @@ export function useSendTestEmail(): SendTestEmailControl {
           message: result.message,
           isRecipientInvalid: result.kind === "invalid_recipient",
         });
+        announceTestSendResult(result);
       })
       .catch(() => {
         if (isCurrent()) {
-          setSendState({
-            status: "error",
-            message: "The test email couldn’t be sent — please try again.",
-            isRecipientInvalid: false,
-          });
+          const message = "The test email couldn’t be sent. Please try again.";
+          setSendState({ status: "error", message, isRecipientInvalid: false });
+          announceTestSendResult({ isSent: false, kind: "unreachable", message });
         }
       });
   };

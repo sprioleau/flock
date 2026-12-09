@@ -235,7 +235,7 @@ describe("requestTestEmailSend", () => {
     });
 
     expect(result).toMatchObject({ isSent: false, kind: "not_signed_in" });
-    expect(result).toMatchObject({ message: expect.stringContaining("reload the page") });
+    expect(result).toMatchObject({ message: expect.stringContaining("Reload the page") });
   });
 
   it("flags a rejected recipient so the field can be marked invalid", async () => {
@@ -281,7 +281,7 @@ describe("requestTestEmailSend", () => {
     expect(result).toMatchObject({
       isSent: false,
       kind: "unreachable",
-      message: expect.stringContaining("check your connection"),
+      message: expect.stringContaining("Check your connection"),
     });
   });
 });

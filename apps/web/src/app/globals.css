@@ -319,6 +319,18 @@
   inherits: false;
   initial-value: 0deg;
 }
+/*
+  The rename checkmark: pops in, holds for 1.5s, then fades out over 0.5s
+  (RenameSavedCheck, 2s in all).
+*/
+@keyframes rename-saved {
+  0% { opacity: 0; transform: scale(0.6); }
+  12% { opacity: 1; transform: scale(1.1); }
+  20% { transform: scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
 @keyframes generation-glow-rotate {
   to {
     --generation-glow-angle: 360deg;

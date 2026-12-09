@@ -18,6 +18,8 @@ import {
 import { useMutation, useQuery } from "convex/react";
 import { ArrowLeftIcon, LoaderCircleIcon, PlayIcon } from "lucide-react";
 import Link from "next/link";
+import { RenameSavedCheck } from "@/components/rename/RenameSavedCheck";
+import { useOptimisticRename } from "@/components/rename/use-optimistic-rename";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   dispatchFlowAction,
@@ -686,11 +688,7 @@ function FlowCanvas({
               Flows
             </Button>
           </IconButtonTooltip>
-          <FlowTitle
-            key={title}
-            title={title}
-            onRename={(nextTitle) => void renameFlow({ flowId, title: nextTitle })}
-          />
+          <FlowTitle title={title} rename={(nextTitle) => renameFlow({ flowId, title: nextTitle })} />
           <div className="ml-auto flex items-center gap-2">
             {isDebugEnabled && (
               <span className="pointer-events-auto rounded-full border bg-card px-2.5 py-1 font-mono text-2xs text-muted-foreground">
@@ -781,27 +779,52 @@ function FlowCanvas({
   );
 }
 
-function FlowTitle({ title, onRename }: { title: string; onRename: (title: string) => void }) {
-  const [draft, setDraft] = useState(title);
+/*
+  The flow's name, edited in place. The new name shows the moment the field
+  is left or Enter is pressed, a checkmark follows once it is saved, and a
+  failed save puts the old name back with a toast.
+*/
+function FlowTitle({
+  title,
+  rename,
+}: {
+  title: string;
+  rename: (title: string) => Promise<unknown>;
+}) {
+  const { displayName, status, commit } = useOptimisticRename({ name: title, rename });
+  const [draft, setDraft] = useState(displayName);
+  /*
+    Reseed the field during render whenever the name on screen changes (a
+    save, a revert or a rename from another tab), never flashing the old one.
+  */
+  const [seededTitle, setSeededTitle] = useState(displayName);
+  if (seededTitle !== displayName) {
+    setSeededTitle(displayName);
+    setDraft(displayName);
+  }
   return (
-    <input
-      aria-label="Flow name"
-      className="pointer-events-auto h-8 max-w-72 rounded-lg border border-transparent bg-card/80 px-2.5 text-sm font-medium outline-none hover:border-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-      value={draft}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={() => {
-        if (draft.trim().length > 0 && draft !== title) {
-          onRename(draft);
-        } else {
-          setDraft(title);
-        }
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          event.currentTarget.blur();
-        }
-      }}
-    />
+    <div className="pointer-events-auto flex items-center gap-1.5">
+      <input
+        aria-label="Flow name"
+        className="h-8 max-w-72 rounded-lg border border-transparent bg-card/80 px-2.5 text-sm font-medium outline-none hover:border-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => {
+          commit(draft);
+          /*
+            An empty or unchanged name is never saved, so the field shows
+            the flow's name again.
+          */
+          setDraft(draft.trim().length === 0 ? displayName : draft.trim());
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.currentTarget.blur();
+          }
+        }}
+      />
+      <RenameSavedCheck status={status} />
+    </div>
   );
 }
 

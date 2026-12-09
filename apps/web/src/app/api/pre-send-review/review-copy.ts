@@ -134,12 +134,13 @@ export function toPreSendReviewFinding({
 }): PreSendReviewFinding {
   const block = finding.blockId === undefined ? undefined : doc[finding.blockId];
   const clients = joinClientLabels(finding.affectedClientLabels);
+  const subject = describeBlock(block);
   return {
     id: `${finding.featureTitle}:${finding.blockId ?? "document"}`,
     title: `${finding.featureTitle} is ignored in ${clients}`,
-    description: `${describeBlock(block)} uses ${finding.featureTitle}, which ${clients} ${
+    description: `${subject.charAt(0).toUpperCase()}${subject.slice(1)} uses ${finding.featureTitle}, which ${clients} ${
       finding.affectedClientLabels.length === 1 ? "does" : "do"
-    } not support. The email still sends and still reads correctly there — that styling is simply dropped.`,
+    } not support. The email still sends and still reads correctly there. That styling is simply dropped.`,
     blockId: finding.blockId,
   };
 }

@@ -16,6 +16,8 @@ import {
   PencilLineIcon,
   Trash2Icon,
 } from "lucide-react";
+import { RenameSavedCheck } from "@/components/rename/RenameSavedCheck";
+import { useOptimisticRename } from "@/components/rename/use-optimistic-rename";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -24,6 +26,7 @@ import {
   DropdownMenuTrigger,
   MenuRow,
 } from "@/components/ui/dropdown-menu";
+import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
 export type DraftGroupRenameValue = {
@@ -47,7 +50,11 @@ export type DraftGroupHeaderProps = Omit<
   isRenaming?: boolean;
   onRenamingChange?: (isRenaming: boolean) => void;
   onFocusGroup: (groupId: string) => void;
-  onRenameGroup?: (groupId: string, value: DraftGroupRenameValue) => void;
+  /*
+    Saves the name and description. The header shows a new name at once and
+    reverts it with a toast if the returned promise rejects.
+  */
+  onRenameGroup?: (groupId: string, value: DraftGroupRenameValue) => Promise<unknown>;
   onDeleteGroup?: (groupId: string) => void;
   onMoveGroup?: (groupId: string, direction: "up" | "down") => void;
   isMoveUpDisabled?: boolean;
@@ -222,6 +229,37 @@ export function DraftGroupHeader({
   const hasOptions = isRenameAvailable || onMoveGroup !== undefined || onDeleteGroup !== undefined;
 
   const pendingFocusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /*
+    The description saved alongside a name change: the shared rename hook
+    only carries the name, so the rest of the edit rides along here.
+  */
+  const renameDescriptionRef = useRef(description);
+  const { displayName, status: renameStatus, commit: commitName } = useOptimisticRename({
+    name,
+    rename: (nextName) =>
+      onRenameGroup?.(groupId, { name: nextName, description: renameDescriptionRef.current }) ??
+      Promise.resolve(),
+  });
+
+  /*
+    A new name goes through the optimistic rename (instant name, saved
+    check, toast and revert on failure). A description-only edit saves
+    directly; the group list's optimistic update already shows it.
+  */
+  function commitEdit(value: DraftGroupRenameValue): void {
+    onRenamingChange?.(false);
+    if (value.name !== displayName) {
+      renameDescriptionRef.current = value.description;
+      commitName(value.name);
+      return;
+    }
+    if ((value.description ?? "") === (description ?? "")) {
+      return;
+    }
+    void onRenameGroup?.(groupId, value).catch(() => {
+      toast.error("Couldn’t update the group", { description: "Try again." });
+    });
+  }
 
   function cancelPendingFocus(): void {
     if (pendingFocusTimeoutRef.current !== null) {
@@ -268,12 +306,9 @@ export function DraftGroupHeader({
       {isRenaming && isRenameAvailable ? (
         <DraftGroupNameEditor
           groupId={groupId}
-          name={name}
+          name={displayName}
           description={description}
-          onCommit={(value) => {
-            onRenameGroup?.(groupId, value);
-            onRenamingChange?.(false);
-          }}
+          onCommit={commitEdit}
           onCancel={() => onRenamingChange?.(false)}
         />
       ) : (
@@ -304,9 +339,10 @@ export function DraftGroupHeader({
               data-testid="draft-group-focus-target"
             >
               <span id={labelId} className="truncate" data-draft-group-name>
-                {name}
+                {displayName}
               </span>
             </button>
+            <RenameSavedCheck status={renameStatus} />
             {draftCount === undefined ? null : (
               <span className="shrink-0 text-sm text-muted-foreground" data-draft-group-count>
                 {getDraftCountLabel(draftCount)}
@@ -314,7 +350,7 @@ export function DraftGroupHeader({
             )}
             {hasOptions ? (
               <DraftGroupOptionsMenu
-                name={name}
+                name={displayName}
                 onRename={isRenameAvailable ? beginRenaming : undefined}
                 onMoveUp={onMoveGroup === undefined ? undefined : () => onMoveGroup(groupId, "up")}
                 onMoveDown={

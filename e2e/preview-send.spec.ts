@@ -79,7 +79,7 @@ test.describe("email preview", () => {
       }
     });
 
-    await page.getByLabel("Send to").fill("not-an-email");
+    await page.getByLabel("Recipient 1").fill("not-an-email");
     await page.getByRole("button", { name: "Send test" }).click();
 
     await expect(page.getByTestId("send-test-email-error")).toContainText(
@@ -101,7 +101,7 @@ test.describe("email preview", () => {
       Resend's own sink address is used so that a future regression which DID
       manage to dispatch would land nowhere a person reads.
     */
-    await page.getByLabel("Send to").fill("delivered@resend.dev");
+    await page.getByLabel("Recipient 1").fill("delivered@resend.dev");
 
     const sendResponse = page.waitForResponse((response) =>
       response.url().includes(SEND_TEST_EMAIL_API_PATH),
@@ -113,5 +113,10 @@ test.describe("email preview", () => {
       "can’t send email yet",
     );
     await expect(page.getByTestId("send-test-email-success")).toHaveCount(0);
+    /*
+      A failed send also raises an error toast, so it is seen even when the
+      form is scrolled.
+    */
+    await expect(page.getByTestId("toast-error")).toContainText("Test email not sent");
   });
 });

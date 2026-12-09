@@ -12,6 +12,8 @@ import { CheckIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import type { Block, BlockId } from "@flock/email-sdk";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
+import { RenameSavedCheck } from "@/components/rename/RenameSavedCheck";
+import { useOptimisticRename } from "@/components/rename/use-optimistic-rename";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,6 +30,20 @@ import { cn } from "@/lib/utils";
 import { formatRelativeTime } from "../history/history-grouping";
 import { SavedSectionPreview } from "./SavedSectionPreview";
 import { scrollBlockIntoView } from "./scroll-block-into-view";
+
+/*
+  One saved-sections list with the renamed section's new name; every other
+  section is returned untouched. Feeds the Convex optimistic update, so the
+  manager and the add-blocks palette show the name at once.
+*/
+export function renameSavedSectionInList<Section extends { _id: string; name: string }>(
+  savedSections: readonly Section[],
+  rename: { savedSectionId: string; name: string },
+): Section[] {
+  return savedSections.map((section) =>
+    section._id === rename.savedSectionId ? { ...section, name: rename.name } : section,
+  );
+}
 
 /*
   The saved-sections MANAGER (owner V2 item 1) — the "home" for the
@@ -60,7 +76,22 @@ export function SavedSectionsManagerDialog({
     sessionId === null || !isOpen ? "skip" : { sessionId },
   );
   const removeSavedSection = useMutation(api.savedSections.remove);
-  const renameSavedSection = useMutation(api.savedSections.rename);
+  const renameSavedSection = useMutation(api.savedSections.rename).withOptimisticUpdate(
+    (localStore, args) => {
+      for (const { args: queryArgs, value } of localStore.getAllQueries(
+        api.savedSections.listForSession,
+      )) {
+        if (value === undefined) {
+          continue;
+        }
+        localStore.setQuery(
+          api.savedSections.listForSession,
+          queryArgs,
+          renameSavedSectionInList(value, { savedSectionId: args.savedSectionId, name: args.name }),
+        );
+      }
+    },
+  );
   const recordUse = useMutation(api.savedSections.recordUse);
 
   /*
@@ -78,14 +109,12 @@ export function SavedSectionsManagerDialog({
     );
   };
 
-  const commitRename = (row: Doc<"savedSections">): void => {
-    setRenamingId(null);
-    const trimmedName = renameDraft.trim();
-    if (sessionId === null || trimmedName.length === 0 || trimmedName === row.name) {
-      return;
+  function renameRow(savedSectionId: Id<"savedSections">, name: string): Promise<unknown> {
+    if (sessionId === null) {
+      return Promise.reject(new Error("No session to rename the section in."));
     }
-    void renameSavedSection({ sessionId, savedSectionId: row._id, name: trimmedName });
-  };
+    return renameSavedSection({ sessionId, savedSectionId, name });
+  }
 
   const deleteRow = (event: MouseEvent, row: Doc<"savedSections">): void => {
     event.stopPropagation();
@@ -174,7 +203,8 @@ export function SavedSectionsManagerDialog({
                     setRenameDraft(row.name);
                   }}
                   onRenameDraftChange={setRenameDraft}
-                  onCommitRename={() => commitRename(row)}
+                  onFinishRename={() => setRenamingId(null)}
+                  rename={(name) => renameRow(row._id, name)}
                   onCancelRename={() => setRenamingId(null)}
                   onDelete={(event) => deleteRow(event, row)}
                 />
@@ -214,7 +244,8 @@ function SavedSectionManagerCard({
   onToggleSelected,
   onStartRename,
   onRenameDraftChange,
-  onCommitRename,
+  onFinishRename,
+  rename,
   onCancelRename,
   onDelete,
 }: {
@@ -225,14 +256,29 @@ function SavedSectionManagerCard({
   onToggleSelected: () => void;
   onStartRename: () => void;
   onRenameDraftChange: (draft: string) => void;
-  onCommitRename: () => void;
+  onFinishRename: () => void;
+  rename: (name: string) => Promise<unknown>;
   onCancelRename: () => void;
   onDelete: (event: MouseEvent) => void;
 }) {
+  const { displayName, status: renameStatus, commit } = useOptimisticRename({
+    name: row.name,
+    rename,
+  });
+
+  /*
+    Enter, blur or the check button. The new name shows at once; a failed
+    save puts the old one back with a toast.
+  */
+  function commitRename(): void {
+    onFinishRename();
+    commit(renameDraft);
+  }
+
   const handleRenameKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
     if (event.key === "Enter") {
       event.preventDefault();
-      onCommitRename();
+      commitRename();
     }
     if (event.key === "Escape") {
       event.preventDefault();
@@ -261,14 +307,14 @@ function SavedSectionManagerCard({
           checked={isSelected}
           onChange={onToggleSelected}
           onClick={(event) => event.stopPropagation()}
-          aria-label={`Select saved section ${row.name}`}
+          aria-label={`Select saved section ${displayName}`}
           className="absolute top-2 left-2 z-10 size-4 cursor-pointer accent-primary"
           data-testid={`saved-section-checkbox-${row._id}`}
         />
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={`Delete saved section ${row.name}`}
+          aria-label={`Delete saved section ${displayName}`}
           className="absolute top-1 right-1 z-10 bg-background/70 text-destructive backdrop-blur-sm hover:text-destructive"
           onClick={onDelete}
         >
@@ -283,7 +329,7 @@ function SavedSectionManagerCard({
               value={renameDraft}
               onChange={(event) => onRenameDraftChange(event.target.value)}
               onKeyDown={handleRenameKeyDown}
-              onBlur={onCommitRename}
+              onBlur={commitRename}
               aria-label="Saved section name"
               className="h-7 text-sm"
             />
@@ -296,7 +342,7 @@ function SavedSectionManagerCard({
               */
               onMouseDown={(event) => {
                 event.preventDefault();
-                onCommitRename();
+                commitRename();
               }}
             >
               <CheckIcon />
@@ -304,13 +350,14 @@ function SavedSectionManagerCard({
           </div>
         ) : (
           <div className="flex items-center gap-1">
-            <span className="truncate text-sm font-medium" title={row.name}>
-              {row.name}
+            <span className="truncate text-sm font-medium" title={displayName}>
+              {displayName}
             </span>
+            <RenameSavedCheck status={renameStatus} />
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={`Rename saved section ${row.name}`}
+              aria-label={`Rename saved section ${displayName}`}
               className="shrink-0 text-muted-foreground hover:text-foreground"
               onClick={onStartRename}
             >

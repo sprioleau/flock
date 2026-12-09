@@ -48,10 +48,12 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { toast } from "@/components/ui/toast";
 import { useEditorStore } from "@/lib/editor-store";
 import { getOrCreateSessionId } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { useActiveBrandKit } from "../brand-kit/useActiveBrandKit";
+import { renameDraft } from "./rename-draft";
 import { ThumbnailPicker } from "../canvas-thumbnail/ThumbnailPicker";
 import { useThumbnailOwner } from "../canvas-thumbnail/use-thumbnail-owner";
 import { publishGenerationTargetDocument, useIsAgentBusy } from "../chat/agent-status";
@@ -261,11 +263,14 @@ export function DraftSelector({
     if (name.length === 0 || name === activeDraft.name) {
       return;
     }
-    convexClient
-      .mutation(api.documents.renameDocument, { documentId: activeDraft._id, name })
-      .catch((error: unknown) => {
-        console.error("renameDocument failed", error);
-      });
+    /*
+      The Convex optimistic update in renameDraft shows the name at once in
+      every draft list and rolls it back if the save fails.
+    */
+    const previousName = activeDraft.name;
+    renameDraft({ convexClient, documentId: activeDraft._id, name }).catch(() => {
+      toast.error("Couldn’t rename", { description: `It’s still called ${previousName}. Try again.` });
+    });
   };
 
   const duplicateActiveDraft = (): void => {

@@ -1,13 +1,13 @@
 "use client";
 
 import { useId } from "react";
-import { CheckIcon, LoaderCircleIcon, PlusIcon, SendIcon, XIcon } from "lucide-react";
+import { LoaderCircleIcon, PlusIcon, SendIcon, XIcon } from "lucide-react";
 import { MAX_TEST_SEND_RECIPIENTS } from "@/app/api/send-test-email/contract";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PreSendReviewNotice } from "./PreSendReviewNotice";
-import { describeSentRecipients, validateRecipients } from "./send-test-email-client";
+import { validateRecipients } from "./send-test-email-client";
 import type { SendTestEmailControl } from "./use-send-test-email";
 
 /**
@@ -186,16 +186,6 @@ export function SendTestEmailForm({ control }: { control: SendTestEmailControl }
       {sendState.status === "error" ? (
         <p className="text-sm text-destructive" role="alert" data-testid="send-test-email-error">
           {sendState.message}
-        </p>
-      ) : null}
-      {sendState.status === "sent" ? (
-        <p
-          className="flex items-center gap-1.5 text-sm text-muted-foreground"
-          role="status"
-          data-testid="send-test-email-success"
-        >
-          <CheckIcon className="size-4 shrink-0" aria-hidden />
-          {describeSentRecipients(sendState.recipients)}
         </p>
       ) : null}
 

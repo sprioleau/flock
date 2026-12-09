@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
+import type { OptimisticLocalStore } from "convex/browser";
 import { ConvexError } from "convex/values";
 import {
   CheckIcon,
@@ -12,6 +13,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { api } from "@convex/_generated/api";
+import { RenameSavedCheck } from "@/components/rename/RenameSavedCheck";
+import { useOptimisticRename } from "@/components/rename/use-optimistic-rename";
 import { InlineError } from "@/components/ui/async-state";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -77,6 +80,59 @@ import { BrandVoiceEditor, type BrandVoiceDraft } from "./BrandVoiceEditor";
 import { useSessionBrandKit } from "./useActiveBrandKit";
 
 /*
+  A kit with its new name. Naming the kit makes it the user's own brand, so
+  the Flock starter badge goes, the same as the server does.
+*/
+function renameBrandKitProjection<Kit extends { name: string; isStarterKit?: boolean }>(
+  kit: Kit,
+  name: string,
+): Kit {
+  const renamedKit: Kit = { ...kit, name };
+  delete renamedKit.isStarterKit;
+  return renamedKit;
+}
+
+/*
+  The Convex optimistic update for renameBrandKit, shared by the studio
+  panel and the /brand page. It renames the viewer's active kit in every
+  loaded place its name is read from: the active kit, the kit switcher list
+  and any canvas bound to that kit. Convex rolls it back if the save fails.
+*/
+export function applyBrandKitRename(localStore: OptimisticLocalStore, name: string): void {
+  let activeKitId: string | null = null;
+  for (const { args, value } of localStore.getAllQueries(api.brandKits.getActiveBrandKit)) {
+    if (value === undefined || value === null) {
+      continue;
+    }
+    activeKitId = value.kitId;
+    localStore.setQuery(api.brandKits.getActiveBrandKit, args, renameBrandKitProjection(value, name));
+  }
+  for (const { args, value } of localStore.getAllQueries(api.brandKits.listBrandKits)) {
+    if (value === undefined) {
+      continue;
+    }
+    activeKitId ??= value.find((kit) => kit.isActive)?.kitId ?? null;
+    localStore.setQuery(
+      api.brandKits.listBrandKits,
+      args,
+      value.map((kit) => (kit.isActive ? { ...kit, name, isStarterKit: false } : kit)),
+    );
+  }
+  if (activeKitId === null) {
+    return;
+  }
+  for (const { args, value } of localStore.getAllQueries(api.brandKits.getBrandKitForCanvas)) {
+    if (value === undefined || value === null || value.kitId !== activeKitId) {
+      continue;
+    }
+    localStore.setQuery(api.brandKits.getBrandKitForCanvas, args, {
+      ...value,
+      kit: renameBrandKitProjection(value.kit, name),
+    });
+  }
+}
+
+/*
   The brand kit panel: a "Brand kit" toolbar button (next to the theme
   selector it feeds) opening a centered MODAL dialog (owner decision — it
   was a right-side sheet before; the modal at sm:max-w-xl gives the fields
@@ -127,7 +183,9 @@ export function BrandKitPanel({
   const acknowledgeGeneration = useMutation(api.brandKitGeneration.acknowledge);
   const saveBrandKit = useMutation(api.brandKits.saveBrandKit);
   const clearBrandKit = useMutation(api.brandKits.clearBrandKit);
-  const renameBrandKit = useMutation(api.brandKits.renameBrandKit);
+  const renameBrandKit = useMutation(api.brandKits.renameBrandKit).withOptimisticUpdate(
+    (localStore, args) => applyBrandKitRename(localStore, args.name.trim()),
+  );
   const updateBrandColors = useMutation(api.brandKits.updateBrandColors);
   const updateBrandFonts = useMutation(api.brandKits.updateBrandFonts);
   const updateBrandToneOfVoice = useMutation(api.brandKits.updateBrandToneOfVoice);
@@ -318,26 +376,15 @@ export function BrandKitPanel({
   };
 
   /*
-    Persist a name edit on the SAVED kit (suggestion — the user's edit wins).
+    Persist a name edit on the SAVED kit (suggestion: the user's edit wins).
+    BrandKitNameField shows it at once and reverts it with a toast on failure.
   */
-  const commitActiveKitName = async (name: string): Promise<void> => {
-    const trimmedName = name.trim();
-    if (
-      sessionId === null ||
-      !hasSavedKit ||
-      trimmedName.length === 0 ||
-      trimmedName === activeBrandKit.name
-    ) {
-      return;
+  function renameActiveKit(name: string): Promise<unknown> {
+    if (sessionId === null) {
+      return Promise.reject(new Error("No session to rename the kit in."));
     }
-    try {
-      await renameBrandKit({ sessionId, name: trimmedName });
-    } catch (error: unknown) {
-      setAssetErrorMessage(
-        error instanceof ConvexError ? String(error.data) : "Couldn't rename the kit. Try again.",
-      );
-    }
-  };
+    return renameBrandKit({ sessionId, name });
+  }
 
   /*
     Commit a font pick (v2 §1). The write re-fonts every theme in the kit, so
@@ -871,7 +918,7 @@ export function BrandKitPanel({
                 a rename or a scrape, the two gestures that make the kit yours.
               */
               isStarterKit={!hasSavedKit || activeBrandKit.isStarterKit === true}
-              onNameCommit={hasSavedKit ? (name) => void commitActiveKitName(name) : undefined}
+              onRename={hasSavedKit ? renameActiveKit : undefined}
               onFontsCommit={hasSavedKit ? (fonts) => void commitBrandFonts(fonts) : undefined}
               assetActions={
                 hasSavedKit
@@ -1184,6 +1231,49 @@ interface BrandKitAssetActions {
 const KIT_GROUP_LABEL_CLASSNAME = "text-xs font-medium tracking-wide text-muted-foreground";
 
 /*
+  The saved kit's name, edited in place. Uncontrolled and keyed by the name
+  on screen: a rename from another tab resets the field, and a failed save
+  puts the old name back. Commits on blur or Enter.
+*/
+function BrandKitNameField({
+  name,
+  rename,
+}: {
+  name: string;
+  rename: (name: string) => Promise<unknown>;
+}) {
+  const { displayName, status, commit } = useOptimisticRename({ name, rename });
+  return (
+    <>
+      <Input
+        key={displayName}
+        type="text"
+        defaultValue={displayName}
+        aria-label="Brand kit name"
+        className="h-9 min-w-0 text-sm font-medium"
+        onBlur={(event) => {
+          const input = event.currentTarget;
+          commit(input.value);
+          /*
+            An empty name is never saved, so the field shows the kit's name again.
+          */
+          if (input.value.trim().length === 0) {
+            input.value = displayName;
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.currentTarget.blur();
+          }
+        }}
+        data-testid="brand-kit-name-input"
+      />
+      <RenameSavedCheck status={status} />
+    </>
+  );
+}
+
+/*
   One kit rendered as a card: the name (editable when `onNameCommit` is
   given — the extracted name is only a suggestion), a "Default" badge for
   the mock fallback, source URL, then labeled groups — the heading/body
@@ -1200,6 +1290,7 @@ function BrandKitSummary({
   brandKit,
   isStarterKit,
   onNameCommit,
+  onRename,
   onFontsCommit,
   assetActions,
 }: {
@@ -1212,7 +1303,14 @@ function BrandKitSummary({
     fully editable row, not only the read-only fallback.
   */
   isStarterKit: boolean;
+  /*
+    A local-only name edit (the unsaved scan preview).
+  */
   onNameCommit?: (name: string) => void;
+  /*
+    A saved kit's rename: shown at once, then confirmed with a checkmark.
+  */
+  onRename?: (name: string) => Promise<unknown>;
   onFontsCommit?: (fonts: BrandKitFonts) => void;
   assetActions?: BrandKitAssetActions;
 }) {
@@ -1245,7 +1343,9 @@ function BrandKitSummary({
       />
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex min-w-0 items-center gap-2">
-          {onNameCommit === undefined ? (
+          {onRename !== undefined ? (
+            <BrandKitNameField name={brandKit.name} rename={onRename} />
+          ) : onNameCommit === undefined ? (
             <span className="min-w-0 truncate text-sm font-medium" data-testid="brand-kit-name">
               {brandKit.name}
             </span>

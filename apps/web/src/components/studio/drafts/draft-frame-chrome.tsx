@@ -3,10 +3,12 @@
 import { useEffect, useState } from "react";
 import { Loader2Icon } from "lucide-react";
 import { ROOT_BLOCK_ID, type EmailDocument } from "@flock/email-sdk";
-import { api } from "@convex/_generated/api";
+import { RenameSavedCheck } from "@/components/rename/RenameSavedCheck";
+import { useOptimisticRename } from "@/components/rename/use-optimistic-rename";
 import { cn } from "@/lib/utils";
 import { useConvex } from "convex/react";
 import { DraftBrandPill } from "../brand-kit/DraftBrandPill";
+import { renameDraft } from "./rename-draft";
 import type { DraftListEntry } from "./use-canvas-drafts";
 
 /*
@@ -188,18 +190,14 @@ export function DraftFrameLabel({
   const convexClient = useConvex();
   const [isRenaming, setIsRenaming] = useState(false);
   const [nameInput, setNameInput] = useState("");
+  const { displayName, status: renameStatus, commit } = useOptimisticRename({
+    name: draft.name,
+    rename: (name) => renameDraft({ convexClient, documentId: draft._id, name }),
+  });
 
   function commitRename(): void {
     setIsRenaming(false);
-    const name = nameInput.trim();
-    if (name.length === 0 || name === draft.name) {
-      return;
-    }
-    convexClient
-      .mutation(api.documents.renameDocument, { documentId: draft._id, name })
-      .catch((error: unknown) => {
-        console.error("renameDocument failed", error);
-      });
+    commit(nameInput);
   }
 
   /*
@@ -229,7 +227,7 @@ export function DraftFrameLabel({
           maxLength={80}
           className="h-5 rounded-sm bg-background px-1.5 text-xs outline-none ring-1 ring-ring"
           style={{ width: `${Math.max(nameInput.length + 2, 8)}ch` }}
-          aria-label={`Rename ${draft.name}`}
+          aria-label={`Rename ${displayName}`}
           data-testid="draft-frame-rename"
         />
       </div>
@@ -248,7 +246,7 @@ export function DraftFrameLabel({
           onDoubleClick={
             isActive
               ? () => {
-                  setNameInput(draft.name);
+                  setNameInput(displayName);
                   setIsRenaming(true);
                 }
               : undefined
@@ -262,8 +260,9 @@ export function DraftFrameLabel({
           title={draft.agentName !== undefined ? draft.agentName : undefined}
           data-testid="draft-frame-label"
         >
-          {draft.name}
+          {displayName}
         </button>
+        <RenameSavedCheck status={renameStatus} />
         <DraftBrandPill documentId={draft._id} />
         {actions !== undefined ? <div className="ml-auto shrink-0">{actions}</div> : null}
       </div>

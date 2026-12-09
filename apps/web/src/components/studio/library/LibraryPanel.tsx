@@ -18,6 +18,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RenameSavedCheck } from "@/components/rename/RenameSavedCheck";
+import { useOptimisticRename } from "@/components/rename/use-optimistic-rename";
 import { EmptyState, LoadingState } from "@/components/ui/async-state";
 import {
   Tooltip,
@@ -71,6 +73,18 @@ import { useUploadImageAsset } from "./use-upload-image-asset";
 */
 
 type LibraryAsset = Doc<"assets">;
+
+/*
+  One library list with the renamed image's new name; every other image is
+  returned untouched. Feeds the Convex optimistic update, so the card, the
+  selection summary and any other open library show the name at once.
+*/
+export function renameAssetInList<Asset extends { _id: string; name: string }>(
+  assets: readonly Asset[],
+  rename: { assetId: string; name: string },
+): Asset[] {
+  return assets.map((asset) => (asset._id === rename.assetId ? { ...asset, name: rename.name } : asset));
+}
 type AssetKind = LibraryAsset["kind"];
 type KindFilter = "all" | AssetKind;
 
@@ -131,7 +145,26 @@ export function LibraryPanel({
   const [importUrlDraft, setImportUrlDraft] = useState("");
   const [isImporting, setIsImporting] = useState(false);
 
-  const renameAsset = useMutation(api.assets.rename);
+  const renameAsset = useMutation(api.assets.rename).withOptimisticUpdate((localStore, args) => {
+    const name = args.name.trim();
+    /*
+      A cleared name asks the server to reseed the default, which only the
+      server knows, so there is nothing to show early.
+    */
+    if (name.length === 0) {
+      return;
+    }
+    for (const { args: queryArgs, value } of localStore.getAllQueries(api.assets.listForSession)) {
+      if (value === undefined) {
+        continue;
+      }
+      localStore.setQuery(
+        api.assets.listForSession,
+        queryArgs,
+        renameAssetInList(value, { assetId: args.assetId, name }),
+      );
+    }
+  });
   const removeAsset = useMutation(api.assets.remove);
   const [renamingAssetId, setRenamingAssetId] = useState<Id<"assets"> | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
@@ -241,28 +274,12 @@ export function LibraryPanel({
     setRenameDraft(asset.name);
   };
 
-  /*
-    Rename commits on Enter and on blur, abandons on Escape — the same gesture
-    the saved-sections manager already teaches for the same shape of card
-    grid. No optimistic local copy: Convex reactivity repaints the card from
-    the server's answer, which is also what makes a REFUSED rename (someone
-    else's asset) correct itself on screen instead of lying.
-  */
-  const commitRename = (asset: LibraryAsset): void => {
-    setRenamingAssetId(null);
-    const { shouldCommit, name } = resolveAssetRenameCommit({
-      currentName: asset.name,
-      draftName: renameDraft,
-    });
-    if (!shouldCommit || sessionId === null) {
-      return;
+  function renameAssetById(assetId: Id<"assets">, name: string): Promise<unknown> {
+    if (sessionId === null) {
+      return Promise.reject(new Error("No session to rename the image in."));
     }
-    void renameAsset({ sessionId, assetId: asset._id, name }).catch(() => {
-      toast.error("Couldn't rename that image", {
-        description: "Something went wrong — please try again.",
-      });
-    });
-  };
+    return renameAsset({ sessionId, assetId, name });
+  }
 
   const requestDelete = (asset: LibraryAsset): void => {
     setDeleteRefusalMessage(null);
@@ -586,7 +603,8 @@ export function LibraryPanel({
                     onInsert={() => insertAsset(asset)}
                     onStartRename={() => beginRename(asset)}
                     onRenameDraftChange={setRenameDraft}
-                    onCommitRename={() => commitRename(asset)}
+                    onFinishRename={() => setRenamingAssetId(null)}
+                    rename={(name) => renameAssetById(asset._id, name)}
                     onCancelRename={() => setRenamingAssetId(null)}
                     onRequestDelete={() => requestDelete(asset)}
                   />
@@ -693,7 +711,8 @@ function LibraryAssetCard({
   onInsert,
   onStartRename,
   onRenameDraftChange,
-  onCommitRename,
+  onFinishRename,
+  rename,
   onCancelRename,
   onRequestDelete,
 }: {
@@ -705,14 +724,48 @@ function LibraryAssetCard({
   onInsert: () => void;
   onStartRename: () => void;
   onRenameDraftChange: (draft: string) => void;
-  onCommitRename: () => void;
+  onFinishRename: () => void;
+  rename: (name: string) => Promise<unknown>;
   onCancelRename: () => void;
   onRequestDelete: () => void;
 }) {
+  const { displayName, status: renameStatus, commit } = useOptimisticRename({
+    name: asset.name,
+    rename,
+  });
+
+  /*
+    Rename commits on Enter and on blur, abandons on Escape, the same gesture
+    the saved-sections manager teaches for the same card grid. The new name
+    shows at once; a failed save puts the old one back with a toast.
+  */
+  function commitRename(): void {
+    onFinishRename();
+    const { shouldCommit, name } = resolveAssetRenameCommit({
+      currentName: displayName,
+      draftName: renameDraft,
+    });
+    if (!shouldCommit) {
+      return;
+    }
+    if (name.length > 0) {
+      commit(name);
+      return;
+    }
+    /*
+      A cleared field means "put the default name back" (see
+      resolveAssetRenameCommit). Only the server knows that name, so it
+      arrives with the list instead of showing early.
+    */
+    rename(name).catch(() => {
+      toast.error("Couldn’t rename", { description: `It’s still called ${displayName}. Try again.` });
+    });
+  }
+
   const handleRenameKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
     if (event.key === "Enter") {
       event.preventDefault();
-      onCommitRename();
+      commitRename();
     }
     if (event.key === "Escape") {
       event.preventDefault();
@@ -740,7 +793,7 @@ function LibraryAssetCard({
           onClick={onSelect}
           onDoubleClick={onInsert}
           aria-pressed={isSelected}
-          aria-label={`${asset.name} (${KIND_LABELS[asset.kind]})`}
+          aria-label={`${displayName} (${KIND_LABELS[asset.kind]})`}
           className="block w-full cursor-pointer outline-none transition-opacity hover:opacity-90"
           data-testid={`library-asset-${asset._id}`}
         >
@@ -763,7 +816,7 @@ function LibraryAssetCard({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={`Rename ${asset.name}`}
+            aria-label={`Rename ${displayName}`}
             className="bg-background/70 backdrop-blur-sm"
             onClick={onStartRename}
           >
@@ -772,7 +825,7 @@ function LibraryAssetCard({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={`Delete ${asset.name}`}
+            aria-label={`Delete ${displayName}`}
             className="bg-background/70 text-destructive backdrop-blur-sm hover:text-destructive"
             onClick={onRequestDelete}
           >
@@ -788,7 +841,7 @@ function LibraryAssetCard({
               value={renameDraft}
               onChange={(event) => onRenameDraftChange(event.target.value)}
               onKeyDown={handleRenameKeyDown}
-              onBlur={onCommitRename}
+              onBlur={commitRename}
               aria-label="Image name"
               className="h-6 text-xs"
             />
@@ -801,15 +854,18 @@ function LibraryAssetCard({
               */
               onMouseDown={(event) => {
                 event.preventDefault();
-                onCommitRename();
+                commitRename();
               }}
             >
               <CheckIcon />
             </Button>
           </div>
         ) : (
-          <span className="truncate text-xs font-medium" title={asset.name}>
-            {asset.name}
+          <span className="flex min-w-0 items-center gap-1">
+            <span className="truncate text-xs font-medium" title={displayName}>
+              {displayName}
+            </span>
+            <RenameSavedCheck status={renameStatus} />
           </span>
         )}
         <span className="flex items-center gap-1">

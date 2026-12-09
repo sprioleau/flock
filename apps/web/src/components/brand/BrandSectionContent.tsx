@@ -5,12 +5,16 @@ import { ConvexError } from "convex/values";
 import { useState, useSyncExternalStore } from "react";
 import { api } from "@convex/_generated/api";
 import { PaletteIcon } from "lucide-react";
+import { RenameSavedCheck } from "@/components/rename/RenameSavedCheck";
+import type { RenameStatus } from "@/components/rename/optimistic-rename";
+import { useOptimisticRename } from "@/components/rename/use-optimistic-rename";
 import { EmptyState, InlineError, LoadingState } from "@/components/ui/async-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BrandColorsEditor } from "@/components/studio/brand-kit/BrandColorsEditor";
 import { BrandFontsEditor } from "@/components/studio/brand-kit/BrandFontsEditor";
+import { applyBrandKitRename } from "@/components/studio/brand-kit/BrandKitPanel";
 import { BrandSocialLinksEditor } from "@/components/studio/brand-kit/BrandSocialLinksEditor";
 import {
   BrandVoiceEditor,
@@ -90,12 +94,30 @@ export function BrandSectionContent({ slug }: { slug: string }) {
     api.brandKits.updateBrandToneOfVoice,
   );
   const updateSocialLinks = useMutation(api.brandKits.updateSocialLinks);
-  const renameBrandKit = useMutation(api.brandKits.renameBrandKit);
+  const renameBrandKit = useMutation(api.brandKits.renameBrandKit).withOptimisticUpdate(
+    (localStore, args) => applyBrandKitRename(localStore, args.name.trim()),
+  );
   const clearBrandKit = useMutation(api.brandKits.clearBrandKit);
   const startDefaultBrandKit = useMutation(api.brandKits.startDefaultBrandKit);
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [nameDraft, setNameDraft] = useState(brandKit.name);
+  /*
+    The new name shows at once (here and, through the optimistic update,
+    everywhere the kit is listed); a failed save puts the old one back with
+    a toast.
+  */
+  const {
+    displayName,
+    status: renameStatus,
+    commit: commitName,
+  } = useOptimisticRename({
+    name: brandKit.name,
+    rename: (name) =>
+      sessionId === null
+        ? Promise.reject(new Error("No session to rename the kit in."))
+        : renameBrandKit({ sessionId, name }),
+  });
+  const [nameDraft, setNameDraft] = useState(displayName);
   const [isStartingKit, setIsStartingKit] = useState(false);
 
   /*
@@ -105,10 +127,10 @@ export function BrandSectionContent({ slug }: { slug: string }) {
     uses, which avoids the set-state-in-effect the linter (rightly) rejects and
     never flashes the previous value.
   */
-  const [seededName, setSeededName] = useState(brandKit.name);
-  if (seededName !== brandKit.name) {
-    setSeededName(brandKit.name);
-    setNameDraft(brandKit.name);
+  const [seededName, setSeededName] = useState(displayName);
+  if (seededName !== displayName) {
+    setSeededName(displayName);
+    setNameDraft(displayName);
   }
 
   const canEdit = hasSavedKit && sessionId !== null;
@@ -180,6 +202,7 @@ export function BrandSectionContent({ slug }: { slug: string }) {
         canEdit,
         nameDraft,
         setNameDraft,
+        renameStatus,
         commit: {
           colors: (colors: BrandColor[]) =>
             runWrite("Couldn't save those colors. Try again.", () =>
@@ -203,13 +226,7 @@ export function BrandSectionContent({ slug }: { slug: string }) {
                 socialLinks: drafts,
               }),
             ),
-          rename: () =>
-            runWrite("Couldn't rename the kit. Try again.", () =>
-              renameBrandKit({
-                sessionId: sessionId as string,
-                name: nameDraft.trim(),
-              }),
-            ),
+          rename: () => commitName(nameDraft),
           reset: () =>
             runWrite("Couldn't delete the kit. Try again.", () =>
               clearBrandKit({ sessionId: sessionId as string }),
@@ -248,7 +265,7 @@ interface SectionCommitHandlers {
   fonts: (fonts: BrandKitFonts) => Promise<void>;
   voice: (draft: BrandVoiceDraft) => Promise<void>;
   social: (drafts: SocialLinkDraft[]) => Promise<void>;
-  rename: () => Promise<void>;
+  rename: () => void;
   reset: () => Promise<void>;
 }
 
@@ -259,6 +276,7 @@ function renderSection({
   canEdit,
   nameDraft,
   setNameDraft,
+  renameStatus,
   commit,
 }: {
   sectionId: BrandSectionId;
@@ -267,6 +285,7 @@ function renderSection({
   canEdit: boolean;
   nameDraft: string;
   setNameDraft: (value: string) => void;
+  renameStatus: RenameStatus;
   commit: SectionCommitHandlers;
 }) {
   switch (sectionId) {
@@ -283,19 +302,25 @@ function renderSection({
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-2">
             <Label htmlFor="brand-name">Brand name</Label>
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2">
               <Input
                 id="brand-name"
                 value={nameDraft}
                 disabled={!canEdit}
                 onChange={(event) => setNameDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    commit.rename();
+                  }
+                }}
               />
               <Button
                 disabled={!canEdit || nameDraft.trim().length === 0}
-                onClick={() => void commit.rename()}
+                onClick={commit.rename}
               >
                 Save
               </Button>
+              <RenameSavedCheck status={renameStatus} />
             </div>
           </div>
           {brandKit.sourceUrl !== undefined && (

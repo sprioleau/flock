@@ -59,8 +59,8 @@ describe("POST /api/pre-send-review", () => {
         id: "border-radius:btn_ct01",
         title: "border-radius is ignored in Outlook (Windows)",
         description:
-          "the button labeled “Get started” uses border-radius, which Outlook (Windows) does not support. " +
-          "The email still sends and still reads correctly there — that styling is simply dropped.",
+          "The button labeled “Get started” uses border-radius, which Outlook (Windows) does not support. " +
+          "The email still sends and still reads correctly there. That styling is simply dropped.",
         blockId: "btn_ct01",
       },
     ]);

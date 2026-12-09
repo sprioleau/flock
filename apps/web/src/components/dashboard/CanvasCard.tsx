@@ -5,6 +5,8 @@ import type { Id } from "@convex/_generated/dataModel";
 import { useQuery } from "convex/react";
 import { MoreHorizontalIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
+import { RenameSavedCheck } from "@/components/rename/RenameSavedCheck";
+import { useOptimisticRename } from "@/components/rename/use-optimistic-rename";
 import { Button } from "@/components/ui/button";
 import { resolveRootBlockStyles } from "@flock/email-sdk";
 import { ReadOnlyEmailPreview } from "../studio/history/ReadOnlyEmailPreview";
@@ -41,6 +43,12 @@ export interface CanvasCardEntry {
 }
 
 /*
+  Hands a new title to the card's optimistic rename: the card shows it at
+  once, confirms it with a checkmark and reverts it with a toast on failure.
+*/
+export type CommitCanvasRename = (title: string) => void;
+
+/*
   One email's card on the dashboard.
 
   The whole card is the link, with the actions menu layered on top — clicking
@@ -58,6 +66,7 @@ export function CanvasCard({
   nowMs,
   isUnclaimed = false,
   onRename,
+  rename,
   onDelete,
   sessionId,
 }: {
@@ -68,7 +77,12 @@ export function CanvasCard({
     once 3 or fewer are left.
   */
   isUnclaimed?: boolean;
-  onRename: (entry: CanvasCardEntry) => void;
+  /*
+    Opens the rename dialog, which commits through the card so the name on
+    the card is the one that changes at once.
+  */
+  onRename: (entry: CanvasCardEntry, commitRename: CommitCanvasRename) => void;
+  rename: (canvasId: Id<"canvases">, title: string) => Promise<unknown>;
   onDelete: (entry: CanvasCardEntry) => void;
   sessionId: string;
 }) {
@@ -88,11 +102,19 @@ export function CanvasCard({
   /*
     The name a person sees, and the one the rename and delete dialogs quote.
   */
-  const title = resolveEmailTitle({
+  const resolvedTitle = resolveEmailTitle({
     title: entry.title,
     isTitleDerived: entry.isTitleDerived,
     createdAtMs: entry.createdAtMs,
     leadDocument: thumbnailDocuments?.[0]?.doc ?? null,
+  });
+  const {
+    displayName: title,
+    status: renameStatus,
+    commit: commitRename,
+  } = useOptimisticRename({
+    name: resolvedTitle,
+    rename: (nextTitle) => rename(entry.canvasId, nextTitle),
   });
   const namedEntry = title === entry.title ? entry : { ...entry, title };
 
@@ -106,13 +128,16 @@ export function CanvasCard({
           pr-8 keeps a long title from sliding under the actions menu.
         */}
         <div className="flex flex-col gap-1 pr-8">
-          <h2
-            className="truncate text-sm font-semibold text-foreground"
-            title={title}
-            data-testid="canvas-card-title"
-          >
-            {title}
-          </h2>
+          <div className="flex min-w-0 items-center gap-1">
+            <h2
+              className="truncate text-sm font-semibold text-foreground"
+              title={title}
+              data-testid="canvas-card-title"
+            >
+              {title}
+            </h2>
+            <RenameSavedCheck status={renameStatus} />
+          </div>
           <p className="text-xs text-muted-foreground">
             {formatDraftCount(entry.draftCount)}
             {" · "}
@@ -172,7 +197,7 @@ export function CanvasCard({
             <MoreHorizontalIcon />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" sideOffset={4} className="w-44">
-            <DropdownMenuItem onClick={() => onRename(namedEntry)}>
+            <DropdownMenuItem onClick={() => onRename(namedEntry, commitRename)}>
               <PencilIcon />
               Rename
             </DropdownMenuItem>

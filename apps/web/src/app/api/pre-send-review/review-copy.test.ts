@@ -93,8 +93,8 @@ describe("toPreSendReviewFinding", () => {
 
     expect(finding.title).toBe("border-radius is ignored in Outlook (Windows)");
     expect(finding.description).toBe(
-      "the button labeled “Get started” uses border-radius, which Outlook (Windows) does not support. " +
-        "The email still sends and still reads correctly there — that styling is simply dropped.",
+      "The button labeled “Get started” uses border-radius, which Outlook (Windows) does not support. " +
+        "The email still sends and still reads correctly there. That styling is simply dropped.",
     );
     expect(finding.blockId).toBe("btn_ct01");
   });
@@ -138,6 +138,6 @@ describe("toPreSendReviewFinding", () => {
     const finding = toPreSendReviewFinding({ finding: findingFor({ blockId: undefined }), doc: DOC });
 
     expect(finding.blockId).toBeUndefined();
-    expect(finding.description).toContain("the email itself");
+    expect(finding.description).toContain("The email itself");
   });
 });

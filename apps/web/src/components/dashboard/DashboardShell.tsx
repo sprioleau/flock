@@ -21,13 +21,29 @@ import { formatAllowanceCaption, formatAllowanceTitle } from "@/lib/auth/allowan
 import { LOGIN_PATH, STUDIO_PATH } from "@/lib/auth/config";
 import { useFlockAuth } from "@/lib/auth/use-flock-auth";
 import { getOrCreateSessionId } from "@/lib/session";
-import { CanvasCard, type CanvasCardEntry } from "./CanvasCard";
+import { CanvasCard, type CanvasCardEntry, type CommitCanvasRename } from "./CanvasCard";
 import { formatDeleteEmailDescription } from "./canvas-summary";
 import {
   resolveDashboardAttribution,
   resolveDashboardListState,
   type DashboardAttribution,
 } from "./dashboard-attribution";
+
+/*
+  One dashboard list with the renamed email's new title; every other email
+  is returned untouched. A title the person typed is no longer derived from
+  the lead draft.
+*/
+export function renameCanvasInList<Canvas extends { canvasId: string; title: string; isTitleDerived: boolean }>(
+  canvases: readonly Canvas[],
+  rename: { canvasId: string; title: string },
+): Canvas[] {
+  return canvases.map((canvas) =>
+    canvas.canvasId === rename.canvasId
+      ? { ...canvas, title: rename.title, isTitleDerived: false }
+      : canvas,
+  );
+}
 
 /*
   The dashboard: everything a signed-in person has made, and the way back into
@@ -73,10 +89,36 @@ export function DashboardShell() {
   );
   const dashboardListState = resolveDashboardListState({ attribution, canvases });
 
-  const renameCanvas = useMutation(api.canvases.renameCanvas);
+  const renameCanvas = useMutation(api.canvases.renameCanvas).withOptimisticUpdate(
+    (localStore, args) => {
+      const title = args.title.trim();
+      if (title.length === 0) {
+        return;
+      }
+      for (const { args: queryArgs, value } of localStore.getAllQueries(
+        api.canvases.listMyCanvases,
+      )) {
+        if (value === undefined) {
+          continue;
+        }
+        localStore.setQuery(
+          api.canvases.listMyCanvases,
+          queryArgs,
+          renameCanvasInList(value, { canvasId: args.canvasId, title }),
+        );
+      }
+    },
+  );
   const deleteCanvas = useMutation(api.canvases.deleteCanvas);
 
-  const [renameTarget, setRenameTarget] = useState<CanvasCardEntry | null>(null);
+  /*
+    The email being renamed, and its card's optimistic commit: the card owns
+    the name on screen, so the dialog hands the new name back to it.
+  */
+  const [renameTarget, setRenameTarget] = useState<{
+    entry: CanvasCardEntry;
+    commitRename: CommitCanvasRename;
+  } | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const renameInputRef = useRef<HTMLInputElement>(null);
   const [deleteTarget, setDeleteTarget] = useState<CanvasCardEntry | null>(null);
@@ -88,16 +130,25 @@ export function DashboardShell() {
   */
   const [nowMs] = useState(() => Date.now());
 
-  const handleRenameRequested = useCallback((entry: CanvasCardEntry) => {
-    setActionError(null);
-    setRenameTarget(entry);
-    /*
-      Seed with the CURRENT display name, including a derived one: the user is
-      being asked to confirm or adjust what they already see, not to invent a
-      name from an empty box.
-    */
-    setRenameValue(entry.title);
-  }, []);
+  const handleRenameRequested = useCallback(
+    (entry: CanvasCardEntry, commitRename: CommitCanvasRename) => {
+      setActionError(null);
+      setRenameTarget({ entry, commitRename });
+      /*
+        Seed with the CURRENT display name, including a derived one: the user
+        is being asked to confirm or adjust what they already see, not to
+        invent a name from an empty box.
+      */
+      setRenameValue(entry.title);
+    },
+    [],
+  );
+
+  const renameCanvasTitle = useCallback(
+    (canvasId: CanvasCardEntry["canvasId"], title: string) =>
+      renameCanvas({ canvasId, title, sessionId }),
+    [renameCanvas, sessionId],
+  );
 
   const handleDeleteRequested = useCallback((entry: CanvasCardEntry) => {
     setActionError(null);
@@ -107,8 +158,7 @@ export function DashboardShell() {
   const handleRenameSubmit = useCallback(
     (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
-      const entry = renameTarget;
-      if (entry === null) {
+      if (renameTarget === null) {
         return;
       }
       const title = renameValue.trim();
@@ -117,17 +167,14 @@ export function DashboardShell() {
         return;
       }
       /*
-        Close immediately and let the reactive query repaint the card. The
-        mutation is optimistic from the user's point of view (standing law:
-        instant feedback); a failure re-opens the problem as a message rather
-        than blocking the whole page behind a spinner.
+        Close immediately. The card shows the new name at once, adds a
+        checkmark once it is saved, and puts the old name back with an
+        error toast if the save fails.
       */
       setRenameTarget(null);
-      void renameCanvas({ canvasId: entry.canvasId, title, sessionId }).catch(() => {
-        setActionError("We couldn't rename that just now. Try again.");
-      });
+      renameTarget.commitRename(title);
     },
-    [renameCanvas, renameTarget, renameValue, sessionId],
+    [renameTarget, renameValue],
   );
 
   const handleDeleteConfirmed = useCallback(() => {
@@ -211,6 +258,7 @@ export function DashboardShell() {
               nowMs={nowMs}
               isUnclaimed={isUnclaimed}
               onRename={handleRenameRequested}
+              rename={renameCanvasTitle}
               onDelete={handleDeleteRequested}
               sessionId={sessionId}
             />
@@ -246,7 +294,7 @@ export function DashboardShell() {
             <DialogHeader>
               <DialogTitle>Rename email</DialogTitle>
               <DialogDescription>
-                Pick a new name for &ldquo;{renameTarget?.title}&rdquo;. It
+                Pick a new name for &ldquo;{renameTarget?.entry.title}&rdquo;. It
                 doesn&rsquo;t change the drafts inside.
               </DialogDescription>
             </DialogHeader>

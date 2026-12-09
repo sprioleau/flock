@@ -292,7 +292,7 @@ export type SendTestEmailResult =
   happened and who can fix it — never an environment variable name.
 */
 const NOT_CONFIGURED_MESSAGE =
-  "This Flock can’t send email yet — whoever set it up needs to connect an email service first.";
+  "This Flock can’t send email yet. Whoever set it up needs to connect an email service first.";
 
 /**
  * The route refuses a send it can’t attribute to a signed-in session. Reaching
@@ -303,7 +303,7 @@ const NOT_CONFIGURED_MESSAGE =
  * the browser this dialog lives in, not about the server.
  */
 const NOT_SIGNED_IN_MESSAGE =
-  "Your session expired before this could send — reload the page and try again.";
+  "Your session expired before this could send. Reload the page and try again.";
 
 export interface RequestTestEmailSendInput {
   /*
@@ -365,7 +365,7 @@ export async function requestTestEmailSend({
     return {
       isSent: false,
       kind: "unreachable",
-      message: "The test email couldn’t be sent — check your connection and try again.",
+      message: "The test email couldn’t be sent. Check your connection and try again.",
     };
   }
 
@@ -402,6 +402,6 @@ export async function requestTestEmailSend({
   return {
     isSent: false,
     kind: "send_failed",
-    message: payload.message ?? "The test email wasn’t sent — please try again.",
+    message: payload.message ?? "The test email wasn’t sent. Please try again.",
   };
 }

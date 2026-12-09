@@ -106,10 +106,10 @@ describe("summarisePreSendReview", () => {
     };
 
     expect(summarisePreSendReview(one)).toBe(
-      "1 thing to know before you send — none of them stops the send.",
+      "1 thing to know before you send. It won’t stop the send.",
     );
     expect(summarisePreSendReview(several)).toBe(
-      "3 things to know before you send — none of them stops the send.",
+      "3 things to know before you send. None of them stops the send.",
     );
   });
 });

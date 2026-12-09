@@ -115,5 +115,7 @@ export function summarisePreSendReview(outcome: PreSendReviewOutcome): string | 
     return `No client-support problems in ${clientCount} major email clients.`;
   }
   const problemCount = outcome.findings.length;
-  return `${problemCount === 1 ? "1 thing" : `${problemCount} things`} to know before you send — none of them stops the send.`;
+  return problemCount === 1
+    ? "1 thing to know before you send. It won’t stop the send."
+    : `${problemCount} things to know before you send. None of them stops the send.`;
 }
