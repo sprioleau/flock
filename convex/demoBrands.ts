@@ -6,6 +6,7 @@ import { loadActiveOwnerBrandKitRow } from "./brandKits";
 import { recordCanvasOwnerFromCaller } from "./canvases";
 import { getEffectiveRevision } from "./model/brandKitAssets";
 import { insertBlockRow } from "./model/blockRows";
+import { createTextBlockSyncDocs } from "./model/textBlockSync";
 import { emailDocumentValidator } from "./schema";
 
 /*
@@ -92,6 +93,15 @@ export const provisionDemoBrandCanvas = mutation({
         version: 0,
         doc: draft.doc as Record<string, unknown>,
         createdAtMs: now,
+      });
+      await createTextBlockSyncDocs({
+        ctx,
+        documentId: documentId,
+        blocks: Object.values(draft.doc).map((block) => ({
+          blockId: block.id,
+          type: block.type,
+          properties: block.properties as Record<string, unknown>,
+        })),
       });
       documentIds.push(documentId);
     }

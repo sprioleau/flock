@@ -12,6 +12,7 @@ import { mutation, type MutationCtx } from "./_generated/server";
 import {
   assertBlockSyncAccess,
   buildSyncDocId,
+  createSyncDocIfMissing,
   findLiveBlockRow,
   parseSyncDocId,
 } from "./model/textBlockSync";
@@ -91,17 +92,6 @@ export const ensureBlockDoc = mutation({
       );
     }
     /*
-      Idempotency guard. prosemirrorSync.create is submitSnapshot@v1 under
-      the hood and THROWS if the doc exists with different content, so "check
-      then create" (serializable within this mutation) is the safe pattern.
-    */
-    const existingVersion = await ctx.runQuery(components.prosemirrorSync.lib.latestVersion, {
-      id: syncDocId,
-    });
-    if (existingVersion !== null) {
-      return null;
-    }
-    /*
       Blocks store SDK TextDoc JSON, which is Tiptap/PM-compatible doc JSON —
       usable as-is for the initial ProseMirror content.
     */
@@ -111,7 +101,12 @@ export const ensureBlockDoc = mutation({
         `Block ${args.blockId} has no valid properties.text to seed the sync doc from.`,
       );
     }
-    await prosemirrorSync.create(ctx, syncDocId, initialText.data);
+    /*
+      Idempotent: drafts created since eager seeding already have the doc
+      (createTextBlockSyncDocs), and the editor still calls this on open for
+      older drafts and for any path that missed it.
+    */
+    await createSyncDocIfMissing({ ctx, key: args, text: initialText.data });
     return null;
   },
 });

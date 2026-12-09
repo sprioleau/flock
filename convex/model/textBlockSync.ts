@@ -1,5 +1,5 @@
 import { ProsemirrorSync } from "@convex-dev/prosemirror-sync";
-import type { TextDoc } from "@flock/email-sdk";
+import { textDocSchema, type TextDoc } from "@flock/email-sdk";
 import { buildEditorSchema, Transform } from "../../apps/web/src/lib/editorSchema";
 import { components } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -106,6 +106,78 @@ export async function deleteBlockSyncDoc(ctx: MutationCtx, key: SyncDocKey): Pro
 }
 
 const prosemirrorSync = new ProsemirrorSync(components.prosemirrorSync);
+
+/*
+  Create a text block's sync doc from its text unless one already exists.
+  Returns false when it was already there (an existing doc always wins:
+  writes that must overwrite it go through replaceSyncDocContent).
+
+  The one creation path, shared by ensureBlockDoc (the lazy fallback the
+  editor calls on open) and the eager seeding below, so both produce the
+  same version-1 snapshot and never race into divergent initial content.
+*/
+export async function createSyncDocIfMissing({
+  ctx,
+  key,
+  text,
+}: {
+  ctx: MutationCtx;
+  key: SyncDocKey;
+  text: TextDoc;
+}): Promise<boolean> {
+  const id = buildSyncDocId(key);
+  const existingVersion = await ctx.runQuery(components.prosemirrorSync.lib.latestVersion, {
+    id,
+  });
+  if (existingVersion !== null) {
+    return false;
+  }
+  await prosemirrorSync.create(ctx, id, text);
+  return true;
+}
+
+/*
+  The shape both a parsed email block and a stored block row satisfy.
+*/
+interface SeedableBlock {
+  blockId: string;
+  type: string;
+  properties: Record<string, unknown>;
+}
+
+/*
+  EAGER SEEDING: create the sync doc of every text block a new draft (or a
+  newly inserted subtree) holds, in the same transaction as its rows.
+  Without it the editor's first snapshot query on a new draft came back
+  empty and the first edit waited for ensureBlockDoc's round trip and then
+  a second snapshot, about a second on production. Costs one component
+  snapshot row (plus one index read) per text block. Blocks whose text does
+  not parse are left to ensureBlockDoc, which reports them.
+*/
+export async function createTextBlockSyncDocs({
+  ctx,
+  documentId,
+  blocks,
+}: {
+  ctx: MutationCtx;
+  documentId: Id<"documents">;
+  blocks: Iterable<SeedableBlock>;
+}): Promise<void> {
+  for (const block of blocks) {
+    if (block.type !== "text") {
+      continue;
+    }
+    const text = textDocSchema.safeParse(block.properties.text);
+    if (!text.success) {
+      continue;
+    }
+    await createSyncDocIfMissing({
+      ctx,
+      key: { documentId, blockId: block.blockId },
+      text: text.data,
+    });
+  }
+}
 
 /*
   Synthetic clientIds for non-human step submitters, so the UI (and Phase

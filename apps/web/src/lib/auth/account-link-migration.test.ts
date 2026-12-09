@@ -1,4 +1,5 @@
 // @vitest-environment edge-runtime
+import { register as registerProsemirrorSync } from "@convex-dev/prosemirror-sync/test";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { api, internal } from "@convex/_generated/api";
@@ -89,7 +90,9 @@ afterEach(() => {
   ordering as cleanup-sweep.test.ts for the same reason.
 */
 function createBackend() {
-  return convexTest(schema, modules);
+  const backend = convexTest(schema, modules);
+  registerProsemirrorSync(backend);
+  return backend;
 }
 
 type Backend = ReturnType<typeof createBackend>;

@@ -1,5 +1,6 @@
 // @vitest-environment edge-runtime
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { register as registerProsemirrorSync } from "@convex-dev/prosemirror-sync/test";
 import { convexTest } from "convex-test";
 import { api, internal } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -23,7 +24,9 @@ const SESSION_ID = "session-owner-1";
 const OTHER_SESSION_ID = "someone-elses-session";
 
 function createBackend() {
-  return convexTest(schema, modules);
+  const backend = convexTest(schema, modules);
+  registerProsemirrorSync(backend);
+  return backend;
 }
 
 type Backend = ReturnType<typeof createBackend>;

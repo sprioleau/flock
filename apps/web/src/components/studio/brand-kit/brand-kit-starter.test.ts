@@ -1,5 +1,6 @@
 // @vitest-environment edge-runtime
 import { describe, expect, it } from "vitest";
+import { register as registerProsemirrorSync } from "@convex-dev/prosemirror-sync/test";
 import { convexTest } from "convex-test";
 import { ROOT_BLOCK_ID } from "@flock/email-sdk";
 import { api } from "@convex/_generated/api";
@@ -31,7 +32,9 @@ const modules = import.meta.glob([
 const SESSION_ID = "session-starter-kit";
 
 function createBackend() {
-  return convexTest(schema, modules);
+  const backend = convexTest(schema, modules);
+  registerProsemirrorSync(backend);
+  return backend;
 }
 
 type Backend = ReturnType<typeof createBackend>;

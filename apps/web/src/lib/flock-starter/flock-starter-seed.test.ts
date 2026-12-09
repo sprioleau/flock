@@ -1,4 +1,5 @@
 // @vitest-environment edge-runtime
+import { register as registerProsemirrorSync } from "@convex-dev/prosemirror-sync/test";
 import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 import { api } from "@convex/_generated/api";
@@ -14,6 +15,7 @@ const modules = import.meta.glob(["../../../../../convex/**/*.{ts,js}", "!**/*.d
 describe("Flock starter seed", () => {
   it("opens a new studio canvas on the three Flock emails in order", async () => {
     const backend = convexTest(schema, modules);
+    registerProsemirrorSync(backend);
     const { canvasId } = await backend.mutation(api.documents.createDocument, {
       sessionId: "session_seed",
       shouldSeedFlockStarters: true,
@@ -24,6 +26,7 @@ describe("Flock starter seed", () => {
 
   it("keeps one starter draft when the caller does not ask for the Flock seed", async () => {
     const backend = convexTest(schema, modules);
+    registerProsemirrorSync(backend);
     const { canvasId } = await backend.mutation(api.documents.createDocument, { sessionId: "session_plain" });
     const drafts = await backend.query(api.documents.listDocumentsByCanvas, { canvasId });
     expect(drafts.map((draft) => draft.name)).toEqual(["Draft 1"]);
@@ -31,6 +34,7 @@ describe("Flock starter seed", () => {
 
   it("adds a single draft to an existing canvas even with the flag set", async () => {
     const backend = convexTest(schema, modules);
+    registerProsemirrorSync(backend);
     const { canvasId } = await backend.mutation(api.documents.createDocument, {
       sessionId: "session_seed",
       shouldSeedFlockStarters: true,

@@ -27,6 +27,7 @@ import { useEditorStore, useEditorStoreApi } from "@/lib/editor-store";
 import { useBroadcastPresence, usePresenceRoster } from "@/lib/presence";
 import { createAgentPulseExtension } from "./agent-pulse-extension";
 import { AlignmentControls } from "./alignment-controls";
+import { getBlockSyncDocState } from "./block-sync-doc-state";
 import { getCollabSelectionVersion } from "./collab-sync-state";
 import { isTextDocEqual, normalizeEditorDoc } from "./normalize-editor-doc";
 import {
@@ -54,10 +55,12 @@ export interface InlineTextEditorProps {
 
   Sync model (Phase 5.1/5.2): the sync doc id is the document-scoped
   composite `${documentId}:${blockId}` (block ids alone are only unique
-  within a document). Opening the editor fires `ensureBlockDoc` (idempotent; the server
-  creates the sync doc from the block's current text — the single creation
-  path, so two clients can never race divergent initial content) and mounts
-  via `useTiptapSync`. While the snapshot loads — or the doc doesn't exist
+  within a document). New drafts get every text block's sync doc on the
+  server when they are created; opening the editor mounts via `useTiptapSync`
+  and, only when the snapshot says the doc is missing (an older draft), fires
+  `ensureBlockDoc` (idempotent; the server creates the sync doc from the
+  block's current text through the same single creation path, so two clients
+  can never race divergent initial content). While the snapshot loads — or the doc doesn't exist
   yet — the static TextBlockView keeps rendering, so the click→editor swap
   stays seamless; the editor mounts (and autofocuses) the moment sync is
   ready. Keystrokes then flow through the sync extension's step pipeline,
@@ -116,14 +119,18 @@ export function InlineTextEditor({ block, resolvedStyles }: InlineTextEditorProp
     onSyncError: handleSyncError,
   });
 
+  const syncDocState = getBlockSyncDocState(sync);
+
   /*
-    Fire-and-forget on session open. Idempotent server-side, so the ref is
-    only about not spamming the mutation; a StrictMode double-fire would be
+    Only when the snapshot says the block has no sync doc yet (see
+    block-sync-doc-state.ts). Idempotent server-side, so the ref is only
+    about not spamming the mutation; a StrictMode double-fire would be
     harmless. If it throws, the block row is gone — fail closed.
   */
   const hasEnsuredDocRef = useRef(false);
+  const { shouldEnsureBlockDoc } = syncDocState;
   useEffect(() => {
-    if (hasEnsuredDocRef.current || documentId === null) {
+    if (!shouldEnsureBlockDoc || hasEnsuredDocRef.current || documentId === null) {
       return;
     }
     hasEnsuredDocRef.current = true;
@@ -131,9 +138,9 @@ export function InlineTextEditor({ block, resolvedStyles }: InlineTextEditorProp
       console.warn("InlineTextEditor: ensureBlockDoc failed; closing the editor", error);
       stopTextEditing();
     });
-  }, [block.id, documentId, ensureBlockDoc, stopTextEditing]);
+  }, [block.id, documentId, ensureBlockDoc, shouldEnsureBlockDoc, stopTextEditing]);
 
-  if (sync.isLoading || sync.initialContent === null) {
+  if (!syncDocState.isEditorReady || sync.initialContent === null) {
     /*
       Waiting on the snapshot (or on ensureBlockDoc's server-side create —
       the getSnapshot subscription flips this state the moment it lands).

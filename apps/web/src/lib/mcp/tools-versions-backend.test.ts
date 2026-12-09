@@ -1,4 +1,5 @@
 // @vitest-environment edge-runtime
+import { register as registerProsemirrorSync } from "@convex-dev/prosemirror-sync/test";
 import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 import { api } from "@convex/_generated/api";
@@ -29,6 +30,7 @@ const MCP_CONTEXT = {
 
 async function createDraft() {
   const t = convexTest(schema, modules);
+  registerProsemirrorSync(t);
   const { documentId } = await t.mutation(api.documents.createDocument, {
     sessionId: USER_ID,
     name: "Test draft",

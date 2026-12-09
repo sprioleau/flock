@@ -1,4 +1,5 @@
 // @vitest-environment edge-runtime
+import { register as registerProsemirrorSync } from "@convex-dev/prosemirror-sync/test";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { api } from "@convex/_generated/api";
@@ -62,6 +63,7 @@ describe("setCanvasEmailMeta ownership", () => {
   */
   it("refuses a non-owner setting subject/preview", async () => {
     const t = convexTest(schema, modules);
+    registerProsemirrorSync(t);
     const owner = t.withIdentity({ subject: OWNER_A });
     const stranger = t.withIdentity({ subject: OWNER_B });
 
@@ -89,6 +91,7 @@ describe("setCanvasEmailMeta ownership", () => {
 
   it("lets the owner set subject and preview", async () => {
     const t = convexTest(schema, modules);
+    registerProsemirrorSync(t);
     const owner = t.withIdentity({ subject: OWNER_A });
     const { canvasId } = await owner.mutation(api.documents.createDocument, {
       sessionId: LEGACY_SESSION_ID,
@@ -114,6 +117,7 @@ describe("setCanvasEmailMeta ownership", () => {
 describe("setCanvasEmailMeta partial patch", () => {
   it("updating only the preview leaves an existing subject intact", async () => {
     const t = convexTest(schema, modules);
+    registerProsemirrorSync(t);
     const owner = t.withIdentity({ subject: OWNER_A });
     const { canvasId } = await owner.mutation(api.documents.createDocument, {
       sessionId: LEGACY_SESSION_ID,
@@ -146,6 +150,7 @@ describe("setCanvasEmailMeta partial patch", () => {
 describe("setCanvasEmailMeta empty clears the field", () => {
   it("a whitespace-only value removes the field to a genuine absent state", async () => {
     const t = convexTest(schema, modules);
+    registerProsemirrorSync(t);
     const owner = t.withIdentity({ subject: OWNER_A });
     const { canvasId } = await owner.mutation(api.documents.createDocument, {
       sessionId: LEGACY_SESSION_ID,
@@ -183,6 +188,7 @@ describe("setCanvasEmailMeta empty clears the field", () => {
 
   it("reads back through listMyCanvases too", async () => {
     const t = convexTest(schema, modules);
+    registerProsemirrorSync(t);
     const owner = t.withIdentity({ subject: OWNER_A });
     const { canvasId } = await owner.mutation(api.documents.createDocument, {
       sessionId: LEGACY_SESSION_ID,

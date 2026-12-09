@@ -21,6 +21,7 @@ import {
   MAX_ROW_DELETIONS_PER_RUN,
 } from "./model/cleanup";
 import { insertBlockRow } from "./model/blockRows";
+import { createTextBlockSyncDocs } from "./model/textBlockSync";
 import { emailDocumentValidator, operationAuthorValidator, actionCallerValidator } from "./schema";
 import {
   applyContextValidator,
@@ -143,6 +144,15 @@ async function insertDraftDocument(
     version: 0,
     doc: doc as Record<string, unknown>,
     createdAtMs: now,
+  });
+  await createTextBlockSyncDocs({
+    ctx,
+    documentId: documentId,
+    blocks: Object.values(doc).map((block) => ({
+      blockId: block.id,
+      type: block.type,
+      properties: block.properties as Record<string, unknown>,
+    })),
   });
   return documentId;
 }
@@ -407,6 +417,15 @@ export const createImportedDocument = mutation({
       doc: parsed.data as Record<string, unknown>,
       createdAtMs: now,
     });
+    await createTextBlockSyncDocs({
+      ctx,
+      documentId: documentId,
+      blocks: Object.values(parsed.data).map((block) => ({
+        blockId: block.id,
+        type: block.type,
+        properties: block.properties as Record<string, unknown>,
+      })),
+    });
     await ctx.db.patch(args.canvasId, { updatedAtMs: now });
     return { documentId };
   },
@@ -549,6 +568,15 @@ export const duplicateDocument = mutation({
       version: 0,
       doc: state.doc as Record<string, unknown>,
       createdAtMs: now,
+    });
+    /*
+      Seeded from the source's block rows, exactly what ensureBlockDoc would
+      seed the copy from on its first edit.
+    */
+    await createTextBlockSyncDocs({
+      ctx,
+      documentId: newDocumentId,
+      blocks: state.blockRowsByBlockId.values(),
     });
     if (source.groupId !== undefined) {
       const groupSiblings = await ctx.db
