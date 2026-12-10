@@ -12,6 +12,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  useStoreApi,
   type Connection,
   type NodeChange,
   type OnNodeDrag,
@@ -208,6 +209,7 @@ function FlowCanvas({
   graph: FlowGraph;
 }) {
   const reactFlow = useReactFlow();
+  const reactFlowStore = useStoreApi<FlowCanvasNode, FlowCanvasEdge>();
   /*
     The server checks the flow is the caller's: by signed-in identity, or
     before sign-in by this session id (also part of the getFlow query key).
@@ -758,9 +760,15 @@ function FlowCanvas({
     setAddedNodeId(id);
     setPastedNodeIds(new Set());
     setLocalNodes((current) => current.map((node) => ({ ...node, selected: false })));
+    /*
+      A Shift-drag box leaves React Flow's selection rectangle over the
+      nodes, where it would take the first click meant for the new
+      group's name.
+    */
+    reactFlowStore.setState({ nodesSelectionActive: false });
     void dispatch({ name: "groupNodes", input: { id, nodeIds: ids, frame } });
     return true;
-  }, [currentBoxes, dispatch, isLocked, selectedNodeIds]);
+  }, [currentBoxes, dispatch, isLocked, reactFlowStore, selectedNodeIds]);
 
   const ungroupSelection = useCallback(() => {
     const groupIds = selectedNodeIds().filter((id) => {
