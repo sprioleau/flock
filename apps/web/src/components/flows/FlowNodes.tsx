@@ -31,6 +31,7 @@ import { ImageLibraryPicker } from "./ImageLibraryPicker";
 import { ImageItems, TextItems, VariableEditor, WireListControls } from "./FlowListParts";
 import { FlowNodeCard } from "./FlowNodeCard";
 import { FlowTextField } from "./FlowTextField";
+import { toSecureImageUrl } from "@/lib/flows/image-url";
 
 /*
   React Flow node types for Flows. Each one reads its FlowNode from `data`
@@ -384,7 +385,7 @@ export function ImageSourceEditor({ node }: { node: FlowNode }) {
     if (!/^https?:\/\/\S+$/i.test(trimmed)) {
       return false;
     }
-    setSource({ kind: "url", url: trimmed });
+    setSource({ kind: "url", url: toSecureImageUrl(trimmed) });
     setLinkDraft("");
     return true;
   }
