@@ -1,4 +1,4 @@
-import type { AddSectionOperation } from "../operations/ops";
+import type { AddSectionOperation, UpdateBlockPropertiesOperation } from "../operations/ops";
 import { resolveBlockStyles } from "../render/styles";
 import type { Block, ImageBlock, SectionBlock } from "../schema/blocks";
 import { DEFAULT_GLOBAL_STYLES, type GlobalStyles } from "../schema/globals";
@@ -204,9 +204,169 @@ export function buildDividerSection({
 }
 
 /*
+  ---------------------------------------------------------------------------
+  Seams
+  ---------------------------------------------------------------------------
+
+  A divider is not a property of a section: it is its own zero-padding
+  section that sits in the SEAM between two content sections. "The top of
+  section X" and "the bottom of the section above X" are the same seam, and
+  any divider sections already in it belong to that seam, not to either
+  neighbor. Every question about a divider (where does a new one go, is
+  there one already, which one do I change) is answered against a seam
+  found here, so a divider on the band's bottom edge is never mistaken for
+  one on its top edge.
+*/
+
+export const DIVIDER_EDGES = ["top", "bottom"] as const;
+
+export type DividerEdge = (typeof DIVIDER_EDGES)[number];
+
+export interface SectionSeam {
+  /*
+    The content section above the seam (undefined at the top of the email).
+  */
+  above: SectionBlock | undefined;
+  /*
+    The content section below the seam (undefined at the bottom of the email).
+  */
+  below: SectionBlock | undefined;
+  /*
+    Divider sections already in this seam, top to bottom (normally none or one).
+  */
+  dividers: SectionBlock[];
+  /*
+    The root index a new divider takes: directly below `above`.
+  */
+  insertIndex: number;
+}
+
+export type FindSectionSeamResult =
+  | { isOk: true; seam: SectionSeam }
+  | { isOk: false; code: "target_not_found"; message: string };
+
+/*
+  The seam on one edge of a top-level section. When `sectionId` is itself a
+  divider section, the seam is the one that divider sits in and `edge` is
+  ignored.
+*/
+export function findSectionSeam({
+  doc,
+  sectionId,
+  edge,
+}: {
+  doc: EmailDocument;
+  sectionId: string;
+  edge: DividerEdge;
+}): FindSectionSeamResult {
+  const sections = getTopLevelSections(doc);
+  const index = sections.findIndex((section) => section.id === sectionId);
+  if (index === -1) {
+    return { isOk: false, code: "target_not_found", message: `No top-level section has the id "${sectionId}".` };
+  }
+  const isDivider = (at: number): boolean => {
+    const section = sections[at];
+    return section !== undefined && getIsDividerSection(doc, section);
+  };
+  let first = index;
+  let last = index;
+  if (isDivider(index)) {
+    while (isDivider(first - 1)) first -= 1;
+    while (isDivider(last + 1)) last += 1;
+  } else if (edge === "bottom") {
+    first = index + 1;
+    last = index;
+    while (isDivider(last + 1)) last += 1;
+  } else {
+    last = index - 1;
+    first = index;
+    while (isDivider(first - 1)) first -= 1;
+  }
+  return {
+    isOk: true,
+    seam: {
+      above: sections[first - 1],
+      below: sections[last + 1],
+      dividers: sections.slice(first, last + 1),
+      insertIndex: first,
+    },
+  };
+}
+
+function describeSeam(seam: SectionSeam): string {
+  if (seam.above !== undefined && seam.below !== undefined) {
+    return `between section "${seam.above.id}" and section "${seam.below.id}"`;
+  }
+  if (seam.below !== undefined) {
+    return `at the top of section "${seam.below.id}"`;
+  }
+  return seam.above === undefined ? "in this email" : `at the bottom of section "${seam.above.id}"`;
+}
+
+type BuildDividerOpFailure = { isOk: false; code: "target_not_found" | "op_validation_failed"; message: string };
+
+function buildSeamColors({
+  doc,
+  seam,
+  topColor,
+  bottomColor,
+}: {
+  doc: EmailDocument;
+  seam: SectionSeam;
+  topColor?: string | undefined;
+  bottomColor?: string | undefined;
+}): SeamColors {
+  const colors = getSeamColors({ globals: getRootGlobals(doc), above: seam.above, below: seam.below });
+  return {
+    ...colors,
+    topColor: normalizeHexColor(topColor) ?? colors.topColor,
+    bottomColor: normalizeHexColor(bottomColor) ?? colors.bottomColor,
+  };
+}
+
+function buildAddDividerOperation({
+  doc,
+  seam,
+  style,
+  topColor,
+  bottomColor,
+  random,
+}: {
+  doc: EmailDocument;
+  seam: SectionSeam;
+  style: DividerStyle;
+  topColor?: string | undefined;
+  bottomColor?: string | undefined;
+  random: RandomFn;
+}): { isOk: true; op: AddSectionOperation; spec: DividerSpec } | BuildDividerOpFailure {
+  const colors = buildSeamColors({ doc, seam, topColor, bottomColor });
+  const spec = buildDividerSpec({ style, colors });
+  const contentWidth = getRootGlobals(doc)?.contentWidth ?? DEFAULT_GLOBAL_STYLES.contentWidth;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const built = buildDividerSection({
+      spec,
+      contentWidth,
+      ...(colors.outerBackgroundColor === undefined ? {} : { outerBackgroundColor: colors.outerBackgroundColor }),
+      random,
+    });
+    const isFresh = [built.section.id, ...built.children.map((block) => block.id)].every((id) => doc[id] === undefined);
+    if (isFresh) {
+      return {
+        isOk: true,
+        spec,
+        op: { name: "addSection", section: built.section, index: seam.insertIndex, children: built.children },
+      };
+    }
+  }
+  return { isOk: false, code: "op_validation_failed", message: "Could not mint fresh block ids for the divider. Try again." };
+}
+
+/*
   The addSection operation that puts a divider in the seam directly below
   `afterSectionId`, colored from the two sections it separates. Explicit
-  colors win over the seam's.
+  colors win over the seam's. Insert-only (the canvas's seam button): a seam
+  that already holds a divider is refused, and only THAT seam, so a divider
+  on the other edge of the same section never blocks this one.
 */
 export function buildInsertDividerOperation({
   doc,
@@ -222,47 +382,89 @@ export function buildInsertDividerOperation({
   topColor?: string;
   bottomColor?: string;
   random?: RandomFn;
-}): { isOk: true; op: AddSectionOperation; spec: DividerSpec } | { isOk: false; code: "target_not_found" | "op_validation_failed"; message: string } {
-  const sections = getTopLevelSections(doc);
-  const aboveIndex = sections.findIndex((section) => section.id === afterSectionId);
-  if (aboveIndex === -1) {
-    return { isOk: false, code: "target_not_found", message: `No top-level section has the id "${afterSectionId}".` };
+}): { isOk: true; op: AddSectionOperation; spec: DividerSpec } | BuildDividerOpFailure {
+  const found = findSectionSeam({ doc, sectionId: afterSectionId, edge: "bottom" });
+  if (!found.isOk) {
+    return found;
   }
-  const above = sections[aboveIndex]!;
-  const below = sections[aboveIndex + 1];
-  if (getIsDividerSection(doc, above) || (below !== undefined && getIsDividerSection(doc, below))) {
+  const existing = found.seam.dividers[0];
+  if (existing !== undefined) {
     return {
       isOk: false,
       code: "op_validation_failed",
-      message: `There is already a divider next to section "${afterSectionId}". Change or remove that one instead of stacking another.`,
+      message: `The seam ${describeSeam(found.seam)} already has a divider (section "${existing.id}"). Call addSectionDivider for this seam again to change its shape or direction in place, or remove section "${existing.id}".`,
     };
   }
-  const globals = getRootGlobals(doc);
-  const seam = getSeamColors({ globals, above, below });
-  const colors: SeamColors = {
-    ...seam,
-    topColor: normalizeHexColor(topColor) ?? seam.topColor,
-    bottomColor: normalizeHexColor(bottomColor) ?? seam.bottomColor,
-  };
-  const spec = buildDividerSpec({ style, colors });
-  const contentWidth = globals?.contentWidth ?? DEFAULT_GLOBAL_STYLES.contentWidth;
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    const built = buildDividerSection({
-      spec,
-      contentWidth,
-      ...(colors.outerBackgroundColor === undefined ? {} : { outerBackgroundColor: colors.outerBackgroundColor }),
-      random,
-    });
-    const isFresh = [built.section.id, ...built.children.map((block) => block.id)].every((id) => doc[id] === undefined);
-    if (isFresh) {
-      return {
-        isOk: true,
-        spec,
-        op: { name: "addSection", section: built.section, index: aboveIndex + 1, children: built.children },
-      };
-    }
+  return buildAddDividerOperation({ doc, seam: found.seam, style, topColor, bottomColor, random });
+}
+
+export type SetDividerResult =
+  | { isOk: true; mode: "added"; op: AddSectionOperation; spec: DividerSpec }
+  | { isOk: true; mode: "updated"; op: UpdateBlockPropertiesOperation; spec: DividerSpec; dividerSectionId: string }
+  | BuildDividerOpFailure;
+
+/*
+  Put a divider of this style on one edge of a section: adds one when the
+  seam is empty, and CHANGES the one already there (shape, direction, depth,
+  line; colors re-matched to the seam) when it is not, so "make the top of
+  the band a slant" works whether or not the seam already has a curve.
+  Either way it is ONE operation, so one undo step.
+
+  Changing in place keeps what the request did not mention: the old depth
+  and count when the shape stays the same, and the accent line unless a new
+  one is given.
+*/
+export function buildSetDividerOperation({
+  doc,
+  sectionId,
+  edge,
+  style,
+  topColor,
+  bottomColor,
+  random = Math.random,
+}: {
+  doc: EmailDocument;
+  sectionId: string;
+  edge: DividerEdge;
+  style: DividerStyle;
+  topColor?: string | undefined;
+  bottomColor?: string | undefined;
+  random?: RandomFn;
+}): SetDividerResult {
+  const found = findSectionSeam({ doc, sectionId, edge });
+  if (!found.isOk) {
+    return found;
   }
-  return { isOk: false, code: "op_validation_failed", message: "Could not mint fresh block ids for the divider. Try again." };
+  const { seam } = found;
+  const existingSection = seam.dividers[0];
+  const existingImage = existingSection === undefined ? null : getDividerImage(doc, existingSection);
+  if (existingSection === undefined || existingImage === null) {
+    const added = buildAddDividerOperation({ doc, seam, style, topColor, bottomColor, random });
+    return added.isOk ? { ...added, mode: "added" } : added;
+  }
+  const current = existingImage.properties.divider!;
+  const isSameShape = current.shape === style.shape;
+  const mergedStyle: DividerStyle = {
+    ...style,
+    ...(style.depth === undefined && isSameShape ? { depth: current.depth } : {}),
+    ...(style.count === undefined && isSameShape ? { count: current.count } : {}),
+    ...(style.lineColor === undefined && current.lineColor !== undefined
+      ? { lineColor: current.lineColor, lineWidth: style.lineWidth ?? current.lineWidth ?? 2 }
+      : {}),
+  };
+  const colors = buildSeamColors({ doc, seam, topColor, bottomColor });
+  const spec = buildDividerSpec({ style: mergedStyle, colors });
+  return {
+    isOk: true,
+    mode: "updated",
+    spec,
+    dividerSectionId: existingSection.id,
+    op: {
+      name: "updateBlockProperties",
+      blockId: existingImage.id,
+      properties: { divider: spec, src: buildDividerImageUrl(spec) },
+    },
+  };
 }
 
 /*

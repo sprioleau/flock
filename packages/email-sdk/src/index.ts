@@ -580,13 +580,23 @@ export {
   buildDividerSection,
   buildDividerSpec,
   buildInsertDividerOperation,
+  buildSetDividerOperation,
+  findSectionSeam,
+  DIVIDER_EDGES,
   getDividerImage,
   getIsDividerSection,
   getIsContrastingSeam,
   getSeamColors,
   getSectionFillColor,
 } from "./dividers/divider-section";
-export type { DividerStyle, SeamColors, DividerSectionBuild } from "./dividers/divider-section";
+export type {
+  DividerStyle,
+  SeamColors,
+  DividerSectionBuild,
+  DividerEdge,
+  SectionSeam,
+  SetDividerResult,
+} from "./dividers/divider-section";
 export { getImageRenderSrc } from "./render/blocks/ImageBlockView";
 export { addSectionDividerAction, addSectionDividerInputSchema } from "./actions/add-section-divider";
 export type { AddSectionDividerInput } from "./actions/add-section-divider";

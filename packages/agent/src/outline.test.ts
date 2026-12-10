@@ -1,4 +1,4 @@
-import { createEmptyDocument, createSampleDocument } from "@flock/email-sdk";
+import { createEmptyDocument, createSampleDocument, dispatchContentAction, emailActionRegistry } from "@flock/email-sdk";
 import { describe, expect, it } from "vitest";
 import { generateDocumentOutline } from "./outline";
 
@@ -178,5 +178,21 @@ describe("edge cases", () => {
     section.childrenIds = [...section.childrenIds, "txt_gone"];
     const outline = generateDocumentOutline({ doc: { ...doc, sec_a1b2: section } });
     expect(outline).toContain("txt_gone (missing)");
+  });
+});
+
+describe("generateDocumentOutline — shaped dividers", () => {
+  it("labels a divider image as a shaped divider instead of a bare image", () => {
+    const doc = createSampleDocument();
+    const result = dispatchContentAction({
+      registry: emailActionRegistry,
+      doc,
+      name: "addSectionDivider",
+      input: { name: "addSectionDivider", sectionId: "sec_c3d4", edge: "top", shape: "slant", direction: "down" },
+      context: { caller: "tool", authorId: "agent_1", author: "agent", batchId: "batch_1", threadId: "thread_1" },
+    });
+    if (!result.isOk) throw new Error("divider failed");
+    const outline = generateDocumentOutline({ doc: result.doc });
+    expect(outline).toMatch(/img_\w{4} image shaped-divider=slant\/down w=600/);
   });
 });
