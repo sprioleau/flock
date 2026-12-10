@@ -12,6 +12,15 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.11.0 (2026-12-10)
+
+Routers tidy wiring instead of gathering lists. Inputs are unchanged; one old router call no longer works.
+
+- `edit_flow`, `create_flow`, `get_flow`: a Router now has one row per wire. Input `in-n` takes one wire of any type (a brand too) and output `out-n` sends exactly the same items on, so a list stays a list and a single item stays single. `get_flow` lists each Router row and its next free input.
+- `edit_flow` (`connect`): wiring into a Router's old `items` input still works and lands on its next free row. Wiring out of a Router's `items` output is refused; use `out-n`.
+- Saved flows open with their Routers moved onto rows in their saved order; a wire that took the old list now takes one wire per row where its input accepts several, else the first row.
+- `edit_flow`: new `pasteNodes` action adds copies of nodes (with fresh ids) and the wires between them in one change, the same thing the canvas does on paste and duplicate.
+
 ## 1.10.4 (2026-12-10)
 
 Tool calls reach PostHog. Every 1.10 call still works.

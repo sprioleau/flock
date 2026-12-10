@@ -31,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
 import { cn } from "@/lib/utils";
 import { useFlowEditor } from "./flow-editor-context";
+import { FLOW_TOOLTIP_DELAY_MS } from "./flow-tooltip";
 
 /*
   The shared node chrome: a type-tinted card with a header (icon, name, ▶,
@@ -151,7 +152,7 @@ export function FlowNodeCard({
           });
         }}
       >
-        <IconButtonTooltip label="Drag to resize" side="right">
+        <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label="Drag to resize" side="right">
           <ResizeArc />
         </IconButtonTooltip>
       </NodeResizeControl>
@@ -169,7 +170,7 @@ export function FlowNodeCard({
         />
         <NodeTitle node={node} />
         {isBypassed && (
-          <IconButtonTooltip label="Turn this step back on">
+          <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label="Turn this step back on">
             <button
               type="button"
               className="nodrag rounded-full border px-2 py-0.5 font-mono text-[10px] text-muted-foreground hover:bg-muted"
@@ -183,7 +184,7 @@ export function FlowNodeCard({
           <span className="rounded-full border px-2 py-0.5 font-mono type-badge text-muted-foreground">queued</span>
         )}
         {isRunnable && (
-          <IconButtonTooltip label={isRunning ? "Running" : "Run to here"}>
+          <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label={isRunning ? "Running" : "Run to here"}>
             <Button
               variant="ghost"
               size="icon-sm"
@@ -196,7 +197,7 @@ export function FlowNodeCard({
             </Button>
           </IconButtonTooltip>
         )}
-        <IconButtonTooltip label="Delete node">
+        <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label="Delete node">
           <Button
             variant="ghost"
             size="icon-sm"
