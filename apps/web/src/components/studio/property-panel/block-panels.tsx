@@ -1,6 +1,5 @@
 "use client";
 
-import { useMemo } from "react";
 import {
   BORDER_STYLES,
   CODE_BLOCK_LANGUAGES,
@@ -227,7 +226,11 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
   const isFillOverriddenByShape = properties.fillRow !== undefined && getDoesShapeOverrideFillRow(properties);
   const isFillingColumn = properties.fillRow !== undefined && !isFillOverriddenByShape;
   const doc = useEditorStore((state) => state.doc);
-  const availableWidth = useMemo(() => getImageAvailableWidth(doc, block.id), [doc, block.id]) ?? globals.contentWidth;
+  /*
+    Recomputed only when the document changes (the React Compiler memoizes
+    it on doc and block.id), never on selection or hover updates.
+  */
+  const availableWidth = getImageAvailableWidth(doc, block.id) ?? globals.contentWidth;
   const widthSlider = getImageWidthSliderState({ width: properties.width, availableWidth });
 
   return (
