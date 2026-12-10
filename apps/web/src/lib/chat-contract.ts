@@ -9,6 +9,7 @@ import type {
 } from "@flock/agent";
 import type { DataUIPart, UIMessage } from "ai";
 import { z } from "zod";
+import type { DesignReview } from "@/app/api/design-judge/contract";
 import { chatProviderIdSchema } from "./chat-provider";
 import {
   blockIdSchema,
@@ -519,6 +520,12 @@ export interface CreatedDraftReport {
     Sections left out of the draft because nothing in their category fitted the copy.
   */
   droppedSectionCount: number;
+  /*
+    The visual design check of this draft (app/api/design-judge), when one
+    ran: only the first composed draft of a call is checked, once per turn.
+    Absent when the check was off, skipped, failed or timed out.
+  */
+  designReview?: DesignReview;
 }
 
 /*
@@ -588,6 +595,13 @@ export interface RebuildEmailReport {
   sectionCount: number;
   filledImageCount: number;
   note: string;
+  /*
+    The visual design check of the rebuilt email (app/api/design-judge), when
+    one ran. When its verdict is "fix", the note tells the model to make ONE
+    round of targeted fixes. Absent when the check was off, skipped, failed
+    or timed out — the report is complete without it.
+  */
+  designReview?: DesignReview;
 }
 
 export type RebuildEmailToolOutput = RebuildEmailReport;

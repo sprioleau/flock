@@ -269,11 +269,27 @@ export function getActivityPhrase({
 }
 
 /*
+  What a whole-email build's chip says once the build has landed and its
+  result is waiting on the visual design check (chat/design-review.ts).
+  Deliberately plain: it names what is happening, not the mechanism.
+*/
+export const DESIGN_CHECK_ACTIVITY_LABEL = "Checking the design";
+
+/*
   The single line a chip shows, tensed by whether the step has landed.
 */
 export function getActivityLabel(
-  input: GetActivityPhraseInput & { isComplete: boolean },
+  input: GetActivityPhraseInput & {
+    isComplete: boolean;
+    /*
+      True while this step's result waits on the design check.
+    */
+    isCheckingDesign?: boolean;
+  },
 ): string {
+  if (input.isCheckingDesign === true && !input.isComplete) {
+    return DESIGN_CHECK_ACTIVITY_LABEL;
+  }
   const phrase = getActivityPhrase(input);
   return input.isComplete ? phrase.past : phrase.present;
 }

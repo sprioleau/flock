@@ -1,4 +1,4 @@
-import type { ThemeResolution } from "@flock/email-sdk";
+import type { EmailDocument, ThemeResolution } from "@flock/email-sdk";
 import type { CreateDraftReport, CreatedDraftReport } from "./chat-contract";
 
 /*
@@ -93,6 +93,14 @@ export interface CreateDraftOutcome {
     did not get and would otherwise describe the draft as having it.
   */
   theme: ThemeResolution | null;
+  /*
+    Reads the FIRST created draft back for the visual design check
+    (components/studio/chat/design-review.ts), or null when there is nothing
+    worth checking (empty starters, a failed or partial run). Lazy, so a turn
+    whose one check is already spent never reads the draft at all. Attached
+    by the hook that owns the Convex client; not part of the tool result.
+  */
+  loadDesignReviewTarget?: () => Promise<{ doc: EmailDocument; documentId: string } | null>;
 }
 
 /*

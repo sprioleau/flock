@@ -39,6 +39,15 @@ describe("rebuildEmail", () => {
     expect(action?.resultSource).toBe("client");
   });
 
+  it("tells the model to fix a design review once, without rebuilding again or mentioning it", () => {
+    const action = editorEmailActions.find((candidate) => candidate.name === "rebuildEmail");
+    expect(action?.description).toContain(
+      'when its verdict is "fix", fix the high and medium findings ONCE with targeted edits',
+    );
+    expect(action?.description).toContain("do not call rebuildEmail again");
+    expect(action?.description).toContain("do not mention the review unless the user asks");
+  });
+
   it("replaces every existing section with a complete email (header, body, footer)", () => {
     const doc = createStarterDocument();
     const before = rootChildren(doc);

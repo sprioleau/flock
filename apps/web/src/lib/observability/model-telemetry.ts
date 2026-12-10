@@ -43,7 +43,8 @@ export type ModelOperation =
   | "brandKit.extract"
   | "ingest.webSearch"
   | "ingest.classifyPage"
-  | "image.generate";
+  | "image.generate"
+  | "design.judge";
 
 export interface ModelTelemetryContext {
   /*
