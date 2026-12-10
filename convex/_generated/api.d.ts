@@ -41,6 +41,7 @@ import type * as model_blockRows from "../model/blockRows.js";
 import type * as model_brandKitAssets from "../model/brandKitAssets.js";
 import type * as model_cleanup from "../model/cleanup.js";
 import type * as model_emailDocuments from "../model/emailDocuments.js";
+import type * as model_flowRunHistory from "../model/flowRunHistory.js";
 import type * as model_modelBudget from "../model/modelBudget.js";
 import type * as model_savedSections from "../model/savedSections.js";
 import type * as model_textBlockSync from "../model/textBlockSync.js";
@@ -92,6 +93,7 @@ declare const fullApi: ApiFromModules<{
   "model/brandKitAssets": typeof model_brandKitAssets;
   "model/cleanup": typeof model_cleanup;
   "model/emailDocuments": typeof model_emailDocuments;
+  "model/flowRunHistory": typeof model_flowRunHistory;
   "model/modelBudget": typeof model_modelBudget;
   "model/savedSections": typeof model_savedSections;
   "model/textBlockSync": typeof model_textBlockSync;
