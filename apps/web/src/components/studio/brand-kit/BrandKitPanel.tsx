@@ -1349,7 +1349,7 @@ function BrandKitSummary({
   /*
     ONE lightbox per card, pointed at whichever asset square was clicked.
   */
-  const [enlargedAsset, setEnlargedAsset] = useState<{ url: string; label: string } | null>(null);
+  const [enlargedAsset, setEnlargedAsset] = useState<EnlargedBrandAsset | null>(null);
   const hasAnyAsset = brandKit.logoUrl !== undefined || brandKit.socialImageUrl !== undefined;
   /*
     Source references are additive to the kit contract. This intersection
@@ -1372,6 +1372,7 @@ function BrandKitSummary({
         }}
         imageUrl={enlargedAsset?.url ?? null}
         title={enlargedAsset?.label ?? ""}
+        transparencyTone={enlargedAsset?.transparencyTone}
       />
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex min-w-0 items-center gap-2">
@@ -1476,7 +1477,7 @@ function BrandKitSummary({
                   setEnlargedAsset(
                     brandKit.logoUrl === undefined
                       ? null
-                      : { url: brandKit.logoUrl, label: "Logo" },
+                      : { url: brandKit.logoUrl, label: "Logo", transparencyTone: "light" },
                   )
                 }
               />
@@ -1494,7 +1495,13 @@ function BrandKitSummary({
                   setEnlargedAsset(
                     brandKit.socialImageUrl === undefined
                       ? null
-                      : { url: brandKit.socialImageUrl, label: "Social card" },
+                      : {
+                          url: brandKit.socialImageUrl,
+                          label: "Social card",
+                          ...(isTransparencyPlausible({ url: brandKit.socialImageUrl })
+                            ? { transparencyTone: "light" as const }
+                            : {}),
+                        },
                   )
                 }
               />
@@ -1589,6 +1596,17 @@ function describeAssetSource({ url, isSaved }: { url: string; isSaved: boolean }
 }
 
 /*
+  The asset the kit card's lightbox shows. `transparencyTone` (the checks
+  its tile uses) is set for anything that may be transparent, so the
+  lightbox opens on the same checkerboard with a Background control.
+*/
+interface EnlargedBrandAsset {
+  url: string;
+  label: string;
+  transparencyTone?: "light" | "dark";
+}
+
+/*
   The other logo variants the scan found (inverse, mark, footer…), as a small
   row of thumbnails under the Logo card. Evidence only: they never enter a
   document — the Logo card above is the one logo the kit uses. Each sits on
@@ -1600,7 +1618,7 @@ function BrandLogoVariantsRow({
   onEnlarge,
 }: {
   variants: BrandLogoVariant[];
-  onEnlarge: (asset: { url: string; label: string }) => void;
+  onEnlarge: (asset: EnlargedBrandAsset) => void;
 }) {
   if (variants.length === 0) {
     return null;
@@ -1615,7 +1633,13 @@ function BrandLogoVariantsRow({
             <li key={variant.url} className="flex w-16 flex-col items-center gap-1">
               <button
                 type="button"
-                onClick={() => onEnlarge({ url: variant.url, label })}
+                onClick={() =>
+                  onEnlarge({
+                    url: variant.url,
+                    label,
+                    transparencyTone: variant.background === "dark" ? "dark" : "light",
+                  })
+                }
                 aria-label={`View ${label.toLowerCase()} larger`}
                 title={label}
                 className="flex size-16 cursor-zoom-in overflow-hidden rounded-md border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

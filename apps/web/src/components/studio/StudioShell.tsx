@@ -384,7 +384,8 @@ function StudioGateScreen({ children }: { children: React.ReactNode }) {
 }
 
 /*
-  Transient store notice (undo/redo conflicts, rolled-back saves).
+  Transient store notice (undo/redo conflicts). A rolled-back save is a
+  toast instead (lib/rolled-back-save.ts).
 */
 function EditorNotice() {
   const notice = useEditorStore((state) => state.notice);
