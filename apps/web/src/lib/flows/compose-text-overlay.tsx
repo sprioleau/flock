@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { isLightColor } from "./image-edits";
+import { composeFontSize, isLightColor } from "@flock/flows";
 
 /*
   Draws Compose's line of copy as a transparent PNG the size of the
@@ -21,7 +21,7 @@ export async function renderComposeTextOverlay({
   position: "top" | "center" | "bottom";
   margin: number;
 }): Promise<Buffer> {
-  const fontSize = Math.round(Math.min(width * 0.055, height * 0.11));
+  const fontSize = composeFontSize({ width, height });
   const scrim = isLightColor(color) ? "0,0,0" : "255,255,255";
   const scrimBackground =
     position === "center"

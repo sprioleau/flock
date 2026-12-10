@@ -24,6 +24,7 @@ import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import { InlineRename } from "@/components/rename/InlineRename";
 import { cn } from "@/lib/utils";
+import { ComposeLivePreview, setLiveComposeSettings } from "./ComposePreview";
 import { useFlowEditor } from "./flow-editor-context";
 import { ImageItems, TextItems, WireListControls } from "./FlowListParts";
 import { FlowNodeCard } from "./FlowNodeCard";
@@ -141,6 +142,7 @@ function SliderField({
   min,
   max,
   unit,
+  onLive,
   onCommit,
 }: {
   label: string;
@@ -148,6 +150,7 @@ function SliderField({
   min: number;
   max: number;
   unit: string;
+  onLive?: (value: number | null) => void;
   onCommit: (value: number) => void;
 }) {
   const [dragValue, setDragValue] = useState<number | null>(null);
@@ -162,13 +165,18 @@ function SliderField({
         max={max}
         step={1}
         value={shown}
-        onValueChange={(next) => setDragValue(Array.isArray(next) ? (next[0] ?? value) : next)}
+        onValueChange={(next) => {
+          const dragged = Array.isArray(next) ? (next[0] ?? value) : next;
+          setDragValue(dragged);
+          onLive?.(dragged);
+        }}
         onValueCommitted={(next) => {
           setDragValue(null);
           const committed = Array.isArray(next) ? (next[0] ?? value) : next;
           if (committed !== value) {
             onCommit(committed);
           }
+          onLive?.(null);
         }}
       />
       <span className="w-9 shrink-0 text-right tabular-nums text-foreground">
@@ -201,6 +209,7 @@ export function ComposeSettings({ node }: { node: FlowNode }) {
             min={COMPOSE_LOGO_SIZE.min}
             max={COMPOSE_LOGO_SIZE.max}
             value={node.data.logoSize ?? COMPOSE_LOGO_SIZE.default}
+            onLive={(live) => setLiveComposeSettings(node.id, live === null ? null : { logoSize: live })}
             onCommit={(logoSize) => void updateNodeData({ nodeId: node.id, patch: { logoSize } })}
           />
           <SliderField
@@ -209,6 +218,7 @@ export function ComposeSettings({ node }: { node: FlowNode }) {
             min={COMPOSE_LOGO_OFFSET.min}
             max={COMPOSE_LOGO_OFFSET.max}
             value={node.data.logoOffsetX ?? COMPOSE_LOGO_OFFSET.default}
+            onLive={(live) => setLiveComposeSettings(node.id, live === null ? null : { logoOffsetX: live })}
             onCommit={(logoOffsetX) => void updateNodeData({ nodeId: node.id, patch: { logoOffsetX } })}
           />
           <SliderField
@@ -217,6 +227,7 @@ export function ComposeSettings({ node }: { node: FlowNode }) {
             min={COMPOSE_LOGO_OFFSET.min}
             max={COMPOSE_LOGO_OFFSET.max}
             value={node.data.logoOffsetY ?? COMPOSE_LOGO_OFFSET.default}
+            onLive={(live) => setLiveComposeSettings(node.id, live === null ? null : { logoOffsetY: live })}
             onCommit={(logoOffsetY) => void updateNodeData({ nodeId: node.id, patch: { logoOffsetY } })}
           />
         </>
@@ -258,6 +269,7 @@ function ComposeFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
     <FlowNodeCard node={node} isSelected={selected} isRunnable={isRunnableNode({ graph, nodeId: node.id })}>
       <ComposeSettings node={node} />
       <WireListControls node={node} isCompact />
+      <ComposeLivePreview node={node} />
       <GeneratedImage
         node={node}
         emptyHint="Wire an image in. Add Brand for the logo and Text for a line of copy."

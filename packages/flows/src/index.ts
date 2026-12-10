@@ -10,3 +10,4 @@ export * from "./legacy";
 export * from "./recipes";
 export * from "./clipboard";
 export * from "./groups";
+export * from "./compose-layout";
