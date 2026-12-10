@@ -3,6 +3,8 @@
 import {
   BORDER_STYLES,
   CODE_BLOCK_LANGUAGES,
+  getActiveImageCrop,
+  getShapeCropAspect,
   resolveBlockStyles,
   TEXT_LETTER_SPACING_RANGE,
   TEXT_LINE_HEIGHT_RANGE,
@@ -39,6 +41,11 @@ import { BrandSocialFillRow } from "./BrandSocialFillRow";
 import { GenerateImageField } from "./GenerateImageField";
 import { HeadingFitField } from "./HeadingFitField";
 import { ImageSourceField } from "./ImageSourceField";
+import { ImageFillRowField } from "./ImageFillRowField";
+import { ImageFocalPointField } from "./ImageFocalPointField";
+import { getCanFillRow } from "@/components/studio/image-fill-row";
+import { measureFillRowForBlock } from "@/components/studio/use-fill-row-measure";
+import { useEditorStore } from "@/lib/editor-store";
 import { PaddingFields } from "./PaddingFields";
 import { TextareaField } from "./TextareaField";
 import { BackgroundImageFields, type BackgroundImageProperties } from "./BackgroundImageFields";
@@ -201,6 +208,15 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
   const helpFor = help("image");
   const resolved = resolveBlockStyles(globals, block);
   const { applyCircleShape } = useImageCropActions(block);
+  const canFillRow = useEditorStore((state) => getCanFillRow(state.doc, block.id));
+  /*
+    Crop position only means something while an automatic crop applies:
+    a proportion from the aspect or shape, or fill row (before its first
+    measurement too). A crop the user saved replaces all of them.
+  */
+  const isAutoCropped =
+    getShapeCropAspect(properties) !== null ||
+    (properties.fillRow !== undefined && getActiveImageCrop(properties) === null);
 
   return (
     <div className="space-y-4 p-4">
@@ -279,6 +295,31 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
         */
         onCommit={(value) => (value === "circle" ? void applyCircleShape() : commit({ shape: value }))}
       />
+      {/*
+        Offered only in a multi-column row, or kept visible so an image
+        moved out of one can still be switched off.
+      */}
+      {(canFillRow || properties.fillRow !== undefined) && (
+        <ImageFillRowField
+          isFillingRow={properties.fillRow !== undefined}
+          onCommit={(isFillingRow) => {
+            if (!isFillingRow) {
+              commit({ fillRow: undefined });
+              return;
+            }
+            const ratio = measureFillRowForBlock(block.id);
+            commit({ fillRow: ratio === null ? {} : { ratio: Math.round(ratio * 10_000) / 10_000 } });
+          }}
+        />
+      )}
+      {isAutoCropped && (
+        <ImageFocalPointField
+          src={properties.src}
+          value={properties.focalPoint}
+          helpText={helpFor("focalPoint")}
+          onCommit={(focalPoint) => commit({ focalPoint })}
+        />
+      )}
       <ColorField
         label="Background"
         value={properties.backgroundColor}

@@ -1,7 +1,13 @@
 "use client";
 
 import { useCallback } from "react";
-import { getShapeCropAspect, type ImageBlock, type ImageCrop } from "@flock/email-sdk";
+import {
+  getFocalCropRect,
+  getShapeCropAspect,
+  resolveFocalPoint,
+  type ImageBlock,
+  type ImageCrop,
+} from "@flock/email-sdk";
 import { useEditorStore } from "@/lib/editor-store";
 import {
   getIsCroppableSrc,
@@ -47,8 +53,9 @@ function getIsSameCrop(left: CropFractions, right: CropFractions): boolean {
 
 /*
   Where a crop with no saved record opens: a shaped image already shows its
-  automatic centred crop (render/shape-crop in the SDK), so the tool starts
-  from that; anything else starts from the whole image.
+  automatic crop around its focal point (render/shape-crop and
+  render/focal-crop in the SDK), so the tool starts from that; anything
+  else starts from the whole image.
 */
 function getOpeningRect({
   properties,
@@ -58,8 +65,17 @@ function getOpeningRect({
   image: { width: number; height: number };
 }) {
   const aspect = getShapeCropAspect(properties);
-  const full = getFullCropRect(image);
-  return aspect === null ? full : fitRatioWithin({ within: full, ratio: aspect.ratio });
+  if (aspect === null) {
+    return getFullCropRect(image);
+  }
+  return fromCropFractions({
+    fractions: getFocalCropRect({
+      imageRatio: image.width / image.height,
+      cropRatio: aspect.ratio,
+      focalPoint: resolveFocalPoint(properties),
+    }),
+    image,
+  });
 }
 
 export function useImageCropActions(block: ImageBlock) {

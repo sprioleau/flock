@@ -2252,7 +2252,7 @@ exports[`template image-gallery > renders default-params HTML that matches its s
                                             <img
                                               alt="Workspace with the new editor open"
                                               src="https://placehold.co/600x750.png"
-                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:0.8;object-fit:cover;margin-left:auto;margin-right:auto" />
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:0.8;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto" />
                                           </td>
                                         </tr>
                                       </tbody>
@@ -2276,7 +2276,7 @@ exports[`template image-gallery > renders default-params HTML that matches its s
                                             <img
                                               alt="Close-up of the section catalog"
                                               src="https://placehold.co/600x750.png"
-                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:0.8;object-fit:cover;margin-left:auto;margin-right:auto" />
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:0.8;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto" />
                                           </td>
                                         </tr>
                                       </tbody>
@@ -2300,7 +2300,7 @@ exports[`template image-gallery > renders default-params HTML that matches its s
                                             <img
                                               alt="Finished email on a phone screen"
                                               src="https://placehold.co/600x750.png"
-                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:0.8;object-fit:cover;margin-left:auto;margin-right:auto" />
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:0.8;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto" />
                                           </td>
                                         </tr>
                                       </tbody>
@@ -2419,7 +2419,7 @@ exports[`template image-mosaic > renders default-params HTML that matches its sn
                                             <img
                                               alt="The new collection laid out on a table"
                                               src="https://placehold.co/600x600.png"
-                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1;object-fit:cover;margin-left:auto;margin-right:auto" />
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto" />
                                           </td>
                                         </tr>
                                       </tbody>
@@ -2443,7 +2443,7 @@ exports[`template image-mosaic > renders default-params HTML that matches its sn
                                             <img
                                               alt="Close-up of the fabric texture"
                                               src="https://placehold.co/600x450.png"
-                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1.3333333333333333;object-fit:cover;margin-left:auto;margin-right:auto" />
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1.3333333333333333;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto" />
                                           </td>
                                         </tr>
                                       </tbody>
@@ -2463,7 +2463,7 @@ exports[`template image-mosaic > renders default-params HTML that matches its sn
                                             <img
                                               alt="The collection styled outdoors"
                                               src="https://placehold.co/600x450.png"
-                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1.3333333333333333;object-fit:cover;margin-left:auto;margin-right:auto" />
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1.3333333333333333;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto" />
                                           </td>
                                         </tr>
                                       </tbody>
@@ -2550,7 +2550,7 @@ exports[`template letter > renders default-params HTML that matches its snapshot
                                     <img
                                       alt="Portrait of the author"
                                       src="https://placehold.co/400x400.png"
-                                      style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1;object-fit:cover;margin-left:0;margin-right:auto;border-radius:50%"
+                                      style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1;object-fit:cover;object-position:50% 30%;margin-left:0;margin-right:auto;border-radius:50%"
                                       width="140" />
                                   </td>
                                 </tr>

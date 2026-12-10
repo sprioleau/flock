@@ -12,6 +12,13 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.9.0 (2026-12-09)
+
+Crops keep what matters in the photo, and an image can fill its row's height. Every 1.8 call still works.
+
+- `edit_email`: an image block takes a new optional `focalPoint` (`{ x, y }`, each 0 to 1 across the whole image). Every automatic crop (a shape's proportion, `aspect`, `fillRow`) centres its window on it and stops at the image's edges, in the editor and in the cropped copy that `export_email_html`, `send_test_email` and previews point at. Without one, a crop centres across and sits on the upper third down, so a portrait cropped into a wider tile keeps the person's head instead of cutting it off.
+- `edit_email`: an image in a column of a multi-column row takes a new optional `fillRow` (`{}`): the image spans its column and crops its sides to the height of the tallest neighbouring column. The editor measures the row and stores `fillRow.ratio`; until the email is next opened in the editor the image shows whole. When the row stacks on a phone, the image's height is capped at 420px (proportion kept) so it never becomes a screen-tall sliver.
+
 ## 1.8.0 (2026-12-09)
 
 Drafts are composed like designed marketing emails, and images can hold a fixed proportion. Every 1.7 call still works.

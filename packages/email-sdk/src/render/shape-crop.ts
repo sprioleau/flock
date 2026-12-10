@@ -1,5 +1,6 @@
-import type { ImageAspect, ImageBlock, ImageCrop, ImageShape } from "../schema/blocks";
+import type { ImageAspect, ImageBlock, ImageCrop, ImageFocalPoint, ImageShape } from "../schema/blocks";
 import type { EmailDocument } from "../store/document";
+import { resolveFocalPoint } from "./focal-crop";
 
 /*
   Automatic crops for shaped images.
@@ -29,12 +30,23 @@ import type { EmailDocument } from "../store/document";
   (a grid or mosaic tile, so tiles from photos of different proportions
   line up). It takes the same path: CSS on the canvas, a cropped copy on
   export. A shape that needs a proportion wins over it.
+
+  An image in a multi-column row can also fill the row's height
+  (`fillRow`): the editor measures the row and stores the ratio, which has
+  no preset, so the proxy is given the ratio itself. It wins over
+  `aspect` (the user asked for it in this row) but not over a shape.
+
+  Every one of these crops is placed around the image's focal point (see
+  ./focal-crop), not simply centred.
 */
 
 export type ShapeCropPreset = ImageAspect;
 
 export interface ShapeCropAspect {
-  preset: ShapeCropPreset;
+  /*
+    Null for a fill-row crop, whose measured ratio matches no preset.
+  */
+  preset: ShapeCropPreset | null;
   /*
     Width over height.
   */
@@ -79,18 +91,34 @@ export function getShapeCropAspect(properties: ImageBlock["properties"]): ShapeC
   if (shapeAspect !== null) {
     return shapeAspect;
   }
+  const fillRatio = properties.fillRow?.ratio;
+  if (fillRatio !== undefined) {
+    return { preset: null, ratio: fillRatio };
+  }
   return properties.aspect === undefined ? null : { preset: properties.aspect, ratio: ASPECT_RATIOS[properties.aspect] };
 }
 
 /*
-  Returns the URL of `src` cropped to the centred region of `preset`, or
-  null when it cannot (the caller decides which sources it can crop and
-  signs the URL). `displayWidth` is the block's width, when it has one, so
-  the copy can be sized for it.
+  Is the image cropped to its row's measured height? Only when no saved
+  crop or shape overrides it and the editor has measured the row.
+*/
+export function getIsFillingRow(properties: ImageBlock["properties"]): boolean {
+  const aspect = getShapeCropAspect(properties);
+  return aspect !== null && aspect.preset === null;
+}
+
+/*
+  Returns the URL of `src` cropped to `ratio` (width over height; `preset`
+  names it when it is one) around `focalPoint`, or null when it cannot
+  (the caller decides which sources it can crop and signs the URL).
+  `displayWidth` is the block's width, when it has one, so the copy can be
+  sized for it.
 */
 export type ShapeCropSrcResolver = (args: {
   src: string;
-  preset: ShapeCropPreset;
+  preset: ShapeCropPreset | null;
+  ratio: number;
+  focalPoint: ImageFocalPoint;
   displayWidth: number | undefined;
 }) => string | null;
 
@@ -111,6 +139,8 @@ export function applyShapeCrops(document: EmailDocument, resolveSrc: ShapeCropSr
     const croppedSrc = resolveSrc({
       src: block.properties.src,
       preset: aspect.preset,
+      ratio: aspect.ratio,
+      focalPoint: resolveFocalPoint(block.properties),
       displayWidth: block.properties.width,
     });
     if (croppedSrc !== null && croppedSrc !== block.properties.src) {

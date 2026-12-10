@@ -230,3 +230,39 @@ describe("display headlines on phones", () => {
     expect(result.isChecked && result.findings.map((finding) => finding.featureTitle)).not.toContain("@media");
   });
 });
+
+describe("fill-row images on phones", () => {
+  function textAndFillImageRow(fillRow: { ratio?: number }): Block[] {
+    return [
+      { id: "row_aaaa", type: "row", parentId: "sec_aaaa", childrenIds: ["col_left", "col_rght"], properties: {} },
+      { id: "col_left", type: "column", parentId: "row_aaaa", childrenIds: ["txt_left"], properties: { widthPercent: 50 } },
+      { id: "col_rght", type: "column", parentId: "row_aaaa", childrenIds: ["img_rght"], properties: { widthPercent: 50 } },
+      { id: "txt_left", type: "text", parentId: "col_left", childrenIds: [], properties: { text: paragraph(RUNNING_COPY) } },
+      {
+        id: "img_rght",
+        type: "image",
+        parentId: "col_rght",
+        childrenIds: [],
+        properties: { src: "https://cdn.example.com/jacket.jpg", alt: "Jacket", fillRow },
+      },
+    ] as Block[];
+  }
+
+  it("caps a stacked fill-row image's height, so a tall crop never becomes a full-width sliver", async () => {
+    const html = await renderToHTML(documentWith(["row_aaaa"], textAndFillImageRow({ ratio: 0.5 })));
+
+    expect(html).toContain('class="flock-fill-row"');
+    /*
+      Proportion-preserving: width gives way to the height cap, so no
+      client needs object-fit to avoid squashing the photo.
+    */
+    expect(html).toContain(
+      ".flock-stack .flock-fill-row{width:auto!important;max-width:100%!important;height:auto!important;max-height:420px!important}",
+    );
+  });
+
+  it("adds no fill-row rule to an email without one", async () => {
+    const html = await renderToHTML(documentWith(["row_aaaa"], twoColumnRow(RUNNING_COPY, RUNNING_COPY)));
+    expect(html).not.toContain("flock-fill-row");
+  });
+});

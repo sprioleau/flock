@@ -1,4 +1,5 @@
 import type { EmailTreeNode } from "../store/tree";
+import { getIsFillingRow } from "./shape-crop";
 
 /*
   PHONE RENDERING — the one place the renderer reaches for a <style> block.
@@ -75,6 +76,22 @@ const MOBILE_DISPLAY_MIN_PX = 32;
 export const MOBILE_STACK_CLASS = "flock-stack";
 export const MOBILE_STACK_GAP_CLASS = "flock-stack-gap";
 export const MOBILE_GUTTER_CLASS = "flock-gutter";
+export const MOBILE_FILL_ROW_CLASS = "flock-fill-row";
+
+/*
+  FILL-ROW IMAGES ON PHONES. An image cropped to fill its row's height
+  (image block `fillRow`) is cut to the proportion of that row: often a
+  portrait, and as tall as 1:4 beside a long column of copy. Once the row
+  stacks, the image spans the phone's width, and that proportion would make
+  it a screen-tall sliver. Decision: cap its height at 420px, about a 4:5
+  portrait at a phone's content width, and let its width give way
+  (width:auto under max-width and max-height keeps the proportion in every
+  client, with no object-fit, which Gmail lacks). Fill crops at 4:5 or
+  wider are unaffected; taller ones show narrower, aligned as on desktop.
+  A second, phone-proportioned file was the alternative, but it would
+  double the image's downloads and markup for the sake of a rare case.
+*/
+export const MOBILE_FILL_ROW_MAX_HEIGHT_PX = 420;
 
 /*
   The space between two columns once they sit one above the other.
@@ -216,6 +233,20 @@ function hasStackingRow(node: EmailTreeNode): boolean {
   );
 }
 
+function hasFillRowImage(node: EmailTreeNode): boolean {
+  return (
+    (node.block.type === "image" && getIsFillingRow(node.block.properties)) ||
+    node.children.some((child) => hasFillRowImage(child))
+  );
+}
+
+function hasStackingFillRowImage(node: EmailTreeNode): boolean {
+  if (node.block.type === "row" && shouldStackRowOnMobile(node)) {
+    return hasFillRowImage(node);
+  }
+  return node.children.some((child) => hasStackingFillRowImage(child));
+}
+
 /*
   The <style> body for this document, or undefined when nothing in it needs
   a phone rule — in which case the head stays exactly as it was.
@@ -232,6 +263,11 @@ export function buildMobileStyles(root: EmailTreeNode): string | undefined {
       `.${MOBILE_STACK_CLASS}{display:block!important;width:100%!important;box-sizing:border-box!important;padding-left:0!important;padding-right:0!important}`,
       `.${MOBILE_STACK_GAP_CLASS}{margin-bottom:${MOBILE_STACK_GAP_PX}px!important}`,
       `.${MOBILE_GUTTER_CLASS}{display:none!important}`,
+    );
+  }
+  if (hasStackingFillRowImage(root)) {
+    rules.push(
+      `.${MOBILE_STACK_CLASS} .${MOBILE_FILL_ROW_CLASS}{width:auto!important;max-width:100%!important;height:auto!important;max-height:${MOBILE_FILL_ROW_MAX_HEIGHT_PX}px!important}`,
     );
   }
   const sizes = new Set<number>();

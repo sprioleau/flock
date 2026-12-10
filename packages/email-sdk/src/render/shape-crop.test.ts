@@ -22,7 +22,7 @@ function srcOf(document: EmailDocument): string {
   return block.type === "image" ? block.properties.src : "";
 }
 
-function signedProxy({ src, preset }: { src: string; preset: string }): string {
+function signedProxy({ src, preset }: { src: string; preset: string | null }): string {
   return `https://app.test/i/${preset}/${encodeURIComponent(src)}`;
 }
 

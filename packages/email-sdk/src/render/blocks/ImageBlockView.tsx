@@ -1,6 +1,8 @@
 import type { CSSProperties } from "react";
 import { Column, Img, Link, Row } from "react-email";
 import type { ImageBlock } from "../../schema/blocks";
+import { getFocalObjectPosition, resolveFocalPoint } from "../focal-crop";
+import { MOBILE_FILL_ROW_CLASS } from "../mobile";
 import { getShapeCropAspect } from "../shape-crop";
 import type { ResolvedImageStyles } from "../styles";
 import { blockPaddingStyle, type BlockAnnotation } from "./shared";
@@ -8,6 +10,12 @@ import { blockPaddingStyle, type BlockAnnotation } from "./shared";
 export interface ImageBlockViewProps {
   block: ImageBlock;
   resolvedStyles: ResolvedImageStyles;
+  /*
+    The image's own width over height, once known. Only the editor canvas
+    passes it (it has loaded the image), so the CSS crop lands on exactly
+    the window the proxy cuts; the HTML renderer leaves it out.
+  */
+  imageRatio?: number;
   /*
     Analysis-only stamp carrying this block's id onto the outermost element.
     Empty (and therefore absent from the HTML) on every ordinary render —
@@ -43,22 +51,40 @@ const ALIGN_MARGINS: Record<ResolvedImageStyles["align"], CSSProperties> = {
 
   A shape that needs fixed proportions (see ../shape-crop) also holds them
   with aspect-ratio and object-fit: cover, a centred crop wherever CSS can
-  do it (the editor canvas, Apple Mail). Exported and sent HTML points the
-  src at a cropped copy as well, for the clients that ignore both.
+  do it (the editor canvas, Apple Mail), positioned on the focal point
+  (../focal-crop). Exported and sent HTML points the src at a cropped copy
+  as well, for the clients that ignore both.
+
+  A fill-row image (its crop ratio measured by the editor from the row)
+  spans its column's width, so its height meets the tallest neighbour, and
+  carries the class the phone rule caps once its row stacks (../mobile).
 */
-export function ImageBlockView({ block, resolvedStyles, annotation = {} }: ImageBlockViewProps) {
+export function ImageBlockView({ block, resolvedStyles, imageRatio, annotation = {} }: ImageBlockViewProps) {
   const { src, alt, width, href } = block.properties;
   const hasBorder = resolvedStyles.borderWidth > 0 && resolvedStyles.borderStyle !== "none";
   const shapeAspect = getShapeCropAspect(block.properties);
+  const isFillingRow = shapeAspect !== null && shapeAspect.preset === null;
   const image = (
     <Img
       src={src}
       alt={alt}
       {...(width !== undefined ? { width } : {})}
+      {...(isFillingRow ? { className: MOBILE_FILL_ROW_CLASS } : {})}
       style={{
         maxWidth: "100%",
         height: "auto",
-        ...(shapeAspect !== null ? { aspectRatio: shapeAspect.ratio, objectFit: "cover" } : {}),
+        ...(isFillingRow ? { width: "100%" } : {}),
+        ...(shapeAspect !== null
+          ? {
+              aspectRatio: shapeAspect.ratio,
+              objectFit: "cover",
+              objectPosition: getFocalObjectPosition({
+                imageRatio,
+                cropRatio: shapeAspect.ratio,
+                focalPoint: resolveFocalPoint(block.properties),
+              }),
+            }
+          : {}),
         ...ALIGN_MARGINS[resolvedStyles.align],
         ...(resolvedStyles.cornerRadiusCss !== undefined
           ? { borderRadius: resolvedStyles.cornerRadiusCss }

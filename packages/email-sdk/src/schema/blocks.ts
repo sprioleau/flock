@@ -215,8 +215,56 @@ export type ImageAspect = (typeof IMAGE_ASPECTS)[number];
 export const imageAspectSchema = z
   .enum(IMAGE_ASPECTS)
   .describe(
-    'Fixed proportion (width:height) the image is shown at, as a centred crop: "1:1", "4:5", "4:3", "3:2" or "16:9". Omit to show the whole image at its own proportion.',
+    'Fixed proportion (width:height) the image is shown at, cropped around focalPoint: "1:1", "4:5", "4:3", "3:2" or "16:9". Omit to show the whole image at its own proportion.',
   );
+
+/*
+  Where every automatic crop of an image is centred (shape, aspect, fill
+  row), as fractions of the whole image: the crop window is placed with
+  this point at its centre, then slid back inside the image. Unset, crops
+  default to x 0.5, y 0.3 (see render/focal-crop): a portrait cropped into
+  a wider tile keeps its upper third, where people's heads are.
+*/
+export const imageFocalPointSchema = z
+  .strictObject({
+    x: z.number().min(0).max(1).describe("Horizontal position, 0 (left edge) to 1 (right edge)."),
+    y: z.number().min(0).max(1).describe("Vertical position, 0 (top edge) to 1 (bottom edge)."),
+  })
+  .describe(
+    "The point every automatic crop (shape, aspect, fillRow) keeps in view, as fractions of the whole image. Omit for the default: centred across, upper third down, which keeps people's heads in a portrait cropped into a wider tile.",
+  );
+
+export type ImageFocalPoint = z.infer<typeof imageFocalPointSchema>;
+
+/*
+  Bounds for a fill-row crop (width over height). The editor clamps what it
+  measures to these, so an empty sibling or a very long one cannot ask for
+  a hairline or a sliver.
+*/
+export const MIN_FILL_ROW_RATIO = 0.25;
+export const MAX_FILL_ROW_RATIO = 4;
+
+/*
+  An image in a multi-column row that crops to the row's height. Only the
+  editor can measure the row, so it writes `ratio` (the image's width over
+  the tallest sibling column's height) whenever the row's content changes;
+  export and send crop to that ratio around the focal point. Without a
+  ratio the image shows whole until the email is next opened in the editor.
+*/
+export const imageFillRowSchema = z
+  .strictObject({
+    ratio: z
+      .number()
+      .min(MIN_FILL_ROW_RATIO)
+      .max(MAX_FILL_ROW_RATIO)
+      .optional()
+      .describe("Written by the editor when it measures the row; agents should leave it out."),
+  })
+  .describe(
+    "Set to {} on an image inside a column of a multi-column row to crop it to the full height of the tallest neighbouring column (the sides are cropped, around focalPoint). The editor measures the row and stores the ratio; until then the image shows whole. Omit to show the image at its own height.",
+  );
+
+export type ImageFillRow = z.infer<typeof imageFillRowSchema>;
 
 /*
   Crop record for an image. Email clients cannot crop (object-fit and
@@ -654,6 +702,8 @@ export const imageBlockSchema = z
           ),
         shape: imageShapeSchema.optional(),
         aspect: imageAspectSchema.optional(),
+        focalPoint: imageFocalPointSchema.optional(),
+        fillRow: imageFillRowSchema.optional(),
         crop: imageCropSchema.optional(),
         borderWidth: z
           .number()

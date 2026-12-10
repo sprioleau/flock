@@ -33,18 +33,38 @@ const MIN_SECRET_LENGTH = 32;
 const fractionSchema = z.number().min(0).max(1);
 
 /*
-  Short keys keep URLs short: s = source, p = preset, c = [x, y, width,
-  height] as fractions of the upright original, w = output width.
+  Bounds on a free ratio (width over height): a fill-row crop measured by
+  the editor, which matches no preset.
+*/
+const MIN_PROXY_RATIO = 0.2;
+const MAX_PROXY_RATIO = 5;
+
+/*
+  Short keys keep URLs short: s = source, p = preset, r = free ratio,
+  c = [x, y, width, height] as fractions of the upright original, f =
+  [x, y] focal point the preset or ratio window centres on, w = output
+  width.
+
+  A preset URL without f predates focal points and stays a centred crop,
+  so every image in an email already sent keeps its bytes. New preset and
+  ratio URLs always carry f (the default when the image has none).
 */
 const imageProxyParamsSchema = z
   .strictObject({
     v: z.literal(1),
     s: z.string().url(),
     p: z.enum(IMAGE_PROXY_PRESETS).optional(),
+    r: z.number().min(MIN_PROXY_RATIO).max(MAX_PROXY_RATIO).optional(),
     c: z.tuple([fractionSchema, fractionSchema, z.number().gt(0).max(1), z.number().gt(0).max(1)]).optional(),
+    f: z.tuple([fractionSchema, fractionSchema]).optional(),
     w: z.number().int().min(1).max(MAX_PROXY_WIDTH),
   })
-  .refine((params) => (params.p === undefined) !== (params.c === undefined), "Exactly one of preset or crop")
+  .refine(
+    (params) => [params.p, params.r, params.c].filter((value) => value !== undefined).length === 1,
+    "Exactly one of preset, ratio or crop",
+  )
+  .refine((params) => params.r === undefined || params.f !== undefined, "A ratio needs a focal point")
+  .refine((params) => params.c === undefined || params.f === undefined, "A crop has no focal point")
   .refine(
     (params) => params.c === undefined || (params.c[0] + params.c[2] <= 1.000001 && params.c[1] + params.c[3] <= 1.000001),
     "Crop must fit inside the image",
@@ -52,8 +72,14 @@ const imageProxyParamsSchema = z
 
 export type ImageProxyParams = z.infer<typeof imageProxyParamsSchema>;
 
+export interface ImageProxyFocalPoint {
+  x: number;
+  y: number;
+}
+
 export type ImageProxyTransform =
-  | { kind: "preset"; preset: ImageProxyPreset }
+  | { kind: "preset"; preset: ImageProxyPreset; focalPoint?: ImageProxyFocalPoint }
+  | { kind: "ratio"; ratio: number; focalPoint: ImageProxyFocalPoint }
   | { kind: "crop"; x: number; y: number; width: number; height: number };
 
 export function readImageProxySecret(): string | null {
@@ -63,6 +89,22 @@ export function readImageProxySecret(): string | null {
 
 function roundFraction(value: number): number {
   return Math.round(value * 1_000_000) / 1_000_000;
+}
+
+/*
+  Ratios and focal points round to four places: far finer than a pixel,
+  and coarse enough that a re-measured row or a re-picked point that lands
+  in the same place signs the same URL (and hits the same CDN entry).
+*/
+function roundToStep(value: number): number {
+  return Math.round(value * 10_000) / 10_000;
+}
+
+function roundFocalPoint(point: ImageProxyFocalPoint): [number, number] {
+  return [
+    Math.min(Math.max(roundToStep(point.x), 0), 1),
+    Math.min(Math.max(roundToStep(point.y), 0), 1),
+  ];
 }
 
 /*
@@ -80,7 +122,17 @@ export function buildImageProxyParams({
 }): ImageProxyParams {
   const outputWidth = Math.min(Math.max(Math.round(width), 1), MAX_PROXY_WIDTH);
   if (transform.kind === "preset") {
-    return { v: 1, s: sourceUrl, p: transform.preset, w: outputWidth };
+    return {
+      v: 1,
+      s: sourceUrl,
+      p: transform.preset,
+      ...(transform.focalPoint === undefined ? {} : { f: roundFocalPoint(transform.focalPoint) }),
+      w: outputWidth,
+    };
+  }
+  if (transform.kind === "ratio") {
+    const ratio = Math.min(Math.max(roundToStep(transform.ratio), MIN_PROXY_RATIO), MAX_PROXY_RATIO);
+    return { v: 1, s: sourceUrl, r: ratio, f: roundFocalPoint(transform.focalPoint), w: outputWidth };
   }
   return {
     v: 1,
@@ -148,8 +200,14 @@ export function verifyImageProxySegments({
 }
 
 export function getImageProxyTransform(params: ImageProxyParams): ImageProxyTransform {
+  const focalPoint = params.f === undefined ? undefined : { x: params.f[0], y: params.f[1] };
   if (params.p !== undefined) {
-    return { kind: "preset", preset: params.p };
+    return focalPoint === undefined
+      ? { kind: "preset", preset: params.p }
+      : { kind: "preset", preset: params.p, focalPoint };
+  }
+  if (params.r !== undefined && focalPoint !== undefined) {
+    return { kind: "ratio", ratio: params.r, focalPoint };
   }
   const [x, y, width, height] = params.c ?? [0, 0, 1, 1];
   return { kind: "crop", x, y, width, height };

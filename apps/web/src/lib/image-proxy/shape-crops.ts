@@ -14,8 +14,10 @@ import { PRODUCTION_SITE_ORIGIN } from "../site-origin";
   decides which images need one). Before an email leaves Flock as HTML (the
   export dialog, a test send, the MCP export), every shaped image without a
   crop of its own is pointed at a signed /i/ proxy URL for its shape's
-  preset, e.g. the centred square for a circle. An image with a fixed
-  `aspect` (a grid or mosaic tile) takes the same path to its own preset.
+  preset, e.g. the square for a circle, placed around the image's focal
+  point (or the upward-biased default). An image with a fixed `aspect` (a
+  grid or mosaic tile) takes the same path to its own preset, and a
+  fill-row image to the ratio the editor measured for its row.
   The proxy works the crop out from the image itself, so nothing here needs
   the image's size.
 
@@ -95,14 +97,14 @@ export async function applyShapeCropsForDelivery({
       }
     }),
   );
-  return applyShapeCrops(document, ({ src, preset, displayWidth }) => {
+  return applyShapeCrops(document, ({ src, preset, ratio, focalPoint, displayWidth }) => {
     const sourceUrl = storedCopies.get(src) ?? src;
     if (!getIsAllowedProxySource({ sourceUrl, convexUrl })) {
       return null;
     }
     const params = buildImageProxyParams({
       sourceUrl,
-      transform: { kind: "preset", preset },
+      transform: preset === null ? { kind: "ratio", ratio, focalPoint } : { kind: "preset", preset, focalPoint },
       width: resolveOutputWidth(displayWidth),
     });
     return signImageProxyUrl({ params, origin, secret });
