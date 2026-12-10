@@ -6,6 +6,7 @@ import type { Id } from "@convex/_generated/dataModel";
 import type { Operation } from "@flock/email-sdk";
 import { toast } from "@/components/ui/toast";
 import { peekEditorStore, type EditorStoreApi } from "@/lib/editor-store";
+import { useBrandLogo } from "./brand-kit/useBrandLogo";
 import {
   clearContent,
   createClearContentBatchId,
@@ -21,7 +22,8 @@ import {
   "Clear content": one click that turns ONE draft into a skeleton you can
   write again. Every heading, paragraph, button, link, code snippet and image
   becomes placeholder content, while the layout, the theme and the brand logo
-  stay exactly where they are. clear-content-client.ts holds the plan and the
+  stay exactly where they are. A logo slot ends on the canvas brand's logo
+  (useBrandLogo) when the brand kit has one. clear-content-client.ts holds the plan and the
   dispatch; this hook aims it at a draft and owns the toast.
 
   WHERE IT LIVES: in each draft's action menu (DraftActionsMenu: the title
@@ -88,6 +90,7 @@ function waitForRender(): Promise<void> {
 
 export function useClearDraftContent() {
   const convexClient = useConvex();
+  const brandLogo = useBrandLogo();
 
   async function undoClear({
     documentId,
@@ -151,7 +154,11 @@ export function useClearDraftContent() {
       await waitForRender();
     }
     const state = store.getState();
-    const outcome = clearContent({ store: state, batchId: createClearContentBatchId() });
+    const outcome = clearContent({
+      store: state,
+      batchId: createClearContentBatchId(),
+      brandLogo,
+    });
     if (outcome.kind === "nothing-to-clear") {
       toast.info(CLEAR_CONTENT_NOTHING_MESSAGE);
       return;

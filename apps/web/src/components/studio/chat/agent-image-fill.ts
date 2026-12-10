@@ -123,7 +123,13 @@ export function buildAgentImagePool({
   };
 }
 
-function isLogoSlot(image: ImageBlock): boolean {
+/*
+  Is this image the email's logo? Marked role "logo", or alt-texted
+  "<Brand> logo" the way every header template and the starter email write
+  it without the marker. Shared with Clear content (clear-content-client),
+  so a clear and an agent fill agree on which image is the logo.
+*/
+export function isLogoSlot(image: ImageBlock): boolean {
   return image.properties.role === "logo" || /\blogo$/i.test(image.properties.alt.trim());
 }
 
