@@ -7,7 +7,7 @@ import {
 } from "@flock/email-sdk";
 import type { ConvexReactClient } from "convex/react";
 import { getFunctionName, type FunctionReference } from "convex/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Id } from "@convex/_generated/dataModel";
 import {
   acquireEditorStore,
@@ -19,6 +19,14 @@ import {
   setActiveEditorStore,
   useEditorStore,
 } from "./editor-store";
+import { ROLLED_BACK_TOAST } from "./rolled-back-save";
+
+const { captureException, toastError } = vi.hoisted(() => ({
+  captureException: vi.fn(),
+  toastError: vi.fn(),
+}));
+vi.mock("posthog-js", () => ({ default: { captureException } }));
+vi.mock("@/components/ui/toast", () => ({ toast: { error: toastError } }));
 
 /*
   Drafts v2 — the per-document store factory. These tests pin the structural
@@ -449,7 +457,63 @@ describe("dispatchBatch: one save for a bulk edit", () => {
 
     expect(store.getState().doc).toEqual(original);
     expect(store.getState().pendingOps).toHaveLength(0);
-    expect(store.getState().notice).toContain("gone");
+    /*
+      A plain toast for the person; the server's text goes to telemetry only.
+    */
+    expect(store.getState().notice).toBeNull();
+    expect(toastError).toHaveBeenLastCalledWith(ROLLED_BACK_TOAST.groupTitle, {
+      description: ROLLED_BACK_TOAST.groupDescription,
+    });
+    expect(JSON.stringify(toastError.mock.lastCall)).not.toContain("gone");
+    expect(captureException).toHaveBeenLastCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ source: "editor_save_rolled_back", reason: "rejected", error_message: "gone" }),
+    );
+  });
+
+  it("shows a plain toast, not the schema dump, when the server rejects one edit", async () => {
+    const original = createSampleDocument();
+    const { store, inFlight } = createConnectedStore(original);
+    const image = Object.values(original).find((block) => block.type === "image");
+    expect(image).toBeDefined();
+    store.getState().dispatch({
+      name: "updateBlockProperties",
+      blockId: image!.id,
+      properties: { alt: "A changed alt" },
+    }, {
+      /*
+        Agent provenance skips gesture coalescing, so the op is sent at once.
+      */
+      caller: "tool",
+      author: "agent",
+      authorId: "chat_rollback",
+      batchId: "batch_rollback",
+      threadId: "chat_rollback",
+    });
+    expect(inFlight).toHaveLength(1);
+
+    const schemaDump = `Block "${image!.id}" would not conform to its schema after this operation: properties: Unrecognized key: "shapeCorners"`;
+    inFlight[0]!.resolve({
+      isOk: false,
+      failedOperationIndex: 0,
+      errors: [{ code: "schema_violation", message: schemaDump }],
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(store.getState().doc).toEqual(original);
+    expect(store.getState().notice).toBeNull();
+    expect(toastError).toHaveBeenLastCalledWith(ROLLED_BACK_TOAST.title, {
+      description: ROLLED_BACK_TOAST.description,
+    });
+    expect(captureException).toHaveBeenLastCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        reason: "rejected",
+        op_names: ["updateBlockProperties"],
+        error_message: schemaDump,
+      }),
+    );
   });
 
   it("changes nothing and sends nothing when one op in the batch cannot apply", () => {
