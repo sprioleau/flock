@@ -1,10 +1,16 @@
 import {
   applyOperations,
   buildClearContentOperations,
+  isBrandLogoBlock,
+  ROOT_BLOCK_ID,
+  type BlockId,
   type EmailDocument,
   type Operation,
 } from "@flock/email-sdk";
 import type { DispatchBatchOptions } from "@/lib/editor-store";
+import { isSampleImageSrc } from "./add-blocks/preview-image-fill";
+import type { BrandLogoSource } from "./block-defaults";
+import { isLogoSlot } from "./chat/agent-image-fill";
 
 /*
   The client half of "clear the content", as plain functions.
@@ -116,6 +122,104 @@ export type ClearContentOutcome =
 */
 
 /*
+  ---------------------------------------------------------------------------
+  The logo: the brand's own, never a grey box
+  ---------------------------------------------------------------------------
+*/
+
+/*
+  The SDK keeps only images marked `role: "logo"` (isBrandLogoBlock). But
+  every header the agent or the gallery builds (sections/templates/header*),
+  and the starter email, write their logo WITHOUT that marker: an image
+  alt-texted "<Brand> logo". The SDK plan treats that as a photo and swaps
+  it for the 600 x 400 placeholder, which is how an Allbirds draft lost its
+  logo to a grey box on Clear content while the brand kit held the real one.
+
+  With a brand logo (useBrandLogo, the same source the Logo preset, the
+  section gallery and the agent fill use), every logo slot (isLogoSlot, the
+  agent fill's rule) ends the clear showing it:
+    - a marked logo with a real picture is left exactly as it is (the SDK
+      already skips it);
+    - a marked logo still on a sample (placehold.co or blank) takes the
+      brand logo;
+    - an unmarked logo takes the brand logo AND the `role: "logo"` marker,
+      so the next clear, brand propagation and the agents' reviewable-content
+      check all recognise it as the logo from now on.
+  Without a brand logo nothing changes: the SDK plan is used as it is.
+
+  Other images stay placeholders: a clear strips the pictures on purpose,
+  and no brand asset says which product shot belongs in which slot.
+*/
+function getBlockReadingOrder(document: EmailDocument): Map<BlockId, number> {
+  const order = new Map<BlockId, number>();
+  const walk = (blockId: BlockId): void => {
+    const block = document[blockId];
+    if (block === undefined || order.has(blockId)) {
+      return;
+    }
+    order.set(blockId, order.size);
+    for (const childId of block.childrenIds as BlockId[]) {
+      walk(childId);
+    }
+  };
+  walk(ROOT_BLOCK_ID);
+  return order;
+}
+
+/*
+  The clear's whole plan: the SDK's, with logo slots pointed at the brand
+  logo. Pure. Still in reading order, and still empty on a second run.
+*/
+export function buildClearContentPlan({
+  doc,
+  brandLogo,
+}: {
+  doc: EmailDocument;
+  brandLogo: BrandLogoSource | null;
+}): Operation[] {
+  const operations = buildClearContentOperations(doc);
+  if (brandLogo === null) {
+    return operations;
+  }
+  const logoOperations = new Map<BlockId, Operation>();
+  const order = getBlockReadingOrder(doc);
+  for (const blockId of order.keys()) {
+    const block = doc[blockId];
+    if (block === undefined || block.type !== "image" || !isLogoSlot(block)) {
+      continue;
+    }
+    if (isBrandLogoBlock(block) && !isSampleImageSrc(block.properties.src)) {
+      continue;
+    }
+    const isCurrent =
+      isBrandLogoBlock(block) &&
+      block.properties.src === brandLogo.src &&
+      block.properties.alt === brandLogo.alt;
+    if (isCurrent) {
+      continue;
+    }
+    logoOperations.set(blockId, {
+      name: "updateBlockProperties",
+      blockId,
+      properties: { src: brandLogo.src, alt: brandLogo.alt, role: "logo" },
+    });
+  }
+  if (logoOperations.size === 0) {
+    return operations;
+  }
+  const planned = operations.filter(
+    (operation) => !("blockId" in operation && logoOperations.has(operation.blockId as BlockId)),
+  );
+  planned.push(...logoOperations.values());
+  const indexOf = (operation: Operation): number =>
+    "blockId" in operation ? (order.get(operation.blockId as BlockId) ?? -1) : -1;
+  return planned
+    .map((operation, position) => ({ operation, position }))
+    .sort((a, b) => indexOf(a.operation) - indexOf(b.operation) || a.position - b.position)
+    .map(({ operation }) => operation);
+}
+
+/*
   Batch id prefix, so a clear is recognizable in the op log's provenance.
 */
 export const CLEAR_CONTENT_BATCH_PREFIX = "clear-content";
@@ -130,6 +234,11 @@ export interface ClearContentInput {
     Groups every op of this clear. Generate with createClearContentBatchId.
   */
   batchId: string;
+  /*
+    The canvas brand's logo (useBrandLogo), or null when there is none: logo
+    slots then fall back to the SDK's own rule (see buildClearContentPlan).
+  */
+  brandLogo?: BrandLogoSource | null;
 }
 
 /*
@@ -151,8 +260,12 @@ export interface ClearContentInput {
   the same pure apply engine just accepted it — but the batch id means even
   that case stays revertable as one unit.)
 */
-export function clearContent({ store, batchId }: ClearContentInput): ClearContentOutcome {
-  const operations = buildClearContentOperations(store.doc);
+export function clearContent({
+  store,
+  batchId,
+  brandLogo = null,
+}: ClearContentInput): ClearContentOutcome {
+  const operations = buildClearContentPlan({ doc: store.doc, brandLogo });
   if (operations.length === 0) {
     return { kind: "nothing-to-clear" };
   }

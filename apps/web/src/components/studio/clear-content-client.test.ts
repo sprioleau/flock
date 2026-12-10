@@ -3,14 +3,19 @@ import {
   applyOperations,
   buildClearContentOperations,
   checkDocumentIntegrity,
+  CLEARED_IMAGE_ALT,
+  CLEARED_IMAGE_SRC,
   createSampleDocument,
+  createStarterDocument,
   ROOT_BLOCK_ID,
   type EmailDocument,
+  type ImageBlock,
   type Operation,
 } from "@flock/email-sdk";
 import { describe, expect, it } from "vitest";
 import type { DispatchBatchOptions } from "@/lib/editor-store";
 import {
+  buildClearContentPlan,
   clearContent,
   createClearContentBatchId,
   CLEAR_CONTENT_BATCH_PREFIX,
@@ -249,5 +254,144 @@ describe("clearContent", () => {
     ]) {
       expect(userFacingText).not.toContain(internalName);
     }
+  });
+});
+
+/*
+  Owner report (production, Allbirds): Clear content on a draft whose header
+  showed the brand's logo put a "600 x 400" grey box there instead. Header
+  templates and the starter email write the logo WITHOUT `role: "logo"`
+  (alt "<Brand> logo" only), so the SDK's plan treated it as a photo.
+*/
+describe("Clear content and the brand logo", () => {
+  const BRAND_LOGO = { src: "https://cdn.example.com/allbirds-logo.png", alt: "Allbirds logo" };
+  const LOGO_ID = "img_lg01";
+
+  /*
+    The starter email: its header logo is unmarked, like every header the
+    agent or the gallery builds.
+  */
+  function createDraftWithHeaderLogo(
+    logo: Partial<ImageBlock["properties"]> = {},
+  ): EmailDocument {
+    const doc = createStarterDocument();
+    const block = doc[LOGO_ID];
+    if (block?.type !== "image") {
+      throw new Error("the starter email should open on a header logo");
+    }
+    doc[LOGO_ID] = {
+      ...block,
+      properties: {
+        ...block.properties,
+        src: "https://cdn.example.com/allbirds-logo-from-the-agent.png",
+        alt: "Allbirds logo",
+        ...logo,
+      },
+    };
+    return doc;
+  }
+
+  function getImage(doc: EmailDocument, blockId: string): ImageBlock {
+    const block = doc[blockId];
+    if (block?.type !== "image") {
+      throw new Error(`${blockId} is not an image`);
+    }
+    return block;
+  }
+
+  function getOtherImageIds(doc: EmailDocument): string[] {
+    return Object.values(doc)
+      .filter((block) => block.type === "image" && block.id !== LOGO_ID)
+      .map((block) => block.id);
+  }
+
+  it("puts the brand kit's logo in an unmarked header logo and marks it as the logo", () => {
+    const { store } = createStoreStub(createDraftWithHeaderLogo());
+    clearContent({ store, batchId: "clear-content:test", brandLogo: BRAND_LOGO });
+
+    expect(getImage(store.doc, LOGO_ID).properties).toMatchObject({
+      src: BRAND_LOGO.src,
+      alt: BRAND_LOGO.alt,
+      role: "logo",
+      width: 140,
+      align: "left",
+    });
+    expect(checkDocumentIntegrity(store.doc).isValid).toBe(true);
+  });
+
+  it("puts the brand kit's logo in a marked logo that is still a sample", () => {
+    const { store } = createStoreStub(
+      createDraftWithHeaderLogo({ src: "https://placehold.co/280x80.png", role: "logo" }),
+    );
+    clearContent({ store, batchId: "clear-content:test", brandLogo: BRAND_LOGO });
+    expect(getImage(store.doc, LOGO_ID).properties).toMatchObject({
+      src: BRAND_LOGO.src,
+      alt: BRAND_LOGO.alt,
+      role: "logo",
+    });
+  });
+
+  it("leaves a marked logo that already shows a real picture exactly as it is", () => {
+    const original = createDraftWithHeaderLogo({ role: "logo" });
+    const { store, dispatched } = createStoreStub(original);
+    clearContent({ store, batchId: "clear-content:test", brandLogo: BRAND_LOGO });
+    expect(store.doc[LOGO_ID]).toEqual(original[LOGO_ID]);
+    expect(dispatched.some((entry) => "blockId" in entry.operation && entry.operation.blockId === LOGO_ID)).toBe(false);
+  });
+
+  it("still turns every other image into a placeholder", () => {
+    const { store } = createStoreStub(createDraftWithHeaderLogo());
+    clearContent({ store, batchId: "clear-content:test", brandLogo: BRAND_LOGO });
+    const otherImageIds = getOtherImageIds(store.doc);
+    expect(otherImageIds.length).toBeGreaterThan(0);
+    for (const blockId of otherImageIds) {
+      expect(getImage(store.doc, blockId).properties).toMatchObject({
+        src: CLEARED_IMAGE_SRC,
+        alt: CLEARED_IMAGE_ALT,
+      });
+    }
+  });
+
+  it("keeps today's behaviour when the brand kit has no logo", () => {
+    const doc = createDraftWithHeaderLogo();
+    expect(buildClearContentPlan({ doc, brandLogo: null })).toEqual(buildClearContentOperations(doc));
+    const { store } = createStoreStub(doc);
+    clearContent({ store, batchId: "clear-content:test", brandLogo: null });
+    expect(getImage(store.doc, LOGO_ID).properties).toMatchObject({
+      src: CLEARED_IMAGE_SRC,
+      alt: CLEARED_IMAGE_ALT,
+    });
+  });
+
+  it("keeps the plan in reading order, the logo first", () => {
+    const doc = createDraftWithHeaderLogo();
+    const plan = buildClearContentPlan({ doc, brandLogo: BRAND_LOGO });
+    const sdkPlan = buildClearContentOperations(doc);
+    expect(plan.length).toBe(sdkPlan.length);
+    expect(plan[0]).toEqual({
+      name: "updateBlockProperties",
+      blockId: LOGO_ID,
+      properties: { src: BRAND_LOGO.src, alt: BRAND_LOGO.alt, role: "logo" },
+    });
+    expect(plan.slice(1)).toEqual(sdkPlan.filter((operation) => !("blockId" in operation && operation.blockId === LOGO_ID)));
+  });
+
+  it("has nothing left to clear the second time", () => {
+    const { store } = createStoreStub(createDraftWithHeaderLogo());
+    clearContent({ store, batchId: "clear-content:first", brandLogo: BRAND_LOGO });
+    expect(clearContent({ store, batchId: "clear-content:second", brandLogo: BRAND_LOGO })).toEqual({
+      kind: "nothing-to-clear",
+    });
+  });
+
+  it("Undo puts the original logo back, marker and all", () => {
+    const original = createDraftWithHeaderLogo();
+    const { store } = createStoreStub(original);
+    const outcome = clearContent({ store, batchId: "clear-content:test", brandLogo: BRAND_LOGO });
+    if (outcome.kind !== "cleared") {
+      throw new Error(`expected a clear, got ${outcome.kind}`);
+    }
+    const restored = applyOperations(store.doc, outcome.inverseOps);
+    expect(restored.isOk && restored.doc).toEqual(original);
   });
 });
