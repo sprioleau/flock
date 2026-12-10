@@ -526,18 +526,33 @@ const PERSONA_MARKDOWN_COMPONENTS: Components = {
     </a>
   ),
   code: ({ children, ...props }) => (
-    <code {...props} className="rounded bg-background/60 px-0.5">
+    <code {...props} className="rounded bg-background/60 px-1 text-[0.9em]">
       {children}
     </code>
   ),
-  p: ({ children }) => <p className="text-xs leading-relaxed text-muted-foreground">{children}</p>,
-  ul: ({ children }) => <ul className="ml-4 list-disc space-y-0.5 text-xs text-muted-foreground">{children}</ul>,
-  ol: ({ children }) => <ol className="ml-4 list-decimal space-y-0.5 text-xs text-muted-foreground">{children}</ol>,
+  h1: ({ children }) => <p className={PERSONA_PROSE_HEADING_CLASS_NAME}>{children}</p>,
+  h2: ({ children }) => <p className={PERSONA_PROSE_HEADING_CLASS_NAME}>{children}</p>,
+  h3: ({ children }) => <p className={PERSONA_PROSE_HEADING_CLASS_NAME}>{children}</p>,
+  h4: ({ children }) => <p className={PERSONA_PROSE_HEADING_CLASS_NAME}>{children}</p>,
+  ul: ({ children }) => <ul className="list-disc space-y-1.5 pl-5 marker:text-muted-foreground">{children}</ul>,
+  ol: ({ children }) => <ol className="list-decimal space-y-1.5 pl-5 marker:text-muted-foreground">{children}</ol>,
+  li: ({ children }) => <li className="pl-1">{children}</li>,
 };
+
+/*
+  Agent settings reading typography (owner: the instructions read too small
+  and cramped). Scoped to this panel, nothing else renders persona markdown:
+  14px body at a 1.6 line height, 8px between paragraphs and lists, 6px
+  between list items, lists indented 20px, and section headings with 20px
+  above and 8px below.
+*/
+export const PERSONA_PROSE_CLASS_NAME =
+  "space-y-2 text-sm leading-[1.6] text-foreground/80";
+const PERSONA_PROSE_HEADING_CLASS_NAME = "mt-5 mb-2 text-sm font-semibold text-foreground first:mt-0";
 
 export function PersonaMarkdown({ text }: { text: string }) {
   return (
-    <div className="space-y-1.5">
+    <div className={PERSONA_PROSE_CLASS_NAME} data-testid="persona-prose">
       <Markdown remarkPlugins={[remarkGfm]} components={PERSONA_MARKDOWN_COMPONENTS}>
         {text}
       </Markdown>
@@ -562,7 +577,7 @@ export function PersonaDefinitionView({
     */
     return (
       <div
-        className="rounded-md bg-muted/50 p-2"
+        className="rounded-md bg-muted/50 p-4"
         tabIndex={0}
         role="region"
         aria-label={`${persona.name} definition`}
@@ -573,37 +588,28 @@ export function PersonaDefinitionView({
   }
   return (
     <div
-      className="space-y-2 rounded-md bg-muted/50 p-2.5"
+      className="space-y-3 rounded-md bg-muted/50 p-4"
       tabIndex={0}
       role="region"
       aria-label={`${persona.name} definition`}
     >
-      {model.intro.length > 0 && (
-        <div>
-          <PersonaMarkdown text={model.intro} />
-        </div>
-      )}
+      {model.intro.length > 0 && <PersonaMarkdown text={model.intro} />}
       {model.description !== null && model.description.length > 0 && (
-        <div>
-          <PersonaMarkdown text={model.description} />
-        </div>
+        <PersonaMarkdown text={model.description} />
       )}
       {model.sections.map((section) => (
-        <div key={section.heading}>
-          <p className="text-xs font-medium text-foreground">{section.heading}</p>
-          <div className="mt-0.5">
-            <PersonaMarkdown text={section.content} />
-          </div>
-        </div>
+        <section key={section.heading} className="pt-2">
+          <h4 className={PERSONA_PROSE_HEADING_CLASS_NAME}>{section.heading}</h4>
+          <PersonaMarkdown text={section.content} />
+        </section>
       ))}
-      <p className="text-xs text-muted-foreground">
+      <p className="pt-2 text-xs text-muted-foreground">
         {getEagernessLabel(persona.cooldownSeconds)} reviewer.{" "}
         {formatCheckFrequency(persona.cooldownSeconds)}.
       </p>
     </div>
   );
 }
-
 
 /*
   Eagerness ⟷ cooldown mapping. The user-facing control is an EAGERNESS

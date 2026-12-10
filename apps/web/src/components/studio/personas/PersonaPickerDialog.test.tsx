@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
   PERSONA_DETAIL_SCROLL_REGION_CLASS_NAME,
+  PERSONA_PROSE_CLASS_NAME,
   PersonaDefinitionView,
   PersonaMarkdown,
   PersonaRow,
@@ -63,7 +64,7 @@ describe("agent picker list", () => {
     expect(markup).toContain("<strong>Bold</strong>");
     expect(markup).toContain('href="https://example.com"');
     expect(markup).toContain("<ul");
-    expect(markup).toContain("<li>one</li>");
+    expect(markup).toMatch(/<li[^>]*>one<\/li>/);
     expect(markup).not.toContain("<script>");
   });
 
@@ -81,5 +82,30 @@ describe("agent picker list", () => {
     expect(markup).toContain('aria-label="Accessibility checker definition"');
     expect(markup).toContain("You look for accessibility issues.");
     expect(markup).not.toContain("overflow-y-auto");
+  });
+
+  it("reads the instructions at a comfortable size: 14px, 1.6 line height, spaced lists and headings", () => {
+    expect(PERSONA_PROSE_CLASS_NAME).toContain("text-sm");
+    expect(PERSONA_PROSE_CLASS_NAME).toContain("leading-[1.6]");
+    expect(PERSONA_PROSE_CLASS_NAME).toContain("space-y-2");
+
+    const markdown = [
+      "You look for accessibility issues.",
+      "",
+      "What you watch for:",
+      "- Missing alt text",
+      "- Low contrast",
+    ].join("\n");
+    const markup = renderToStaticMarkup(
+      <PersonaDefinitionView
+        persona={{ ...PERSONA, personaMarkdown: markdown }}
+        model={parsePersonaMarkdownToForm(markdown)}
+      />,
+    );
+
+    expect(markup).toContain(PERSONA_PROSE_CLASS_NAME);
+    expect(markup).not.toContain('class="text-xs leading-relaxed');
+    expect(markup).toMatch(/<h4 class="[^"]*font-semibold[^"]*">What you watch for<\/h4>/);
+    expect(markup).toMatch(/<ul class="[^"]*space-y-1\.5[^"]*pl-5/);
   });
 });
