@@ -223,6 +223,7 @@ export {
   getShapeCropAspect,
 } from "./render/shape-crop";
 export { estimateFillRowRatios, withEstimatedFillRowRatios } from "./render/estimate-fill-row";
+export { getImageAvailableWidth } from "./render/image-layout";
 export {
   DEFAULT_FOCAL_POINT,
   getFocalCropRect,
