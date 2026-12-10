@@ -6,6 +6,7 @@ import {
   getContrastRatio,
   getEmailDesignDocValidationErrors,
   getImageStyleDocValidationErrors,
+  listExtraBrandLogoVariants,
   MOCK_BRAND_KIT,
   type BrandKit,
 } from "./brand-kit";
@@ -164,6 +165,7 @@ describe("buildSaveBrandKitPayload", () => {
     const payload = buildSaveBrandKitPayload(kit);
     expect("logoUrl" in payload).toBe(false);
     expect("faviconUrl" in payload).toBe(false);
+    expect("logoVariants" in payload).toBe(false);
     expect("sourceUrl" in payload).toBe(false);
     expect("sourceImages" in payload).toBe(false);
     expect("sourceScreenshot" in payload).toBe(false);
@@ -191,6 +193,10 @@ describe("buildSaveBrandKitPayload", () => {
       fonts: MOCK_BRAND_KIT.fonts,
       logoUrl: "https://acme.example/logo.png",
       faviconUrl: "https://acme.example/favicon.png",
+      logoVariants: [
+        { url: "https://acme.example/logo.png", kind: "primary", source: "header" },
+        { url: "https://acme.example/logo-white.png", kind: "inverse", background: "dark", source: "footer" },
+      ],
       colors: [
         { id: "color-111111", hex: "#111111", name: "Ink", category: "primary", orderIndex: 0, origin: "agent" },
       ],
@@ -203,6 +209,7 @@ describe("buildSaveBrandKitPayload", () => {
     expect("sourceScreenshot" in payload).toBe(false);
     expect(payload.logoUrl).toBe("https://acme.example/logo.png");
     expect(payload.faviconUrl).toBe("https://acme.example/favicon.png");
+    expect(payload.logoVariants).toEqual(kit.logoVariants);
     expect(payload.colors).toEqual(kit.colors);
     expect(payload.fonts).toBe(kit.fonts);
     expect(payload.variations).toBe(kit.variations);
@@ -291,5 +298,28 @@ describe("image style document validation", () => {
       imageStyleDoc: { markdown: "   ", origin: "agent" },
     });
     expect(errors).toContain("Image style guidance must not be empty.");
+  });
+});
+
+describe("listExtraBrandLogoVariants", () => {
+  it("leaves out the primary the Logo card already shows", () => {
+    expect(
+      listExtraBrandLogoVariants({
+        /*
+          Confirmed: the logo now has a durable URL, the primary variant still
+          carries the scraped one.
+        */
+        logoUrl: "https://storage.example/logo",
+        logoVariants: [
+          { url: "https://acme.example/logo.svg", kind: "primary" },
+          { url: "https://acme.example/logo-white.svg", kind: "inverse", background: "dark" },
+          { url: "https://acme.example/apple-touch-icon.png", kind: "mark" },
+        ],
+      }).map((variant) => variant.kind),
+    ).toEqual(["inverse", "mark"]);
+  });
+
+  it("is empty for a kit with no variants", () => {
+    expect(listExtraBrandLogoVariants({ logoUrl: "https://acme.example/logo.svg" })).toEqual([]);
   });
 });

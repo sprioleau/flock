@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AssetProbeMethod, AssetProbeResult } from "./fetch-page";
-import { isImageUrlRenderable, pickFirstRenderableImageUrl } from "./verify-image-url";
+import {
+  isImageUrlRenderable,
+  keepRenderableLogoVariants,
+  pickFirstRenderableImageUrl,
+} from "./verify-image-url";
 
 /*
   Build a stub probe from per-method canned results (call log included).
@@ -131,5 +135,70 @@ describe("pickFirstRenderableImageUrl", () => {
       pickFirstRenderableImageUrl({ candidateUrls: [null, undefined], probe }),
     ).resolves.toBeNull();
     expect(calls).toEqual([]);
+  });
+});
+
+describe("keepRenderableLogoVariants", () => {
+  const DEAD_URL = "https://cdn.example.com/dead.png";
+  /*
+    Every URL renders except DEAD_URL.
+  */
+  const probe = vi.fn(async ({ url }: { url: string; method: AssetProbeMethod }) =>
+    url === DEAD_URL ? timeoutFailure : ok("image/png"),
+  );
+  const SVG_PRIMARY = "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=";
+
+  it("keeps every variant that renders, primary first", async () => {
+    await expect(
+      keepRenderableLogoVariants({
+        logoUrl: SVG_PRIMARY,
+        variants: [
+          { url: SVG_PRIMARY, kind: "primary", background: "light", source: "header" },
+          { url: DEAD_URL, kind: "inverse", background: "dark", source: "footer" },
+          { url: "https://cdn.example.com/icon.png", kind: "mark", source: "icon" },
+        ],
+        probe,
+      }),
+    ).resolves.toEqual([
+      { url: SVG_PRIMARY, kind: "primary", background: "light", source: "header" },
+      { url: "https://cdn.example.com/icon.png", kind: "mark", source: "icon" },
+    ]);
+  });
+
+  it("follows the verified logo when the scraped primary was dead", async () => {
+    await expect(
+      keepRenderableLogoVariants({
+        logoUrl: "https://cdn.example.com/model-pick.png",
+        variants: [
+          { url: DEAD_URL, kind: "primary", source: "json-ld" },
+          { url: "https://cdn.example.com/model-pick.png", kind: "wordmark", source: "header" },
+          { url: "https://cdn.example.com/icon.png", kind: "mark", source: "icon" },
+        ],
+        probe,
+      }),
+    ).resolves.toEqual([
+      { url: "https://cdn.example.com/model-pick.png", kind: "primary", source: "header" },
+      { url: "https://cdn.example.com/icon.png", kind: "mark", source: "icon" },
+    ]);
+  });
+
+  it("adds the verified logo as primary when no variant matched it", async () => {
+    await expect(
+      keepRenderableLogoVariants({
+        logoUrl: "https://cdn.example.com/model-pick.png",
+        variants: [],
+        probe,
+      }),
+    ).resolves.toEqual([{ url: "https://cdn.example.com/model-pick.png", kind: "primary" }]);
+  });
+
+  it("drops the primary label when there is no logo at all", async () => {
+    await expect(
+      keepRenderableLogoVariants({
+        logoUrl: null,
+        variants: [{ url: DEAD_URL, kind: "primary", source: "header" }],
+        probe,
+      }),
+    ).resolves.toEqual([]);
   });
 });

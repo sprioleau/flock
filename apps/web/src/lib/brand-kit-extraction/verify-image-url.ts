@@ -19,6 +19,7 @@
     timeout, so a slow asset host can't stall generation.
 */
 
+import type { BrandLogoVariant } from "@/lib/brand-kit";
 import {
   probeAssetUrl,
   type AssetProbeMethod,
@@ -105,4 +106,63 @@ export async function pickFirstRenderableImageUrl({
     }
   }
   return null;
+}
+
+/*
+  The logo variants that verifiably render, with the kit's FINAL (already
+  verified) `logoUrl` as the one primary. Same "suggest it or drop it" rule
+  as the single logo: a dead variant URL is dropped, never a broken tile.
+
+  - The scraped primary survives only when it IS the final logo — it was
+    probed already, so it is not probed again.
+  - When the final logo came from the fallback (the scraped primary was
+    dead), a variant with that URL is promoted to primary; with none, a bare
+    primary entry is added so the list always leads with the kit's logo.
+  - With no final logo there is no primary at all.
+*/
+export async function keepRenderableLogoVariants({
+  logoUrl,
+  variants,
+  probe = defaultImageProbe,
+}: {
+  /*
+    A promise is accepted so the variant probes run alongside the primary's
+    own verification instead of after it.
+  */
+  logoUrl: string | null | Promise<string | null>;
+  variants: BrandLogoVariant[];
+  probe?: ImageProbe;
+}): Promise<BrandLogoVariant[]> {
+  const candidates = variants.filter((variant) => variant.kind !== "primary");
+  const [renderable, finalLogoUrl] = await Promise.all([
+    Promise.all(candidates.map((variant) => isImageUrlRenderable({ url: variant.url, probe }))),
+    logoUrl,
+  ]);
+  return withPrimaryFirst({
+    logoUrl: finalLogoUrl,
+    variants,
+    kept: candidates.filter((variant, index) => renderable[index] && variant.url !== finalLogoUrl),
+  });
+}
+
+function withPrimaryFirst({
+  logoUrl,
+  variants,
+  kept,
+}: {
+  logoUrl: string | null;
+  variants: BrandLogoVariant[];
+  kept: BrandLogoVariant[];
+}): BrandLogoVariant[] {
+  if (logoUrl === null) {
+    return kept;
+  }
+  const primaryEvidence = variants.find((variant) => variant.url === logoUrl);
+  const primary: BrandLogoVariant = {
+    url: logoUrl,
+    kind: "primary",
+    ...(primaryEvidence?.background === undefined ? {} : { background: primaryEvidence.background }),
+    ...(primaryEvidence?.source === undefined ? {} : { source: primaryEvidence.source }),
+  };
+  return [primary, ...kept];
 }

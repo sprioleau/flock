@@ -523,6 +523,41 @@ describe("generateBrandKit asset verification", () => {
   });
 });
 
+describe("generateBrandKit logo variants", () => {
+  const HEADER_LOGO_URL = "https://acme.test/brand/logo.png";
+  const WHITE_LOGO_URL = "https://acme.test/brand/logo-white.png";
+  const VARIANT_HTML = FIXTURE_HTML.replace(
+    "</head>",
+    `</head><body><header><a href="/"><img src="${HEADER_LOGO_URL}" alt="Acme logo" /></a></header>` +
+      `<footer class="footer footer--dark"><a href="/"><img src="${WHITE_LOGO_URL}" alt="Acme" /></a></footer>`,
+  );
+
+  it("ships every variant that renders, with the verified logo first", async () => {
+    fetchPageMock.mockResolvedValue({ isOk: true, html: VARIANT_HTML, finalUrl: FINAL_URL });
+    /*
+      The apple-touch-icon is dead, so only the two masthead/footer logos ship.
+    */
+    stubProbes([HEADER_LOGO_URL, WHITE_LOGO_URL, SOCIAL_CARD_URL]);
+    const result = await generateBrandKit({ url: "acme.test" });
+    expect(result.isOk).toBe(true);
+    if (!result.isOk) return;
+    expect(result.brandKit.logoUrl).toBe(HEADER_LOGO_URL);
+    expect(result.brandKit.logoVariants).toEqual([
+      { url: HEADER_LOGO_URL, kind: "primary", source: "header" },
+      { url: WHITE_LOGO_URL, kind: "inverse", background: "dark", source: "footer" },
+    ]);
+  });
+
+  it("omits the field when the logo is the only variant", async () => {
+    stubProbes([LOGO_URL, SOCIAL_CARD_URL]);
+    const result = await generateBrandKit({ url: "acme.test" });
+    expect(result.isOk).toBe(true);
+    if (!result.isOk) return;
+    expect(result.brandKit.logoUrl).toBe(LOGO_URL);
+    expect(result.brandKit.logoVariants).toBeUndefined();
+  });
+});
+
 /*
   The authored palette and tone of voice reaching the kit
   (brand-kit-user-control §3 and §5) — the pipeline wiring, as opposed to
