@@ -50,6 +50,11 @@ export interface AgentImageSources {
   libraryImages: readonly LibraryImageSource[];
   brandImageUrls: readonly string[];
   brandLogoUrl: string | null;
+  /*
+    Natural width / height of the images measured so far, by URL. An image
+    not in the map has not loaded yet and is treated as fitting any slot.
+  */
+  imageAspects?: ReadonlyMap<string, number>;
 }
 
 export const EMPTY_AGENT_IMAGE_SOURCES: AgentImageSources = {
@@ -57,6 +62,28 @@ export const EMPTY_AGENT_IMAGE_SOURCES: AgentImageSources = {
   brandImageUrls: [],
   brandLogoUrl: null,
 };
+
+/*
+  The pool plus what is known of each photo's shape.
+*/
+export interface AgentImagePool extends PreviewImagePool {
+  aspects?: ReadonlyMap<string, number>;
+}
+
+/*
+  An image this much wider than tall (a product UI screenshot, a banner) is
+  WIDE. A fill-row slot (the photo half of a split hero or product row) is
+  cropped to the height of the copy beside it, usually close to square or
+  taller, so a wide image loses its sides: a screenshot cut to its middle
+  third. Fill-row slots prefer images that are not wide, and a wide image
+  that does land there is shown whole instead of cropped.
+*/
+export const WIDE_IMAGE_ASPECT = 1.35;
+
+function isWideImage(pool: AgentImagePool, src: string): boolean {
+  const aspect = pool.aspects?.get(src);
+  return aspect !== undefined && aspect >= WIDE_IMAGE_ASPECT;
+}
 
 export function buildAgentImagePool({
   draftDoc,
@@ -72,7 +99,7 @@ export function buildAgentImagePool({
     are about to be removed and are the best ones to carry forward.
   */
   shouldPreferUnusedImages?: boolean;
-}): PreviewImagePool {
+}): AgentImagePool {
   const draft = collectDraftImagesForAgent(draftDoc);
   const libraryPhotos = sources.libraryImages
     .filter((asset) => LIBRARY_PHOTO_KINDS.has(asset.kind))
@@ -89,7 +116,11 @@ export function buildAgentImagePool({
     ...(sources.brandLogoUrl === null ? [] : [sources.brandLogoUrl]),
     ...libraryLogos,
   ]);
-  return { photos, logo: logos[0] ?? null };
+  return {
+    photos,
+    logo: logos[0] ?? null,
+    ...(sources.imageAspects === undefined ? {} : { aspects: sources.imageAspects }),
+  };
 }
 
 function isLogoSlot(image: ImageBlock): boolean {
@@ -103,7 +134,7 @@ function isLogoSlot(image: ImageBlock): boolean {
   and handing it out as a product photo, or losing it from the header of a
   redesign, are both wrong.
 */
-function collectDraftImagesForAgent(doc: EmailDocument): { photos: string[]; logos: string[] } {
+export function collectDraftImagesForAgent(doc: EmailDocument): { photos: string[]; logos: string[] } {
   const images: ImageBlock[] = [];
   const visit = (blockId: string): void => {
     const block = doc[blockId];
@@ -157,6 +188,9 @@ export interface ImageFillResult {
   handed out in order across the whole batch; once the pool runs out it
   starts over, but never repeats a photo inside one section (a gallery of the
   same picture four times reads as broken; that slot keeps its sample).
+  A fill-row slot takes the next photo that is not WIDE when there is one;
+  when every photo left is wide, it takes one and drops fillRow so the image
+  shows whole beside the copy instead of losing its sides.
   Returns the same op objects when nothing changes.
 */
 export function fillOperationImages({
@@ -164,42 +198,54 @@ export function fillOperationImages({
   pool,
 }: {
   ops: readonly Operation[];
-  pool: PreviewImagePool;
+  pool: AgentImagePool;
 }): ImageFillResult {
   let nextPhotoIndex = 0;
   let filledImageCount = 0;
   const filledOps = ops.map((op): Operation => {
     if (op.name !== "addSection" || op.children === undefined) return op;
-    const replacements = new Map<string, string>();
+    const replacements = new Map<string, { src: string; shouldShowWhole: boolean }>();
     const usedInSection = new Set<string>();
     for (const image of collectSectionImages(op.section, op.children)) {
       if (!isSampleImageSrc(image.properties.src)) continue;
       let src: string | null = null;
+      let shouldShowWhole = false;
       if (isLogoSlot(image)) {
         src = pool.logo;
       } else if (pool.photos.length > 0) {
-        for (let attempt = 0; attempt < pool.photos.length; attempt += 1) {
-          const candidate = pool.photos[nextPhotoIndex % pool.photos.length]!;
-          nextPhotoIndex += 1;
-          if (!usedInSection.has(candidate)) {
-            src = candidate;
-            break;
-          }
+        const isFillSlot = image.properties.fillRow !== undefined;
+        const candidates: { src: string; offset: number }[] = [];
+        for (let offset = 0; offset < pool.photos.length; offset += 1) {
+          const candidate = pool.photos[(nextPhotoIndex + offset) % pool.photos.length]!;
+          if (!usedInSection.has(candidate)) candidates.push({ src: candidate, offset });
+        }
+        const chosen =
+          (isFillSlot ? candidates.find((candidate) => !isWideImage(pool, candidate.src)) : undefined) ??
+          candidates[0];
+        if (chosen !== undefined) {
+          src = chosen.src;
+          shouldShowWhole = isFillSlot && isWideImage(pool, chosen.src);
+          /*
+            Only the in-order pick advances the cursor; a photo skipped for a
+            fill-row slot stays next in line for the following slot.
+          */
+          if (chosen === candidates[0]) nextPhotoIndex += chosen.offset + 1;
         }
       }
       if (src === null) continue;
       usedInSection.add(src);
-      replacements.set(image.id, src);
+      replacements.set(image.id, { src, shouldShowWhole });
     }
     if (replacements.size === 0) return op;
     filledImageCount += replacements.size;
     return {
       ...op,
       children: op.children.map((block) => {
-        const src = replacements.get(block.id);
-        return src === undefined || block.type !== "image"
-          ? block
-          : { ...block, properties: { ...block.properties, src } };
+        const replacement = replacements.get(block.id);
+        if (replacement === undefined || block.type !== "image") return block;
+        const properties = { ...block.properties, src: replacement.src };
+        if (replacement.shouldShowWhole) delete properties.fillRow;
+        return { ...block, properties };
       }),
     };
   });
@@ -216,7 +262,7 @@ export function buildSectionImageFillOps({
   pool,
 }: {
   appliedOp: Operation;
-  pool: PreviewImagePool;
+  pool: AgentImagePool;
 }): Operation[] {
   if (appliedOp.name !== "addSection") return [];
   const { ops } = fillOperationImages({ ops: [appliedOp], pool });
@@ -227,6 +273,13 @@ export function buildSectionImageFillOps({
     const previous = before.get(block.id);
     if (block.type !== "image" || previous === undefined || previous.type !== "image") return [];
     if (previous.properties.src === block.properties.src) return [];
-    return [{ name: "updateBlockProperties", blockId: block.id, properties: { src: block.properties.src } }];
+    const didDropFill = previous.properties.fillRow !== undefined && block.properties.fillRow === undefined;
+    return [
+      {
+        name: "updateBlockProperties",
+        blockId: block.id,
+        properties: didDropFill ? { src: block.properties.src, fillRow: undefined } : { src: block.properties.src },
+      },
+    ];
   });
 }

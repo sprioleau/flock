@@ -115,3 +115,72 @@ describe("runRebuildEmail", () => {
     expect(report.filledImageCount).toBeGreaterThan(0);
   });
 });
+
+/*
+  The reported crop: a wide product screenshot placed in a split hero's
+  photo half was cut to its middle third to match the height of the copy.
+*/
+describe("wide images in fill-row slots", () => {
+  const SCREENSHOT = "https://cdn.example.com/app-screenshot.png";
+  const PORTRAIT = "https://cdn.example.com/runner-portrait.jpg";
+
+  function rebuildHeroSplit(sources: AgentImageSources) {
+    const store = createStore(createStarterDocument());
+    runRebuildEmail({
+      store: store as never,
+      command: resolveRebuildEmailCommand({
+        sections: [
+          {
+            templateId: "hero-split",
+            params: {
+              headline: "Your next email, designed in minutes",
+              body: "Start from finished drafts and edit instead of starting from a blank page.",
+              ctaLabel: "Try it free",
+              ctaHref: "https://example.com",
+            },
+          },
+        ],
+        dividers: "none",
+      }),
+      sources,
+      brandTreatment: null,
+      dispatchMeta: {},
+    });
+    return Object.values(store.getState().doc).filter(
+      (block) => block.type === "image" && !/logo$/i.test(block.properties.alt.trim()),
+    );
+  }
+
+  it("prefers an image that is not wide for the photo half of a split hero", () => {
+    const images = rebuildHeroSplit({
+      libraryImages: [],
+      brandImageUrls: [SCREENSHOT, PORTRAIT],
+      brandLogoUrl: null,
+      imageAspects: new Map([
+        [SCREENSHOT, 1.9],
+        [PORTRAIT, 0.8],
+      ]),
+    });
+    const filled = images.find((block) => block.type === "image" && block.properties.src === PORTRAIT);
+    expect(filled).toBeDefined();
+    expect(filled?.type === "image" && filled.properties.fillRow).toBeDefined();
+  });
+
+  it("shows a wide image whole when it is the only choice", () => {
+    const images = rebuildHeroSplit({
+      libraryImages: [],
+      brandImageUrls: [SCREENSHOT],
+      brandLogoUrl: null,
+      imageAspects: new Map([[SCREENSHOT, 1.9]]),
+    });
+    const filled = images.find((block) => block.type === "image" && block.properties.src === SCREENSHOT);
+    expect(filled).toBeDefined();
+    expect(filled?.type === "image" ? filled.properties.fillRow : "missing").toBeUndefined();
+  });
+
+  it("keeps the fill when the image shape is not known yet", () => {
+    const images = rebuildHeroSplit({ libraryImages: [], brandImageUrls: [SCREENSHOT], brandLogoUrl: null });
+    const filled = images.find((block) => block.type === "image" && block.properties.src === SCREENSHOT);
+    expect(filled?.type === "image" && filled.properties.fillRow).toBeDefined();
+  });
+});
