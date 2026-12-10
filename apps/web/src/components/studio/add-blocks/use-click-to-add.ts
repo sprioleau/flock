@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import type { BlockId } from "@flock/email-sdk";
 import { useEditorStore, type EditorStoreApi } from "@/lib/editor-store";
 import type { BrandLogoSource } from "../block-defaults";
-import { useConfirmedBrandLogo } from "../brand-kit/useConfirmedBrandLogo";
+import { useBrandLogo } from "../brand-kit/useBrandLogo";
 import { buildClickToAddPlan } from "./click-to-add-placement";
 import type { PaletteItem } from "./palette-items";
 import type { PreviewImagePool } from "./preview-image-fill";
@@ -82,10 +82,10 @@ export function addPaletteItem({
 */
 export function useClickToAdd(): (item: PaletteItem, target?: ClickToAddTarget) => void {
   /*
-    The Logo preset's source: the canvas brand's CONFIRMED logo, or null
-    (placeholder) — owner decision 4 keeps unconfirmed URLs out of documents.
+    The Logo preset's source: the canvas brand's logo (useBrandLogo), or
+    null (placeholder) when the canvas has no brand logo.
   */
-  const brandLogo = useConfirmedBrandLogo();
+  const brandLogo = useBrandLogo();
   return useCallback(
     (item, target) => {
       addPaletteItem({ item, brandLogo, target });

@@ -1,6 +1,7 @@
 import { DEFAULT_GLOBAL_STYLES, type GlobalStyles } from "@flock/email-sdk";
 import { MAX_IMAGE_STYLE_DOC_LENGTH } from "./brand-kit-extraction/assemble-image-style-doc";
 import { getRelativeLuminance, parseHexColor } from "./brand-kit-extraction/color-utils";
+import { validateBrandAssetUrl } from "./brand-asset-url";
 import type { BrandSocialLink } from "./social-links";
 
 /**
@@ -329,8 +330,8 @@ export interface BrandSourceImage {
 /*
   One logo variant the brand scan found on the site (header wordmark, white
   footer version, square mark, site icon…). Kit METADATA, never a document
-  asset: like an unconfirmed `logoUrl`, a variant is a suggestion, so nothing
-  that writes a document may read it (owner decision 4).
+  asset: the kit's one logo is `logoUrl` (the primary), so nothing that
+  writes a document reads a variant.
 
   - `kind`: "primary" is the kit's `logoUrl` as scraped; "inverse" is meant
     for the opposite background to the primary; "mark" is a square symbol or
@@ -370,7 +371,7 @@ export function getBrandLogoVariantLabel(variant: BrandLogoVariant): string {
 
 /*
   The variants worth showing NEXT TO the kit's Logo card: everything but the
-  primary, which the Logo card already shows (and which, once confirmed, has
+  primary, which the Logo card already shows (and which, once rehosted, has
   a different, durable URL).
 */
 export function listExtraBrandLogoVariants(
@@ -426,11 +427,11 @@ export interface BrandKit {
   */
   fonts: BrandKitFonts;
   /*
-    Brand logo. Until confirmed: an extraction SUGGESTION (absolute URL from
-    the site's head metadata / masthead, or a `data:image/svg+xml` URI).
-    After confirmation (confirm-asset route): the durable Convex storage
-    serving URL. Owner decision 4: only CONFIRMED assets may enter documents
-    — gate all document-writing reads through getConfirmedBrandAssetUrl.
+    Brand logo. As scanned: the site's address for it (absolute URL from the
+    head metadata / masthead, or a `data:image/svg+xml` URI). Once rehosted
+    (automatically, right after the scan saves): the durable Convex storage
+    serving URL. Document-writing code reads it through
+    getBrandAssetUrlForDocuments, never directly.
   */
   logoUrl?: string;
   /*
@@ -443,15 +444,16 @@ export interface BrandKit {
   */
   faviconUrl?: string;
   /*
-    Set (server-side) when the logo was confirmed into Convex storage.
+    Set (server-side) when the logo was rehosted into Convex storage. The
+    field keeps its historical name; no person has to confirm anything.
   */
   logoConfirmedAtMs?: number;
   /*
-    The site's og:image social-card URL — same suggestion→confirmed lifecycle.
+    The site's og:image social-card URL — same scanned→rehosted lifecycle.
   */
   socialImageUrl?: string;
   /*
-    Set (server-side) when the social card was confirmed into Convex storage.
+    Set (server-side) when the social card was rehosted into Convex storage.
   */
   socialImageConfirmedAtMs?: number;
   /*
@@ -1118,38 +1120,87 @@ export type BrandKitGenerateResult =
 
 /*
   ---------------------------------------------------------------------------
-  Confirmed-asset gate (owner decision 4, brand-kit architecture proposal)
+  Brand assets in documents (logo + social card)
   ---------------------------------------------------------------------------
 */
 
 /*
-  The two confirmable brand-kit asset kinds.
+  The two brand-kit asset kinds that can enter documents.
 */
 export type BrandKitAssetKind = "logo" | "socialCard";
 
 /*
-  THE gate for reading brand assets anywhere that writes into documents
-  (Stage M: the "Logo" add-block preset, propagation re-sourcing). Returns
-  the asset URL only when it has been CONFIRMED into Convex storage — an
-  unconfirmed suggestion is a third-party hotlink and may only be previewed
-  in kit UI (owner decision 4). Do not read `brandKit.logoUrl` directly from
-  document-writing code.
+  THE read for brand assets anywhere that writes into documents: drafts, the
+  agent's brand context and image fill, the section gallery's image pool,
+  click-to-add and drag logo blocks, and brand propagation of role "logo"
+  images.
+
+  History: this used to be a CONFIRMED-only gate (owner decision 4). A scraped
+  logo stayed a "suggestion" until a person pressed Confirm, out of caution
+  about two things: a third-party hotlink entering an email, and a wrong
+  image (another brand's logo, a broken URL) being used. In practice the
+  click left every new draft with a grey "Your logo" placeholder, so the
+  owner dropped it (2026-12): the scan's own checks are the safety, and no
+  human click is needed.
+
+  What still keeps a bad image out:
+  - Every scraped logo and social card passed the scan's URL guard and its
+    render check (verify-image-url) before the kit was saved; one that failed
+    is never stored, so it can never be returned here.
+  - The scan rehosts both into Convex storage as soon as it saves the kit
+    (lib/brand-kit-extraction/rehost-brand-asset), through the same SSRF
+    rails, image allowlist, size cap and SVG script check the confirm route
+    always used. Kits saved any other way are rehosted the next time the
+    owner opens Flock (useAutoSaveBrandAssets). Once rehosted, the asset's
+    `*ConfirmedAtMs` is set and its URL is our durable storage URL.
+  - Until that rehost lands, an existing kit's asset is used straight from
+    its public https address (read-time fallback, so kits saved before this
+    change start using their logo with no migration). Anything else stays
+    out until it is rehosted: inline `data:` URIs (email clients strip them),
+    plain http (mixed content) and private or internal hosts.
 */
-export function getConfirmedBrandAssetUrl({
+export function getBrandAssetUrlForDocuments({
   brandKit,
   kind,
 }: {
-  brandKit: BrandKit;
+  brandKit: Pick<
+    BrandKit,
+    "logoUrl" | "logoConfirmedAtMs" | "socialImageUrl" | "socialImageConfirmedAtMs"
+  >;
   kind: BrandKitAssetKind;
 }): string | null {
-  if (kind === "logo") {
-    return brandKit.logoConfirmedAtMs !== undefined && brandKit.logoUrl !== undefined
-      ? brandKit.logoUrl
-      : null;
+  const url = kind === "logo" ? brandKit.logoUrl : brandKit.socialImageUrl;
+  if (url === undefined) {
+    return null;
   }
-  return brandKit.socialImageConfirmedAtMs !== undefined && brandKit.socialImageUrl !== undefined
-    ? brandKit.socialImageUrl
-    : null;
+  if (isBrandAssetSaved({ brandKit, kind })) {
+    return url;
+  }
+  return isPublicHttpsImageAddress(url) ? url : null;
+}
+
+/*
+  True once the asset has been copied into Flock's storage (its URL is then
+  our durable serving URL rather than the site's).
+*/
+export function isBrandAssetSaved({
+  brandKit,
+  kind,
+}: {
+  brandKit: Pick<BrandKit, "logoUrl" | "logoConfirmedAtMs" | "socialImageUrl" | "socialImageConfirmedAtMs">;
+  kind: BrandKitAssetKind;
+}): boolean {
+  return kind === "logo"
+    ? brandKit.logoConfirmedAtMs !== undefined && brandKit.logoUrl !== undefined
+    : brandKit.socialImageConfirmedAtMs !== undefined && brandKit.socialImageUrl !== undefined;
+}
+
+function isPublicHttpsImageAddress(url: string): boolean {
+  if (!url.startsWith("https://")) {
+    return false;
+  }
+  const validated = validateBrandAssetUrl(url);
+  return validated.isValid;
 }
 
 /*

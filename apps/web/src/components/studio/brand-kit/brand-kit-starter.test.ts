@@ -99,8 +99,8 @@ describe("startDefaultBrandKit — a way in without a scrape", () => {
     expect(kit.colors?.map((color) => color.name)).toEqual(["Black", "Charcoal", "White"]);
     expect(kit.toneOfVoice?.descriptors.length).toBeGreaterThan(0);
     /*
-      The logo is a SUGGESTION — unconfirmed, so nothing may write it into a
-      document until the user runs the confirm flow (owner decision 4).
+      The logo is an inline SVG not yet rehosted, so nothing may write it
+      into a document until the automatic rehost copies it into storage.
     */
     expect(kit.logoUrl?.startsWith("data:image/svg+xml")).toBe(true);
     expect(kit.logoConfirmedAtMs).toBeUndefined();
@@ -196,11 +196,12 @@ describe("the starter kit is fully editable without ever scraping a site", () =>
     expect(status.drafts.find((draft) => draft.documentId === documentId)).toBeDefined();
   });
 
-  it("propagates NO logo, because the starter logo is not confirmed", async () => {
+  it("propagates NO logo while the starter's inline SVG logo is not rehosted", async () => {
     /*
-      The unconfirmed-asset rule, checked where it matters. A `data:` URI in an
-      email `src` is blocked by most clients, so shipping the starter logo
-      pre-confirmed would put a broken image in people's emails.
+      The rule that survived dropping the confirm click, checked where it
+      matters. A `data:` URI in an email `src` is blocked by most clients, so
+      writing the starter logo before it is rehosted would put a broken image
+      in people's emails.
     */
     const t = createBackend();
     const { canvasId, documentId } = await t.mutation(api.documents.createDocument, {

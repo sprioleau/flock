@@ -1,6 +1,6 @@
 /*
-  Stage S row-plan logic (convex/model/brandKitAssets.ts) + the decision-4
-  confirmed-only gate: pure functions, tested here because the web app owns
+  Stage S row-plan logic (convex/model/brandKitAssets.ts) + the read that
+  decides which brand assets documents may use: pure functions, tested here because the web app owns
   the vitest runner (the convex dir has none).
 */
 import { describe, expect, it } from "vitest";
@@ -11,7 +11,7 @@ import {
   planAssetRemovalPatch,
   planBrandKitSavePatch,
 } from "@convex/model/brandKitAssets";
-import { getConfirmedBrandAssetUrl, MOCK_BRAND_KIT } from "@/lib/brand-kit";
+import { getBrandAssetUrlForDocuments, isBrandAssetSaved, MOCK_BRAND_KIT } from "@/lib/brand-kit";
 
 const confirmedLogoRow = {
   revision: 3,
@@ -182,21 +182,53 @@ describe("collectRowStorageIds", () => {
   });
 });
 
-describe("getConfirmedBrandAssetUrl (owner decision 4 gate)", () => {
-  it("returns null for unconfirmed suggestions — they never enter documents", () => {
-    const suggestedKit = { ...MOCK_BRAND_KIT, logoUrl: "https://acme.test/logo.png" };
-    expect(getConfirmedBrandAssetUrl({ brandKit: suggestedKit, kind: "logo" })).toBeNull();
-    expect(getConfirmedBrandAssetUrl({ brandKit: suggestedKit, kind: "socialCard" })).toBeNull();
+describe("getBrandAssetUrlForDocuments (no confirm step)", () => {
+  it("uses a scanned https logo and social card before anyone confirms them", () => {
+    const scannedKit = {
+      ...MOCK_BRAND_KIT,
+      logoUrl: "https://acme.test/logo.png",
+      socialImageUrl: "https://acme.test/og.png",
+    };
+    expect(getBrandAssetUrlForDocuments({ brandKit: scannedKit, kind: "logo" })).toBe(
+      "https://acme.test/logo.png",
+    );
+    expect(getBrandAssetUrlForDocuments({ brandKit: scannedKit, kind: "socialCard" })).toBe(
+      "https://acme.test/og.png",
+    );
+    expect(isBrandAssetSaved({ brandKit: scannedKit, kind: "logo" })).toBe(false);
   });
 
-  it("returns the durable URL once confirmed", () => {
-    const confirmedKit = {
+  it("returns the durable URL once rehosted", () => {
+    const rehostedKit = {
       ...MOCK_BRAND_KIT,
       logoUrl: "https://storage.convex.cloud/abc",
       logoConfirmedAtMs: 1_000,
     };
-    expect(getConfirmedBrandAssetUrl({ brandKit: confirmedKit, kind: "logo" })).toBe(
+    expect(getBrandAssetUrlForDocuments({ brandKit: rehostedKit, kind: "logo" })).toBe(
       "https://storage.convex.cloud/abc",
     );
+    expect(isBrandAssetSaved({ brandKit: rehostedKit, kind: "logo" })).toBe(true);
+  });
+
+  it("keeps out what is not an email-safe public address until it is rehosted", () => {
+    for (const logoUrl of [
+      "data:image/svg+xml,%3Csvg%3E%3C%2Fsvg%3E",
+      "http://acme.test/logo.png",
+      "https://localhost/logo.png",
+      "https://10.0.0.5/logo.png",
+      "https://intranet.internal/logo.png",
+    ]) {
+      expect(getBrandAssetUrlForDocuments({ brandKit: { ...MOCK_BRAND_KIT, logoUrl }, kind: "logo" })).toBeNull();
+    }
+  });
+
+  it("uses a rehosted inline SVG (its URL is then our storage URL)", () => {
+    const kit = { ...MOCK_BRAND_KIT, logoUrl: "https://storage.convex.cloud/svg", logoConfirmedAtMs: 5 };
+    expect(getBrandAssetUrlForDocuments({ brandKit: kit, kind: "logo" })).toBe("https://storage.convex.cloud/svg");
+  });
+
+  it("answers null when the kit has no asset of that kind", () => {
+    expect(getBrandAssetUrlForDocuments({ brandKit: MOCK_BRAND_KIT, kind: "logo" })).toBeNull();
+    expect(getBrandAssetUrlForDocuments({ brandKit: MOCK_BRAND_KIT, kind: "socialCard" })).toBeNull();
   });
 });

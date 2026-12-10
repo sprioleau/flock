@@ -1,12 +1,12 @@
 /*
   The ONE client-side call to POST /api/brand-kit/confirm-asset (brand-kit
-  architecture §8, Stage S: make an extracted suggestion durable).
+  architecture §8, Stage S: copy a scanned asset into Convex storage).
 
-  Why it is a module and not an inline fetch: two surfaces now ask for the
-  same thing — the brand kit panel's asset card, and the logo block's property
-  panel — and a second copy of this call is exactly how the two would drift
-  apart on the request shape, on error handling, or (worst) on what a caller
-  is allowed to name.
+  No person presses anything for this any more (owner, 2026-12): the studio
+  calls it on its own through useAutoSaveBrandAssets, and the brand kit panel
+  right after a typed "Logo from an image address". Keeping the one call in a
+  module stops those callers drifting apart on the request shape, on error
+  handling, or (worst) on what a caller is allowed to name.
 
   THE PART THAT MUST NOT WIDEN: the caller says which KIND of asset to
   confirm, and nothing else. The route re-reads the asset URL from the
@@ -15,7 +15,7 @@
   deliberately no `url` parameter here to pass one, and adding one would
   defeat the route's guard rather than extend it.
 
-  Confirming does real network work — fetch the third-party image, run it
+  Rehosting does real network work — fetch the third-party image, run it
   through the SSRF rails, rehost it into Convex storage — so it fails in
   ordinary ways: the source 404s, answers a bot challenge instead of bytes,
   isn't an image, or is too big. Every failure comes back as a message

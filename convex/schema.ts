@@ -657,20 +657,18 @@ export default defineSchema({
     */
     revision: v.optional(v.number()),
     /*
-      Brand logo: extraction suggestion (absolute URL or data:image/svg+xml
-      URI) until confirmed, then OVERWRITTEN with the durable Convex storage
-      serving URL. Confirmed-only may enter documents (owner decision 4) —
-      gate via getConfirmedBrandAssetUrl, never read this field directly
-      from document-writing code.
+      Brand logo: the scanned address (absolute URL or data:image/svg+xml
+      URI) until the automatic rehost, then OVERWRITTEN with the durable
+      Convex storage serving URL. Document-writing code reads it through
+      getBrandAssetUrlForDocuments, never directly.
     */
     logoUrl: v.optional(v.string()),
     /*
       ADDITIVE + OPTIONAL. Every distinct logo variant the brand scan found
       (primary first, then inverse / mark / wordmark / footer), each an
       absolute URL or data:image/svg+xml URI that passed the scan's URL guard
-      and render check. Scan evidence only, like an unconfirmed logoUrl: no
-      document-writing code may read it (owner decision 4) — confirming a
-      logo still goes through logoUrl. Absent on every older row, which reads
+      and render check. Scan evidence only: the kit's one document logo is
+      logoUrl (the primary), so no document-writing code reads a variant. Absent on every older row, which reads
       exactly as "the scan found no extra variants". Replaced wholesale by
       each scan (nothing here is human-edited).
     */
@@ -703,16 +701,20 @@ export default defineSchema({
     */
     faviconUrl: v.optional(v.string()),
     /*
-      Set on confirm: the uploaded logo binary (deleted on replace/clear).
+      Set on rehost: the uploaded logo binary (deleted on replace/clear).
     */
     logoStorageId: v.optional(v.id("_storage")),
     /*
-      Provenance: the original scraped URL the confirmed binary came from.
+      Provenance: the original scraped URL the rehosted binary came from.
     */
     logoSourceUrl: v.optional(v.string()),
+    /*
+      Set when the logo was rehosted into storage (automatically after a
+      scan; the historical name predates dropping the confirm click).
+    */
     logoConfirmedAtMs: v.optional(v.number()),
     /*
-      og:image social-card URL — same suggestion→confirmed lifecycle as logo.
+      og:image social-card URL — same scanned→rehosted lifecycle as logo.
     */
     socialImageUrl: v.optional(v.string()),
     socialImageStorageId: v.optional(v.id("_storage")),

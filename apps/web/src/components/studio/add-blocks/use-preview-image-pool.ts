@@ -4,7 +4,7 @@ import { useEffect, useMemo } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { useEditorStore } from "@/lib/editor-store";
-import { useConfirmedBrandLogo } from "../brand-kit/useConfirmedBrandLogo";
+import { useBrandLogo } from "../brand-kit/useBrandLogo";
 import {
   buildPreviewImagePool,
   EMPTY_PREVIEW_IMAGE_POOL,
@@ -39,7 +39,7 @@ export function usePreviewImagePool(): PreviewImagePool {
     api.assets.listForSession,
     sessionId === null ? "skip" : { sessionId },
   );
-  const brandLogo = useConfirmedBrandLogo();
+  const brandLogo = useBrandLogo();
   const brandLogoUrl = brandLogo?.src ?? null;
 
   /*

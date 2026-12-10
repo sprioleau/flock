@@ -17,6 +17,7 @@ import {
   normalizeWebsiteUrl,
   validateUrlSyntax,
 } from "@/lib/brand-kit-extraction/url-guard";
+import { rehostBrandKitAssets } from "@/lib/brand-kit-extraction/rehost-brand-asset";
 
 /*
   Browser rendering needs a full Node.js runtime. Keep this explicit so a
@@ -245,6 +246,20 @@ export async function POST(request: Request) {
       await convex.mutation(api.brandKits.saveBrandKit, {
         sessionId,
         brandKit: buildSaveBrandKitPayload(durableBrandKit),
+      });
+      /*
+        The logo and social card are in use the moment the kit is saved — no
+        confirm click (owner, 2026-12). Copy them into our storage now, before
+        the scan reports done, so drafts get durable URLs from the start. A
+        failure only leaves the scanned address on the row; it never fails
+        the scan.
+      */
+      await rehostBrandKitAssets({
+        convex: {
+          query: (query, args) => convex.query(query, args),
+          mutation: (mutation, args) => convex.mutation(mutation, args),
+        },
+        sessionId,
       });
       const savedKit = await convex.query(api.brandKits.getActiveBrandKit, { sessionId });
       if (savedKit === null) {

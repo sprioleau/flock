@@ -15,7 +15,7 @@ import { ROOT_BLOCK_ID, type BlockId, type EmailDocument, type ImageBlock } from
   3. Nothing left → the slot keeps the template's own sample image.
 
   Logo slots (an image marked role "logo", or any image in a header template)
-  take the draft's own logo, else the brand kit's confirmed logo, else the
+  take the draft's own logo, else the brand kit's logo, else the
   newest library logo — never a photo, which would put a product shot where a
   wordmark belongs.
 

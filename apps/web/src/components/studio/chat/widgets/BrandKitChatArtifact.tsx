@@ -10,6 +10,10 @@ import { requestUiSurfaceOpen } from "@/lib/ui-surfaces";
 import { cn } from "@/lib/utils";
 import { ArtifactProgressSteps } from "./ArtifactProgressSteps";
 import { getBrandImageArcPlacements, type BrandImageArcPlacement } from "./brand-image-arc";
+import {
+  isTransparencyPlausible,
+  TransparentImagePreview,
+} from "@/components/ui/transparent-image-preview";
 
 export interface BrandKitGenerationJobView {
   sourceUrl: string;
@@ -53,13 +57,26 @@ function getArcImageStyle(placement: BrandImageArcPlacement): CSSProperties {
   } as CSSProperties;
 }
 
-function IdentityImage({ label, url }: { label: string; url: string | undefined }) {
+function IdentityImage({
+  label,
+  url,
+  isLogo = false,
+}: {
+  label: string;
+  url: string | undefined;
+  isLogo?: boolean;
+}) {
   if (url === undefined) {
     return null;
   }
   return (
     <div className="flex min-w-0 items-center gap-1.5 rounded-md border bg-background/80 px-2 py-1.5">
-      <img src={url} alt="" className="size-5 rounded object-contain" />
+      <TransparentImagePreview
+        src={url}
+        alt=""
+        hasCheckerboard={isTransparencyPlausible({ url, isLogo })}
+        className="size-5 shrink-0 rounded"
+      />
       <span className="truncate type-caption text-muted-foreground">{label}</span>
     </div>
   );
@@ -129,12 +146,16 @@ export function BrandKitChatArtifact({
           <div className="flex flex-col gap-3 p-3">
             <div className="flex items-center gap-2">
               {brandKit.logoUrl !== undefined && (
-                <img src={brandKit.logoUrl} alt="" className="size-8 rounded-md object-contain" />
+                <TransparentImagePreview
+                  src={brandKit.logoUrl}
+                  alt=""
+                  className="size-8 shrink-0 rounded-md p-0.5"
+                />
               )}
               <span className="truncate text-sm font-semibold">{brandKit.name}</span>
             </div>
             <div className="grid grid-cols-3 gap-1.5">
-              <IdentityImage label="Logo" url={brandKit.logoUrl} />
+              <IdentityImage label="Logo" url={brandKit.logoUrl} isLogo />
               <IdentityImage label="Favicon" url={brandKit.faviconUrl} />
               <IdentityImage label="Social card" url={brandKit.socialImageUrl} />
             </div>

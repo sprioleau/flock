@@ -83,7 +83,7 @@ export function buildClickToAddPlan(args: {
   item: PaletteItem;
   selectedBlockId: BlockId | null;
   /*
-    The confirmed brand logo for the Logo preset (null = placeholder).
+    The brand logo for the Logo preset (null = placeholder).
   */
   brandLogo?: BrandLogoSource | null;
   /*

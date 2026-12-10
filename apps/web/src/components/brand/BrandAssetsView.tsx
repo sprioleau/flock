@@ -6,6 +6,10 @@ import { ImageIcon, ImagesIcon } from "lucide-react";
 import { api } from "@convex/_generated/api";
 import { EmptyState, LoadingState } from "@/components/ui/async-state";
 import {
+  isTransparencyPlausible,
+  TransparentImagePreview,
+} from "@/components/ui/transparent-image-preview";
+import {
   getBrandLogoVariantLabel,
   listExtraBrandLogoVariants,
   type BrandKit,
@@ -15,21 +19,25 @@ interface IdentityAsset {
   label: string;
   url: string;
   isOnDarkBackground?: boolean;
+  isLogo?: boolean;
 }
 
-function IdentityAssetCard({ label, url, isOnDarkBackground = false }: IdentityAsset) {
+/*
+  Logos (and any SVG/PNG that may be transparent) sit on the shared
+  transparency checkerboard; a version made for dark backgrounds gets the
+  dark checks. Anything else keeps a plain white tile.
+*/
+function IdentityAssetCard({ label, url, isOnDarkBackground = false, isLogo = false }: IdentityAsset) {
+  const hasCheckerboard = isTransparencyPlausible({ url, isLogo });
   return (
     <li className="overflow-hidden rounded-lg border bg-background">
-      <div className={`relative h-36 p-4 ${isOnDarkBackground ? "bg-neutral-900" : "bg-white"}`}>
-        <Image
-          src={url}
-          alt={label}
-          fill
-          sizes="(min-width: 640px) 30vw, 100vw"
-          className="object-contain p-4"
-          unoptimized
-        />
-      </div>
+      <TransparentImagePreview
+        src={url}
+        alt={label}
+        tone={isOnDarkBackground ? "dark" : "light"}
+        hasCheckerboard={hasCheckerboard}
+        className={`flex h-36 w-full p-8 ${hasCheckerboard ? "" : isOnDarkBackground ? "bg-neutral-900" : "bg-white"}`}
+      />
       <p className="border-t px-3 py-2 text-sm font-medium">{label}</p>
     </li>
   );
@@ -46,10 +54,10 @@ export function BrandAssetsView({
     api.assets.listForSession,
     sessionId === null ? "skip" : { sessionId },
   );
-  const identityAssets = [
+  const identityAssets = ([
     brandKit.logoUrl === undefined
       ? null
-      : { label: "Logo", url: brandKit.logoUrl },
+      : { label: "Logo", url: brandKit.logoUrl, isLogo: true },
     /*
       The other logo versions the scan found (inverse, mark, footer…).
     */
@@ -57,6 +65,7 @@ export function BrandAssetsView({
       label: getBrandLogoVariantLabel(variant),
       url: variant.url,
       isOnDarkBackground: variant.background === "dark",
+      isLogo: true,
     })),
     brandKit.faviconUrl === undefined
       ? null
@@ -64,7 +73,9 @@ export function BrandAssetsView({
     brandKit.socialImageUrl === undefined
       ? null
       : { label: "Social card", url: brandKit.socialImageUrl },
-  ].filter((asset): asset is IdentityAsset => asset !== null);
+  ] satisfies (IdentityAsset | null)[] as (IdentityAsset | null)[]).filter(
+    (asset): asset is IdentityAsset => asset !== null,
+  );
   const scrapedAssets = (assets ?? []).filter((asset) => asset.kind === "scraped");
 
   return (

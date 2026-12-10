@@ -7,6 +7,7 @@ const afterMock = vi.hoisted(() => vi.fn());
 const getTokenMock = vi.hoisted(() => vi.fn());
 const convexMutationMock = vi.hoisted(() => vi.fn());
 const convexQueryMock = vi.hoisted(() => vi.fn());
+const rehostBrandKitAssetsMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/auth/credits", () => ({
   chargeCreditForRequest: chargeCreditForRequestMock,
@@ -16,6 +17,9 @@ vi.mock("@/lib/brand-kit-extraction/generate-brand-kit", () => ({
 }));
 vi.mock("@/lib/brand-kit-extraction/rehost-source-images", () => ({
   rehostSourceImages: rehostSourceImagesMock,
+}));
+vi.mock("@/lib/brand-kit-extraction/rehost-brand-asset", () => ({
+  rehostBrandKitAssets: rehostBrandKitAssetsMock,
 }));
 vi.mock("next/server", () => ({ after: afterMock }));
 vi.mock("@/lib/auth/auth-server", () => ({ getToken: getTokenMock }));
@@ -55,6 +59,11 @@ beforeEach(() => {
   generateBrandKitMock.mockReset();
   rehostSourceImagesMock.mockReset();
   rehostSourceImagesMock.mockResolvedValue([]);
+  rehostBrandKitAssetsMock.mockReset();
+  rehostBrandKitAssetsMock.mockResolvedValue({
+    logo: { isOk: true, url: "https://convex.test/storage/logo.svg" },
+    socialCard: { isOk: false, status: 422, message: "This kit has no social card image to save." },
+  });
   afterMock.mockReset();
   getTokenMock.mockReset();
   getTokenMock.mockResolvedValue(null);
@@ -129,6 +138,29 @@ describe("POST /api/brand-kit/generate — Vercel function contract", () => {
         errorMessage: "We couldn't read enough of that website.",
       }),
     );
+  });
+
+  it("rehosts the scanned logo and social card right after saving, before the job completes (no confirm click)", async () => {
+    generateBrandKitMock.mockResolvedValue({
+      isOk: true,
+      brandKit: { name: "Acme", sourceUrl: "https://acme.test/", logoUrl: "https://acme.test/logo.svg" },
+    });
+
+    const response = await POST(makeRequest({ url: "acme.test", sessionId: "session-1" }));
+    expect(response.status).toBe(202);
+    await afterMock.mock.calls[0]?.[0]();
+
+    expect(rehostBrandKitAssetsMock).toHaveBeenCalledTimes(1);
+    expect(rehostBrandKitAssetsMock.mock.calls[0]?.[0]).toMatchObject({ sessionId: "session-1" });
+    const saveCallIndex = convexMutationMock.mock.calls.findIndex(
+      (call) => call[1]?.brandKit !== undefined,
+    );
+    const completeCallIndex = convexMutationMock.mock.calls.findIndex(
+      (call) => call[1]?.brandKitId !== undefined,
+    );
+    const rehostOrder = rehostBrandKitAssetsMock.mock.invocationCallOrder[0]!;
+    expect(convexMutationMock.mock.invocationCallOrder[saveCallIndex]!).toBeLessThan(rehostOrder);
+    expect(rehostOrder).toBeLessThan(convexMutationMock.mock.invocationCallOrder[completeCallIndex]!);
   });
 
   it("persists only durable rehosted source images before completing the job", async () => {

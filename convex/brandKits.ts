@@ -13,7 +13,7 @@ import {
   findMatchingVariation,
   getBrandColorsValidationErrors,
   getBrandKitValidationErrors,
-  getConfirmedBrandAssetUrl,
+  getBrandAssetUrlForDocuments,
   getEmailDesignDocValidationErrors,
   getImageStyleDocValidationErrors,
   getLiveThemeVariations,
@@ -67,12 +67,12 @@ import { commitVersions, loadDocumentState, type CommitEntry } from "./model/ema
   subscribes to (via useActiveBrandKit), which is what makes "every canvas
   uses the same kit" true live.
 
-  Confirmable assets (§8): the extraction pipeline leaves logo/social-card
-  SUGGESTIONS (third-party URLs / inline-SVG data URIs) on the row; the
-  confirm-asset route uploads the binary to Convex storage and `confirmAsset`
-  swaps the row's URL to the durable serving URL. Owner decision 4:
-  unconfirmed suggestions render in kit UI only — nothing downstream may
-  write them into documents. Storage lifecycle (§8.2, Stage M conversion):
+  Rehosted assets (§8): the extraction pipeline leaves the logo/social-card
+  addresses it found (third-party URLs / inline-SVG data URIs) on the row;
+  right after the scan saves, the confirm-asset core uploads the binary to
+  Convex storage and `confirmAsset` swaps the row's URL to the durable
+  serving URL — automatically, no human click (owner, 2026-12). Documents
+  read them through getBrandAssetUrlForDocuments. Storage lifecycle (§8.2, Stage M conversion):
   replacing or clearing a confirmed asset deletes its storage file ONLY when
   the file is not a registered library asset — see
   deleteStorageFilesUnlessRegistered (kit files are invisible to the document
@@ -256,8 +256,8 @@ export const brandKitValidator = v.object({
 /*
   Read wire shape: the save shape plus the server-managed Stage S fields the
   UI needs — `revision` (provenance / Stage M comparisons) and the
-  confirmedAtMs timestamps (Suggested vs Saved chips; the decision-4
-  confirmed-only gate reads them via getConfirmedBrandAssetUrl).
+  confirmedAtMs timestamps ("rehosted into our storage" — read by
+  getBrandAssetUrlForDocuments and the panel's asset cards).
 */
 export const activeBrandKitValidator = v.object({
   /*
@@ -735,12 +735,12 @@ async function insertStarterKitRow(
     name: brandKit.name,
     fonts: brandKit.fonts,
     /*
-      UNCONFIRMED, deliberately. The logo is an inline `data:image/svg+xml`
-      suggestion exactly like a scraped masthead SVG, so the shipped confirm
-      flow — same safety gate, same upload, same Suggested → Saved chip — is
-      what makes it durable and earns it the right to enter a document.
-      `logoConfirmedAtMs` is absent, so getConfirmedBrandAssetUrl answers
-      null and propagation writes no logo op until the user confirms.
+      NOT YET REHOSTED, deliberately. The logo is an inline
+      `data:image/svg+xml` value exactly like a scraped masthead SVG, so the
+      automatic rehost (same safety gate, same upload) is what makes it
+      durable and earns it the right to enter a document. Until then
+      getBrandAssetUrlForDocuments answers null for it (a data URI is not an
+      email-safe src) and propagation writes no logo op.
     */
     logoUrl: brandKit.logoUrl,
     colors: brandKit.colors,
@@ -1337,12 +1337,12 @@ export const renameBrandKit = mutation({
   is that it never trusts a client-supplied URL: it re-reads the URL from the
   row, which is trusted because the extraction guards vetted it. Handing that
   route a typed URL directly would break the guarantee. So the typed URL lands
-  HERE instead, as an ordinary UNCONFIRMED suggestion on the row — exactly the
-  state a scraped suggestion is in — and the shipped confirm flow then runs
-  unchanged and unweakened: same SSRF rails, same size and content-type caps,
-  same upload, same library registration, same Suggested → Saved chip the user
-  already knows. The owner's requirement that a typed URL still go through the
-  confirm step is satisfied literally rather than by a parallel path.
+  HERE instead, as an ordinary not-yet-rehosted address on the row — exactly
+  the state a scraped one is in — and the panel then runs the rehost at once
+  (no extra click), unchanged and unweakened: same SSRF rails, same size and
+  content-type caps, same upload, same library registration. A typed address
+  that fails the rehost is removed again by the panel, so it never stays in
+  use without having passed those checks.
 
   Nothing is fetched here. Validation is deliberately the SYNTAX half only
   (lib/brand-asset-url.ts — node-free so it runs in this runtime); the
@@ -1350,8 +1350,8 @@ export const renameBrandKit = mutation({
   can change between the two moments.
 
   Bumps `revision` because the asset URL changed, matching planBrandKitSavePatch
-  — and replacing a CONFIRMED asset with a fresh suggestion genuinely changes
-  what propagation would apply, since getConfirmedBrandAssetUrl now answers null.
+  — and replacing a rehosted asset with a fresh address genuinely changes what
+  propagation would apply.
 */
 export const setBrandAssetSuggestion = mutation({
   args: {
@@ -2109,7 +2109,11 @@ export const getCanvasBrandStatus = query({
         kitId,
         revision,
         name: kitRow.name,
-        hasConfirmedLogo: getConfirmedBrandAssetUrl({ brandKit, kind: "logo" }) !== null,
+        /*
+          Historical field name (kept so web and Convex can deploy in either
+          order): true when the kit has a logo documents may use.
+        */
+        hasConfirmedLogo: getBrandAssetUrlForDocuments({ brandKit, kind: "logo" }) !== null,
         firstVariation: { id: firstVariation.id, name: firstVariation.name },
       },
       drafts,
@@ -2149,9 +2153,8 @@ const applyBrandResultValidator = v.object({
     history.revertBatch unwinds one draft's restyle without touching another.
   - Ops per draft: one applyTheme with the preserve-variation target's
     complete globals, plus updateBlockProperties re-sourcing every
-    role:"logo" image to the kit's CONFIRMED logo (owner decision 4 —
-    unconfirmed suggestions never enter documents; no confirmed logo means
-    no logo ops).
+    role:"logo" image to the kit's logo (getBrandAssetUrlForDocuments — in
+    use as soon as the scan saved it; no usable logo means no logo ops).
   - `author: "user"`, `authorId` = the confirming session: a deliberate human
     act that belongs in that human's undo stack. The `brand:` batch prefix is
     the machine-readable provenance.
@@ -2196,7 +2199,7 @@ export const applyBrandToDocuments = mutation({
     const kitId = kitRow._id;
     const revision = getEffectiveRevision(kitRow);
     const brandKit = toBrandKitContract(kitRow);
-    const confirmedLogoUrl = getConfirmedBrandAssetUrl({ brandKit, kind: "logo" });
+    const brandLogoUrl = getBrandAssetUrlForDocuments({ brandKit, kind: "logo" });
     const results = [];
     for (const documentId of args.documentIds) {
       const state = await loadDocumentState(ctx, documentId);
@@ -2275,18 +2278,18 @@ export const applyBrandToDocuments = mutation({
           ...(sectionOverrides.length > 0 ? { sectionOverrides } : {}),
         } as Operation);
       }
-      if (confirmedLogoUrl !== null) {
+      if (brandLogoUrl !== null) {
         const desiredAlt = `${kitRow.name} logo`;
         for (const block of Object.values(state.doc)) {
           if (
             block.type === "image" &&
             block.properties.role === "logo" &&
-            (block.properties.src !== confirmedLogoUrl || block.properties.alt !== desiredAlt)
+            (block.properties.src !== brandLogoUrl || block.properties.alt !== desiredAlt)
           ) {
             ops.push({
               name: "updateBlockProperties",
               blockId: block.id,
-              properties: { src: confirmedLogoUrl, alt: desiredAlt },
+              properties: { src: brandLogoUrl, alt: desiredAlt },
             } as Operation);
           }
         }

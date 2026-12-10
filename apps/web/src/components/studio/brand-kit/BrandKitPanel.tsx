@@ -40,7 +40,9 @@ import {
 import {
   BRAND_COLOR_CATEGORY_LABELS,
   buildSaveBrandKitPayload,
+  getBrandAssetUrlForDocuments,
   getBrandLogoVariantLabel,
+  isBrandAssetSaved,
   listExtraBrandLogoVariants,
   sortBrandColorsForDisplay,
   type BrandColor,
@@ -50,7 +52,11 @@ import {
   type BrandLogoVariant,
   type ThemeVariation,
 } from "@/lib/brand-kit";
-import { confirmBrandAsset } from "@/lib/brand-asset-confirm";
+import { validateBrandAssetUrl } from "@/lib/brand-asset-url";
+import {
+  isTransparencyPlausible,
+  TransparentImagePreview,
+} from "@/components/ui/transparent-image-preview";
 import { getButtonShapeFromRadius } from "@/lib/brand-theme-builder";
 import { describeBrandKitReconciliation } from "@/lib/brand-kit-reconcile";
 import type { SocialLinkDraft } from "@/lib/brand-social-links";
@@ -69,6 +75,11 @@ function getSocialPlatformLabel(platform: string): string {
 }
 import { ThemeSwatch } from "../theme/ThemeSwatch";
 import { BrandApplyDialog } from "./BrandApplyDialog";
+import {
+  rehostBrandAssetOnce,
+  useAutoSaveBrandAssets,
+  type BrandAssetRehostFailures,
+} from "./useAutoSaveBrandAssets";
 import { BrandColorsEditor } from "./BrandColorsEditor";
 import { BrandFontsEditor } from "./BrandFontsEditor";
 import { BrandSocialLinksEditor } from "./BrandSocialLinksEditor";
@@ -148,12 +159,12 @@ export function applyBrandKitRename(localStore: OptimisticLocalStore, name: stri
     pipeline) → previews the returned kit's variations with the same
     Aa+circles swatches → Save (patches the session's kit row in place) or
     Discard;
-  - Stage S (brand-kit architecture §8): the extracted logo/social card are
-    SUGGESTIONS with confirm affordances — "Confirm & save" pulls the binary
-    into Convex storage via POST /api/brand-kit/confirm-asset and the row's
-    URL becomes durable ("Saved" chip). Unconfirmed suggestions render in
-    this panel only (owner decision 4). The company name is a suggestion
-    too: a plain editable input, persisted via renameBrandKit;
+  - the scanned logo/social card are IN USE as soon as the kit is saved — no
+    confirm click (owner, 2026-12). The scan copies them into Convex storage
+    itself; useAutoSaveBrandAssets does the same for kits saved any other
+    way. Each card offers Remove, and "Logo from an image address" replaces
+    the logo. The company name is a suggestion: a plain editable input,
+    persisted via renameBrandKit;
   - "Reset to default" clears the saved kit, dropping every tab back to the
     mock kit live.
 
@@ -226,6 +237,16 @@ export function BrandKitPanel({
   const [isThemeWriteBusy, setIsThemeWriteBusy] = useState(false);
   const [isStartingDefaultKit, setIsStartingDefaultKit] = useState(false);
   const [logoUrlDraft, setLogoUrlDraft] = useState("");
+  /*
+    Copy the kit's logo and social card into our storage on their own (the
+    old "Confirm & save" click). Mounted here because this panel is always
+    mounted in the studio toolbar, dialog open or not.
+  */
+  const { failures: assetRehostFailures, retry: retryAssetRehost } = useAutoSaveBrandAssets({
+    sessionId,
+    kitId: sessionKitId,
+    brandKit: hasSavedKit ? activeBrandKit : null,
+  });
 
   const canvasBinding = brandStatus?.binding ?? null;
   const isCanvasBoundToMyKit =
@@ -579,26 +600,42 @@ export function BrandKitPanel({
   };
 
   /*
-    Park a hand-typed image address on the kit as an unconfirmed SUGGESTION
-    (§6.2). This is an IMPORT gesture, not a "reference this external URL"
-    gesture — the confirm step below is what pulls the bytes into our storage,
-    and the copy under the field says so. Nothing is fetched by this write.
+    Use a hand-typed image address as the kit's logo (§6.2). This is an
+    IMPORT gesture, not a "reference this external URL" gesture: the address
+    lands on the row, then is copied into our storage at once through the
+    same rehost the scan uses (SSRF rails, image allowlist, size cap, SVG
+    script check). An address that fails that is removed again, so a typed
+    logo is never in use without having passed those checks.
   */
   const commitLogoUrl = async (): Promise<void> => {
     const url = logoUrlDraft.trim();
-    if (sessionId === null || !hasSavedKit || url.length === 0) {
+    if (sessionId === null || !hasSavedKit || sessionKitId === null || url.length === 0) {
       return;
     }
     setAssetErrorMessage(null);
+    setBusyAssetKind("logo");
     try {
       await setBrandAssetSuggestion({ sessionId, kind: "logo", url });
       setLogoUrlDraft("");
+      const validated = validateBrandAssetUrl(url);
+      const outcome = await rehostBrandAssetOnce({
+        sessionId,
+        kitId: sessionKitId,
+        kind: "logo",
+        url: validated.isValid ? validated.url : url,
+      });
+      if (!outcome.isOk) {
+        await removeBrandKitAsset({ sessionId, kind: "logo" }).catch(() => undefined);
+        setAssetErrorMessage(`Couldn't use that image: ${outcome.message}`);
+      }
     } catch (error: unknown) {
       setAssetErrorMessage(
         error instanceof ConvexError
           ? String(error.data)
           : "Couldn't use that image address. Try again.",
       );
+    } finally {
+      setBusyAssetKind(null);
     }
   };
 
@@ -619,29 +656,6 @@ export function BrandKitPanel({
           : "Couldn't save those links. Try again.",
       );
     }
-  };
-
-  /*
-    Confirm a suggested asset: binary → Convex storage → durable row URL.
-    The call itself lives in lib/brand-asset-confirm so the logo block's
-    property panel confirms through the identical request and the identical
-    failure copy, instead of a second hand-rolled fetch that drifts.
-  */
-  const confirmAsset = async (kind: BrandKitAssetKind): Promise<void> => {
-    if (sessionId === null || busyAssetKind !== null) {
-      return;
-    }
-    setBusyAssetKind(kind);
-    setAssetErrorMessage(null);
-    const outcome = await confirmBrandAsset({ sessionId, kind });
-    if (!outcome.isOk) {
-      setAssetErrorMessage(outcome.message);
-    }
-    /*
-      Success needs no local state: the kit row updated and the reactive
-      query swaps the card to the durable URL + "Saved" chip live.
-    */
-    setBusyAssetKind(null);
   };
 
   /*
@@ -855,8 +869,8 @@ export function BrandKitPanel({
                 }
               />
               <p className="text-xs text-muted-foreground">
-                The name and images are suggestions from the site — edit the name freely; save the
-                kit, then confirm its logo and social card to keep them.
+                The name is a suggestion from the site — edit it freely. Saving the kit puts its
+                logo and social card to use in your emails.
               </p>
               {saveErrorMessage !== null && (
                 <InlineError>
@@ -933,7 +947,8 @@ export function BrandKitPanel({
                 hasSavedKit
                   ? {
                       busyKind: busyAssetKind,
-                      onConfirm: (kind) => void confirmAsset(kind),
+                      rehostFailures: assetRehostFailures,
+                      onRetry: retryAssetRehost,
                       onRemove: (kind) => void removeAsset(kind),
                     }
                   : undefined
@@ -946,9 +961,9 @@ export function BrandKitPanel({
             )}
             {/*
               §6.2: a typed address is an IMPORT into the kit, never a
-              reference to somebody else's server. It lands as a suggestion
-              and goes through the same confirm-and-rehost step a scraped
-              one does, which is what the copy has to convey.
+              reference to somebody else's server. It goes through the same
+              automatic rehost a scanned one does, which is what the copy has
+              to convey.
             */}
             {hasSavedKit && (
               <form
@@ -989,8 +1004,8 @@ export function BrandKitPanel({
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  We&apos;ll add it as a suggestion. Confirm it above and we import a copy into your
-                  kit, so it keeps working even if that address stops.
+                  Replaces the logo above. We import a copy into your kit, so it keeps working even
+                  if that address stops.
                 </p>
               </form>
             )}
@@ -1230,7 +1245,11 @@ export function BrandKitPanel({
 
 interface BrandKitAssetActions {
   busyKind: BrandKitAssetKind | null;
-  onConfirm: (kind: BrandKitAssetKind) => void;
+  /*
+    Per kind, why copying the asset into our storage failed (if it did).
+  */
+  rehostFailures: BrandAssetRehostFailures;
+  onRetry: (kind: BrandKitAssetKind) => void;
   onRemove: (kind: BrandKitAssetKind) => void;
 }
 
@@ -1287,13 +1306,12 @@ function BrandKitNameField({
   given — the extracted name is only a suggestion), a "Default" badge for
   the mock fallback, source URL, then labeled groups — the heading/body
   fonts (email-safe dropdowns when `onFontsCommit` is given, otherwise the
-  stacks shown in themselves), the confirmable logo/social-card
-  asset squares (uniform 1:1 tiles; click to enlarge in a lightbox), social
-  links, and every variation as a ThemeSwatch row — the same Aa+circles cue
-  the theme dropdown uses. `assetActions` present = the saved-kit context
-  (Confirm & save / Remove buttons); absent = preview/default context
-  (chips only — decision 4 keeps unconfirmed suggestions display-only
-  everywhere regardless).
+  stacks shown in themselves), the logo/social-card asset squares (uniform
+  1:1 tiles over a transparency checkerboard; click to enlarge in a
+  lightbox), social links, and every variation as a ThemeSwatch row — the
+  same Aa+circles cue the theme dropdown uses. `assetActions` present = the
+  saved-kit context ("In use" status + Remove); absent = preview/default
+  context (images only).
 */
 function BrandKitSummary({
   brandKit,
@@ -1445,7 +1463,9 @@ function BrandKitSummary({
                 kind="logo"
                 label="Logo"
                 url={brandKit.logoUrl}
-                isConfirmed={brandKit.logoConfirmedAtMs !== undefined}
+                isSaved={isBrandAssetSaved({ brandKit, kind: "logo" })}
+                isInUse={getBrandAssetUrlForDocuments({ brandKit, kind: "logo" }) !== null}
+                hasCheckerboard
                 assetActions={assetActions}
                 onEnlarge={() =>
                   setEnlargedAsset(
@@ -1461,7 +1481,9 @@ function BrandKitSummary({
                 kind="socialCard"
                 label="Social card"
                 url={brandKit.socialImageUrl}
-                isConfirmed={brandKit.socialImageConfirmedAtMs !== undefined}
+                isSaved={isBrandAssetSaved({ brandKit, kind: "socialCard" })}
+                isInUse={getBrandAssetUrlForDocuments({ brandKit, kind: "socialCard" }) !== null}
+                hasCheckerboard={isTransparencyPlausible({ url: brandKit.socialImageUrl })}
                 assetActions={assetActions}
                 onEnlarge={() =>
                   setEnlargedAsset(
@@ -1547,8 +1569,8 @@ function BrandKitSummary({
 /*
   Where an asset suggestion points, in friendly words.
 */
-function describeAssetSource({ url, isConfirmed }: { url: string; isConfirmed: boolean }): string {
-  if (isConfirmed) {
+function describeAssetSource({ url, isSaved }: { url: string; isSaved: boolean }): string {
+  if (isSaved) {
     return "Saved to your kit";
   }
   if (url.startsWith("data:")) {
@@ -1562,19 +1584,11 @@ function describeAssetSource({ url, isConfirmed }: { url: string; isConfirmed: b
 }
 
 /*
-  One confirmable asset (§8.1) as a uniform grid tile: a 1:1 muted square
-  with the image contain-fit inside (the wide social card letterboxes, the
-  square-ish logo fills — the tiles stay identical side by side), then the
-  label + Suggested/Saved chip and the source line; in the saved-kit context
-  also [Confirm & save] / [Remove]. Clicking the square opens the card's
-  lightbox. Unconfirmed suggestions never leave this UI (owner decision 4).
-*/
-/*
   The other logo variants the scan found (inverse, mark, footer…), as a small
-  row of thumbnails under the Logo card. Evidence only: they are not
-  confirmable and never enter a document — the Logo card above is the one
-  logo the kit uses. A variant made for dark backgrounds sits on a dark tile
-  so a white logo is visible.
+  row of thumbnails under the Logo card. Evidence only: they never enter a
+  document — the Logo card above is the one logo the kit uses. Each sits on
+  the transparency checkerboard; a variant made for dark backgrounds gets
+  the dark checks so a white logo is visible.
 */
 function BrandLogoVariantsRow({
   variants,
@@ -1599,12 +1613,14 @@ function BrandLogoVariantsRow({
                 onClick={() => onEnlarge({ url: variant.url, label })}
                 aria-label={`View ${label.toLowerCase()} larger`}
                 title={label}
-                className={`flex size-16 cursor-zoom-in items-center justify-center overflow-hidden rounded-md border p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  variant.background === "dark" ? "bg-neutral-900" : "bg-muted"
-                }`}
+                className="flex size-16 cursor-zoom-in overflow-hidden rounded-md border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={variant.url} alt="" className="size-full object-contain" />
+                <TransparentImagePreview
+                  src={variant.url}
+                  alt=""
+                  tone={variant.background === "dark" ? "dark" : "light"}
+                  className="size-full p-2"
+                />
               </button>
               <span className="w-full truncate text-center type-caption text-muted-foreground">
                 {label}
@@ -1617,24 +1633,44 @@ function BrandLogoVariantsRow({
   );
 }
 
+/*
+  One kit asset (§8.1) as a uniform grid tile: a 1:1 square with the image
+  contain-fit inside over a transparency checkerboard (the wide social card
+  letterboxes, the square-ish logo fills — the tiles stay identical side by
+  side), then the label, an "In use" status and the source line; in the
+  saved-kit context also [Remove]. Clicking the square opens the lightbox.
+
+  There is no confirm button (owner, 2026-12): the asset is in use as soon as
+  the kit is saved. The only other states are the brief moment an inline SVG
+  is still being copied into our storage ("Saving…") and a copy that failed
+  ("Not in use", with the reason and Try again).
+*/
 function BrandAssetCard({
   kind,
   label,
   url,
-  isConfirmed,
+  isSaved,
+  isInUse,
+  hasCheckerboard,
   assetActions,
   onEnlarge,
 }: {
   kind: BrandKitAssetKind;
   label: string;
   url: string;
-  isConfirmed: boolean;
+  isSaved: boolean;
+  /*
+    True when documents use this asset (getBrandAssetUrlForDocuments).
+  */
+  isInUse: boolean;
+  hasCheckerboard?: boolean;
   assetActions?: BrandKitAssetActions;
   onEnlarge: () => void;
 }) {
   const isBusy = assetActions?.busyKind === kind;
   const isAnotherAssetBusy =
     assetActions !== undefined && assetActions.busyKind !== null && !isBusy;
+  const rehostFailure = isInUse ? undefined : assetActions?.rehostFailures[kind];
   return (
     <div
       className="flex min-w-0 flex-col overflow-hidden rounded-lg border"
@@ -1644,18 +1680,14 @@ function BrandAssetCard({
         type="button"
         onClick={onEnlarge}
         aria-label={`View ${label.toLowerCase()} larger`}
-        className="group relative flex aspect-square w-full cursor-zoom-in items-center justify-center overflow-hidden bg-muted p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        className="group relative flex aspect-square w-full cursor-zoom-in overflow-hidden bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
-        {/*
-          Plain <img> on purpose: the source is an arbitrary external host
-          (or a data:image/svg+xml URI) — next/image can't optimize either.
-        */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        <TransparentImagePreview
           src={url}
           alt=""
-          className="size-full object-contain"
-          data-testid={`brand-kit-asset-${kind}-image`}
+          hasCheckerboard={hasCheckerboard === true}
+          className="size-full p-4"
+          imageTestId={`brand-kit-asset-${kind}-image`}
         />
         <span className="absolute right-2 bottom-2 flex size-6 items-center justify-center rounded-md bg-background/80 text-muted-foreground opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
           <ZoomInIcon className="size-3.5" />
@@ -1664,34 +1696,43 @@ function BrandAssetCard({
       <div className="flex min-w-0 flex-col gap-1 border-t p-3">
         <div className="flex items-center justify-between gap-2">
           <span className="truncate text-sm font-medium">{label}</span>
-          <span
-            className={
-              isConfirmed
-                ? "flex shrink-0 items-center gap-1 rounded-full border border-success/40 bg-success/10 px-2 py-0.5 type-badge text-success"
-                : "shrink-0 rounded-full border bg-muted px-2 py-0.5 type-badge text-muted-foreground"
-            }
-            data-testid={`brand-kit-asset-${kind}-chip`}
-          >
-            {isConfirmed && <CheckIcon className="size-3" />}
-            {isConfirmed ? "Saved" : "Suggested"}
-          </span>
+          {assetActions !== undefined && (
+            <span
+              className={
+                isInUse
+                  ? "flex shrink-0 items-center gap-1 rounded-full border border-success/40 bg-success/10 px-2 py-0.5 type-badge text-success"
+                  : "flex shrink-0 items-center gap-1 rounded-full border bg-muted px-2 py-0.5 type-badge text-muted-foreground"
+              }
+              data-testid={`brand-kit-asset-${kind}-chip`}
+            >
+              {isInUse && <CheckIcon className="size-3" />}
+              {!isInUse && rehostFailure === undefined && (
+                <Loader2Icon className="size-3 animate-spin" />
+              )}
+              {isInUse ? "In use" : rehostFailure === undefined ? "Saving…" : "Not in use"}
+            </span>
+          )}
         </div>
         <span className="truncate text-xs text-muted-foreground">
-          {describeAssetSource({ url, isConfirmed })}
+          {describeAssetSource({ url, isSaved })}
         </span>
+        {rehostFailure !== undefined && (
+          <span className="text-xs text-destructive" data-testid={`brand-kit-asset-${kind}-error`}>
+            {rehostFailure}
+          </span>
+        )}
         {assetActions !== undefined && (
           <div className="mt-1 flex items-center gap-1">
-            {!isConfirmed && (
+            {rehostFailure !== undefined && (
               <Button
                 variant="outline"
                 size="sm"
                 className="h-7 px-2 text-xs"
-                onClick={() => assetActions.onConfirm(kind)}
+                onClick={() => assetActions.onRetry(kind)}
                 disabled={isBusy || isAnotherAssetBusy}
-                data-testid={`brand-kit-asset-${kind}-confirm`}
+                data-testid={`brand-kit-asset-${kind}-retry`}
               >
-                {isBusy && <Loader2Icon className="animate-spin" />}
-                Confirm &amp; save
+                Try again
               </Button>
             )}
             <Button
@@ -1702,6 +1743,7 @@ function BrandAssetCard({
               disabled={isBusy || isAnotherAssetBusy}
               data-testid={`brand-kit-asset-${kind}-remove`}
             >
+              {isBusy && <Loader2Icon className="animate-spin" />}
               Remove
             </Button>
           </div>
