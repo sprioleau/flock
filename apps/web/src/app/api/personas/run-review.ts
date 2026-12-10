@@ -624,9 +624,10 @@ export async function runPersonaReview({
     await setStatusForAll("reading", { staggerMaxMs: READING_STAGGER_MAX_MS });
 
     /*
-      Persisted-findings maintenance (the real "reading" work): prune open
-      rows whose target blocks drifted since they were recorded (they die
-      quietly — §5.6), and keep the fresh ones as dedup context (§5.6b).
+      Persisted-findings maintenance (the real "reading" work): mark open
+      rows whose target blocks drifted since they were recorded "outdated"
+      (kept as history under Earlier, out of every open feed, and free to be
+      raised again), and keep the fresh ones as dedup context (§5.6b).
     */
     const openFindingRows = await convex.query(api.personaFindings.listOpenFindings, {
       documentId: document.documentId,

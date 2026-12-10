@@ -135,7 +135,12 @@ export async function resolveReviewPersonas({
   ---------------------------------------------------------------------------
 */
 
-const findingStatusSchema = z.enum(["open", "dismissed", "applied"]);
+/*
+  outdated: the finding's blocks changed after the persona checked, so its
+  edits no longer apply. Closed like dismissed and applied, but the persona
+  may raise the same issue again if it is still there.
+*/
+const findingStatusSchema = z.enum(["open", "dismissed", "applied", "outdated"]);
 
 const findingOutputSchema = z.object({
   findingId: z.string(),
@@ -227,7 +232,7 @@ export async function listFindings({
         description: row.description,
         targetBlockNames: row.targetBlockNames,
         targetBlockIds: null,
-        isStale: false,
+        isStale: row.status === "outdated",
         suggestedEdits: null,
         suggestedPrompt: row.suggestedPrompt ?? null,
         createdAt: new Date(row.createdAtMs).toISOString(),
@@ -680,10 +685,13 @@ export const registerReviewTools: RegisterTools = ({ server, caller, origin }) =
     "list_findings",
     {
       title: "List review findings",
-      description: `List the persona findings on a draft, newest first, from review_email or from the editor's own checks. Default only open ones. Open findings that are still current carry suggestedEdits when the persona proposed a concrete change; a stale finding is about blocks that changed since and has no edits. ${HOW_TO_APPLY}`,
+      description: `List the persona findings on a draft, newest first, from review_email or from the editor's own checks. Default only open ones. Open findings that are still current carry suggestedEdits when the persona proposed a concrete change; a stale finding is about blocks that changed since and has no edits. An outdated finding went stale and was closed; the persona may raise it again on a later review if it still applies. ${HOW_TO_APPLY}`,
       inputSchema: z.object({
         documentId: documentIdSchema,
-        status: z.enum(["open", "dismissed", "applied", "all"]).optional().describe("Which findings. Default open."),
+        status: z
+          .enum(["open", "dismissed", "applied", "outdated", "all"])
+          .optional()
+          .describe("Which findings. Default open."),
         limit: limitSchema,
         cursor: cursorSchema,
       }),
@@ -728,7 +736,7 @@ export const registerReviewTools: RegisterTools = ({ server, caller, origin }) =
     {
       title: "Dismiss or mark a finding applied",
       description:
-        "Close an open finding on a draft, in Flock and in the editor. dismiss: the person does not want it, and the persona will not raise it again. applied: you made the change (usually by passing its suggestedEdits to edit_email first); this only records it. A finding that is already closed is left as it is.",
+        "Close an open finding on a draft, in Flock and in the editor. dismiss: the person does not want it, and the persona will not raise it again. applied: you made the change (usually by passing its suggestedEdits to edit_email first); this only records it. A finding that is already closed (dismissed, applied or outdated) is left as it is.",
       inputSchema: z.object({
         documentId: documentIdSchema,
         findingId: z.string().min(1).describe("From review_email or list_findings."),

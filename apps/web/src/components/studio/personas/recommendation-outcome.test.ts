@@ -17,6 +17,15 @@ describe("getRecommendationOutcome", () => {
     );
   });
 
+  it("labels a persisted outdated row Outdated without the local flag (after a reload)", () => {
+    const outcome = getRecommendationOutcome({ status: "outdated", isActionable: true });
+    expect(outcome.label).toBe("Outdated");
+    expect(outcome.description).toBe(
+      "An edit changed this part of the email after the agent checked it.",
+    );
+    expect(getRecommendationOutcome({ status: "outdated", isActionable: false }).label).toBe("Outdated");
+  });
+
   it("still says Pending and Informational for live findings", () => {
     expect(getRecommendationOutcome({ status: "open", isActionable: true }).label).toBe("Pending");
     expect(getRecommendationOutcome({ status: "open", isActionable: false }).label).toBe("Informational");
@@ -34,5 +43,16 @@ describe("selectEarlierFindingRows", () => {
     expect(
       selectEarlierFindingRows({ rows, outdatedIds: new Set(["b"]) }).map((row) => row.findingId),
     ).toEqual(["b", "c", "d"]);
+  });
+
+  it("lists persisted outdated rows with no local verdict", () => {
+    const rows = [
+      { findingId: "a", status: "open" as const },
+      { findingId: "b", status: "outdated" as const },
+      { findingId: "c", status: "applied" as const },
+    ];
+    expect(
+      selectEarlierFindingRows({ rows, outdatedIds: new Set() }).map((row) => row.findingId),
+    ).toEqual(["b", "c"]);
   });
 });

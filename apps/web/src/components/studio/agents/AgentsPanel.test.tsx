@@ -123,7 +123,7 @@ const ITEMS = [
 function makeFindingRow(input: {
   findingId: string;
   personaSlug: string;
-  status: "open" | "applied" | "dismissed";
+  status: "open" | "applied" | "dismissed" | "outdated";
   title: string;
 }) {
   return {
@@ -382,6 +382,21 @@ describe("outdated suggestions", () => {
     expect(status?.textContent).toBe("Outdated");
     expect(status?.title).toContain("An edit changed this part of the email");
     expect(panel().textContent).toContain("Conflicting sale end dates");
+  });
+
+  it("lists a persisted outdated row under Earlier after a reload, with no local verdict", () => {
+    queryResults.value.set(getFunctionName(api.personaFindings.listFindingsForDocument), [
+      makeFindingRow({ findingId: "f_date", personaSlug: "builtin/qa", status: "outdated", title: "Conflicting sale end dates" }),
+      ...FINDING_ROWS,
+    ]);
+    publishInbox([ITEMS[0]!]);
+    act(() => openAgentsPanel({ slug: "builtin/qa" }));
+    expect(byTestId("agents-earlier-toggle")?.textContent).toContain("2");
+
+    click(byTestId("agents-earlier-toggle")!);
+    const rows = [...panel().querySelectorAll<HTMLElement>('[data-testid="recommendation-row"]')];
+    expect(rows.map((row) => row.dataset.findingStatus)).toEqual(["outdated", "dismissed"]);
+    expect(rows[0]!.querySelector('[data-testid="recommendation-status"]')?.textContent).toBe("Outdated");
   });
 
   it("keeps an open finding that is not outdated out of Earlier", () => {

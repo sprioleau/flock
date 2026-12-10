@@ -52,7 +52,7 @@ import {
   type AgentAvatarValue,
 } from "../personas/AgentAvatar";
 import { AGENTS_PANEL_WIDTH_PX, useAgentsPanelStore } from "../agents/agents-panel-store";
-import { getRecommendationOutcome } from "../personas/recommendation-outcome";
+import { getRecommendationOutcome, type FindingStatus } from "../personas/recommendation-outcome";
 
 const EMPTY_AVATARS: ReadonlyMap<string, AgentAvatarValue> = new Map();
 const EMPTY_IDS: readonly string[] = [];
@@ -338,7 +338,7 @@ export interface DemoRecommendationRow {
   personaName: string;
   personaColor: string;
   title: string;
-  status: "open" | "applied" | "dismissed";
+  status: FindingStatus;
   isActionable: boolean;
 }
 

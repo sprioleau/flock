@@ -25,7 +25,11 @@ import {
   recordPersonaCheckedHash,
   recordPersonaRunStart,
 } from "./persona-run-clock";
-import { findStaleFindingIds, selectOutdatedFindingIds } from "./outdated-findings";
+import {
+  findStaleFindingIds,
+  persistOutdatedFindings,
+  selectOutdatedFindingIds,
+} from "./outdated-findings";
 import { useRevealedFindingIds } from "./use-finding-reveal";
 import { getReviewSkipReason, type ReviewableContent } from "./reviewable-content";
 import {
@@ -66,12 +70,16 @@ import {
  * (source:"analysis"). Dismiss and Apply write the row's status back to
  * Convex (dismissFinding / markFindingApplied), so all tabs converge.
  *
- * STALENESS stays LOCAL-ONLY on purpose: each tab compares the persisted
+ * STALENESS is decided locally: each tab compares the persisted
  * `targetSnapshots` (recorded server-side from the same doc the ops were
  * dry-run against) with its OWN rendered doc — instant against the local
- * overlay, and convergent because every tab's doc converges. No mutation is
- * issued for staleness (that's what keeps apply-vs-staleness race-free
- * across tabs); the runner prunes stale open rows server-side each run.
+ * overlay, and convergent because every tab's doc converges. The verdict
+ * shows at once from local state, then is written to Convex with
+ * markFindingOutdated (open → outdated only), so it survives a reload and
+ * the runner's next pass. That write can never erase a human decision:
+ * dismissFinding and markFindingApplied still accept an outdated row, so an
+ * apply in one tab whose own edit made another tab see the drift first
+ * still lands as Applied.
  */
 
 type OperationsPage = FunctionReturnType<typeof api.documents.getOperations>;
@@ -242,6 +250,18 @@ function summarizeTriggerOps(page: OperationsPage): string | undefined {
     return op.blockId !== undefined ? `${op.name} on ${op.blockId}` : `${op.name}`;
   });
   return `The user's most recent settled edits (oldest first): ${parts.join("; ")}.`;
+}
+
+/*
+  Persists a local outdated verdict (see STALENESS in the hook).
+*/
+function markFindingOutdated(
+  convexClient: ReturnType<typeof useConvex>,
+  findingId: string,
+): Promise<null> {
+  return convexClient.mutation(api.personaFindings.markFindingOutdated, {
+    findingId: findingId as Id<"personaFindings">,
+  });
 }
 
 export function usePersonaAdvisors(): PersonaAdvisorsController {
@@ -703,12 +723,11 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
     STALENESS: any drift between a finding's persisted targetSnapshots and
     THIS tab's rendered doc hides it here, permanently, and marks it
     OUTDATED (outdated-findings.ts) so the panel's Earlier list and the
-    hover card say what happened instead of it vanishing.
-    Local-only — no mutation — so it can never race an apply in another tab;
-    every tab converges to the same doc and reaches the same verdict, and
-    the runner prunes the stale rows server-side on its next pass. Findings
-    this tab applied are exempt (their revert affordance must survive the
-    very change the apply itself made).
+    hover card say what happened instead of it vanishing. The local set is
+    the optimistic state; markFindingOutdated persists it (open → outdated
+    only, so it can never overwrite an apply or a dismissal from another
+    tab). Findings this tab applied are exempt (their revert affordance must
+    survive the very change the apply itself made).
     -------------------------------------------------------------------------
   */
   useEffect(() => {
@@ -726,6 +745,10 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
         tracePersonas({ step: "stale", staleIds });
         setHiddenFindingIds((current) => new Set([...current, ...staleIds]));
         setStaleFindingIds((current) => new Set([...current, ...staleIds]));
+        persistOutdatedFindings({
+          findingIds: staleIds,
+          markFindingOutdated: (findingId) => markFindingOutdated(convexClient, findingId),
+        });
       }
     };
     const unsubscribe = useEditorStore.subscribe((state) =>
@@ -741,7 +764,7 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
       isDisposed = true;
       unsubscribe();
     };
-  }, [findingRows, hiddenFindingIds]);
+  }, [convexClient, findingRows, hiddenFindingIds]);
 
   /*
     -------------------------------------------------------------------------
@@ -807,10 +830,14 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
     if (!applyOperations(store.doc, suggestion.ops).isOk) {
       /*
         Raced a concurrent edit: the ops no longer apply, so it is outdated
-        (locally; the runner prunes the row on its next pass).
+        (here at once, and in Convex for every tab and the next reload).
       */
       setHiddenFindingIds((current) => new Set([...current, suggestionId]));
       setStaleFindingIds((current) => new Set([...current, suggestionId]));
+      persistOutdatedFindings({
+        findingIds: [suggestionId],
+        markFindingOutdated: (findingId) => markFindingOutdated(convexClient, findingId),
+      });
       return;
     }
     /*
