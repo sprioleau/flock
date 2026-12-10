@@ -391,3 +391,21 @@ describe("toTurnParts", () => {
     expect(toTurnParts(denied)).toEqual([{ kind: "step", isSettled: true }]);
   });
 });
+
+/*
+  A whole-email build waits on the visual design check before it reports;
+  the chip says so instead of claiming the build is still running.
+*/
+describe("the design check beat", () => {
+  it('says "Checking the design" while the check runs, then the build\'s own past tense', () => {
+    expect(
+      getActivityLabel({ toolName: "rebuildEmail", isComplete: false, isCheckingDesign: true }),
+    ).toBe("Checking the design");
+    expect(
+      getActivityLabel({ toolName: "rebuildEmail", isComplete: true, isCheckingDesign: true }),
+    ).toBe("Redesigned your email");
+    expect(getActivityLabel({ toolName: "rebuildEmail", isComplete: false })).toBe(
+      "Redesigning your email",
+    );
+  });
+});

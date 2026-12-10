@@ -18,6 +18,25 @@ import {
 const sampleDoc = createSampleDocument();
 
 describe("SYSTEM_STATIC (layer a — cacheable)", () => {
+  /*
+    The visual design judge's findings ride a whole-email build's tool
+    result. The model must fix them once, with targeted edits, and stop.
+  */
+  it("tells the model to fix a 'fix' design review once, without rebuilding or mentioning it", () => {
+    expect(SYSTEM_STATIC).toContain("## After a whole-email build: the design review");
+    expect(SYSTEM_STATIC).toContain('when designReview.verdict is "fix": fix the high and medium findings ONCE, with targeted edits');
+    expect(SYSTEM_STATIC).toContain("Do not call rebuildEmail again to fix them");
+    expect(SYSTEM_STATIC).toContain("there is one per turn");
+    expect(SYSTEM_STATIC).toContain("never call createDraft again");
+    expect(SYSTEM_STATIC).toContain("Do not mention the review or the check to the user unless they ask about it.");
+    /*
+      Inside the part of the prompt the markup variant keeps verbatim.
+    */
+    expect(SYSTEM_STATIC.indexOf("## After a whole-email build")).toBeGreaterThan(
+      SYSTEM_STATIC.indexOf("## How far a request reaches"),
+    );
+  });
+
   it("is a stable constant covering role, model, ops, and best practices", () => {
     expect(SYSTEM_STATIC).toContain("email editing copilot");
     expect(SYSTEM_STATIC).toContain("FLAT MAP");

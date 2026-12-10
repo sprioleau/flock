@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import type { FlockChatTools } from "@/lib/chat-contract";
 import { useEditorStore } from "@/lib/editor-store";
 import { cn } from "@/lib/utils";
+import { useIsDesignCheckRunning } from "./design-check-activity";
 import {
   getActivityLabel,
   getBlockTypeLabel,
@@ -220,6 +221,7 @@ export function ToolPartChip({ part, onApprovalResponse, isRetryPending = false 
   const isReadOnlyTool = READ_ONLY_TOOL_NAMES.has(toolName);
   const statusText = getStatusText(part);
   const isApprovalRequested = part.state === "approval-requested";
+  const isCheckingDesign = useIsDesignCheckRunning(part.toolCallId);
 
   /*
     Failed tool calls never render the normal chip — no tool name, block id,
@@ -250,6 +252,7 @@ export function ToolPartChip({ part, onApprovalResponse, isRetryPending = false 
             */
             output: part.state === "output-available" ? part.output : undefined,
             isComplete: getIsPartComplete(part),
+            isCheckingDesign,
           })}
           {targetLabel !== undefined && (
             <span className="text-muted-foreground"> · {targetLabel}</span>

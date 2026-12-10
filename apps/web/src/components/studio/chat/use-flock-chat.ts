@@ -23,6 +23,7 @@ import {
   type Block,
   type BrandCompositionTreatment,
   type CreateDraftCommand,
+  type EmailDocument,
   type RebuildEmailCommand,
   type GlobalStyles,
   type NamedTheme,
@@ -57,7 +58,6 @@ import {
 } from "@/lib/history-step-report";
 import {
   createEmptyDraftOutcome,
-  toCreateDraftToolOutput,
   type CreateDraftOutcome,
 } from "@/lib/create-draft-report";
 import { getHasIngestedSourceInTurn } from "@/lib/ingested-source";
@@ -89,6 +89,13 @@ import {
   type AgentImageSources,
 } from "./agent-image-fill";
 import { runRebuildEmail, type RebuildEmailStoreLike } from "./rebuild-email-executor";
+import {
+  createDesignJudgeTurnGate,
+  finishCreateDraftWithDesignReview,
+  finishRebuildWithDesignReview,
+  runTurnDesignReview,
+  type DesignJudgeRunner,
+} from "./design-review";
 import { useAgentImageSources } from "./use-agent-image-sources";
 import { deriveBrandCompositionTreatment } from "../drafts/brand-composition-treatment";
 import { takeGenerationRequest } from "./pending-generation-request";
@@ -447,6 +454,10 @@ interface FlockChatController {
 interface AgentCompositionContext {
   imageSources: AgentImageSources;
   brandTreatment: BrandCompositionTreatment | null;
+  /*
+    The saved brand kit's name, for the visual design check's context.
+  */
+  brandName?: string | null;
 }
 
 interface ChatTurnLifecycle {
@@ -575,6 +586,23 @@ function createFlockChatController({
     imageSources: EMPTY_AGENT_IMAGE_SOURCES,
     brandTreatment: null,
   };
+
+  /*
+    ONE visual design check per user turn (see design-review.ts): claimed by
+    the first whole-email build that lands, reset when the next user turn
+    begins. The fix round the check asks for is ordinary edits, which never
+    claim it, so a check can never trigger another check.
+  */
+  const designJudgeGate = createDesignJudgeTurnGate();
+  const judgeForToolCall =
+    (toolCallId: string): DesignJudgeRunner =>
+    (loadTarget) =>
+      runTurnDesignReview({
+        gate: designJudgeGate,
+        toolCallId,
+        isMockTurn: turnState.isMockEnabled,
+        loadTarget,
+      });
 
   /*
     Swap the chat's registry hold from the previous turn's doc to `documentId`.
@@ -1054,8 +1082,18 @@ function createFlockChatController({
       settleClientToolCall({
         tool: "createDraft",
         toolCallId,
-        execute: () => createDrafts(command),
-        toOutput: (outcome) => toCreateDraftToolOutput(outcome),
+        /*
+          Build, then (once per turn) look at the first new draft. The review
+          can only ADD to the report: every judge failure resolves to the
+          report createDraft would have sent without it.
+        */
+        execute: async () =>
+          finishCreateDraftWithDesignReview({
+            outcome: await createDrafts(command),
+            brandName: agentCompositionContext.brandName ?? null,
+            judge: judgeForToolCall(toolCallId),
+          }),
+        toOutput: (report) => report,
         addToolOutput: (output) => {
           void Promise.resolve(chat.addToolOutput(output as never)).catch(() => {});
         },
@@ -1083,7 +1121,7 @@ function createFlockChatController({
       settleClientToolCall({
         tool: "rebuildEmail",
         toolCallId,
-        execute: () => {
+        execute: async () => {
           const store = getIsTurnDocumentActive() ? useEditorStore : getTurnDocumentStore();
           if (store === null) {
             return {
@@ -1106,11 +1144,27 @@ function createFlockChatController({
               threadId: chat.id,
             },
           });
+          /*
+            Read NOW, synchronously after the batch applied: the check judges
+            the email the rebuild produced, not whatever it becomes while the
+            check is in flight.
+          */
+          const builtDoc = store.getState().doc;
           if (report.isApplied && getIsTurnDocumentActive()) {
             const firstSectionId = useEditorStore.getState().doc[ROOT_BLOCK_ID]?.childrenIds[0];
             if (typeof firstSectionId === "string") scrollBlockIntoView(firstSectionId);
           }
-          return report;
+          /*
+            Then (once per turn) the visual design check, whose findings ride
+            this result so the model fixes them in the same turn.
+          */
+          return finishRebuildWithDesignReview({
+            report,
+            builtDoc,
+            documentId: turnState.documentId,
+            brandName: agentCompositionContext.brandName ?? null,
+            judge: judgeForToolCall(toolCallId),
+          });
         },
         toOutput: (report) => report,
         addToolOutput: (output) => {
@@ -1432,6 +1486,7 @@ function createFlockChatController({
       const { documentId } = useEditorStore.getState();
       turnState.batchId = crypto.randomUUID();
       turnState.autoContinuationCount = 0;
+      designJudgeGate.reset();
       /*
         Pin this turn to the document it starts in, and take a registry
         hold so a mid-turn draft switch cannot dispose its store instance
@@ -1896,7 +1951,27 @@ export function useFlockChat(): FlockChat {
       if (outcome.failureNotice !== null) {
         useEditorStore.getState().showNotice(outcome.failureNotice);
       }
-      return outcome;
+      /*
+        The visual design check reads the first new draft back from Convex
+        (it is not the draft on screen, so no store holds it) — lazily, only
+        when the turn's one check is still unspent.
+      */
+      const firstCreatedDocumentId = outcome.createdDocumentIds[0];
+      return {
+        ...outcome,
+        ...(firstCreatedDocumentId === undefined
+          ? {}
+          : {
+              loadDesignReviewTarget: async () => {
+                const created = await convexClient.query(api.documents.getDocument, {
+                  documentId: firstCreatedDocumentId,
+                });
+                return created === null
+                  ? null
+                  : { doc: created.doc as EmailDocument, documentId: firstCreatedDocumentId };
+              },
+            }),
+      };
     });
   }, [controller, convexClient, kitThemes, brandKit, hasSavedKit, agentImageSources]);
 
@@ -1911,6 +1986,7 @@ export function useFlockChat(): FlockChat {
     controller.setAgentCompositionContext({
       imageSources: agentImageSources,
       brandTreatment: hasSavedKit ? deriveBrandCompositionTreatment(brandKit) : null,
+      brandName: hasSavedKit ? brandKit.name : null,
     });
   }, [controller, agentImageSources, brandKit, hasSavedKit]);
 
