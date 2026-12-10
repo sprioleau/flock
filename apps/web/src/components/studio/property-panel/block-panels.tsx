@@ -39,6 +39,7 @@ import { EMAIL_SAFE_FONT_OPTIONS } from "../text-editor/email-safe-fonts";
 import { BrandLogoPromptRow } from "./BrandLogoPromptRow";
 import { BrandSocialFillRow } from "./BrandSocialFillRow";
 import { GenerateImageField } from "./GenerateImageField";
+import { FontSizeField } from "./FontSizeField";
 import { HeadingFitField } from "./HeadingFitField";
 import { ImageSourceField } from "./ImageSourceField";
 import { ImageFillRowField } from "./ImageFillRowField";
@@ -677,13 +678,16 @@ export function TextPanel({ block }: { block: TextBlock }) {
         onCommit={(value) => commit({ textAlign: value })}
       />
       {/*
-        Typography group: block-level, so it sets every heading and
-        paragraph in the block. Empty fields fall back to the renderer
-        defaults.
+        Typography group. Letter spacing, line height and letter case are
+        block-level, so they set every heading and paragraph in the block;
+        empty fields fall back to the renderer defaults. Font size is a
+        span mark: the selected text while editing, else the whole block
+        (see text-font-size.ts).
       */}
       <div className="space-y-2">
         <PanelSectionHeading as="p">Typography</PanelSectionHeading>
         <div className="grid grid-cols-2 gap-2">
+          <FontSizeField block={block} />
           <NumberField
             label="Letter spacing"
             value={properties.letterSpacing}

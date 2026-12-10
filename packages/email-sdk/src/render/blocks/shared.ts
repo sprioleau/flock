@@ -22,6 +22,19 @@ export function blockPaddingStyle(padding: ResolvedPadding): CSSProperties {
 export const HEADING_FONT_SIZES = { 1: "32px", 2: "24px", 3: "20px" } as const;
 
 /*
+  Paragraphs render on React Email's <Text> defaults: 14px on a FIXED 24px
+  line. A fixed line height inherits as pixels, so a run sized past it (a
+  32px span in a paragraph) would overlap the line above. Such a run carries
+  its own unitless line height instead, and the line grows to hold it:
+  max(24px, size x 1.2), the same line the fill-row estimate assumes. Only
+  runs above PARAGRAPH_LINE_HEIGHT_PX / SIZED_RUN_LINE_HEIGHT (20px) need it.
+  A block line height (unitless) already scales with the run, so it wins.
+*/
+export const PARAGRAPH_FONT_SIZE_PX = 14;
+export const PARAGRAPH_LINE_HEIGHT_PX = 24;
+export const SIZED_RUN_LINE_HEIGHT = 1.2;
+
+/*
   ANALYSIS-ONLY BLOCK MARKING.
 
   The pre-send compatibility check (src/qa) asks a question about HTML —
