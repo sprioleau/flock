@@ -14,6 +14,7 @@ import {
   getIncomingEdges,
   getNodeOutputItems,
   getOutputNodeIds,
+  getRouterSlots,
   isRunnableKind,
   layoutFlowGraph,
   planRun,
@@ -128,7 +129,7 @@ function describeVariables(variables: Record<string, string[]> | undefined): str
   return entries.map(([name, values]) => `{${name}}: ${values.join(" | ")}`).join("; ");
 }
 
-function describeSettings(node: FlowNode): string[] {
+function describeSettings({ graph, node }: { graph: FlowGraph; node: FlowNode }): string[] {
   switch (node.kind) {
     case "text":
       return [
@@ -157,8 +158,13 @@ function describeSettings(node: FlowNode): string[] {
       return [`"${clip(node.data.text, MAX_TEXT_PREVIEW_CHARS)}"`];
     case "group":
       return [`label: "${node.data.label}"`];
-    case "brand":
     case "router":
+      return getRouterSlots({ graph, nodeId: node.id }).map((slot) =>
+        slot.type === null
+          ? `next free input: ${slot.inputPortId}`
+          : `row ${slot.slot}: ${slot.inputPortId} <- ${slot.inputEdge === undefined ? "nothing yet" : `${slot.inputEdge.source}.${slot.inputEdge.sourceHandle}`} (${slot.type}), sends the same on ${slot.outputPortId}`,
+      );
+    case "brand":
       return [];
   }
 }
@@ -252,7 +258,7 @@ export function describeFlow({ flow, origin }: { flow: LoadedFlow; origin: strin
     const outputs = getNodeOutputItems({ graph, node });
     const hasOutput = node.kind !== "note" && node.kind !== "group" && node.kind !== "brand";
     lines.push(`- ${node.id}: ${describeNodeName(node)}${node.isBypassed === true ? " [bypassed]" : ""}`);
-    for (const setting of describeSettings(node)) {
+    for (const setting of describeSettings({ graph, node })) {
       lines.push(`    ${setting}`);
     }
     if (incoming.length > 0) {
@@ -810,8 +816,9 @@ const NODE_GUIDE = [
   `generate { variations? 1-4 } (makes an image, ${FLOW_RUN_CREDIT_COST.generate} credits per image; inputs text (the prompt, one wire), image (references) and brand);`,
   "brand {} (the active brand kit); resize { preset: hero|banner|square|tall, focus: center|top|bottom|left|right } (free);",
   "compose { logoCorner, textPosition: top|center|bottom, textColor: white|black|brand } (free; inputs image, brand and text);",
-  "router {} and output { name? } (gather wires; their port is \"items\"); note { text }; group { label }.",
-  "Ports: an output port and an input port are named by type (text, image or brand) except router and output, which use items.",
+  "router {} (tidies wiring: each input row in-1, in-2 and so on takes one wire of any type and sends exactly the same items out on out-1, out-2 and so on; get_flow lists its rows and next free input);",
+  "output { name? } (a named result; its input port is items); note { text }; group { label }.",
+  "Ports: other output and input ports are named by type (text, image or brand).",
 ].join(" ");
 
 /*

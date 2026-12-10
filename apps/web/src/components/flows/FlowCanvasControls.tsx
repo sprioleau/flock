@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
+import { FLOW_TOOLTIP_DELAY_MS } from "./flow-tooltip";
 
 /*
   The bottom-right canvas controls, laid out like the email canvas zoom
@@ -49,12 +50,12 @@ export function FlowCanvasControls({
       aria-label="Canvas controls"
       className="absolute right-4 bottom-4 flex h-12 items-center gap-0.5 rounded-xl border bg-background/95 px-1.5 shadow-lg backdrop-blur"
     >
-      <IconButtonTooltip label="Zoom out">
+      <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label="Zoom out">
         <Button variant="ghost" size="icon-sm" aria-label="Zoom out" onClick={() => void reactFlow.zoomOut({ duration: 150 })}>
           <MinusIcon />
         </Button>
       </IconButtonTooltip>
-      <IconButtonTooltip label="Double-click to fit">
+      <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label="Double-click to fit">
         <Button
           variant="ghost"
           size="sm"
@@ -65,12 +66,12 @@ export function FlowCanvasControls({
           {zoomPercent}%
         </Button>
       </IconButtonTooltip>
-      <IconButtonTooltip label="Zoom in">
+      <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label="Zoom in">
         <Button variant="ghost" size="icon-sm" aria-label="Zoom in" onClick={() => void reactFlow.zoomIn({ duration: 150 })}>
           <PlusIcon />
         </Button>
       </IconButtonTooltip>
-      <IconButtonTooltip label="Fit to screen">
+      <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label="Fit to screen">
         <Button variant="ghost" size="icon-sm" aria-label="Fit to screen" onClick={fitView}>
           <MaximizeIcon />
         </Button>
@@ -79,7 +80,7 @@ export function FlowCanvasControls({
       <span className="mx-1 h-6 w-px bg-border" aria-hidden="true" />
 
       <div className="flex items-center">
-        <IconButtonTooltip label={layout.isSnapEnabled ? "Snap to grid is on" : "Snap to grid is off"}>
+        <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label={layout.isSnapEnabled ? "Snap to grid is on" : "Snap to grid is off"}>
           <Button
             variant={layout.isSnapEnabled ? "secondary" : "ghost"}
             size="icon-sm"
@@ -92,7 +93,7 @@ export function FlowCanvasControls({
           </Button>
         </IconButtonTooltip>
         <DropdownMenu>
-          <IconButtonTooltip label="Layout options">
+          <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label="Layout options">
           <DropdownMenuTrigger
             render={
               <Button variant="ghost" size="icon-sm" className="w-5 rounded-l-none" aria-label="Layout options">
@@ -119,7 +120,7 @@ export function FlowCanvasControls({
 
       <span className="mx-1 h-6 w-px bg-border" aria-hidden="true" />
 
-      <IconButtonTooltip label={lock.isLocked ? "Unlock canvas" : "Lock canvas"}>
+      <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label={lock.isLocked ? "Unlock canvas" : "Lock canvas"}>
         <Button
           variant="ghost"
           size="icon-sm"

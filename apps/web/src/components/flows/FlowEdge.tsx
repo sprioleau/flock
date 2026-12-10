@@ -5,10 +5,10 @@ import type { FlowPortType } from "@flock/flows";
 import { PORT_COLOR_VARIABLE } from "./FlowNodeCard";
 
 /*
-  A wire. One that carries a list is drawn as a double line with the
-  count on both ends: what leaves the source and what arrives after the
-  receiving node's switches, so you can see at a glance what a node is
-  about to receive.
+  A wire. One that carries a list is drawn as its usual dashed line on top
+  of a wider, faint solid band of the same color, with the count on both
+  ends: what leaves the source and what arrives after the receiving node's
+  switches, so you can see at a glance what a node is about to receive.
 */
 
 export type FlowEdgeData = {
@@ -21,6 +21,7 @@ export type FlowCanvasEdge = Edge<FlowEdgeData, "flow">;
 
 const BADGE_OFFSET = 22;
 const SHORT_WIRE_LENGTH = 110;
+const LIST_BAND_EXTRA_WIDTH = 6;
 
 export function FlowEdge({
   id,
@@ -40,15 +41,17 @@ export function FlowEdge({
   const strokeWidth = selected ? 3 : 2;
   return (
     <>
-      {isList ? (
-        <>
-          <BaseEdge id={id} path={path} style={{ stroke: color, strokeWidth: strokeWidth + 4 }} markerEnd={markerEnd} />
-          {/* The gap down the middle that makes it read as two lines. */}
-          <path d={path} fill="none" className="flow-edge-gap pointer-events-none" style={{ strokeWidth: strokeWidth }} />
-        </>
-      ) : (
-        <BaseEdge id={id} path={path} style={{ stroke: color, strokeWidth }} markerEnd={markerEnd} />
+      {isList && (
+        /* The faint band under the dashes, on exactly the same path. */
+        <path
+          d={path}
+          fill="none"
+          className="flow-edge-list-band pointer-events-none"
+          style={{ stroke: color, strokeWidth: strokeWidth + LIST_BAND_EXTRA_WIDTH }}
+          data-testid={`flow-edge-band-${id}`}
+        />
       )}
+      <BaseEdge id={id} path={path} style={{ stroke: color, strokeWidth }} markerEnd={markerEnd} />
       {isList && data !== undefined && (
         <EdgeLabelRenderer>
           {targetX - sourceX < SHORT_WIRE_LENGTH ? (

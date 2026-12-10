@@ -23,8 +23,13 @@ import { RenameSavedCheck } from "@/components/rename/RenameSavedCheck";
 import { useOptimisticRename } from "@/components/rename/use-optimistic-rename";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  copyFlowNodes,
   dispatchFlowAction,
-  estimateItemCount,
+  estimateEdgeItemCount,
+  FLOW_CLIPBOARD_MARKER,
+  parseFlowClipboard,
+  prepareFlowPaste,
+  type FlowClipboard,
   estimatePlanCost,
   estimateWireCount,
   findNode,
@@ -36,6 +41,7 @@ import {
   planRunAll,
   validateConnection,
   type FlowActionName,
+  type FlowEdge as FlowEdgeRecord,
   type FlowGraph,
   type FlowNodeGroup,
   type FlowNodeKind,
@@ -58,6 +64,33 @@ import { useFlowsDebugMode } from "./use-flows-debug-mode";
 import { useSessionId } from "./use-session-id";
 import { useSnapToGrid } from "./use-snap-to-grid";
 import { EXPIRED_DESCRIPTION, getExpiredTitle } from "@/lib/unclaimed-work";
+import { FLOW_TOOLTIP_DELAY_MS } from "./flow-tooltip";
+import { computeAlignmentSnap, type AlignmentGuide } from "./flow-alignment";
+import { FlowAlignmentGuides, FlowConnectionLine, PickedWireContext } from "./FlowCanvasOverlays";
+
+/*
+  The drag payload when a node is dragged off the add rail.
+*/
+const RAIL_DRAG_TYPE = "application/x-flock-flow-node-kind";
+
+/*
+  How close, in screen pixels, a Shift-dragged node has to come to line up.
+*/
+const ALIGN_THRESHOLD_PX = 8;
+
+/*
+  Where a paste with nothing to anchor to lands, relative to the copy.
+*/
+const PASTE_OFFSET = 40;
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  const element = target as HTMLElement | null;
+  return (
+    element !== null &&
+    typeof element.tagName === "string" &&
+    (element.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName))
+  );
+}
 
 /*
   The Flows editor: a full-bleed React Flow canvas over one persisted flow.
@@ -125,6 +158,7 @@ function toCanvasNodes({
   graph,
   previousNodes,
   addedNodeId,
+  pastedNodeIds,
 }: {
   graph: FlowGraph;
   previousNodes: FlowCanvasNode[];
@@ -133,6 +167,11 @@ function toCanvasNodes({
     a design tool, so the next one lands beside it.
   */
   addedNodeId?: string | null;
+  /*
+    Nodes just pasted or duplicated start selected too, so they can be
+    moved or copied again straight away.
+  */
+  pastedNodeIds?: ReadonlySet<string>;
 }): FlowCanvasNode[] {
   const previousById = new Map(previousNodes.map((node) => [node.id, node]));
   return graph.nodes.map((flowNode) => {
@@ -151,7 +190,7 @@ function toCanvasNodes({
       type: flowNode.kind,
       position: isDragging ? previous.position : flowNode.position,
       data: { flowNode },
-      selected: previous?.selected ?? flowNode.id === addedNodeId,
+      selected: previous?.selected ?? (flowNode.id === addedNodeId || pastedNodeIds?.has(flowNode.id) === true),
       dragging: isDragging,
       resizing: isResizing,
       /*
@@ -216,10 +255,22 @@ function FlowCanvas({
   */
   const [localNodes, setLocalNodes] = useState<FlowCanvasNode[]>([]);
   const [addedNodeId, setAddedNodeId] = useState<string | null>(null);
+  const [pastedNodeIds, setPastedNodeIds] = useState<ReadonlySet<string>>(new Set());
   const nodes = useMemo(
-    () => toCanvasNodes({ graph, previousNodes: localNodes, addedNodeId }),
-    [graph, localNodes, addedNodeId],
+    () => toCanvasNodes({ graph, previousNodes: localNodes, addedNodeId, pastedNodeIds }),
+    [graph, localNodes, addedNodeId, pastedNodeIds],
   );
+  const nodesRef = useRef(nodes);
+  useEffect(() => {
+    nodesRef.current = nodes;
+  }, [nodes]);
+  const [alignmentGuides, setAlignmentGuides] = useState<AlignmentGuide[]>([]);
+  const isShiftDownRef = useRef(false);
+  /*
+    Wires hidden for a moment: those of nodes being duplicated by drag, and
+    a wire picked up off an input.
+  */
+  const [hiddenEdgeIds, setHiddenEdgeIds] = useState<ReadonlySet<string>>(new Set());
   const [selectedEdgeIds, setSelectedEdgeIds] = useState<ReadonlySet<string>>(new Set());
   const [runningNodeIds, setRunningNodeIds] = useState<ReadonlySet<string>>(new Set());
   const [isLocked, setIsLocked] = useState(false);
@@ -500,7 +551,24 @@ function FlowCanvas({
 
   const lastAddedNodeIdRef = useRef<string | null>(null);
   const addNode = useCallback(
-    (kind: FlowNodeKind) => {
+    (kind: FlowNodeKind, droppedAt?: { x: number; y: number }) => {
+      const newSize = {
+        width: DEFAULT_NODE_SIZES[kind]?.width ?? FLOW_NODE_DEFAULT_WIDTH,
+        height: DEFAULT_NODE_SIZES[kind]?.height ?? 240,
+      };
+      /*
+        Dropped from the rail: the node lands under the pointer, held by
+        its header.
+      */
+      if (droppedAt !== undefined) {
+        const id = crypto.randomUUID();
+        lastAddedNodeIdRef.current = id;
+        setAddedNodeId(id);
+        setLocalNodes((current) => current.map((node) => ({ ...node, selected: false })));
+        const position = { x: Math.round(droppedAt.x - newSize.width / 2), y: Math.round(droppedAt.y - 20) };
+        void dispatch({ name: "addNode", input: { id, kind, position } });
+        return;
+      }
       /*
         Like duplicating a frame: the new node goes a gap to the right of
         the node you were on (selected, else the last one added), or below
@@ -527,10 +595,6 @@ function FlowCanvas({
         x: canvasBounds?.right ?? window.innerWidth,
         y: canvasBounds?.bottom ?? window.innerHeight,
       });
-      const newSize = {
-        width: DEFAULT_NODE_SIZES[kind]?.width ?? FLOW_NODE_DEFAULT_WIDTH,
-        height: DEFAULT_NODE_SIZES[kind]?.height ?? 240,
-      };
       const position = placeNewNode({
         boxes,
         size: newSize,
@@ -555,6 +619,307 @@ function FlowCanvas({
     [dispatch, reactFlow],
   );
 
+  /*
+    Copy, cut, paste and duplicate. Copies also go to the system clipboard
+    as text, so they paste into another flow or another tab.
+  */
+  const pasteCascadeRef = useRef<{ text: string; count: number }>({ text: "", count: 0 });
+  const pointerRef = useRef<{ x: number; y: number } | null>(null);
+
+  const selectOnly = useCallback((ids: ReadonlySet<string>) => {
+    setAddedNodeId(null);
+    setPastedNodeIds(ids);
+    setLocalNodes((current) => current.map((node) => ({ ...node, selected: ids.has(node.id) })));
+  }, []);
+
+  const pasteClipboard = useCallback(
+    (clipboard: FlowClipboard, at: { x: number; y: number }) => {
+      const paste = prepareFlowPaste({ clipboard, at, makeId: () => crypto.randomUUID() });
+      selectOnly(new Set(paste.idMap.values()));
+      void dispatch({ name: "pasteNodes", input: { nodes: paste.nodes, edges: paste.edges } });
+    },
+    [dispatch, selectOnly],
+  );
+
+  const selectedNodeIds = useCallback(
+    () =>
+      reactFlow
+        .getNodes()
+        .filter((node) => node.selected)
+        .map((node) => node.id),
+    [reactFlow],
+  );
+
+  useEffect(() => {
+    function hasTextSelection() {
+      const selection = window.getSelection();
+      return selection !== null && !selection.isCollapsed && selection.toString().length > 0;
+    }
+    function onCopy(event: ClipboardEvent, isCut: boolean) {
+      if (isLocked || isTypingTarget(document.activeElement) || hasTextSelection()) {
+        return;
+      }
+      const clipboard = copyFlowNodes({ graph: graphRef.current, nodeIds: selectedNodeIds() });
+      if (clipboard === null) {
+        return;
+      }
+      event.preventDefault();
+      event.clipboardData?.setData("text/plain", JSON.stringify(clipboard));
+      if (isCut) {
+        void dispatch({ name: "removeNodes", input: { ids: clipboard.nodes.map((node) => node.id) } });
+      }
+    }
+    function onPaste(event: ClipboardEvent) {
+      if (isLocked || isTypingTarget(document.activeElement)) {
+        return;
+      }
+      const text = event.clipboardData?.getData("text/plain") ?? "";
+      const clipboard = text.includes(FLOW_CLIPBOARD_MARKER) ? parseFlowClipboard(text) : null;
+      if (clipboard === null) {
+        return;
+      }
+      event.preventDefault();
+      /*
+        Under the pointer when it's over the canvas, otherwise a step down
+        and across from what was copied. Pasting the same copy again steps
+        further each time instead of stacking.
+      */
+      const cascade = pasteCascadeRef.current;
+      pasteCascadeRef.current = { text, count: cascade.text === text ? cascade.count + 1 : 1 };
+      const step = pasteCascadeRef.current.count;
+      const base = pointerRef.current ?? {
+        x: Math.min(...clipboard.nodes.map((node) => node.position.x)),
+        y: Math.min(...clipboard.nodes.map((node) => node.position.y)),
+      };
+      const extra = pointerRef.current === null ? step : step - 1;
+      pasteClipboard(clipboard, { x: base.x + PASTE_OFFSET * extra, y: base.y + PASTE_OFFSET * extra });
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Shift") {
+        isShiftDownRef.current = true;
+      }
+      const isDuplicate = (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "d";
+      if (!isDuplicate || isLocked || isTypingTarget(event.target)) {
+        return;
+      }
+      const clipboard = copyFlowNodes({ graph: graphRef.current, nodeIds: selectedNodeIds() });
+      if (clipboard === null) {
+        return;
+      }
+      event.preventDefault();
+      const origin = {
+        x: Math.min(...clipboard.nodes.map((node) => node.position.x)),
+        y: Math.min(...clipboard.nodes.map((node) => node.position.y)),
+      };
+      pasteClipboard(clipboard, { x: origin.x + PASTE_OFFSET, y: origin.y + PASTE_OFFSET });
+    }
+    function onKeyUp(event: KeyboardEvent) {
+      if (event.key === "Shift") {
+        isShiftDownRef.current = false;
+        setAlignmentGuides([]);
+      }
+    }
+    function onBlur() {
+      isShiftDownRef.current = false;
+    }
+    const copyListener = (event: ClipboardEvent) => onCopy(event, false);
+    const cutListener = (event: ClipboardEvent) => onCopy(event, true);
+    document.addEventListener("copy", copyListener);
+    document.addEventListener("cut", cutListener);
+    document.addEventListener("paste", onPaste);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      document.removeEventListener("copy", copyListener);
+      document.removeEventListener("cut", cutListener);
+      document.removeEventListener("paste", onPaste);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [dispatch, isLocked, pasteClipboard, selectedNodeIds]);
+
+  /*
+    Cmd, Ctrl or Option-drag duplicates: copies of the dragged nodes stay
+    where they were and, on drop, the originals (with their wires) go back
+    there while the copies land where you let go.
+  */
+  const duplicateDragRef = useRef<{
+    starts: Map<string, { x: number; y: number }>;
+    copyIdByOriginal: Map<string, string>;
+  } | null>(null);
+
+  const startDuplicateDrag = useCallback(
+    (draggedNodes: FlowCanvasNode[]) => {
+      const clipboard = copyFlowNodes({ graph: graphRef.current, nodeIds: draggedNodes.map((node) => node.id) });
+      if (clipboard === null) {
+        return false;
+      }
+      const origin = {
+        x: Math.min(...clipboard.nodes.map((node) => node.position.x)),
+        y: Math.min(...clipboard.nodes.map((node) => node.position.y)),
+      };
+      const paste = prepareFlowPaste({ clipboard, at: origin, makeId: () => crypto.randomUUID() });
+      duplicateDragRef.current = {
+        starts: new Map(clipboard.nodes.map((node) => [node.id, node.position])),
+        copyIdByOriginal: paste.idMap,
+      };
+      const draggedIds = new Set(draggedNodes.map((node) => node.id));
+      setHiddenEdgeIds(
+        new Set(
+          graphRef.current.edges
+            .filter((edge) => draggedIds.has(edge.source) !== draggedIds.has(edge.target))
+            .map((edge) => edge.id),
+        ),
+      );
+      void dispatch({ name: "pasteNodes", input: { nodes: paste.nodes, edges: paste.edges } });
+      return true;
+    },
+    [dispatch],
+  );
+
+  const finishDuplicateDrag = useCallback(
+    (draggedNodes: FlowCanvasNode[]) => {
+      const drag = duplicateDragRef.current;
+      duplicateDragRef.current = null;
+      setHiddenEdgeIds(new Set());
+      if (drag === null) {
+        return false;
+      }
+      const moves: { id: string; position: { x: number; y: number } }[] = [];
+      for (const node of draggedNodes) {
+        const start = drag.starts.get(node.id);
+        const copyId = drag.copyIdByOriginal.get(node.id);
+        if (start === undefined || copyId === undefined) {
+          continue;
+        }
+        moves.push({ id: node.id, position: start });
+        moves.push({ id: copyId, position: { x: Math.round(node.position.x), y: Math.round(node.position.y) } });
+      }
+      selectOnly(new Set(drag.copyIdByOriginal.values()));
+      if (moves.length > 0) {
+        void dispatch({ name: "moveNodes", input: { moves } });
+      }
+      return true;
+    },
+    [dispatch, selectOnly],
+  );
+
+  /*
+    Shift-drag lines the dragged nodes up with their neighbours. The node
+    under the pointer leads; the rest of the selection moves with it.
+  */
+  function alignDraggedChanges(changes: NodeChange<FlowCanvasNode>[]): NodeChange<FlowCanvasNode>[] {
+    const moving = changes.filter(
+      (change): change is Extract<NodeChange<FlowCanvasNode>, { type: "position" }> =>
+        change.type === "position" && change.dragging === true && change.position !== undefined,
+    );
+    if (moving.length === 0) {
+      return changes;
+    }
+    if (!isShiftDownRef.current) {
+      if (alignmentGuides.length > 0) {
+        setAlignmentGuides([]);
+      }
+      return changes;
+    }
+    const movingIds = new Set(moving.map((change) => change.id));
+    const lead = moving[0];
+    const leadNode = nodes.find((node) => node.id === lead.id);
+    if (leadNode === undefined || lead.position === undefined) {
+      return changes;
+    }
+    const sizeOf = (node: FlowCanvasNode) => ({
+      width: node.measured?.width ?? node.width ?? FLOW_NODE_DEFAULT_WIDTH,
+      height: node.measured?.height ?? node.height ?? 200,
+    });
+    const snap = computeAlignmentSnap({
+      moving: { ...lead.position, ...sizeOf(leadNode) },
+      others: nodes
+        .filter((node) => !movingIds.has(node.id) && node.type !== "group")
+        .map((node) => ({ ...node.position, ...sizeOf(node) })),
+      threshold: ALIGN_THRESHOLD_PX / reactFlow.getZoom(),
+    });
+    setAlignmentGuides(snap.guides);
+    if (snap.dx === 0 && snap.dy === 0) {
+      return changes;
+    }
+    return changes.map((change) =>
+      change.type === "position" && movingIds.has(change.id) && change.position !== undefined
+        ? { ...change, position: { x: change.position.x + snap.dx, y: change.position.y + snap.dy } }
+        : change,
+    );
+  }
+
+  /*
+    Picking a wire up off an input: press on an input terminal that holds
+    exactly one wire and drag. Drop it on another input to move it there,
+    on empty canvas to remove it, or back where it was to leave it.
+  */
+  const pickedEdgeRef = useRef<FlowEdgeRecord | null>(null);
+  const [pickedEdge, setPickedEdge] = useState<FlowEdgeRecord | null>(null);
+
+  const startPick = useCallback(
+    ({ nodeId, handleId, handleType }: { nodeId: string | null; handleId: string | null; handleType: string | null }) => {
+      if (handleType !== "target" || nodeId === null || handleId === null || isLocked) {
+        return;
+      }
+      const wires = graphRef.current.edges.filter((edge) => edge.target === nodeId && edge.targetHandle === handleId);
+      if (wires.length !== 1) {
+        return;
+      }
+      pickedEdgeRef.current = wires[0];
+      setPickedEdge(wires[0]);
+      setHiddenEdgeIds(new Set([wires[0].id]));
+    },
+    [isLocked],
+  );
+
+  const finishPick = useCallback(
+    (event: MouseEvent | TouchEvent) => {
+      const picked = pickedEdgeRef.current;
+      pickedEdgeRef.current = null;
+      setPickedEdge(null);
+      setHiddenEdgeIds(new Set());
+      if (picked === null) {
+        return;
+      }
+      const point = "changedTouches" in event ? event.changedTouches[0] : event;
+      const element = point === undefined ? null : document.elementFromPoint(point.clientX, point.clientY);
+      const handle = element?.closest<HTMLElement>(".react-flow__handle.target") ?? null;
+      const targetNodeId = handle?.dataset.nodeid;
+      const targetHandleId = handle?.dataset.handleid;
+      if (handle === null || targetNodeId === undefined || targetHandleId === undefined) {
+        void dispatch({ name: "disconnect", input: { ids: [picked.id] } });
+        return;
+      }
+      if (targetNodeId === picked.target && targetHandleId === picked.targetHandle) {
+        return;
+      }
+      const connection = {
+        source: picked.source,
+        sourceHandle: picked.sourceHandle,
+        target: targetNodeId,
+        targetHandle: targetHandleId,
+      };
+      const verdict = validateConnection({
+        graph: { ...graphRef.current, edges: graphRef.current.edges.filter((edge) => edge.id !== picked.id) },
+        connection,
+      });
+      if (!verdict.isValid) {
+        toast.error(verdict.message);
+        return;
+      }
+      void (async () => {
+        if (await dispatch({ name: "disconnect", input: { ids: [picked.id] } })) {
+          await dispatch({ name: "connect", input: connection });
+        }
+      })();
+    },
+    [dispatch],
+  );
+
   const edges: FlowCanvasEdge[] = useMemo(
     () =>
       graph.edges.map((edge) => ({
@@ -565,18 +930,20 @@ function FlowCanvas({
         target: edge.target,
         targetHandle: edge.targetHandle,
         selected: selectedEdgeIds.has(edge.id),
-        className: runningNodeIds.has(edge.target)
-          ? "flow-edge-live"
-          : queuedNodeIds.has(edge.target)
-            ? "flow-edge-queued"
-            : undefined,
+        className: hiddenEdgeIds.has(edge.id)
+          ? "flow-edge-hidden"
+          : runningNodeIds.has(edge.target)
+            ? "flow-edge-live"
+            : queuedNodeIds.has(edge.target)
+              ? "flow-edge-queued"
+              : undefined,
         data: {
           portType: edge.portType,
-          sourceCount: estimateItemCount({ graph, nodeId: edge.source }),
+          sourceCount: estimateEdgeItemCount({ graph, edge }),
           targetCount: estimateWireCount({ graph, edge }),
         },
       })),
-    [graph, selectedEdgeIds, runningNodeIds, queuedNodeIds],
+    [graph, selectedEdgeIds, runningNodeIds, queuedNodeIds, hiddenEdgeIds],
   );
 
   const contextValue: FlowEditorContextValue = useMemo(
@@ -599,14 +966,38 @@ function FlowCanvas({
   return (
     <FlowEditorContext.Provider value={contextValue}>
       <div className={`flows-canvas flex h-full w-full overflow-hidden bg-background${isArranging ? " is-arranging" : ""}`}>
-        <div className="relative min-w-0 flex-1">
+        <div
+          className="relative min-w-0 flex-1"
+          onPointerMove={(event) => {
+            const isOverCanvas = (event.target as HTMLElement | null)?.closest(".react-flow__pane, .react-flow__node") != null;
+            pointerRef.current = isOverCanvas ? reactFlow.screenToFlowPosition({ x: event.clientX, y: event.clientY }) : null;
+          }}
+          onPointerLeave={() => {
+            pointerRef.current = null;
+          }}
+          onDragOver={(event) => {
+            if (event.dataTransfer.types.includes(RAIL_DRAG_TYPE) && !isLocked) {
+              event.preventDefault();
+              event.dataTransfer.dropEffect = "copy";
+            }
+          }}
+          onDrop={(event) => {
+            const kind = event.dataTransfer.getData(RAIL_DRAG_TYPE) as FlowNodeKind;
+            if (isLocked || !(kind in FLOW_NODE_SPECS)) {
+              return;
+            }
+            event.preventDefault();
+            addNode(kind, reactFlow.screenToFlowPosition({ x: event.clientX, y: event.clientY }));
+          }}
+        >
+        <PickedWireContext.Provider value={pickedEdge}>
         <ReactFlow<FlowCanvasNode, FlowCanvasEdge>
           nodes={nodes}
           edges={edges}
           nodeTypes={FLOW_NODE_TYPES}
           edgeTypes={FLOW_EDGE_TYPES}
           onNodesChange={(changes: NodeChange<FlowCanvasNode>[]) => {
-            setLocalNodes(applyNodeChanges(changes.filter((change) => change.type !== "remove"), nodes));
+            setLocalNodes(applyNodeChanges(alignDraggedChanges(changes.filter((change) => change.type !== "remove")), nodes));
           }}
           onEdgesChange={(changes) => {
             setSelectedEdgeIds((current) => {
@@ -624,7 +1015,9 @@ function FlowCanvas({
             });
           }}
           onNodeDragStart={(...dragArgs: Parameters<OnNodeDrag<FlowCanvasNode>>) => {
-            groupDragRef.current = startGroupDrag(dragArgs[2]);
+            const [event, , draggedNodes] = dragArgs;
+            const isDuplicate = (event.altKey || event.metaKey || event.ctrlKey) && startDuplicateDrag(draggedNodes);
+            groupDragRef.current = isDuplicate ? null : startGroupDrag(draggedNodes);
           }}
           onNodeDrag={(...dragArgs: Parameters<OnNodeDrag<FlowCanvasNode>>) => {
             const followers = followGroupDrag(dragArgs[2]);
@@ -638,7 +1031,17 @@ function FlowCanvas({
             }
           }}
           onNodeDragStop={(...dragArgs: Parameters<OnNodeDrag<FlowCanvasNode>>) => {
-            const draggedNodes = dragArgs[2];
+            setAlignmentGuides([]);
+            /*
+              Where the nodes ended up as drawn, which includes any Shift
+              alignment.
+            */
+            const drawnById = new Map(nodesRef.current.map((node) => [node.id, node.position]));
+            const draggedNodes = dragArgs[2].map((node) => ({ ...node, position: drawnById.get(node.id) ?? node.position }));
+            if (finishDuplicateDrag(draggedNodes)) {
+              groupDragRef.current = null;
+              return;
+            }
             const followers = followGroupDrag(draggedNodes);
             groupDragRef.current = null;
             const moves = [
@@ -658,7 +1061,17 @@ function FlowCanvas({
           onEdgesDelete={(deletedEdges) => {
             void dispatch({ name: "disconnect", input: { ids: deletedEdges.map((edge) => edge.id) } });
           }}
+          onConnectStart={(_event, params) => startPick(params)}
+          onConnectEnd={(event) => {
+            if (pickedEdgeRef.current !== null) {
+              finishPick(event);
+            }
+          }}
+          connectionLineComponent={FlowConnectionLine}
           onConnect={(connection: Connection) => {
+            if (pickedEdgeRef.current !== null) {
+              return;
+            }
             void dispatch({
               name: "connect",
               input: {
@@ -670,6 +1083,7 @@ function FlowCanvas({
             });
           }}
           isValidConnection={(connection) =>
+            pickedEdgeRef.current === null &&
             validateConnection({
               graph: graphRef.current,
               connection: {
@@ -693,10 +1107,12 @@ function FlowCanvas({
           proOptions={{ hideAttribution: true }}
         >
           <Background variant={BackgroundVariant.Dots} gap={FLOW_GRID_SIZE} size={1.4} color="var(--flow-dot)" />
+          <FlowAlignmentGuides guides={alignmentGuides} />
         </ReactFlow>
+        </PickedWireContext.Provider>
 
         <header className="pointer-events-none absolute top-3 right-3 left-3 flex items-center gap-2">
-          <IconButtonTooltip label="Back to all flows" side="bottom">
+          <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label="Back to all flows" side="bottom">
             <Button
               variant="outline"
               size="sm"
@@ -715,7 +1131,7 @@ function FlowCanvas({
                 debug mode
               </span>
             )}
-            <IconButtonTooltip label="Run every step, in order" side="bottom">
+            <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label="Run every step, in order" side="bottom">
               <Button
                 size="sm"
                 className="pointer-events-auto"
@@ -731,25 +1147,43 @@ function FlowCanvas({
 
         <nav
           aria-label="Add nodes"
-          className="absolute top-1/2 left-3 flex -translate-y-1/2 flex-col gap-1 rounded-xl border bg-card p-1.5 shadow-sm"
+          className="absolute top-1/2 left-3 flex max-h-[calc(100%-7rem)] -translate-y-1/2 flex-col gap-0.5 overflow-y-auto rounded-xl border bg-card p-1.5 shadow-sm"
         >
           {RAIL_GROUPS.map(({ group, kinds }, groupIndex) => (
-            <div key={group} className="flex flex-col gap-1">
-              {groupIndex > 0 && <div className="mx-1.5 my-0.5 border-t" role="separator" />}
+            <div key={group} className="flex flex-col gap-0.5">
+              {groupIndex > 0 && <div className="mx-1.5 my-1 border-t" role="separator" />}
               {kinds.map((kind) => {
                 const Icon = NODE_ICONS[kind];
-                const label = `Add ${FLOW_NODE_SPECS[kind].label}`;
+                const spec = FLOW_NODE_SPECS[kind];
                 return (
-                  <IconButtonTooltip key={kind} label={label} side="right">
-                    <Button variant="ghost" size="icon-lg" aria-label={label} onClick={() => addNode(kind)}>
+                  <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} key={kind} label={spec.description} side="right">
+                    {/*
+                      Click to add beside the node you're on, or drag it
+                      onto the canvas to place it yourself.
+                    */}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="w-full cursor-grab justify-start gap-2 px-2 active:cursor-grabbing"
+                      aria-label={`Add ${spec.label}`}
+                      draggable={!isLocked}
+                      onDragStart={(event) => {
+                        event.dataTransfer.setData(RAIL_DRAG_TYPE, kind);
+                        event.dataTransfer.effectAllowed = "copy";
+                      }}
+                      onClick={() => addNode(kind)}
+                      disabled={isLocked}
+                      data-testid={`flow-rail-${kind}`}
+                    >
                       <Icon
                         style={{
                           color:
                             kind === "note" || kind === "group" || kind === "output"
                               ? "var(--muted-foreground)"
-                              : PORT_COLOR_VARIABLE[FLOW_NODE_SPECS[kind].outputs[0]?.type ?? "text"],
+                              : PORT_COLOR_VARIABLE[spec.outputs[0]?.type ?? "text"],
                         }}
                       />
+                      <span className="text-xs font-medium">{spec.label}</span>
                     </Button>
                   </IconButtonTooltip>
                 );
