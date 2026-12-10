@@ -47,3 +47,17 @@ describe("RenameSavedCheck", () => {
     expect(renderToStaticMarkup(<RenameSavedCheck status="saved" />)).toContain("motion-reduce:animate-none");
   });
 });
+
+describe("InlineRename", () => {
+  it("shows the name as a button that opens the field, not as a field", async () => {
+    const { InlineRename } = await import("./InlineRename");
+    const markup = renderToStaticMarkup(
+      <InlineRename name="Hero shots" rename={() => Promise.resolve()} ariaLabel="Group name" testId="group-name" />,
+    );
+
+    expect(markup).toContain("<button");
+    expect(markup).toContain("Hero shots");
+    expect(markup).toContain('aria-label="Group name: Hero shots. Click to rename"');
+    expect(markup).not.toContain("<input");
+  });
+});

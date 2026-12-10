@@ -401,6 +401,20 @@
   --node-accent: var(--muted-foreground);
   background: color-mix(in oklch, var(--foreground) 3%, transparent);
   border-color: color-mix(in oklch, var(--foreground) 22%, transparent);
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+/*
+  A group under nodes being dragged lights up as the place they will land.
+*/
+.flow-group-drop .flow-group {
+  background: color-mix(in oklch, var(--primary) 8%, transparent);
+  border-color: var(--primary);
+  border-style: dashed;
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 20%, transparent);
 }
 
 /*
