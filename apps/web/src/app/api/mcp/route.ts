@@ -1,8 +1,11 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
+import type { McpAnalytics } from "@posthog/mcp";
+import { after } from "next/server";
 import { resolveMcpCaller } from "@/lib/mcp/caller";
 import { isMcpEnabled } from "@/lib/mcp/config";
 import { buildBearerChallenge } from "@/lib/mcp/oauth";
 import { buildFlockMcpServer } from "@/lib/mcp/server";
+import { instrumentMcpServer } from "@/lib/observability/posthog-mcp";
 
 /*
   POST /api/mcp: Flock's MCP endpoint (Streamable HTTP, 2026-07-28 spec,
@@ -73,10 +76,42 @@ async function handle(request: Request): Promise<Response> {
     return refuse(request, resolved);
   }
   const origin = new URL(request.url).origin;
-  const handler = createMcpHandler(() => buildFlockMcpServer({ caller: resolved.caller, origin }), {
-    onerror: (error) => console.error("[mcp] request error", error),
-  });
-  return handler.fetch(request);
+  const instrumented: McpAnalytics[] = [];
+  const handler = createMcpHandler(
+    () => {
+      const server = buildFlockMcpServer({ caller: resolved.caller, origin });
+      const analytics = instrumentMcpServer(server, resolved.caller);
+      if (analytics !== null) {
+        instrumented.push(analytics);
+      }
+      return server;
+    },
+    { onerror: (error) => console.error("[mcp] request error", error) },
+  );
+  const response = await handler.fetch(request);
+  flushMcpAnalytics(instrumented);
+  return response;
+}
+
+/*
+  A serverless instance can be frozen once the response is done, so the MCP
+  analytics events this request captured are sent from Next's `after`, which
+  runs once the response (a streamed one included) has finished. `flush()`
+  never rejects. Outside a request scope (tests) `after` throws; flush
+  directly then.
+*/
+function flushMcpAnalytics(instrumented: McpAnalytics[]): void {
+  if (instrumented.length === 0) {
+    return;
+  }
+  const flush = async (): Promise<void> => {
+    await Promise.all(instrumented.map((analytics) => analytics.flush()));
+  };
+  try {
+    after(flush);
+  } catch {
+    void flush();
+  }
 }
 
 export const POST = handle;
