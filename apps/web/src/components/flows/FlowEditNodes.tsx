@@ -19,6 +19,7 @@ import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { InlineRename } from "@/components/rename/InlineRename";
 import { cn } from "@/lib/utils";
 import { useFlowEditor } from "./flow-editor-context";
 import { ImageItems, TextItems, WireListControls } from "./FlowListParts";
@@ -302,18 +303,18 @@ function NoteFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
 }
 
 /*
-  A labelled frame. It sits behind the other nodes, and dragging it brings
-  along every node inside it (see FlowEditor).
+  A labelled frame. It sits behind the other nodes and carries its members
+  (data.memberIds) when dragged (see FlowEditor). Click the name to rename it.
 */
 function GroupFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
   const node = data.flowNode;
   const { dispatch, updateNodeData } = useFlowEditor();
   const savedLabel = node.kind === "group" ? node.data.label : "";
-  const [draft, setDraft] = useState(savedLabel);
-  const [lastSaved, setLastSaved] = useState(savedLabel);
-  if (savedLabel !== lastSaved) {
-    setLastSaved(savedLabel);
-    setDraft(savedLabel);
+  async function renameGroup(label: string) {
+    const isSaved = await updateNodeData({ nodeId: node.id, patch: { label } });
+    if (!isSaved) {
+      throw new Error("The group name wasn't saved.");
+    }
   }
   return (
     <div
@@ -334,24 +335,12 @@ function GroupFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
         }}
       />
       <div className="absolute top-2 right-2 left-2 flex items-center gap-1">
-        <input
-          className="nodrag h-7 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 text-sm font-medium outline-none hover:border-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-          aria-label="Group name"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={() => {
-            const label = draft.trim() || "Group";
-            if (label !== savedLabel) {
-              void updateNodeData({ nodeId: node.id, patch: { label } });
-            } else {
-              setDraft(savedLabel);
-            }
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.currentTarget.blur();
-            }
-          }}
+        <InlineRename
+          name={savedLabel || "Group"}
+          rename={renameGroup}
+          ariaLabel="Group name"
+          className="min-w-0 flex-1"
+          testId={`flow-group-name-${node.id}`}
         />
         <DeleteNodeButton nodeId={node.id} className="opacity-0 transition-opacity group-hover/frame:opacity-100 focus-visible:opacity-100" />
       </div>

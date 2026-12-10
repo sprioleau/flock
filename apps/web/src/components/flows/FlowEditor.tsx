@@ -12,6 +12,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  useStoreApi,
   type Connection,
   type NodeChange,
   type OnNodeDrag,
@@ -19,10 +20,18 @@ import {
 import { useMutation, useQuery } from "convex/react";
 import { ArrowLeftIcon, LoaderCircleIcon, PlayIcon } from "lucide-react";
 import Link from "next/link";
-import { RenameSavedCheck } from "@/components/rename/RenameSavedCheck";
-import { useOptimisticRename } from "@/components/rename/use-optimistic-rename";
+import { InlineRename } from "@/components/rename/InlineRename";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  findDropTargetGroup,
+  fitGroupFrame,
+  getGroupMemberIds,
+  isGroupNode,
+  planGroupChangesAfterDrag,
+  planGroupForNewNodes,
+  type FlowBox,
+  type FlowGroupUpdate,
+  type FlowNode,
   copyFlowNodes,
   dispatchFlowAction,
   estimateEdgeItemCount,
@@ -67,6 +76,7 @@ import { FLOW_TOOLTIP_DELAY_MS } from "./flow-tooltip";
 import { computeAlignmentSnap, type AlignmentGuide } from "./flow-alignment";
 import { FlowNodeRail, RAIL_DRAG_TYPE } from "./FlowNodeRail";
 import { FlowAlignmentGuides, FlowConnectionLine, PickedWireContext } from "./FlowCanvasOverlays";
+import { FlowContextMenu, type FlowContextMenuState } from "./FlowContextMenu";
 
 
 /*
@@ -111,18 +121,6 @@ const DEFAULT_NODE_SIZES: Partial<Record<FlowNodeKind, { width: number; height?:
   note: { width: 240 },
   group: { width: 640, height: 400 },
 };
-
-function rectContains(
-  outer: { x: number; y: number; width: number; height: number },
-  inner: { x: number; y: number; width: number; height: number },
-): boolean {
-  return (
-    inner.x >= outer.x &&
-    inner.y >= outer.y &&
-    inner.x + inner.width <= outer.x + outer.width &&
-    inner.y + inner.height <= outer.y + outer.height
-  );
-}
 
 export function FlowEditor({ flowKey }: { flowKey: string }) {
   /*
@@ -211,6 +209,7 @@ function FlowCanvas({
   graph: FlowGraph;
 }) {
   const reactFlow = useReactFlow();
+  const reactFlowStore = useStoreApi<FlowCanvasNode, FlowCanvasEdge>();
   /*
     The server checks the flow is the caller's: by signed-in identity, or
     before sign-in by this session id (also part of the getFlow query key).
@@ -267,6 +266,21 @@ function FlowCanvas({
     a wire picked up off an input.
   */
   const [hiddenEdgeIds, setHiddenEdgeIds] = useState<ReadonlySet<string>>(new Set());
+  /*
+    The group under nodes being dragged, lit up as the place they'll land.
+  */
+  const [dropGroupId, setDropGroupId] = useState<string | null>(null);
+  const displayedNodes = useMemo(
+    () =>
+      dropGroupId === null
+        ? nodes
+        : nodes.map((node) =>
+            node.id === dropGroupId
+              ? { ...node, className: [node.className, "flow-group-drop"].filter(Boolean).join(" ") }
+              : node,
+          ),
+    [nodes, dropGroupId],
+  );
   const [selectedEdgeIds, setSelectedEdgeIds] = useState<ReadonlySet<string>>(new Set());
   const [runningNodeIds, setRunningNodeIds] = useState<ReadonlySet<string>>(new Set());
   const [isLocked, setIsLocked] = useState(false);
@@ -447,8 +461,62 @@ function FlowCanvas({
   }, [dispatch, reactFlow]);
 
   /*
-    Dragging a Group brings along every node that sits wholly inside it
-    when the drag starts.
+    Every node's box as drawn right now, measured sizes included; groups
+    use these to decide who is inside them.
+  */
+  const currentBoxes = useCallback(
+    (overrides?: ReadonlyMap<string, { x: number; y: number }>): Record<string, FlowBox> =>
+      Object.fromEntries(
+        reactFlow.getNodes().map((node) => {
+          const position = overrides?.get(node.id) ?? node.position;
+          return [
+            node.id,
+            {
+              x: position.x,
+              y: position.y,
+              width: node.measured?.width ?? node.width ?? FLOW_NODE_DEFAULT_WIDTH,
+              height: node.measured?.height ?? node.height ?? 240,
+            },
+          ];
+        }),
+      ),
+    [reactFlow],
+  );
+
+  const applyGroupUpdates = useCallback(
+    async (updates: readonly FlowGroupUpdate[]) => {
+      for (const update of updates) {
+        await dispatch({ name: "setGroup", input: update });
+      }
+    },
+    [dispatch],
+  );
+
+  /*
+    New nodes made inside a group join it, and the group grows to hold
+    them. `added` are the nodes about to be saved, with estimated sizes.
+  */
+  const joinGroupsForNewNodes = useCallback(
+    (added: readonly { node: FlowNode; box: FlowBox }[]) => {
+      if (added.length === 0) {
+        return [];
+      }
+      const addedIds = new Set(added.map((entry) => entry.node.id));
+      const graphWithNew: FlowGraph = {
+        nodes: [...graphRef.current.nodes.filter((node) => !addedIds.has(node.id)), ...added.map((entry) => entry.node)],
+        edges: graphRef.current.edges,
+      };
+      return planGroupForNewNodes({
+        graph: graphWithNew,
+        newIds: [...addedIds],
+        boxes: { ...currentBoxes(), ...Object.fromEntries(added.map((entry) => [entry.node.id, entry.box])) },
+      });
+    },
+    [currentBoxes],
+  );
+
+  /*
+    Dragging a Group brings along its members.
   */
   const groupDragRef = useRef<{
     start: Map<string, { x: number; y: number }>;
@@ -457,26 +525,15 @@ function FlowCanvas({
 
   const startGroupDrag = useCallback(
     (draggedNodes: FlowCanvasNode[]) => {
-      const canvasNodes = reactFlow.getNodes();
+      const positionById = new Map(reactFlow.getNodes().map((node) => [node.id, node.position]));
       const draggedIds = new Set(draggedNodes.map((node) => node.id));
       const followers = new Map<string, { x: number; y: number }>();
+      const boxes = currentBoxes();
       for (const group of draggedNodes.filter((node) => node.type === "group")) {
-        const groupBox = {
-          ...group.position,
-          width: group.measured?.width ?? group.width ?? 0,
-          height: group.measured?.height ?? group.height ?? 0,
-        };
-        for (const candidate of canvasNodes) {
-          if (draggedIds.has(candidate.id) || candidate.type === "group") {
-            continue;
-          }
-          const box = {
-            ...candidate.position,
-            width: candidate.measured?.width ?? 0,
-            height: candidate.measured?.height ?? 0,
-          };
-          if (rectContains(groupBox, box)) {
-            followers.set(candidate.id, candidate.position);
+        for (const memberId of getGroupMemberIds({ graph: graphRef.current, groupId: group.id, boxes })) {
+          const position = positionById.get(memberId);
+          if (!draggedIds.has(memberId) && position !== undefined) {
+            followers.set(memberId, position);
           }
         }
       }
@@ -485,7 +542,7 @@ function FlowCanvas({
       }
       return { start: new Map(draggedNodes.map((node) => [node.id, node.position])), followers };
     },
-    [reactFlow],
+    [currentBoxes, reactFlow],
   );
 
   function followGroupDrag(draggedNodes: FlowCanvasNode[]): Map<string, { x: number; y: number }> {
@@ -546,6 +603,30 @@ function FlowCanvas({
       : null;
 
   const lastAddedNodeIdRef = useRef<string | null>(null);
+  const addNodeInGroup = useCallback(
+    async ({
+      id,
+      kind,
+      position,
+      size,
+    }: {
+      id: string;
+      kind: FlowNodeKind;
+      position: { x: number; y: number };
+      size: { width: number; height: number };
+    }) => {
+      const updates =
+        kind === "group"
+          ? []
+          : joinGroupsForNewNodes([
+              { node: { id, kind, position, data: {} } as FlowNode, box: { ...position, ...size } },
+            ]);
+      if (await dispatch({ name: "addNode", input: { id, kind, position } })) {
+        await applyGroupUpdates(updates);
+      }
+    },
+    [applyGroupUpdates, dispatch, joinGroupsForNewNodes],
+  );
   const addNode = useCallback(
     (kind: FlowNodeKind, droppedAt?: { x: number; y: number }) => {
       const newSize = {
@@ -562,7 +643,7 @@ function FlowCanvas({
         setAddedNodeId(id);
         setLocalNodes((current) => current.map((node) => ({ ...node, selected: false })));
         const position = { x: Math.round(droppedAt.x - newSize.width / 2), y: Math.round(droppedAt.y - 20) };
-        void dispatch({ name: "addNode", input: { id, kind, position } });
+        void addNodeInGroup({ id, kind, position, size: newSize });
         return;
       }
       /*
@@ -606,13 +687,13 @@ function FlowCanvas({
       lastAddedNodeIdRef.current = id;
       setAddedNodeId(id);
       setLocalNodes((current) => current.map((node) => ({ ...node, selected: false })));
-      void dispatch({ name: "addNode", input: { id, kind, position } });
+      void addNodeInGroup({ id, kind, position, size: newSize });
       void reactFlow.setCenter(position.x + newSize.width / 2, position.y + newSize.height / 2, {
         duration: 250,
         zoom: reactFlow.getZoom(),
       });
     },
-    [dispatch, reactFlow],
+    [addNodeInGroup, reactFlow],
   );
 
   /*
@@ -632,9 +713,23 @@ function FlowCanvas({
     (clipboard: FlowClipboard, at: { x: number; y: number }) => {
       const paste = prepareFlowPaste({ clipboard, at, makeId: () => crypto.randomUUID() });
       selectOnly(new Set(paste.idMap.values()));
-      void dispatch({ name: "pasteNodes", input: { nodes: paste.nodes, edges: paste.edges } });
+      const updates = joinGroupsForNewNodes(
+        paste.nodes.map((pasted) => ({
+          node: pasted as FlowNode,
+          box: {
+            ...pasted.position,
+            width: pasted.size?.width ?? FLOW_NODE_DEFAULT_WIDTH,
+            height: pasted.size?.height ?? 240,
+          },
+        })),
+      );
+      void (async () => {
+        if (await dispatch({ name: "pasteNodes", input: { nodes: paste.nodes, edges: paste.edges } })) {
+          await applyGroupUpdates(updates);
+        }
+      })();
     },
-    [dispatch, selectOnly],
+    [applyGroupUpdates, dispatch, joinGroupsForNewNodes, selectOnly],
   );
 
   const selectedNodeIds = useCallback(
@@ -646,6 +741,118 @@ function FlowCanvas({
     [reactFlow],
   );
 
+  /*
+    Cmd+G wraps the selection in a new group, sized to fit with padding
+    and room for its name. Shift+Cmd+G takes selected groups apart and
+    leaves their nodes where they are.
+  */
+  const groupSelection = useCallback(() => {
+    const ids = selectedNodeIds().filter((id) => {
+      const node = graphRef.current.nodes.find((candidate) => candidate.id === id);
+      return node !== undefined && !isGroupNode(node);
+    });
+    if (ids.length === 0 || isLocked) {
+      return false;
+    }
+    const boxes = currentBoxes();
+    const frame = fitGroupFrame({ memberBoxes: ids.flatMap((id) => (boxes[id] === undefined ? [] : [boxes[id]])) });
+    const id = crypto.randomUUID();
+    setAddedNodeId(id);
+    setPastedNodeIds(new Set());
+    setLocalNodes((current) => current.map((node) => ({ ...node, selected: false })));
+    /*
+      A Shift-drag box leaves React Flow's selection rectangle over the
+      nodes, where it would take the first click meant for the new
+      group's name.
+    */
+    reactFlowStore.setState({ nodesSelectionActive: false });
+    void dispatch({ name: "groupNodes", input: { id, nodeIds: ids, frame } });
+    return true;
+  }, [currentBoxes, dispatch, isLocked, reactFlowStore, selectedNodeIds]);
+
+  const ungroupSelection = useCallback(() => {
+    const groupIds = selectedNodeIds().filter((id) => {
+      const node = graphRef.current.nodes.find((candidate) => candidate.id === id);
+      return node !== undefined && isGroupNode(node);
+    });
+    if (groupIds.length === 0 || isLocked) {
+      return false;
+    }
+    for (const id of groupIds) {
+      void dispatch({ name: "ungroup", input: { id } });
+    }
+    return true;
+  }, [dispatch, isLocked, selectedNodeIds]);
+
+  /*
+    Cmd+D, or Duplicate in the right-click menu: copies of the selection a
+    step down and across, selected.
+  */
+  const duplicateSelection = useCallback(() => {
+    if (isLocked) {
+      return false;
+    }
+    const clipboard = copyFlowNodes({ graph: graphRef.current, nodeIds: selectedNodeIds(), boxes: currentBoxes() });
+    if (clipboard === null) {
+      return false;
+    }
+    const origin = {
+      x: Math.min(...clipboard.nodes.map((node) => node.position.x)),
+      y: Math.min(...clipboard.nodes.map((node) => node.position.y)),
+    };
+    pasteClipboard(clipboard, { x: origin.x + PASTE_OFFSET, y: origin.y + PASTE_OFFSET });
+    return true;
+  }, [currentBoxes, isLocked, pasteClipboard, selectedNodeIds]);
+
+  /*
+    The right-click menu. Right-clicking a node outside the selection
+    selects just that node first, the way design tools do.
+  */
+  const [contextMenu, setContextMenu] = useState<
+    (FlowContextMenuState & { flowPosition: { x: number; y: number } }) | null
+  >(null);
+  const lastClipboardRef = useRef<FlowClipboard | null>(null);
+  const openContextMenu = useCallback(
+    (event: { preventDefault: () => void; clientX: number; clientY: number }, nodeId?: string) => {
+      event.preventDefault();
+      let ids = reactFlow
+        .getNodes()
+        .filter((node) => node.selected)
+        .map((node) => node.id);
+      if (nodeId !== undefined && !ids.includes(nodeId)) {
+        ids = [nodeId];
+        selectOnly(new Set(ids));
+      } else if (nodeId === undefined) {
+        ids = [];
+      }
+      const selected = ids.flatMap((id) => graphRef.current.nodes.filter((node) => node.id === id));
+      setContextMenu({
+        x: event.clientX,
+        y: event.clientY,
+        flowPosition: reactFlow.screenToFlowPosition({ x: event.clientX, y: event.clientY }),
+        selectedCount: selected.length,
+        canGroup: selected.some((node) => !isGroupNode(node)),
+        canUngroup: selected.some((node) => isGroupNode(node)),
+        canPaste: lastClipboardRef.current !== null,
+      });
+    },
+    [reactFlow, selectOnly],
+  );
+  const copySelection = useCallback(() => {
+    const clipboard = copyFlowNodes({ graph: graphRef.current, nodeIds: selectedNodeIds(), boxes: currentBoxes() });
+    if (clipboard === null) {
+      return;
+    }
+    lastClipboardRef.current = clipboard;
+    void navigator.clipboard?.writeText(JSON.stringify(clipboard)).catch(() => undefined);
+  }, [currentBoxes, selectedNodeIds]);
+  const deleteSelection = useCallback(() => {
+    const ids = selectedNodeIds();
+    if (ids.length > 0 && !isLocked) {
+      void dispatch({ name: "removeNodes", input: { ids } });
+    }
+  }, [dispatch, isLocked, selectedNodeIds]);
+
   useEffect(() => {
     function hasTextSelection() {
       const selection = window.getSelection();
@@ -655,11 +862,12 @@ function FlowCanvas({
       if (isLocked || isTypingTarget(document.activeElement) || hasTextSelection()) {
         return;
       }
-      const clipboard = copyFlowNodes({ graph: graphRef.current, nodeIds: selectedNodeIds() });
+      const clipboard = copyFlowNodes({ graph: graphRef.current, nodeIds: selectedNodeIds(), boxes: currentBoxes() });
       if (clipboard === null) {
         return;
       }
       event.preventDefault();
+      lastClipboardRef.current = clipboard;
       event.clipboardData?.setData("text/plain", JSON.stringify(clipboard));
       if (isCut) {
         void dispatch({ name: "removeNodes", input: { ids: clipboard.nodes.map((node) => node.id) } });
@@ -694,20 +902,21 @@ function FlowCanvas({
       if (event.key === "Shift") {
         isShiftDownRef.current = true;
       }
-      const isDuplicate = (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "d";
-      if (!isDuplicate || isLocked || isTypingTarget(event.target)) {
+      const isCommand = (event.metaKey || event.ctrlKey) && !event.altKey;
+      if (isCommand && event.key.toLowerCase() === "g" && !isTypingTarget(event.target)) {
+        const isDone = event.shiftKey ? ungroupSelection() : groupSelection();
+        if (isDone) {
+          event.preventDefault();
+        }
         return;
       }
-      const clipboard = copyFlowNodes({ graph: graphRef.current, nodeIds: selectedNodeIds() });
-      if (clipboard === null) {
+      const isDuplicate = isCommand && event.key.toLowerCase() === "d";
+      if (!isDuplicate || isTypingTarget(event.target)) {
         return;
       }
-      event.preventDefault();
-      const origin = {
-        x: Math.min(...clipboard.nodes.map((node) => node.position.x)),
-        y: Math.min(...clipboard.nodes.map((node) => node.position.y)),
-      };
-      pasteClipboard(clipboard, { x: origin.x + PASTE_OFFSET, y: origin.y + PASTE_OFFSET });
+      if (duplicateSelection()) {
+        event.preventDefault();
+      }
     }
     function onKeyUp(event: KeyboardEvent) {
       if (event.key === "Shift") {
@@ -734,7 +943,7 @@ function FlowCanvas({
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, [dispatch, isLocked, pasteClipboard, selectedNodeIds]);
+  }, [currentBoxes, dispatch, duplicateSelection, groupSelection, isLocked, pasteClipboard, selectedNodeIds, ungroupSelection]);
 
   /*
     Cmd, Ctrl or Option-drag duplicates: copies of the dragged nodes stay
@@ -748,7 +957,7 @@ function FlowCanvas({
 
   const startDuplicateDrag = useCallback(
     (draggedNodes: FlowCanvasNode[]) => {
-      const clipboard = copyFlowNodes({ graph: graphRef.current, nodeIds: draggedNodes.map((node) => node.id) });
+      const clipboard = copyFlowNodes({ graph: graphRef.current, nodeIds: draggedNodes.map((node) => node.id), boxes: currentBoxes() });
       if (clipboard === null) {
         return false;
       }
@@ -772,7 +981,7 @@ function FlowCanvas({
       void dispatch({ name: "pasteNodes", input: { nodes: paste.nodes, edges: paste.edges } });
       return true;
     },
-    [dispatch],
+    [currentBoxes, dispatch],
   );
 
   const finishDuplicateDrag = useCallback(
@@ -795,11 +1004,21 @@ function FlowCanvas({
       }
       selectOnly(new Set(drag.copyIdByOriginal.values()));
       if (moves.length > 0) {
-        void dispatch({ name: "moveNodes", input: { moves } });
+        const copyIds = [...drag.copyIdByOriginal.values()];
+        const updates = planGroupChangesAfterDrag({
+          graph: graphRef.current,
+          draggedIds: copyIds,
+          boxes: currentBoxes(new Map(moves.map((move) => [move.id, move.position]))),
+        });
+        void (async () => {
+          if (await dispatch({ name: "moveNodes", input: { moves } })) {
+            await applyGroupUpdates(updates);
+          }
+        })();
       }
       return true;
     },
-    [dispatch, selectOnly],
+    [applyGroupUpdates, currentBoxes, dispatch, selectOnly],
   );
 
   /*
@@ -1010,7 +1229,7 @@ function FlowCanvas({
         >
         <PickedWireContext.Provider value={pickedEdge}>
         <ReactFlow<FlowCanvasNode, FlowCanvasEdge>
-          nodes={nodes}
+          nodes={displayedNodes}
           edges={edges}
           nodeTypes={FLOW_NODE_TYPES}
           edgeTypes={FLOW_EDGE_TYPES}
@@ -1038,6 +1257,19 @@ function FlowCanvas({
             groupDragRef.current = isDuplicate ? null : startGroupDrag(draggedNodes);
           }}
           onNodeDrag={(...dragArgs: Parameters<OnNodeDrag<FlowCanvasNode>>) => {
+            const draggedNow = dragArgs[2];
+            if (duplicateDragRef.current === null && draggedNow.some((node) => node.type !== "group")) {
+              const drawn = new Map(draggedNow.map((node) => [node.id, node.position]));
+              const target = findDropTargetGroup({
+                graph: graphRef.current,
+                draggedIds: draggedNow.map((node) => node.id),
+                boxes: currentBoxes(drawn),
+              });
+              const targetId = target?.id ?? null;
+              if (targetId !== dropGroupId) {
+                setDropGroupId(targetId);
+              }
+            }
             const followers = followGroupDrag(dragArgs[2]);
             if (followers.size > 0) {
               setLocalNodes((current) =>
@@ -1060,19 +1292,37 @@ function FlowCanvas({
               groupDragRef.current = null;
               return;
             }
+            setDropGroupId(null);
             const followers = followGroupDrag(draggedNodes);
             groupDragRef.current = null;
             const moves = [
               ...draggedNodes.map((node) => ({ id: node.id, position: node.position })),
               ...[...followers].map(([id, position]) => ({ id, position })),
             ].map((move) => ({ id: move.id, position: { x: Math.round(move.position.x), y: Math.round(move.position.y) } }));
-            void dispatch({ name: "moveNodes", input: { moves } });
+            /*
+              Before the move is saved, while the graph still has where the
+              nodes started: join a group they were dropped on, grow a group
+              a member was pulled partly out of, or let a member go.
+            */
+            const groupUpdates = planGroupChangesAfterDrag({
+              graph: graphRef.current,
+              draggedIds: draggedNodes.map((node) => node.id),
+              boxes: currentBoxes(new Map(moves.map((move) => [move.id, move.position]))),
+            });
+            void (async () => {
+              if (await dispatch({ name: "moveNodes", input: { moves } })) {
+                await applyGroupUpdates(groupUpdates);
+              }
+            })();
             if (followers.size > 0) {
               setLocalNodes((current) =>
                 current.map((node) => (followers.has(node.id) ? { ...node, dragging: false } : node)),
               );
             }
           }}
+          onNodeContextMenu={(event, node) => openContextMenu(event, node.id)}
+          onSelectionContextMenu={(event) => openContextMenu(event, reactFlow.getNodes().find((node) => node.selected)?.id)}
+          onPaneContextMenu={(event) => openContextMenu(event)}
           onNodesDelete={(deletedNodes) => {
             void dispatch({ name: "removeNodes", input: { ids: deletedNodes.map((node) => node.id) } });
           }}
@@ -1129,6 +1379,21 @@ function FlowCanvas({
           <FlowAlignmentGuides guides={alignmentGuides} />
         </ReactFlow>
         </PickedWireContext.Provider>
+        <FlowContextMenu
+          menu={contextMenu}
+          isLocked={isLocked}
+          onClose={() => setContextMenu(null)}
+          onGroup={() => groupSelection()}
+          onUngroup={() => ungroupSelection()}
+          onDuplicate={() => duplicateSelection()}
+          onCopy={copySelection}
+          onPaste={() => {
+            if (lastClipboardRef.current !== null && contextMenu !== null) {
+              pasteClipboard(lastClipboardRef.current, contextMenu.flowPosition);
+            }
+          }}
+          onDelete={deleteSelection}
+        />
 
         <header className="pointer-events-none absolute top-3 right-3 left-3 flex items-center gap-2">
           <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label="Back to all flows" side="bottom">
@@ -1208,9 +1473,7 @@ function FlowCanvas({
 }
 
 /*
-  The flow's name, edited in place. The new name shows the moment the field
-  is left or Enter is pressed, a checkmark follows once it is saved, and a
-  failed save puts the old name back with a toast.
+  The flow's name. Click it to rename it in place (InlineRename).
 */
 function FlowTitle({
   title,
@@ -1219,40 +1482,16 @@ function FlowTitle({
   title: string;
   rename: (title: string) => Promise<unknown>;
 }) {
-  const { displayName, status, commit } = useOptimisticRename({ name: title, rename });
-  const [draft, setDraft] = useState(displayName);
-  /*
-    Reseed the field during render whenever the name on screen changes (a
-    save, a revert or a rename from another tab), never flashing the old one.
-  */
-  const [seededTitle, setSeededTitle] = useState(displayName);
-  if (seededTitle !== displayName) {
-    setSeededTitle(displayName);
-    setDraft(displayName);
-  }
   return (
-    <div className="pointer-events-auto flex items-center gap-1.5">
-      <input
-        aria-label="Flow name"
-        className="h-8 max-w-72 rounded-lg border border-transparent bg-card/80 px-2.5 text-sm font-medium outline-none hover:border-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={() => {
-          commit(draft);
-          /*
-            An empty or unchanged name is never saved, so the field shows
-            the flow's name again.
-          */
-          setDraft(draft.trim().length === 0 ? displayName : draft.trim());
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.currentTarget.blur();
-          }
-        }}
-      />
-      <RenameSavedCheck status={status} />
-    </div>
+    <InlineRename
+      name={title}
+      rename={rename}
+      ariaLabel="Flow name"
+      className="pointer-events-auto"
+      labelClassName="h-8 max-w-72 rounded-lg bg-card/80 px-2.5"
+      inputClassName="h-8 max-w-72 rounded-lg px-2.5"
+      testId="flow-title"
+    />
   );
 }
 

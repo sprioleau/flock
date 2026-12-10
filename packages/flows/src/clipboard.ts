@@ -1,10 +1,12 @@
+import { getGroupMemberIds, isGroupNode, type FlowBoxes } from "./groups";
 import type { FlowEdge, FlowGraph, FlowNode, FlowPosition, FlowSize } from "./model";
 
 /*
   Copy, paste and duplicate on the canvas. Copying takes the chosen nodes
   and only the wires between them; pasting gives every node a fresh id and
   moves the whole set together, so a pasted cluster keeps its shape and
-  its inner wiring.
+  its inner wiring. A copied group brings its members along, and the
+  pasted group holds the pasted copies.
 */
 
 export const FLOW_CLIPBOARD_MARKER = "flock-flow-nodes/v1";
@@ -27,15 +29,36 @@ export type FlowClipboard = {
   edges: FlowClipboardEdge[];
 };
 
-export function copyFlowNodes({ graph, nodeIds }: { graph: FlowGraph; nodeIds: readonly string[] }): FlowClipboard | null {
+export function copyFlowNodes({
+  graph,
+  nodeIds,
+  boxes = {},
+}: {
+  graph: FlowGraph;
+  nodeIds: readonly string[];
+  /*
+    Measured boxes, so an old group without a member list copies the nodes
+    its frame holds on screen. Stored sizes or an estimate stand in.
+  */
+  boxes?: FlowBoxes;
+}): FlowClipboard | null {
   const chosen = new Set(nodeIds);
+  const groupMembers = new Map<string, string[]>();
+  for (const node of graph.nodes) {
+    if (chosen.has(node.id) && isGroupNode(node)) {
+      groupMembers.set(node.id, getGroupMemberIds({ graph, groupId: node.id, boxes }));
+    }
+  }
+  for (const memberIds of groupMembers.values()) {
+    memberIds.forEach((id) => chosen.add(id));
+  }
   const nodes: FlowClipboardNode[] = graph.nodes
     .filter((node) => chosen.has(node.id))
     .map((node) => ({
       id: node.id,
       kind: node.kind,
       position: node.position,
-      data: node.data,
+      data: isGroupNode(node) ? { ...node.data, memberIds: groupMembers.get(node.id) ?? [] } : node.data,
       ...(node.title === undefined ? {} : { title: node.title }),
       ...(node.size === undefined ? {} : { size: node.size }),
       ...(node.isBypassed === true ? { isBypassed: true } : {}),
@@ -89,6 +112,7 @@ export function prepareFlowPaste({
   const nodes = clipboard.nodes.map((node) => ({
     ...node,
     id: idMap.get(node.id) as string,
+    data: node.kind === "group" ? remapGroupMembers({ data: node.data, idMap }) : node.data,
     position: {
       x: Math.round(at.x + node.position.x - origin.x),
       y: Math.round(at.y + node.position.y - origin.y),
@@ -100,4 +124,19 @@ export function prepareFlowPaste({
     return source === undefined || target === undefined ? [] : [{ ...edge, id: makeId(), source, target }];
   });
   return { nodes, edges, idMap };
+}
+
+/*
+  A pasted group lists the pasted copies of its members and drops members
+  that weren't pasted.
+*/
+function remapGroupMembers({ data, idMap }: { data: unknown; idMap: Map<string, string> }): unknown {
+  if (typeof data !== "object" || data === null || !("memberIds" in data) || !Array.isArray(data.memberIds)) {
+    return data;
+  }
+  const memberIds = data.memberIds.flatMap((id: unknown) => {
+    const newId = typeof id === "string" ? idMap.get(id) : undefined;
+    return newId === undefined ? [] : [newId];
+  });
+  return { ...data, memberIds };
 }

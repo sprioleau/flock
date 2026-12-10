@@ -205,7 +205,7 @@ export const FLOW_NODE_SPECS: Record<FlowNodeKind, FlowNodeSpec> = {
     kind: "group",
     label: "Group",
     group: "helpers",
-    description: "A labelled box. Nodes inside move with it.",
+    description: "A labelled box that holds nodes. They move with it.",
     inputs: [],
     outputs: [],
   },
@@ -347,8 +347,17 @@ export const noteNodeDataSchema = z.object({
   text: z.string().max(4_000),
 });
 
+/*
+  A group holds the nodes listed in memberIds. A group saved before members
+  were listed has no memberIds: it holds the nodes wholly inside its frame
+  until its first change writes them down. A node sits in one group at most
+  and groups never hold groups. See groups.ts.
+*/
+export const MAX_GROUP_MEMBERS = 500;
+
 export const groupNodeDataSchema = z.object({
   label: z.string().max(120),
+  memberIds: z.array(z.string().min(1).max(100)).max(MAX_GROUP_MEMBERS).optional(),
 });
 
 export const routerNodeDataSchema = z.object({
@@ -423,10 +432,30 @@ export const flowPositionSchema = z.object({
   y: z.number().finite(),
 });
 
+/*
+  The smallest and largest box a node may have. The maximum is generous so a
+  group can wrap a large part of a flow.
+*/
+export const FLOW_NODE_MIN_SIZE = { width: 120, height: 80 } as const;
+export const FLOW_NODE_MAX_SIZE = { width: 20_000, height: 20_000 } as const;
+
 export const flowSizeSchema = z.object({
-  width: z.number().finite().min(120).max(1_200),
-  height: z.number().finite().min(80).max(1_600),
+  width: z.number().finite().min(FLOW_NODE_MIN_SIZE.width).max(FLOW_NODE_MAX_SIZE.width),
+  height: z.number().finite().min(FLOW_NODE_MIN_SIZE.height).max(FLOW_NODE_MAX_SIZE.height),
 });
+
+/*
+  A node's box when nothing measured it: the canvas card's default width
+  and a typical height (cards grow with their content).
+*/
+export const FLOW_NODE_ESTIMATED_SIZE = { width: 280, height: 240 } as const;
+
+/*
+  The room a group leaves around its members, plus extra room on top for
+  its label.
+*/
+export const FLOW_GROUP_PADDING = 40;
+export const FLOW_GROUP_LABEL_SPACE = 40;
 
 export type FlowPosition = z.infer<typeof flowPositionSchema>;
 export type FlowSize = z.infer<typeof flowSizeSchema>;

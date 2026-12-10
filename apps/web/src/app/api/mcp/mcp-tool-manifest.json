@@ -1,5 +1,5 @@
 {
-  "version": "1.12.0",
+  "version": "1.13.0",
   "tools": {
     "add_comment": "72eb798fd62d5dc1",
     "apply_image": "3caf7de5fbc07031",
@@ -12,7 +12,7 @@
     "delete_image": "acfc52114689663d",
     "duplicate_draft": "37c6e4e969bfe39c",
     "edit_email": "0792740ab33d6cb8",
-    "edit_flow": "1e3c518c32a51b72",
+    "edit_flow": "ad0db78e9d40866d",
     "export_email_html": "9a24b88be4502bf8",
     "generate_images": "a085898d14386d3c",
     "get_brand_notes": "d403617166dfc42f",
