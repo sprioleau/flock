@@ -33,7 +33,12 @@ export function AgentsButton({ isLabelShown = true }: { isLabelShown?: boolean }
   const items = useSuggestionInboxStore((state) => state.items);
   const arrivals = useSuggestionInboxStore((state) => state.arrivals);
   const announcement = useSuggestionInboxStore((state) => state.announcement);
-  const displayedCount = getDisplayedInboxCount({ items, arrivals });
+  const waitingCount = useSuggestionInboxStore((state) => state.waitingSlugs.length);
+  /*
+    Landed suggestions plus the ones the card cap is holding back, so the
+    badge and the panel's Suggestions count always agree.
+  */
+  const displayedCount = getDisplayedInboxCount({ items, arrivals }) + waitingCount;
   const arePersonasPaused = useArePersonasPaused();
   const isPanelOpen = useAgentsPanelStore((state) => state.isOpen);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
