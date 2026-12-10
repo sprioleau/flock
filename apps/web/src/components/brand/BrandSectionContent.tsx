@@ -34,6 +34,7 @@ import { getOrCreateSessionId } from "@/lib/session";
 import { BrandAssetsView } from "./BrandAssetsView";
 import { BrandKitSwitcher } from "./BrandKitSwitcher";
 import { resolveBrandSection, type BrandSectionId } from "./brand-sections";
+import { useAutoSaveBrandAssets } from "@/components/studio/brand-kit/useAutoSaveBrandAssets";
 
 /*
   The content column of the /brand workspace: whichever section the URL
@@ -102,6 +103,15 @@ export function BrandSectionContent({ slug }: { slug: string }) {
   const startDefaultBrandKit = useMutation(api.brandKits.startDefaultBrandKit);
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  /*
+    The brand page is a way in without the studio: copy a kit logo or social
+    card that is not in our storage yet, exactly as the studio does.
+  */
+  useAutoSaveBrandAssets({
+    sessionId,
+    kitId: hasSavedKit ? savedKit.kitId : null,
+    brandKit: hasSavedKit ? brandKit : null,
+  });
   /*
     The new name shows at once (here and, through the optimistic update,
     everywhere the kit is listed); a failed save puts the old one back with

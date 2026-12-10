@@ -27,7 +27,7 @@ import {
 import type { PaletteItem } from "../add-blocks/palette-items";
 import { scrollBlockIntoView } from "../add-blocks/scroll-block-into-view";
 import { getLatestPreviewImagePool } from "../add-blocks/use-preview-image-pool";
-import { useConfirmedBrandLogo } from "../brand-kit/useConfirmedBrandLogo";
+import { useBrandLogo } from "../brand-kit/useBrandLogo";
 import {
   parseCanvasDraggableId,
   useCanvasDragStore,
@@ -68,10 +68,10 @@ export function CanvasDndContext({ children }: CanvasDndContextProps) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   const isDragActive = useCanvasDragStore((state) => state.dragSource !== null);
   /*
-    The Logo preset's source for palette DROPS (owner decision 4: only the
-    confirmed logo enters documents; null inserts the placeholder).
+    The Logo preset's source for palette DROPS: the canvas brand's logo
+    (useBrandLogo); null inserts the placeholder.
   */
-  const brandLogo = useConfirmedBrandLogo();
+  const brandLogo = useBrandLogo();
   const pointerRef = useRef<PointerPosition | null>(null);
   const frameRef = useRef<number | null>(null);
 

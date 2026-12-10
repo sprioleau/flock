@@ -8,21 +8,14 @@ import type { BlockId } from "@flock/email-sdk";
   component is called as a plain function over stubbed hooks and the element
   tree it returns is walked. Layout is CSS and belongs to the browser pass.
 
-  What this suite is actually defending — the unconfirmed state, where the
-  security property lives:
+  What this suite defends — the confirm step is gone (owner, 2026-12):
 
-  - the suggestion is SHOWN, so "confirm this logo" is a judgement the user
-    can actually make rather than a leap of faith;
-  - a suggestion that 404s (third-party address, no promises) degrades to a
-    placeholder instead of a broken-image glyph next to the ask;
-  - confirming goes through the brand kit panel's own route wrapper, naming
-    ONLY the asset kind — the route re-reads the URL from the kit row, and a
-    client that could name a URL would be an SSRF hole;
-  - confirming is in-flight-guarded, so the rehost cannot be double-fired;
-  - a FAILED confirm says what failed, in the route's own words;
-  - and across every one of those paths NOTHING is dispatched into the
-    document. The only value that ever reaches a dispatch is the CONFIRMED
-    durable URL, after the kit row says so (owner decision 4).
+  - a scanned logo nobody confirmed is offered straight away, and applying it
+    writes the scanned address into the document;
+  - once the automatic rehost lands, the durable copy is what gets written;
+  - an inline data: SVG that is not rehosted yet is never written (email
+    clients strip data URIs) — the row asks for a logo instead;
+  - no confirm control is rendered and the confirm route is never called.
 */
 
 /*
@@ -210,13 +203,6 @@ function press(node: ReactNode, testId: string): void {
   (element!.props.onClick as () => void)();
 }
 
-/*
-  Let the confirm promise and its continuations run before re-rendering.
-*/
-function flushAsync(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0));
-}
-
 beforeEach(() => {
   reactHooks.clear();
   brandKit.logoUrl = SUGGESTED_LOGO_URL;
@@ -229,142 +215,59 @@ beforeEach(() => {
   confirmBrandAsset.mockResolvedValue({ isOk: true, url: DURABLE_LOGO_URL });
 });
 
-describe("the unconfirmed state", () => {
-  it("shows the suggested logo itself, described, not a generic icon", () => {
-    const image = findByTestId(renderRow(), "brand-logo-prompt-suggested-image");
-    expect(image).toBeDefined();
-    expect(image!.props.src).toBe(SUGGESTED_LOGO_URL);
-    expect(image!.props.alt).toBe("Suggested logo for Acme");
-  });
+function dispatchedSources(): string[] {
+  return editorStore.dispatchBatch.mock.calls.flatMap(([ops]) =>
+    (ops as { properties: { src: string } }[]).map((op) => op.properties.src),
+  );
+}
 
-  it("offers a confirm control and no way to apply the suggestion", () => {
+describe("a scanned logo nobody confirmed", () => {
+  it("is offered at once, with no confirm control anywhere", () => {
     const tree = renderRow();
-    expect(findByTestId(tree, "brand-logo-prompt-confirm-logo")).toBeDefined();
-    /*
-      Applying an unconfirmed hotlink is the thing decision 4 forbids.
-    */
-    expect(findByTestId(tree, "brand-logo-prompt-apply-one")).toBeUndefined();
-    expect(findByTestId(tree, "brand-logo-prompt-apply-all")).toBeUndefined();
+    expect(findByTestId(tree, "brand-logo-prompt-apply-one")).toBeDefined();
+    expect(findByTestId(tree, "brand-logo-prompt-apply-all")).toBeDefined();
+    expect(findByTestId(tree, "brand-logo-prompt-confirm-logo")).toBeUndefined();
+    expect(findByTestId(tree, "brand-logo-prompt-confirm-logo-in-kit")).toBeUndefined();
+    expect(visibleText(tree)).not.toMatch(/confirm/i);
+    expect(confirmBrandAsset).not.toHaveBeenCalled();
   });
 
-  it("keeps the full brand kit reachable, demoted", () => {
-    press(renderRow(), "brand-logo-prompt-open-brand-kit");
-    expect(requestUiSurfaceOpen).toHaveBeenCalledWith("brand-kit");
+  it("puts the scanned logo into the block when applied", () => {
+    press(renderRow(), "brand-logo-prompt-apply-one");
+    expect(dispatchedSources()).toEqual([SUGGESTED_LOGO_URL]);
+    const [[ops]] = editorStore.dispatchBatch.mock.calls as [[{ blockId: string; properties: { alt: string } }[]]];
+    expect(ops[0]!.blockId).toBe("img_head");
+    expect(ops[0]!.properties.alt).toBe("Acme logo");
   });
 
-  it("falls back to a placeholder when the third-party image doesn't load", () => {
-    const image = findByTestId(renderRow(), "brand-logo-prompt-suggested-image");
-    (image!.props.onError as () => void)();
-    const afterFailure = renderRow();
-    /*
-      No broken-image glyph left sitting in the panel...
-    */
-    expect(findByTestId(afterFailure, "brand-logo-prompt-suggested-image")).toBeUndefined();
-    expect(findByTestId(afterFailure, "brand-logo-prompt-preview-failed")).toBeDefined();
-    /*
-      ...and the ask survives: a dead preview is a warning, not a dead end.
-    */
-    expect(findByTestId(afterFailure, "brand-logo-prompt-confirm-logo")).toBeDefined();
-    expect(visibleText(afterFailure)).toContain("didn't load from its original address");
+  it("applies to every logo block in one batch", () => {
+    press(renderRow(), "brand-logo-prompt-apply-all");
+    expect(editorStore.dispatchBatch).toHaveBeenCalledTimes(1);
+    expect(dispatchedSources()).toEqual([SUGGESTED_LOGO_URL, SUGGESTED_LOGO_URL]);
   });
 });
 
-describe("confirming from the block panel", () => {
-  it("names only the asset kind — the route re-reads the URL itself", async () => {
-    press(renderRow(), "brand-logo-prompt-confirm-logo");
-    await flushAsync();
-    expect(confirmBrandAsset).toHaveBeenCalledTimes(1);
-    const [request] = confirmBrandAsset.mock.calls[0] as [Record<string, unknown>];
-    expect(request).toEqual({ sessionId: "session_me", kind: "logo" });
-    /*
-      A client-supplied URL would turn confirm into an SSRF fetch.
-    */
-    expect(Object.keys(request)).not.toContain("url");
-    expect(JSON.stringify(request)).not.toContain(SUGGESTED_LOGO_URL);
-  });
-
-  it("cannot be double-fired while the rehost is in flight", async () => {
-    confirmBrandAsset.mockImplementation(() => new Promise(() => {}));
-    press(renderRow(), "brand-logo-prompt-confirm-logo");
-    const inFlight = renderRow();
-    const button = findByTestId(inFlight, "brand-logo-prompt-confirm-logo");
-    expect(button!.props.disabled).toBe(true);
-    press(inFlight, "brand-logo-prompt-confirm-logo");
-    await flushAsync();
-    expect(confirmBrandAsset).toHaveBeenCalledTimes(1);
-  });
-
-  it("writes nothing into the document — confirming makes the logo durable, that's all", async () => {
-    press(renderRow(), "brand-logo-prompt-confirm-logo");
-    await flushAsync();
-    expect(editorStore.dispatchBatch).not.toHaveBeenCalled();
-  });
-
-  it("becomes usable once the kit row reports the logo confirmed", async () => {
-    press(renderRow(), "brand-logo-prompt-confirm-logo");
-    await flushAsync();
-    /*
-      What the reactive kit query delivers after the rehost: the durable URL.
-    */
+describe("after the automatic rehost", () => {
+  it("writes the durable copy", () => {
     brandKit.logoUrl = DURABLE_LOGO_URL;
     brandKit.logoConfirmedAtMs = 1_700_000_000_000;
-    const ready = renderRow();
-    expect(findByTestId(ready, "brand-logo-prompt-confirm-logo")).toBeUndefined();
-    press(ready, "brand-logo-prompt-apply-one");
-    expect(editorStore.dispatchBatch).toHaveBeenCalledTimes(1);
-    expect(editorStore.dispatchBatch).toHaveBeenCalledWith([
-      {
-        name: "updateBlockProperties",
-        blockId: "img_head",
-        properties: { src: DURABLE_LOGO_URL, alt: "Acme logo" },
-      },
-    ]);
+    press(renderRow(), "brand-logo-prompt-apply-one");
+    expect(dispatchedSources()).toEqual([DURABLE_LOGO_URL]);
+  });
+
+  it("works the same on a kit somebody else bound to the canvas", () => {
+    brandKit.sessionKitId = "kit_someone_else";
+    press(renderRow(), "brand-logo-prompt-apply-one");
+    expect(dispatchedSources()).toEqual([SUGGESTED_LOGO_URL]);
   });
 });
 
-describe("when confirming fails", () => {
-  it("shows the route's own reason and leaves the document untouched", async () => {
-    confirmBrandAsset.mockResolvedValue({
-      isOk: false,
-      message: "That address didn't give us an image we can save.",
-    });
-    press(renderRow(), "brand-logo-prompt-confirm-logo");
-    await flushAsync();
-    const afterFailure = renderRow();
-    expect(visibleText(findByTestId(afterFailure, "brand-logo-prompt-confirm-error"))).toBe(
-      "That address didn't give us an image we can save.",
-    );
-    expect(editorStore.dispatchBatch).not.toHaveBeenCalled();
-    /*
-      Still a suggestion, so still no apply — a failure must not "fall open".
-    */
-    expect(findByTestId(afterFailure, "brand-logo-prompt-apply-one")).toBeUndefined();
-    expect(findByTestId(afterFailure, "brand-logo-prompt-apply-all")).toBeUndefined();
-  });
-
-  it("clears its in-flight state so the user can try again", async () => {
-    confirmBrandAsset.mockResolvedValue({ isOk: false, message: "We couldn't reach that image." });
-    press(renderRow(), "brand-logo-prompt-confirm-logo");
-    await flushAsync();
-    const retryable = renderRow();
-    expect(findByTestId(retryable, "brand-logo-prompt-confirm-logo")!.props.disabled).toBe(false);
-    press(retryable, "brand-logo-prompt-confirm-logo");
-    await flushAsync();
-    expect(confirmBrandAsset).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe("when the canvas is showing somebody else's kit", () => {
-  it("points at the brand kit instead of confirming the wrong row", () => {
-    brandKit.canvasKitId = "kit_theirs";
+describe("an inline SVG logo not rehosted yet", () => {
+  it("is never written into the document", () => {
+    brandKit.logoUrl = "data:image/svg+xml,%3Csvg%3E%3C%2Fsvg%3E";
     const tree = renderRow();
-    /*
-      The suggestion is still worth seeing — it just cannot be confirmed here.
-    */
-    expect(findByTestId(tree, "brand-logo-prompt-suggested-image")).toBeDefined();
-    expect(findByTestId(tree, "brand-logo-prompt-confirm-logo")).toBeUndefined();
-    press(tree, "brand-logo-prompt-confirm-logo-in-kit");
-    expect(confirmBrandAsset).not.toHaveBeenCalled();
-    expect(requestUiSurfaceOpen).toHaveBeenCalledWith("brand-kit");
+    expect(findByTestId(tree, "brand-logo-prompt-apply-one")).toBeUndefined();
+    expect(findByTestId(tree, "brand-logo-prompt-add-logo")).toBeDefined();
+    expect(editorStore.dispatchBatch).not.toHaveBeenCalled();
   });
 });

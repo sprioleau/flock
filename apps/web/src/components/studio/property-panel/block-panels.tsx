@@ -228,10 +228,10 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
       {/*
         brand-kit-v2 §5: a block MARKED as the logo says where its image is
         SUPPOSED to come from, directly under the source input the answer would
-        otherwise have to be pasted into (owner ask). Missing or unconfirmed
-        kit logos are asked for here rather than left silent, and a confirmed
-        one can be pushed to every logo block at once. Ordinary images render
-        nothing extra.
+        otherwise have to be pasted into (owner ask). A missing kit logo is
+        asked for here rather than left silent, and the kit's logo can be
+        pushed to every logo block at once. Ordinary images render nothing
+        extra.
       */}
       {properties.role === "logo" && <BrandLogoPromptRow blockId={block.id} />}
       {/*

@@ -170,7 +170,7 @@ export const PALETTE_GROUPS: readonly PaletteGroup[] = [
         /*
           Stage M (brand-kit §7.2): feels like a block type, is a PRESET —
           an image block with role:"logo", sourced from the canvas brand's
-          CONFIRMED logo (placeholder + Brand kit hint when none). Brand
+          logo (placeholder + Brand kit hint when it has none). Brand
           propagation re-sources role-marked images on update.
         */
         kind: "leaf",

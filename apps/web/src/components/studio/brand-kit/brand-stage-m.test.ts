@@ -312,7 +312,7 @@ describe("applyBrandToDocuments — the explicit propagation", () => {
     expect(await getRootGlobals(t, documentId)).toEqual(globalsBefore);
   });
 
-  it("re-sources role:\"logo\" images to the CONFIRMED logo in the SAME batch — and never an unconfirmed one", async () => {
+  it("re-sources role:\"logo\" images to the scanned logo with no confirm step, then to the rehosted copy, in the SAME batch", async () => {
     const t = createBackend();
     const sourceUrl = "https://example.com/logo.png";
     await saveKit(t, buildKitInput({ logoUrl: sourceUrl }));
@@ -348,20 +348,22 @@ describe("applyBrandToDocuments — the explicit propagation", () => {
     expect(JSON.stringify(!applied.isOk ? applied : "")).toBe('""');
 
     /*
-      Unconfirmed logo (suggestion only): propagation must NOT touch the image.
+      Scanned logo, not rehosted yet: propagation already uses it — no
+      placeholder left behind waiting for somebody's click.
     */
     await t.mutation(api.brandKits.applyBrandToDocuments, {
       canvasId,
       documentIds: [documentId],
       sessionId: SESSION_ID,
     });
-    const afterUnconfirmed = await t.query(api.documents.getDocument, { documentId });
+    const afterScan = await t.query(api.documents.getDocument, { documentId });
     expect(
-      (afterUnconfirmed!.doc[logoBlockId] as { properties: { src: string } }).properties.src,
-    ).toBe("https://placehold.co/240x80");
+      (afterScan!.doc[logoBlockId] as { properties: { src: string } }).properties.src,
+    ).toBe(sourceUrl);
 
     /*
-      Confirm the logo (revision bumps) and propagate again.
+      The automatic rehost lands (revision bumps); propagating again moves
+      the block onto the durable copy.
     */
     const { url: confirmedUrl } = await confirmLogo(t, { sourceUrl });
     await t.mutation(api.brandKits.applyBrandToDocuments, {

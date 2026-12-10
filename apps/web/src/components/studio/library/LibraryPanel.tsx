@@ -55,6 +55,7 @@ import {
 import { useUploadImageAsset } from "./use-upload-image-asset";
 import { ProductShotDialog } from "./ProductShotDialog";
 import { useActiveBrandKit } from "../brand-kit/useActiveBrandKit";
+import { TransparentImagePreview } from "@/components/ui/transparent-image-preview";
 import { readArtDirectionStyleId } from "@/lib/product-shot/art-direction-doc";
 import { DEFAULT_PRODUCT_SHOT_STYLE_ID } from "@/lib/product-shot/presets";
 
@@ -841,17 +842,32 @@ function LibraryAssetCard({
           className="block w-full cursor-pointer outline-none transition-opacity hover:opacity-90"
           data-testid={`library-asset-${asset._id}`}
         >
-          {/*
-            Plain <img>: Convex storage serving URLs — next/image
-            can't optimize them, and the file IS the thumbnail.
-          */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={asset.url}
-            alt=""
-            loading="lazy"
-            className="aspect-video w-full bg-muted object-cover"
-          />
+          {asset.kind === "logo" ? (
+            /*
+              A logo is shown whole on the transparency checkerboard (cropping
+              a wordmark to fill the card cuts it off, and a dark logo on a
+              transparent background vanishes into a dark-mode card).
+            */
+            <TransparentImagePreview
+              src={asset.url}
+              alt=""
+              className="flex aspect-video w-full p-4"
+            />
+          ) : (
+            <>
+              {/*
+                Plain <img>: Convex storage serving URLs — next/image
+                can't optimize them, and the file IS the thumbnail.
+              */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={asset.url}
+                alt=""
+                loading="lazy"
+                className="aspect-video w-full bg-muted object-cover"
+              />
+            </>
+          )}
         </button>
         {/*
           8px in from the edges so the 22px corner never clips the buttons.

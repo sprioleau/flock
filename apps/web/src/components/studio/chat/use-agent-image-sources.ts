@@ -5,13 +5,13 @@ import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { useEditorStore } from "@/lib/editor-store";
 import { useActiveBrandKit } from "../brand-kit/useActiveBrandKit";
-import { useConfirmedBrandLogo } from "../brand-kit/useConfirmedBrandLogo";
+import { useBrandLogo } from "../brand-kit/useBrandLogo";
 import { collectDraftImagesForAgent, type AgentImageSources } from "./agent-image-fill";
 
 /*
   The images the agent may place in sections it builds: the session's
   library, the canvas brand kit's scraped source images, and the kit's
-  CONFIRMED logo. Same queries the section gallery's image pool uses, so the
+  logo. Same queries the section gallery's image pool uses, so the
   agent and the gallery agree on what "your images" means. Stable identity
   until the contents change.
 */
@@ -22,7 +22,7 @@ export function useAgentImageSources(): AgentImageSources {
     sessionId === null ? "skip" : { sessionId },
   );
   const { brandKit, hasSavedKit } = useActiveBrandKit();
-  const brandLogo = useConfirmedBrandLogo();
+  const brandLogo = useBrandLogo();
   const brandLogoUrl = brandLogo?.src ?? null;
   const sourceImages = hasSavedKit ? brandKit.sourceImages : undefined;
   const key = JSON.stringify({

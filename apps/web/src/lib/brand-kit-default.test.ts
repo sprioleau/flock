@@ -98,15 +98,14 @@ describe("the default Flock brand kit", () => {
     expect(colors.some((color) => isHumanOwnedColor(color))).toBe(false);
   });
 
-  it("ships the logo as an UNCONFIRMED data URI the confirm route can decode", () => {
+  it("ships the logo as a not-yet-rehosted data URI the rehost can decode", () => {
     const kit = buildDefaultBrandKit();
     /*
-      Unconfirmed is not an oversight — it is the rule. `logoConfirmedAtMs` is
-      absent, so `getConfirmedBrandAssetUrl` answers null and nothing writes
-      this into a document. Confirming it runs the shipped route, which decodes
-      the data URI and uploads the bytes to Convex storage; only the resulting
-      storage URL may reach an email, because a `data:` src is blocked by most
-      clients.
+      Not rehosted is the rule for an inline SVG: `logoConfirmedAtMs` is
+      absent, so `getBrandAssetUrlForDocuments` answers null and nothing
+      writes this into a document. The automatic rehost decodes the data URI
+      and uploads the bytes to Convex storage; only the resulting storage URL
+      may reach an email, because a `data:` src is blocked by most clients.
     */
     expect(kit.logoConfirmedAtMs).toBeUndefined();
     const decoded = decodeSvgDataUri(kit.logoUrl ?? "");

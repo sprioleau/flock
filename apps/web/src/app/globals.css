@@ -116,6 +116,17 @@
   --muted-foreground: oklch(0.52 0 0);
   --canvas-dot: rgb(115 115 115 / 28%);
   /*
+    Transparency checks behind logos (TransparentImagePreview). Light and low
+    contrast in both themes, like an image editor's: a dark logo on a
+    transparent background stays legible even in dark mode, where the checks
+    are dimmed so they don't glare. The "dark" pair is for logos made for
+    dark backgrounds (a white inverse wordmark).
+  */
+  --checker-a: oklch(0.975 0 0);
+  --checker-b: oklch(0.925 0 0);
+  --checker-dark-a: oklch(0.3 0 0);
+  --checker-dark-b: oklch(0.26 0 0);
+  /*
     Canvas chrome tokens. Each state owns one colour so selection, drop
     targets, comments and agents never read as each other. Outline colours
     sit on email pixels (which ignore the app theme), so they are the same
@@ -188,6 +199,8 @@
   --muted: oklch(0.269 0 0);
   --muted-foreground: oklch(0.708 0 0);
   --canvas-dot: rgb(163 163 163 / 24%);
+  --checker-a: oklch(0.87 0 0);
+  --checker-b: oklch(0.82 0 0);
   --accent: oklch(0.257 0.09 281.288);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
@@ -265,6 +278,33 @@
   background-size: 25px 25px;
   background-position: 12px 12px;
   background-attachment: local;
+}
+
+/*
+  A checkerboard behind a possibly transparent image (logos, SVG/PNG brand
+  images), so transparency reads as transparency instead of melting into the
+  card. Used through components/ui/transparent-image-preview.tsx.
+*/
+@utility transparency-checkerboard {
+  background-color: var(--checker-a);
+  background-image: conic-gradient(
+    var(--checker-b) 25%,
+    transparent 0 50%,
+    var(--checker-b) 0 75%,
+    transparent 0
+  );
+  background-size: 10px 10px;
+}
+
+@utility transparency-checkerboard-dark {
+  background-color: var(--checker-dark-a);
+  background-image: conic-gradient(
+    var(--checker-dark-b) 25%,
+    transparent 0 50%,
+    var(--checker-dark-b) 0 75%,
+    transparent 0
+  );
+  background-size: 10px 10px;
 }
 
 /*

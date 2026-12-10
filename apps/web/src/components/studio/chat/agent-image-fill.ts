@@ -26,8 +26,8 @@ import {
      scanned, and another brand's photos in this email would be worse than
      a placeholder.
 
-  Logo slots take the draft's logo, else the kit's CONFIRMED logo (the only
-  logo allowed into documents), else the newest library logo.
+  Logo slots take the draft's logo, else the kit's logo (useBrandLogo: in
+  use as soon as the scan saves it), else the newest library logo.
 */
 
 const LIBRARY_PHOTO_KINDS: ReadonlySet<string> = new Set(["uploaded", "generated"]);

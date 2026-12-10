@@ -10,11 +10,10 @@ import {
 
 /*
   The logo-block prompt (brand-kit-v2 §5). What matters here is the DECISION:
-  which of the three "the kit can't help you yet" states the panel is in, and
-  which blocks an apply would actually touch. Copy and layout are the
-  component's; these are the bugs — offering "confirm" for a logo that does not
-  exist, letting an unconfirmed hotlink into a document, or dispatching a no-op
-  batch that costs the user an undo press for nothing.
+  which state the panel is in, and which blocks an apply would actually touch.
+  Copy and layout are the component's; these are the bugs — asking for a logo
+  the kit already has, or dispatching a no-op batch that costs the user an
+  undo press for nothing.
 */
 
 const CONFIRMED_LOGO: BrandLogoSource = {
@@ -63,127 +62,46 @@ describe("collectLogoBlockIds", () => {
   });
 });
 
-describe("getLogoBlockPromptState — the three states §5 names, plus the one it implies", () => {
+describe("getLogoBlockPromptState — no kit, no logo, or a logo (no confirm state)", () => {
   const doc = buildFixtureDoc();
 
   it("asks for a kit when the canvas has none", () => {
     expect(
-      getLogoBlockPromptState({
-        hasSavedKit: false,
-        logoUrl: undefined,
-        isViewerOwnKit: true,
-        confirmedLogo: null,
-        doc,
-        blockId: "img_head",
-      }),
+      getLogoBlockPromptState({ hasSavedKit: false, brandLogo: null, doc, blockId: "img_head" }),
     ).toEqual({ kind: "no-kit" });
   });
 
-  it("asks for a logo when the kit carries none", () => {
+  it("asks for a logo when the kit has none documents can use", () => {
     expect(
-      getLogoBlockPromptState({
-        hasSavedKit: true,
-        logoUrl: undefined,
-        isViewerOwnKit: true,
-        confirmedLogo: null,
-        doc,
-        blockId: "img_head",
-      }),
+      getLogoBlockPromptState({ hasSavedKit: true, brandLogo: null, doc, blockId: "img_head" }),
     ).toEqual({ kind: "no-logo" });
   });
 
-  it("asks for CONFIRMATION — never an apply — while the logo is only a suggestion", () => {
+  it("offers a scanned, never-confirmed logo straight away", () => {
     /*
-      The distinction that matters: a suggestion is a third-party hotlink that
+      The old gate's case: a scanned https logo nobody confirmed. It is in use
+      now, so the panel offers to apply it rather than asking for a click.
     */
-    /*
-      has not been rehosted, so decision 4 forbids it entering a document.
-    */
+    const scannedLogo: BrandLogoSource = { src: "https://acme.com/logo.svg", alt: "Acme logo" };
     expect(
-      getLogoBlockPromptState({
-        hasSavedKit: true,
-        logoUrl: "https://acme.com/logo.svg",
-        isViewerOwnKit: true,
-        confirmedLogo: null,
-        doc,
-        blockId: "img_head",
-      }),
-    ).toEqual({
-      kind: "unconfirmed",
-      /*
-        Carried for PREVIEW only — the user has to see what they're confirming.
-      */
-      suggestedLogoUrl: "https://acme.com/logo.svg",
-      isConfirmableHere: true,
-    });
+      getLogoBlockPromptState({ hasSavedKit: true, brandLogo: scannedLogo, doc, blockId: "img_head" }),
+    ).toEqual({ kind: "ready", isBlockUsingLogo: false, staleBlockCount: 2 });
+    expect(buildLogoBlockUpdates({ doc, logo: scannedLogo }).map((update) => update.properties.src)).toEqual([
+      "https://acme.com/logo.svg",
+      "https://acme.com/logo.svg",
+    ]);
   });
 
-  it("keeps the suggestion out of every document update it could reach", () => {
-    /*
-      The state exposes the hotlink; the update builder must still refuse it.
-    */
-    const state = getLogoBlockPromptState({
-      hasSavedKit: true,
-      logoUrl: "https://acme.com/logo.svg",
-      isViewerOwnKit: true,
-      confirmedLogo: null,
-      doc,
-      blockId: "img_head",
-    });
-    expect(state.kind).toBe("unconfirmed");
-    /*
-      buildLogoBlockUpdates takes `confirmedLogo`, which is null here — there
-    */
-    /*
-      is no overload, field or fallback that turns a suggestion into a write.
-    */
-    expect(JSON.stringify(buildLogoBlockUpdates({ doc, logo: CONFIRMED_LOGO }))).not.toContain(
-      "acme.com/logo.svg",
-    );
-  });
-
-  it("points at the brand kit instead of confirming when the kit is someone else's", () => {
-    /*
-      Confirm is session-scoped: from here it would rehost the VIEWER's own
-    */
-    /*
-      kit row, not the bound kit this canvas is actually showing.
-    */
+  it("counts every logo block still on the wrong image", () => {
     expect(
-      getLogoBlockPromptState({
-        hasSavedKit: true,
-        logoUrl: "https://acme.com/logo.svg",
-        isViewerOwnKit: false,
-        confirmedLogo: null,
-        doc,
-        blockId: "img_head",
-      }),
-    ).toEqual({
-      kind: "unconfirmed",
-      suggestedLogoUrl: "https://acme.com/logo.svg",
-      isConfirmableHere: false,
-    });
-  });
-
-  it("counts every logo block still on the wrong image once the logo is confirmed", () => {
-    expect(
-      getLogoBlockPromptState({
-        hasSavedKit: true,
-        logoUrl: CONFIRMED_LOGO.src,
-        isViewerOwnKit: true,
-        confirmedLogo: CONFIRMED_LOGO,
-        doc,
-        blockId: "img_head",
-      }),
+      getLogoBlockPromptState({ hasSavedKit: true, brandLogo: CONFIRMED_LOGO, doc, blockId: "img_head" }),
     ).toEqual({ kind: "ready", isBlockUsingLogo: false, staleBlockCount: 2 });
   });
 
   it("reports the selected block as done while other blocks still need it", () => {
     const state = getLogoBlockPromptState({
       hasSavedKit: true,
-      logoUrl: CONFIRMED_LOGO.src,
-      isViewerOwnKit: true,
-      confirmedLogo: CONFIRMED_LOGO,
+      brandLogo: CONFIRMED_LOGO,
       doc: buildFixtureDoc({ firstLogoSrc: CONFIRMED_LOGO.src, firstLogoAlt: CONFIRMED_LOGO.alt }),
       blockId: "img_head",
     });
