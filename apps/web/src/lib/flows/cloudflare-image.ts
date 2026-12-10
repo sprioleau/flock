@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { toSecureImageUrl } from "./image-url";
 
 /*
   Image generation for Flows on Cloudflare Workers AI (FLUX.2 klein 4B).
@@ -55,10 +56,11 @@ export async function prepareReferenceImage({
   url: string;
   fetchImpl?: typeof fetch;
 }): Promise<Blob> {
-  if (!url.startsWith("https://")) {
+  const secureUrl = toSecureImageUrl(url);
+  if (!secureUrl.startsWith("https://")) {
     throw new Error("Reference images must be https links");
   }
-  const response = await fetchImpl(url);
+  const response = await fetchImpl(secureUrl);
   if (!response.ok) {
     throw new Error(`Reference image answered ${response.status}`);
   }
