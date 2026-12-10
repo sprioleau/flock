@@ -413,6 +413,48 @@ function extractPlainText(node: unknown): string {
   return "";
 }
 
+/*
+  Email chrome, not message: "View in browser", "Unsubscribe" and other
+  lines that are entirely one link. Carrying one over put a dead
+  "View in browser" under a redesigned hero's headline as its body copy.
+*/
+const UTILITY_COPY_PATTERN =
+  /^(view (this email )?(in (your |a )?browser|online|as a web ?page)|unsubscribe|manage (your )?preferences|update (your )?preferences|privacy policy)\.?$/i;
+
+function isWhollyLink(node: unknown): boolean {
+  const content = (node as { content?: unknown }).content;
+  if (!Array.isArray(content) || content.length === 0) return false;
+  const runs = content.filter(
+    (run) => typeof (run as { text?: unknown }).text === "string" && (run as { text: string }).text.trim().length > 0,
+  );
+  return (
+    runs.length > 0 &&
+    runs.every((run) =>
+      ((run as { marks?: { type?: unknown }[] }).marks ?? []).some((mark) => mark.type === "link"),
+    )
+  );
+}
+
+/*
+  A body is a sentence, not a label. Eyebrows ("INTRODUCING FLOCK") and
+  fine print fragments are paragraphs too, and carrying one over as a hero's
+  supporting line reads as a mislabelled caption.
+*/
+const MIN_BODY_WORDS = 5;
+
+export function isBodyCopy(text: string): boolean {
+  const trimmed = text.trim();
+  /*
+    Short AND unpunctuated is a label; "Scheduling, finally." is short but
+    still a sentence.
+  */
+  return trimmed.split(/\s+/).length >= MIN_BODY_WORDS || /[.!?…]["”’)]?$/.test(trimmed);
+}
+
+export function isUtilityCopy(node: unknown, text: string): boolean {
+  return UTILITY_COPY_PATTERN.test(text.trim()) || isWhollyLink(node);
+}
+
 function clampClue(text: string): string | undefined {
   const trimmed = text.replace(/\s+/g, " ").trim();
   if (trimmed.length === 0) {
@@ -457,13 +499,13 @@ function readSectionCopy(blocks: EmailDocument[string][]): SectionCopy {
     }
     for (const node of content) {
       const text = clampClue(extractPlainText(node));
-      if (text === undefined) {
+      if (text === undefined || isUtilityCopy(node, text)) {
         continue;
       }
       const nodeType = (node as { type?: unknown }).type;
       if (nodeType === "heading" && copy.headline === undefined) {
         copy.headline = text;
-      } else if (nodeType === "paragraph" && copy.body === undefined) {
+      } else if (nodeType === "paragraph" && copy.body === undefined && isBodyCopy(text)) {
         copy.body = text;
       }
     }
@@ -515,13 +557,13 @@ export function deriveDraftContentClues(doc: EmailDocument): DraftContentClues {
       for (const node of content) {
         const nodeType = (node as { type?: unknown }).type;
         const text = clampClue(extractPlainText(node));
-        if (text === undefined) {
+        if (text === undefined || isUtilityCopy(node, text)) {
           continue;
         }
         if (nodeType === "heading" && clues.headline === undefined) {
           clues.headline = text;
           leadSectionIndex = Math.max(leadSectionIndex, sectionIndex);
-        } else if (nodeType === "paragraph" && clues.body === undefined) {
+        } else if (nodeType === "paragraph" && clues.body === undefined && isBodyCopy(text)) {
           clues.body = text;
           leadSectionIndex = Math.max(leadSectionIndex, sectionIndex);
         }

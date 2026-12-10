@@ -15,8 +15,7 @@ import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import type { CreateDraftOutcome, CreatedDraftSummary } from "@/lib/create-draft-report";
 import { computeNextDraftName } from "./draft-naming";
-import type { PreviewImagePool } from "../add-blocks/preview-image-fill";
-import { fillOperationImages } from "../chat/agent-image-fill";
+import { fillOperationImages, type AgentImagePool } from "../chat/agent-image-fill";
 
 /*
   The agent's createDraft executor — the DRAFT-CREATION half of agent/human
@@ -92,7 +91,7 @@ export interface CreateAgentDraftsInput {
     The user's images for the composed sections' photo and logo slots (see
     chat/agent-image-fill). Absent keeps the templates' sample images.
   */
-  imagePool?: PreviewImagePool;
+  imagePool?: AgentImagePool;
   /*
     The canvas the new drafts join (the user's current canvas).
   */
