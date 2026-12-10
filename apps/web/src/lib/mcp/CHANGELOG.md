@@ -12,6 +12,17 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.12.0 (2026-12-10)
+
+Groups hold their nodes. Every 1.11 call still works.
+
+- `edit_flow`: new `groupNodes` action wraps nodes in a group fitted around them with room for its label, `ungroup` removes a group and leaves its members where they are and `setGroup` changes a group's position, size and members in one change.
+- Group data takes optional `memberIds`, the nodes the group holds. A node sits in one group at most and groups never hold groups. A group saved without a list holds the nodes wholly inside its frame.
+- `removeNodes` takes deleted nodes off their group's list. Deleting a group still keeps its members.
+- `pasteNodes`: a pasted group holds only pasted nodes.
+- Node sizes may now reach 20000 on each side, so a group can wrap a large part of a flow.
+- `get_flow` lists each group's members.
+
 ## 1.11.0 (2026-12-10)
 
 Routers tidy wiring instead of gathering lists. Inputs are unchanged; one old router call no longer works.
