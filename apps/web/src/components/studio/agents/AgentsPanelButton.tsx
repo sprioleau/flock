@@ -1,119 +1,112 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { InboxIcon } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { BotIcon, BotOffIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { useAgentsPanelStore } from "@/lib/agents/agents-panel-store";
+import { useArePersonasPaused } from "@/lib/personas/enabled-personas";
 import { decideHandoffMode, getAgentsReadyToFly } from "@/lib/suggestions/agent-handoff";
 import {
   getDisplayedInboxCount,
-  groupSuggestionsByAgent,
   useSuggestionInboxStore,
 } from "@/lib/suggestions/suggestion-inbox-store";
-import { useUiSurfaceAttentionRequest } from "@/lib/ui-surfaces";
+import { useUiSurfaceAttentionRequest, useUiSurfaceOpenRequest } from "@/lib/ui-surfaces";
+import { cn } from "@/lib/utils";
 import { CountBadge } from "../CountBadge";
-import { AgentAvatar, usePersonaAvatars } from "../personas/AgentAvatar";
 import { findAgentCursorElement, readVisibleCursorTip } from "../presence/agent-cursor-dom";
-import { SuggestionInboxCard } from "./SuggestionInboxCard";
 
 /*
-  The ONE place every pending agent suggestion is listed (owner decision
-  "C: Pins plus inbox"). The badge counts what has landed; a new suggestion
-  lands when its hand-off finishes: the agent's own cursor flies from its
-  work spot to this button, the button wiggles, the count ticks up and the
-  cursor flies back. With reduced motion, or when the trip could not be
-  seen, the count simply updates.
+  The ONE toolbar entry to the agents: opens and closes the Agents side
+  panel (AgentsPanel). It replaced the Agents menu and the separate
+  suggestions inbox button, so its badge is the count of suggestions
+  waiting to be reviewed.
+
+  It is still where every suggestion hand-off ends: an agent's own cursor
+  flies from its work spot to this button, the button wiggles, the count
+  ticks up and the cursor flies back. With reduced motion, or when the trip
+  could not be seen, the count simply updates.
+
+  Agent-parity: openPanel("agents") opens the Team tab and
+  openPanel("recommendations") the History tab. The /demo's "Show the
+  agents' cards" (attention on "suggestions") opens To review and moves
+  focus into it.
 */
-export function SuggestionInboxButton() {
+export function AgentsPanelButton() {
   const items = useSuggestionInboxStore((state) => state.items);
   const arrivals = useSuggestionInboxStore((state) => state.arrivals);
   const announcement = useSuggestionInboxStore((state) => state.announcement);
   const displayedCount = getDisplayedInboxCount({ items, arrivals });
-  const [isOpen, setIsOpen] = useState(false);
+  const isOpen = useAgentsPanelStore((state) => state.isOpen);
+  const arePersonasPaused = useArePersonasPaused();
   const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const avatars = usePersonaAvatars(items.map((item) => item.personaSlug));
 
-  /*
-    The demo's "Show the agents' cards" lands here now.
-  */
-  useUiSurfaceAttentionRequest("suggestions", () => setIsOpen(true));
+  useUiSurfaceOpenRequest("agents", () =>
+    useAgentsPanelStore.getState().openAgentsPanel({ tab: "team" }),
+  );
+  useUiSurfaceOpenRequest("recommendations", () =>
+    useAgentsPanelStore.getState().openAgentsPanel({ tab: "history", personaSlug: null }),
+  );
+  useUiSurfaceAttentionRequest("suggestions", () => {
+    useAgentsPanelStore.getState().openAgentsPanel({ tab: "review", personaSlug: null });
+    /*
+      Attention means focus too (ui-surfaces.ts): land on the open tab once
+      the panel is no longer inert.
+    */
+    window.requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLElement>('[data-testid="agents-panel-tab-review"]')
+        ?.focus();
+    });
+  });
 
   useHandoffCoordinator(buttonRef);
   useDepositWiggle(buttonRef);
 
-  const groups = groupSuggestionsByAgent(items);
-  const label =
+  const pendingLabel =
     displayedCount === 0
-      ? "Suggestions inbox, empty"
-      : `Suggestions inbox, ${displayedCount} pending`;
+      ? "no suggestions to review"
+      : displayedCount === 1
+        ? "1 suggestion to review"
+        : `${displayedCount} suggestions to review`;
+  const label = `Agents${arePersonasPaused ? " (paused)" : ""}, ${pendingLabel}`;
 
   return (
     <>
-      <Popover open={isOpen} onOpenChange={setIsOpen}>
-        <PopoverTrigger
-          render={
-            <Button
-              ref={buttonRef}
-              variant="ghost"
-              size="icon-sm"
-              aria-label={label}
-              /*
-                Solid 2px focus ring (the shared Button's is a soft 3px halo).
-              */
-              className="relative focus-visible:ring-2 focus-visible:ring-ring"
-              data-testid="suggestion-inbox-button"
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                ref={buttonRef}
+                variant="ghost"
+                size="icon-sm"
+                aria-label={label}
+                aria-pressed={isOpen}
+                onClick={() => useAgentsPanelStore.getState().toggleAgentsPanel()}
+                /*
+                  Solid 2px focus ring (the shared Button's is a soft 3px halo).
+                */
+                className={cn(
+                  "relative focus-visible:ring-2 focus-visible:ring-ring",
+                  isOpen && "bg-muted",
+                  arePersonasPaused && "text-muted-foreground",
+                )}
+                data-testid="agents-panel-button"
+                data-paused={arePersonasPaused || undefined}
+              />
+            }
+          >
+            {arePersonasPaused ? <BotOffIcon /> : <BotIcon />}
+            <CountBadge
+              count={displayedCount}
+              className="-top-1 -right-1"
+              data-testid="suggestion-inbox-badge"
             />
-          }
-        >
-          <InboxIcon />
-          <CountBadge
-            count={displayedCount}
-            className="-top-1 -right-1"
-            data-testid="suggestion-inbox-badge"
-          />
-        </PopoverTrigger>
-        <PopoverContent
-          align="end"
-          className="flex max-h-[min(32rem,70vh)] w-80 flex-col gap-0 overflow-y-auto p-0"
-          data-testid="suggestion-inbox-popover"
-        >
-          <div className="border-b px-3 py-2 text-xs font-medium text-muted-foreground">
-            Suggestions{items.length > 0 ? ` · ${items.length}` : ""}
-          </div>
-          {groups.length === 0 ? (
-            <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-              No suggestions right now. Your agents will leave them here.
-            </p>
-          ) : (
-            groups.map((group) => (
-              <section
-                key={group.personaSlug}
-                aria-label={`${group.personaName} suggestions`}
-                className="flex flex-col gap-3 border-b px-3 py-3 last:border-b-0"
-              >
-                <h3 className="inline-flex items-center gap-1.5 text-xs font-medium">
-                  <AgentAvatar
-                    name={group.personaName}
-                    color={group.personaColor}
-                    avatar={avatars.get(group.personaSlug)}
-                    size="xs"
-                  />
-                  {group.personaName}
-                </h3>
-                {group.items.map((item) => (
-                  <SuggestionInboxCard
-                    key={item.id}
-                    item={item}
-                    avatar={avatars.get(item.personaSlug)}
-                    isAgentShown={false}
-                    onAfterAction={() => setIsOpen(false)}
-                  />
-                ))}
-              </section>
-            ))
-          )}
-        </PopoverContent>
-      </Popover>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{label}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
       {/*
         Polite: a new suggestion is news, never an interruption.
       */}
@@ -138,7 +131,7 @@ function getPrefersReducedMotion(): boolean {
   Decides each hand-off. An agent with suggestions to hand in either flies
   (its own presence cursor makes the trip, see useAgentHandoffFlight) or,
   when that trip could not be watched, lands them straight on the badge.
-  Lives here because the inbox button is where every trip ends.
+  Lives here because this button is where every trip ends.
 */
 function useHandoffCoordinator(targetRef: React.RefObject<HTMLButtonElement | null>): void {
   const arrivals = useSuggestionInboxStore((state) => state.arrivals);

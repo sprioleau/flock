@@ -3,15 +3,13 @@
 import { useRef } from "react";
 import { BrandKitPanel } from "./brand-kit/BrandKitPanel";
 import { CommentsControl } from "./comments/CommentsControl";
-import { SuggestionInboxButton } from "./suggestions/SuggestionInboxButton";
 import { useDebugMode, useDebugModeControls } from "@/lib/debug/debug-mode";
 import { HistoryPanel } from "./history/HistoryPanel";
 import { OpInspector } from "./inspector/OpInspector";
 import { LibraryPanel } from "./library/LibraryPanel";
-import { AgentCollaboratorsButton } from "./personas/AgentCollaboratorsButton";
+import { AgentsPanelButton } from "./agents/AgentsPanelButton";
 import { PresenceFacepile } from "./presence/PresenceFacepile";
 import { ThemeMenu } from "./theme/ThemeMenu";
-import { ToolbarAccountSlot } from "./toolbar/ToolbarAccountSlot";
 import { ToolbarMoreMenu } from "./toolbar/ToolbarMoreMenu";
 import { planToolbarLayout } from "./toolbar/toolbar-layout";
 import { UndoRedoGroup } from "./toolbar/UndoRedoGroup";
@@ -28,9 +26,8 @@ import { HtmlEmailImportDialog } from "./HtmlEmailImportDialog";
 
   STANDING PRINCIPLE (owner, item 32 — the header keeps growing): the right
   cluster groups like-with-like, separated by vertical dividers, left to
-  right: presence avatars | AGENT surfaces (AI collaborators +
-  recommendation history + the comments combo, whose review panel dispatches
-  AI fixes) | HISTORY (one undo/redo group ending in a quiet History icon
+  right: presence avatars | AGENT surfaces (the Agents panel toggle + the
+  comments combo, whose review panel dispatches AI fixes) | HISTORY (one undo/redo group ending in a quiet History icon
   that opens the replay slider) | More (whatever folded) | debug lenses
   (Version history and the op inspector, only in debug mode).
 
@@ -96,13 +93,10 @@ export function StudioToolbar({
 
       <div className="flex shrink-0 items-center gap-1.5">
         {/*
-          ACCOUNT. First in the right cluster, immediately before the human
-          avatars it belongs with — both answer "who is here". One slot: the
-          account menu, or the way back to your emails while there is no
-          identity, wearing the same icon so the slot never flickers.
+          No account control here (owner, 2026-12): the sidebar's account
+          menu has everything it had (save your work, credits, your emails,
+          sign out), so the toolbar starts with who is here.
         */}
-        <ToolbarAccountSlot />
-
         {/*
           PRESENCE. The facepile sizes itself: whole avatars up to the
           layout's cap and a +N chip for the rest, never a parent clip.
@@ -113,16 +107,16 @@ export function StudioToolbar({
 
         {/*
           AGENT surfaces — their own space, separate from the human avatars
-          (owner decision): the AI collaborators sheet + recommendation
-          history, and the comments combo (its review panel dispatches
-          AI fixes). When Agents folds, its menu leaves and its two dialogs
-          stay mounted for the More menu to open by name.
+          (owner decision): the Agents panel toggle (suggestions to review,
+          history and the team, with the review count on its badge) and the
+          comments combo (its review panel dispatches AI fixes). When Agents
+          folds, the button hides but stays mounted, so the More menu can
+          still open the panel by name and hand-offs still land.
         */}
         <div className={isAgentsFolded ? "hidden" : "contents"}>
-          <AgentCollaboratorsButton />
+          <AgentsPanelButton />
         </div>
         <CommentsControl />
-        <SuggestionInboxButton />
 
         <ToolbarGroupDivider />
 

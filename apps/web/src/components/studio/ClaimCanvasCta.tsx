@@ -43,8 +43,8 @@ import { RETENTION_LINE, getExpiryWarning } from "@/lib/unclaimed-work";
   The link brings them back to this exact draft (`returnTo`), not the
   dashboard, because that is where they were.
 
-  Hiding it lasts for this tab only. The header's account button
-  (lib/auth/UserButton.tsx) still offers the same thing.
+  Hiding it lasts for this tab only. The sidebar's account area
+  (components/app-shell/AccountArea.tsx) still offers the same thing.
 */
 const DISMISSED_KEY = "flock:claim-cta-dismissed";
 

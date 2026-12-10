@@ -5,6 +5,7 @@ import { PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { UnderlineTab } from "@/components/ui/underline-tab";
+import { useAgentsPanelStore } from "@/lib/agents/agents-panel-store";
 import { getBlockDisplayLabel } from "@/lib/block-display-label";
 import { useEditorStore } from "@/lib/editor-store";
 import { getAncestorIds } from "@/lib/get-ancestor-ids";
@@ -57,6 +58,10 @@ export function PropertyPanelSlot() {
   const openRailTab = (tab: RightRailTab): void => {
     setActiveTab(tab);
     setIsExpanded(true);
+    /*
+      The rail is hidden while the Agents panel holds the right edge.
+    */
+    useAgentsPanelStore.getState().closeAgentsPanel();
   };
   useUiSurfaceOpenRequest("blocks", () => openRailTab("blocks"));
   useUiSurfaceOpenRequest("properties", () => openRailTab("properties"));

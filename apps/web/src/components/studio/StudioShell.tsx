@@ -15,9 +15,11 @@ import {
   setActiveEditorStore,
   useEditorStore,
 } from "@/lib/editor-store";
+import { useAgentsPanelStore } from "@/lib/agents/agents-panel-store";
 import { PresenceProvider } from "@/lib/presence";
 import { getOrCreateSessionId } from "@/lib/session";
 import { EXPIRED_DESCRIPTION, getExpiredTitle } from "@/lib/unclaimed-work";
+import { AgentsPanel } from "./agents/AgentsPanel";
 import { BrandOnboardingGate } from "./brand-kit/BrandOnboardingGate";
 import { ChatPanel } from "./chat/ChatPanel";
 import { CanvasBreadcrumbBar } from "./canvas-breadcrumb/CanvasBreadcrumbBar";
@@ -145,6 +147,7 @@ export function StudioShell() {
   const documentId = useEditorStore((state) => state.documentId);
   const authorId = useEditorStore((state) => state.authorId);
   const isDocumentReady = useEditorStore((state) => state.isDocumentReady);
+  const isAgentsPanelOpen = useAgentsPanelStore((state) => state.isOpen);
 
   /*
     The document this shell currently holds a registry reference for.
@@ -334,7 +337,18 @@ export function StudioShell() {
           </div>
           <EditorNotice />
         </main>
-        <PropertyPanelSlot />
+        {/*
+          The Agents side panel takes the right edge while it is open, so
+          suggestions sit next to the email they change. The Blocks and
+          Properties rail steps aside (hidden, still mounted so its tab and
+          drag state survive) and comes back when the panel closes; three
+          side columns at once would squeeze the canvas and fold the
+          toolbar.
+        */}
+        <AgentsPanel />
+        <div className={isAgentsPanelOpen ? "hidden" : "contents"}>
+          <PropertyPanelSlot />
+        </div>
       </div>
       {/*
         Keyboard layer: global shortcuts + the slash-summon / hold-A

@@ -6,7 +6,6 @@ import { useQuery } from "convex/react";
 import { CheckIcon, PencilIcon, SparklesIcon } from "lucide-react";
 import { api } from "@convex/_generated/api";
 import { PersonaCheckNowButton } from "@/components/studio/personas/PersonaCheckNowButton";
-import { PersonaRecommendationsDialog } from "@/components/studio/personas/PersonaRecommendationsDialog";
 import { getRecommendationOutcome } from "@/components/studio/personas/recommendation-outcome";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +26,8 @@ import {
 } from "@/lib/presence";
 import { cn } from "@/lib/utils";
 import { AgentAvatar, usePersonaAvatars, type AgentAvatarValue } from "@/components/studio/personas/AgentAvatar";
+import { getTabForAgentAvatar, useAgentsPanelStore } from "@/lib/agents/agents-panel-store";
+import { useSuggestionInboxStore } from "@/lib/suggestions/suggestion-inbox-store";
 import { AgentAvatarPentagon } from "./AgentAvatarPentagon";
 import { extractPersonaSlugFromPresenceUserId } from "./persona-cursor-helpers";
 
@@ -41,8 +42,8 @@ import { extractPersonaSlugFromPresenceUserId } from "./persona-cursor-helpers";
   Interactions: hovering a PERSONA avatar opens a hover card with its
   user-facing next-check line ("Checks again in about 30 seconds",
   "Checking now…", "Paused", "Waiting for changes") and its recent
-  recommendations; CLICKING it opens the recommendations-history modal
-  pre-filtered to that persona. Humans keep the name tooltip; clicking YOUR
+  recommendations; CLICKING it opens the Agents side panel filtered to that
+  persona. Humans keep the name tooltip; clicking YOUR
   OWN avatar still opens the nickname editor.
 
   Renders nothing when no document/presence room is open.
@@ -57,11 +58,6 @@ export function PresenceFacepile({
   maxVisibleAvatars?: number;
 } = {}) {
   const roster = useOptionalPresenceRoster();
-  /*
-    The recommendations modal opened from a persona avatar (pre-filtered).
-  */
-  const [recommendationsSlug, setRecommendationsSlug] = useState<string | null>(null);
-  const [isRecommendationsOpen, setIsRecommendationsOpen] = useState(false);
   const personaSlugs = (roster ?? [])
     .filter((entry) => entry.isOnline && isPersonaEntry(entry))
     .map((entry) => extractPersonaSlugFromPresenceUserId(entry.userId))
@@ -78,9 +74,18 @@ export function PresenceFacepile({
     members: onlineMembers,
     maxVisibleAvatars,
   });
+  /*
+    An agent's avatar opens the Agents panel filtered to that agent: on its
+    pending suggestions when it has any, otherwise on its history.
+  */
   const openRecommendationsForSlug = (slug: string): void => {
-    setRecommendationsSlug(slug);
-    setIsRecommendationsOpen(true);
+    const pendingPersonaSlugs = useSuggestionInboxStore
+      .getState()
+      .items.map((item) => item.personaSlug);
+    useAgentsPanelStore.getState().openAgentsPanel({
+      tab: getTabForAgentAvatar({ personaSlug: slug, pendingPersonaSlugs }),
+      personaSlug: slug,
+    });
   };
   return (
     <TooltipProvider>
@@ -113,11 +118,6 @@ export function PresenceFacepile({
           />
         )}
       </div>
-      <PersonaRecommendationsDialog
-        isOpen={isRecommendationsOpen}
-        onOpenChange={setIsRecommendationsOpen}
-        initialPersonaSlug={recommendationsSlug}
-      />
     </TooltipProvider>
   );
 }

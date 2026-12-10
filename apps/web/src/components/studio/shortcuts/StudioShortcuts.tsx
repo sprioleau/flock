@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useTheme } from "next-themes";
 import { useHotkeys } from "react-hotkeys-hook";
+import { useAgentsPanelStore } from "@/lib/agents/agents-panel-store";
 import { focusChatComposer } from "../chat/composer-handoff";
 import { useCommentsModeStore } from "../comments/comments-mode-store";
 import { getPanelPreferences, updatePanelPreferences } from "../panel-preferences";
@@ -71,6 +72,17 @@ export function StudioShortcuts() {
   useHotkeys(
     STUDIO_SHORTCUTS.toggleRightRail.combo,
     () => {
+      /*
+        While the Agents panel holds the right edge the rail is hidden, so
+        the shortcut brings the rail back (closing the panel) instead of
+        collapsing a rail nobody can see.
+      */
+      const agentsPanel = useAgentsPanelStore.getState();
+      if (agentsPanel.isOpen) {
+        agentsPanel.closeAgentsPanel();
+        updatePanelPreferences({ isRightRailExpanded: true });
+        return;
+      }
       updatePanelPreferences({
         isRightRailExpanded: !getPanelPreferences().isRightRailExpanded,
       });

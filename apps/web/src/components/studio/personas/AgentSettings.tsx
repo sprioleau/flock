@@ -1,20 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
-import { PauseIcon, PlayIcon, PlusIcon } from "lucide-react";
+import { useMemo, useState } from "react";
+import { useMutation } from "convex/react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
@@ -22,9 +14,6 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   replaceEnabledPersonaSlug,
   setPersonaEnabled,
-  setPersonasPaused,
-  useArePersonasPaused,
-  useEnabledPersonaSlugs,
 } from "@/lib/personas/enabled-personas";
 import {
   MAX_PERSONA_MARKDOWN_LENGTH,
@@ -35,7 +24,6 @@ import {
   type PersonaFormModel,
 } from "@/lib/personas/parse-persona-markdown";
 import { formatCheckFrequency } from "@/lib/personas/check-frequency";
-import { getOrCreateSessionId } from "@/lib/session";
 import { AgentAvatar, type AgentAvatarValue } from "./AgentAvatar";
 import {
   AgentThumbnailField,
@@ -46,9 +34,10 @@ import { cn } from "@/lib/utils";
 import { PERSONA_COLOR_PALETTE } from "@/lib/personas/persona-colors";
 
 /*
-  Multi-agent canvas — the persona picker: a dialog (opened from the
-  settings FAB's "Agents" entry) listing every registry persona with an
-  enable toggle. Enablement is browser-session-scoped localStorage
+  Multi-agent canvas — agent settings, shown in the Agents side panel's
+  Team tab (the list) and the detail sheet beside it (one agent's
+  definition, its edit form, or the create form). Every registry persona
+  gets an enable toggle. Enablement is browser-session-scoped localStorage
   (enabled-personas.ts); enabled personas join the open document's facepile
   and review settled edits (use-persona-advisors.ts).
 
@@ -73,229 +62,8 @@ import { PERSONA_COLOR_PALETTE } from "@/lib/personas/persona-colors";
   them).
 */
 
-export interface PersonaPickerDialogProps {
-  isOpen: boolean;
-  onOpenChange: (isOpen: boolean) => void;
-}
-
 export const PERSONA_DETAIL_SCROLL_REGION_CLASS_NAME =
-  "min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6";
-
-export function PersonaPickerDialog({ isOpen, onOpenChange }: PersonaPickerDialogProps) {
-  /*
-    Anonymous session id (localStorage). Read only while the dialog is open
-    — opening is a user gesture, so this never runs during SSR/hydration
-    (window is always live here; the presence provider's pattern).
-  */
-  const sessionId = isOpen ? getOrCreateSessionId() : null;
-
-  const personas = useQuery(
-    api.personas.listPersonas,
-    isOpen && sessionId !== null ? { sessionId } : "skip",
-  );
-  const seedBuiltInPersonas = useMutation(api.personas.seedBuiltInPersonas);
-  const enabledSlugs = useEnabledPersonaSlugs();
-  const [isCreateFormOpen, setIsCreateFormOpen] = useState(false);
-  const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
-  const [editingPersonaSlug, setEditingPersonaSlug] = useState<string | null>(null);
-  const selectedPersona =
-    personas?.find((persona) => persona.slug === selectedSlug) ?? personas?.[0] ?? null;
-
-  /*
-    Idempotent built-in seed on first open (insert-if-missing; never overwrites).
-  */
-  useEffect(() => {
-    if (isOpen) {
-      seedBuiltInPersonas({}).catch((error: unknown) => {
-        console.error("[personas] built-in seed failed:", error);
-      });
-    }
-  }, [isOpen, seedBuiltInPersonas]);
-
-  return (
-    <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent
-        size="workspace"
-        className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0"
-        data-testid="persona-picker"
-      >
-        <DialogHeader className="px-6 pt-6 pb-5">
-          <DialogTitle>Agents</DialogTitle>
-          <DialogDescription>
-            Advisory teammates that review your edits and leave suggestions. Enabled agents join
-            the document&apos;s facepile while you work.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid min-h-0 min-w-0 overflow-hidden border-t sm:grid-cols-[minmax(13rem,0.36fr)_minmax(0,0.64fr)]">
-          <aside className="flex min-h-0 min-w-0 flex-col border-b sm:border-b-0 sm:border-r">
-            <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
-              <p className="text-xs font-medium text-muted-foreground">Your agents</p>
-              <span className="text-xs tabular-nums text-muted-foreground">
-                {personas?.length ?? 0}
-              </span>
-            </div>
-            <div className="px-3 pt-3">
-              <PersonasPausedToggle />
-            </div>
-            <div
-              className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3"
-              role="list"
-              aria-label="Agents"
-            >
-              {personas === undefined || sessionId === null ? (
-                <p className="py-4 text-center text-xs text-muted-foreground">Loading agents…</p>
-              ) : personas.length === 0 ? (
-                <p className="py-4 text-center text-xs text-muted-foreground">No agents yet.</p>
-              ) : (
-                personas.map((persona) => (
-                  <PersonaRow
-                    key={persona.slug}
-                    persona={persona}
-                    isEnabled={enabledSlugs.includes(persona.slug)}
-                    isSelected={!isCreateFormOpen && selectedPersona?.slug === persona.slug}
-                    onSelect={() => {
-                      setIsCreateFormOpen(false);
-                      setEditingPersonaSlug(null);
-                      setSelectedSlug(persona.slug);
-                    }}
-                  />
-                ))
-              )}
-            </div>
-            {sessionId !== null && (
-              <div className="border-t p-3">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="w-full gap-1.5"
-                  /*
-                    No pressed fill (a style no other button uses): the open
-                    form is shown by the right pane's own heading instead.
-                  */
-                  aria-expanded={isCreateFormOpen}
-                  onClick={() => setIsCreateFormOpen((current) => !current)}
-                  data-testid="persona-create-button"
-                >
-                  <PlusIcon />
-                  Create agent
-                </Button>
-              </div>
-            )}
-          </aside>
-          <section className="flex min-h-0 min-w-0 flex-col overflow-hidden" data-testid="persona-detail">
-            <div className="shrink-0 border-b px-4 pt-4 pb-4 sm:px-6" data-testid="persona-detail-summary">
-              <p className="text-xs font-medium text-muted-foreground">Agent settings</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {isCreateFormOpen
-                  ? "Create a teammate with a focused job and clear review guidelines."
-                  : "Choose an agent to see what it checks and how often."}
-              </p>
-              {!isCreateFormOpen && selectedPersona !== null && (
-                <div
-                  className="mt-4 flex items-center gap-2.5"
-                  data-testid="persona-detail-header"
-                >
-                  <AgentAvatar
-                    name={selectedPersona.name}
-                    color={selectedPersona.color}
-                    avatar={selectedPersona.avatar}
-                    size="md"
-                  />
-                  <h3 className="min-w-0 truncate text-base font-medium">
-                    {selectedPersona.name}
-                  </h3>
-                  <span className="rounded-full border px-1.5 py-px text-xs text-muted-foreground">
-                    {selectedPersona.capabilityMode}
-                  </span>
-                  {editingPersonaSlug !== selectedPersona.slug && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      className="ml-auto shrink-0"
-                      onClick={() => setEditingPersonaSlug(selectedPersona.slug)}
-                      data-testid={`persona-edit-${selectedPersona.slug}`}
-                    >
-                      Edit
-                    </Button>
-                  )}
-                </div>
-              )}
-            </div>
-            <div className={PERSONA_DETAIL_SCROLL_REGION_CLASS_NAME} data-testid="persona-detail-scroll">
-              {sessionId === null ? (
-                <p className="py-8 text-center text-xs text-muted-foreground">Loading session…</p>
-              ) : isCreateFormOpen ? (
-                <PersonaCreateForm
-                  sessionId={sessionId}
-                  onClose={() => {
-                    setIsCreateFormOpen(false);
-                    setSelectedSlug(null);
-                  }}
-                />
-              ) : selectedPersona === null ? (
-                <p className="rounded-md border border-dashed p-8 text-center text-xs text-muted-foreground">
-                  Select an agent to view its settings.
-                </p>
-              ) : (
-                <PersonaDefinition
-                  key={selectedPersona.slug}
-                  persona={selectedPersona}
-                  sessionId={sessionId}
-                  isEditing={editingPersonaSlug === selectedPersona.slug}
-                  onClose={() => setEditingPersonaSlug(null)}
-                  onSaved={(savedSlug) => setSelectedSlug(savedSlug)}
-                />
-              )}
-            </div>
-          </section>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/*
-  The credit-conservation pause: stops the persona watcher from calling
-  /api/personas at all (zero Gemini spend — for demos especially) WITHOUT
-  disabling any personas. Enablement, open findings, and editing stay fully
-  functional; presence just goes idle. Persisted per browser beside the
-  enablement list.
-*/
-function PersonasPausedToggle() {
-  const arePersonasPaused = useArePersonasPaused();
-  return (
-    <div
-      className={cn(
-        "flex items-center justify-between gap-3 rounded-md border px-3 py-2",
-        arePersonasPaused && "border-amber-500/40 bg-amber-500/10",
-      )}
-      data-testid="personas-paused-toggle"
-    >
-      <div className="min-w-0">
-        <p className="text-xs font-medium">
-          {arePersonasPaused ? "Recommendations paused" : "Recommendations active"}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {arePersonasPaused
-            ? "Agents stay on but stop checking until you resume."
-            : "Pause all agents. They stay on but stop checking until you resume."}
-        </p>
-      </div>
-      <Button
-        variant="outline"
-        size="xs"
-        className="shrink-0 gap-1"
-        onClick={() => setPersonasPaused(!arePersonasPaused)}
-        data-testid="personas-paused-button"
-      >
-        {arePersonasPaused ? <PlayIcon /> : <PauseIcon />}
-        {arePersonasPaused ? "Resume" : "Pause"}
-      </Button>
-    </div>
-  );
-}
+  "min-h-0 flex-1 overflow-y-auto px-5 py-5";
 
 export interface PersonaPayload {
   slug: string;
@@ -414,7 +182,7 @@ interface PersonaDefinitionProps {
   session copy and swaps enablement back to the pristine built-in; created
   personas get Delete instead (there is no built-in to fall back to).
 */
-function PersonaDefinition({
+export function PersonaDefinition({
   persona,
   sessionId,
   isEditing,
@@ -480,9 +248,9 @@ function PersonaDefinition({
   }
 
   return (
-    <div className="mt-1.5">
+    <div>
       <PersonaDefinitionView persona={persona} model={formModel} />
-      <div className="mt-1.5 flex items-center gap-1.5">
+      <div className="mt-4 flex items-center gap-1.5">
         {isSessionOwned && !isUserCreated && (
           <Button
             type="button"
@@ -526,18 +294,31 @@ const PERSONA_MARKDOWN_COMPONENTS: Components = {
     </a>
   ),
   code: ({ children, ...props }) => (
-    <code {...props} className="rounded bg-background/60 px-0.5">
+    <code {...props} className="rounded bg-muted px-1 py-0.5 text-[0.85em]">
       {children}
     </code>
   ),
-  p: ({ children }) => <p className="text-xs leading-relaxed text-muted-foreground">{children}</p>,
-  ul: ({ children }) => <ul className="ml-4 list-disc space-y-0.5 text-xs text-muted-foreground">{children}</ul>,
-  ol: ({ children }) => <ol className="ml-4 list-decimal space-y-0.5 text-xs text-muted-foreground">{children}</ol>,
+  /*
+    Owner, 2026-12: the settings text read cramped. Body copy is text-sm at
+    a 1.7 line height, bullets get real space between them and paragraphs
+    get room after them.
+  */
+  p: ({ children }) => <p className="text-sm leading-[1.7] text-foreground/85">{children}</p>,
+  ul: ({ children }) => (
+    <ul className="ml-5 list-disc space-y-2.5 text-sm leading-[1.6] text-foreground/85 marker:text-muted-foreground">
+      {children}
+    </ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="ml-5 list-decimal space-y-2.5 text-sm leading-[1.6] text-foreground/85 marker:text-muted-foreground">
+      {children}
+    </ol>
+  ),
 };
 
 export function PersonaMarkdown({ text }: { text: string }) {
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-3">
       <Markdown remarkPlugins={[remarkGfm]} components={PERSONA_MARKDOWN_COMPONENTS}>
         {text}
       </Markdown>
@@ -562,7 +343,7 @@ export function PersonaDefinitionView({
     */
     return (
       <div
-        className="rounded-md bg-muted/50 p-2"
+        className="rounded-lg bg-muted/40 p-4"
         tabIndex={0}
         role="region"
         aria-label={`${persona.name} definition`}
@@ -573,7 +354,7 @@ export function PersonaDefinitionView({
   }
   return (
     <div
-      className="space-y-2 rounded-md bg-muted/50 p-2.5"
+      className="space-y-6"
       tabIndex={0}
       role="region"
       aria-label={`${persona.name} definition`}
@@ -590,13 +371,15 @@ export function PersonaDefinitionView({
       )}
       {model.sections.map((section) => (
         <div key={section.heading}>
-          <p className="text-xs font-medium text-foreground">{section.heading}</p>
-          <div className="mt-0.5">
+          <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+            {section.heading}
+          </h4>
+          <div className="mt-2.5">
             <PersonaMarkdown text={section.content} />
           </div>
         </div>
       ))}
-      <p className="text-xs text-muted-foreground">
+      <p className="border-t pt-4 text-sm text-muted-foreground">
         {getEagernessLabel(persona.cooldownSeconds)} reviewer.{" "}
         {formatCheckFrequency(persona.cooldownSeconds)}.
       </p>
@@ -1087,7 +870,7 @@ interface PersonaCreateFormProps {
   it for this browser immediately, so it joins the facepile and the runner's
   next pass without any further clicks.
 */
-function PersonaCreateForm({ sessionId, onClose }: PersonaCreateFormProps) {
+export function PersonaCreateForm({ sessionId, onClose }: PersonaCreateFormProps) {
   const createPersona = useMutation(api.personas.createPersona);
   const uploadAgentThumbnail = useUploadAgentThumbnail();
   const [model, setModel] = useState<PersonaFormModel>(buildBlankPersonaFormModel);

@@ -7,7 +7,7 @@ import {
   PersonaRow,
   getPersonaListMetadata,
   type PersonaPayload,
-} from "./PersonaPickerDialog";
+} from "./AgentSettings";
 import { parsePersonaMarkdownToForm } from "@/lib/personas/parse-persona-markdown";
 
 const PERSONA: PersonaPayload = {

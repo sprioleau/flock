@@ -1,6 +1,6 @@
 "use client";
 
-import { BotIcon, ClockIcon, EllipsisIcon, HistoryIcon, PaletteIcon } from "lucide-react";
+import { BotIcon, ClockIcon, EllipsisIcon, PaletteIcon } from "lucide-react";
 import type { RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useOptionalPresenceRoster, type PresenceRosterEntry } from "@/lib/presence";
+import { useAgentsPanelStore } from "@/lib/agents/agents-panel-store";
 import { requestUiSurfaceOpen } from "@/lib/ui-surfaces";
 import { getPresenceMemberLabel } from "../presence/PresenceFacepile";
 import type { ToolbarOverflowItem } from "./toolbar-layout";
@@ -83,14 +84,11 @@ export function ToolbarMoreMenu({
         )}
         {isAgentsShown && (
           <DropdownMenuGroup>
-            <MenuRow icon={<BotIcon />} onClick={() => requestUiSurfaceOpen("agents")}>
-              Choose agents
-            </MenuRow>
             <MenuRow
-              icon={<HistoryIcon />}
-              onClick={() => requestUiSurfaceOpen("recommendations")}
+              icon={<BotIcon />}
+              onClick={() => useAgentsPanelStore.getState().openAgentsPanel()}
             >
-              Recommendation history
+              Agents
             </MenuRow>
           </DropdownMenuGroup>
         )}
