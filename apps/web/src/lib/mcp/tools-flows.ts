@@ -157,7 +157,12 @@ function describeSettings({ graph, node }: { graph: FlowGraph; node: FlowNode })
     case "note":
       return [`"${clip(node.data.text, MAX_TEXT_PREVIEW_CHARS)}"`];
     case "group":
-      return [`label: "${node.data.label}"`];
+      return [
+        `label: "${node.data.label}"`,
+        node.data.memberIds === undefined
+          ? "holds the nodes inside its frame (no member list yet)"
+          : `holds ${node.data.memberIds.length === 0 ? "no nodes" : node.data.memberIds.join(", ")}`,
+      ];
     case "router":
       return getRouterSlots({ graph, nodeId: node.id }).map((slot) =>
         slot.type === null
@@ -817,7 +822,7 @@ const NODE_GUIDE = [
   "brand {} (the active brand kit); resize { preset: hero|banner|square|tall, focus: center|top|bottom|left|right } (free);",
   "compose { logoCorner, textPosition: top|center|bottom, textColor: white|black|brand } (free; inputs image, brand and text);",
   "router {} (tidies wiring: each input row in-1, in-2 and so on takes one wire of any type and sends exactly the same items out on out-1, out-2 and so on; get_flow lists its rows and next free input);",
-  "output { name? } (a named result; its input port is items); note { text }; group { label }.",
+  "output { name? } (a named result; its input port is items); note { text }; group { label, memberIds? } (a frame that holds the listed nodes and moves them together; make one with groupNodes, change it with setGroup, remove it with ungroup).",
   "Ports: other output and input ports are named by type (text, image or brand).",
 ].join(" ");
 
@@ -1098,6 +1103,7 @@ export const registerFlowTools: RegisterTools = ({ server, caller, origin }) => 
         "Input shapes: addNode { id?, kind, position?, data? } (give your own id to wire it later in the same call; leave out position and the flow is arranged into columns);",
         "updateNodeData { id, data } replaces the whole data, so send every field; connect { source, sourceHandle, target, targetHandle };",
         "renameNode { id, title }; setBypass { id, isBypassed }; disconnect { ids } (edge ids from get_flow); removeNodes { ids } is permanent, so the first call removes nothing and returns confirmation_required with a preview and a confirmationId: show it to the person, then call again with the same arguments and that confirmationId.",
+        "groupNodes { id?, nodeIds, label?, frame? { position, size } } (leave out frame and the group fits around the nodes); ungroup { id }; setGroup { id, position?, size?, memberIds? } (memberIds replaces the whole list).",
         NODE_GUIDE,
         "Stops at the first refused action; earlier ones stay applied.",
       ].join(" "),

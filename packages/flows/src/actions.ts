@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { findNode, getRouterSlots, isRunnableNode, validateConnection, type RouterSlot } from "./graph";
+import { fitGroupFrame, getNodeBox, isGroupNode } from "./groups";
 import { resolveNodeRuns } from "./runs";
 import {
   FLOW_NODE_DATA_SCHEMAS,
@@ -7,8 +8,10 @@ import {
   flowNodeKindSchema,
   flowPositionSchema,
   flowSizeSchema,
+  groupNodeDataSchema,
   isRunnableKind,
   LEGACY_ROUTER_PORT_ID,
+  MAX_GROUP_MEMBERS,
   type FlowEdge,
   type FlowGraph,
   type FlowNode,
@@ -88,10 +91,58 @@ function createId(): string {
 
 const nodeIdSchema = z.string().min(1).max(100);
 
+/*
+  Give nodes to one group: keep the ids of nodes that exist and aren't
+  groups, once each, and take them off every other group's list in the
+  same change, so a node sits in one group at most. Old groups without a
+  list hold nodes by their frame; a listed member wins over a frame, so
+  they need no change.
+*/
+function claimGroupMembers({
+  graph,
+  groupId,
+  memberIds,
+  allowedIds,
+}: {
+  graph: FlowGraph;
+  groupId: string;
+  memberIds: readonly string[];
+  allowedIds?: ReadonlySet<string>;
+}): { memberIds: string[]; otherGroups: FlowNode[] } {
+  const claimed = [...new Set(memberIds)].filter((id) => {
+    if (id === groupId || (allowedIds !== undefined && !allowedIds.has(id))) {
+      return false;
+    }
+    const node = findNode({ graph, nodeId: id });
+    return node !== undefined && !isGroupNode(node);
+  });
+  const claimedIds = new Set(claimed);
+  const otherGroups = graph.nodes
+    .filter(isGroupNode)
+    .filter((group) => group.id !== groupId && group.data.memberIds?.some((id) => claimedIds.has(id)) === true)
+    .map((group) => ({
+      ...group,
+      data: { ...group.data, memberIds: (group.data.memberIds ?? []).filter((id) => !claimedIds.has(id)) },
+    }));
+  return { memberIds: claimed, otherGroups };
+}
+
+/*
+  A group node about to be saved, with its members checked and claimed.
+  Other node kinds pass through unchanged.
+*/
+function withClaimedMembers({ graph, node }: { graph: FlowGraph; node: FlowNode }): FlowNode[] {
+  if (!isGroupNode(node) || node.data.memberIds === undefined) {
+    return [node];
+  }
+  const { memberIds, otherGroups } = claimGroupMembers({ graph, groupId: node.id, memberIds: node.data.memberIds });
+  return [{ ...node, data: { ...node.data, memberIds } }, ...otherGroups];
+}
+
 const addNodeAction = defineFlowAction({
   name: "addNode",
   description:
-    "Add a node at a canvas position: text (typed copy), prompt (writes copy with a model), image (a picture from a link or library), generate (makes an image), brand, router (tidies wiring: each wire in comes back out on its own row, inputs in-1, in-2 and so on, outputs out-1, out-2 and so on), resize (crops an image to a preset), compose (puts the logo and a line of copy on an image), output (a named result), note (a sticky note) or group (a labelled frame around nodes).",
+    "Add a node at a canvas position: text (typed copy), prompt (writes copy with a model), image (a picture from a link or library), generate (makes an image), brand, router (tidies wiring: each wire in comes back out on its own row, inputs in-1, in-2 and so on, outputs out-1, out-2 and so on), resize (crops an image to a preset), compose (puts the logo and a line of copy on an image), output (a named result), note (a sticky note) or group (a labelled frame that holds the nodes listed in its memberIds; groupNodes is the easier way to make one).",
   inputSchema: z.object({
     id: nodeIdSchema.optional(),
     kind: flowNodeKindSchema,
@@ -110,7 +161,7 @@ const addNodeAction = defineFlowAction({
       return { refusal: `That ${input.kind} node data isn't valid.` };
     }
     const node = { id, kind: input.kind, position: input.position, data: parsedData.data } as FlowNode;
-    return { ...emptyPatch(), upsertNodes: [node] };
+    return { ...emptyPatch(), upsertNodes: withClaimedMembers({ graph, node }) };
   },
 });
 
@@ -148,7 +199,7 @@ const resizeNodeAction = defineFlowAction({
 const updateNodeDataAction = defineFlowAction({
   name: "updateNodeData",
   description:
-    "Replace a node's editable fields: a Text node's text and variables, a Prompt's instruction, variables, list count and wire switches, an Image node's source, Generate image's variations and wire switches, Resize and crop's preset and focus, Compose's logo corner, text position and text color, an Output's name, a Note's text or a Group's label.",
+    "Replace a node's editable fields: a Text node's text and variables, a Prompt's instruction, variables, list count and wire switches, an Image node's source, Generate image's variations and wire switches, Resize and crop's preset and focus, Compose's logo corner, text position and text color, an Output's name, a Note's text or a Group's label and members (memberIds: the nodes it holds; a node sits in one group at most and groups never hold groups).",
   inputSchema: z.object({ id: nodeIdSchema, data: z.unknown() }),
   apply: ({ graph, input }) => {
     const node = findNode({ graph, nodeId: input.id });
@@ -159,7 +210,7 @@ const updateNodeDataAction = defineFlowAction({
     if (!parsedData.success) {
       return { refusal: `That ${node.kind} node data isn't valid.` };
     }
-    return { ...emptyPatch(), upsertNodes: [{ ...node, data: parsedData.data } as FlowNode] };
+    return { ...emptyPatch(), upsertNodes: withClaimedMembers({ graph, node: { ...node, data: parsedData.data } as FlowNode }) };
   },
 });
 
@@ -200,12 +251,21 @@ const setBypassAction = defineFlowAction({
 
 const removeNodesAction = defineFlowAction({
   name: "removeNodes",
-  description: "Delete nodes and every connection touching them.",
+  description:
+    "Delete nodes and every connection touching them. A deleted node leaves its group; deleting a group keeps its members.",
   inputSchema: z.object({ ids: z.array(nodeIdSchema).min(1).max(200) }),
   apply: ({ graph, input }) => {
     const removedIds = new Set(input.ids.filter((id) => findNode({ graph, nodeId: id }) !== undefined));
+    const upsertNodes = graph.nodes
+      .filter(isGroupNode)
+      .filter((group) => !removedIds.has(group.id) && group.data.memberIds?.some((id) => removedIds.has(id)) === true)
+      .map((group) => ({
+        ...group,
+        data: { ...group.data, memberIds: (group.data.memberIds ?? []).filter((id) => !removedIds.has(id)) },
+      }));
     return {
       ...emptyPatch(),
+      upsertNodes,
       removeNodeIds: [...removedIds],
       removeEdgeIds: graph.edges
         .filter((edge) => removedIds.has(edge.source) || removedIds.has(edge.target))
@@ -324,6 +384,19 @@ const pasteNodesAction = defineFlowAction({
       } as FlowNode);
     }
     const pastedIds = new Set(upsertNodes.map((node) => node.id));
+    /*
+      A pasted group holds only pasted nodes, each in one group at most.
+    */
+    const workingNodes: FlowGraph = { nodes: [...graph.nodes, ...upsertNodes], edges: graph.edges };
+    const claimedIds = new Set<string>();
+    for (const [index, node] of upsertNodes.entries()) {
+      if (isGroupNode(node) && node.data.memberIds !== undefined) {
+        const allowedIds = new Set([...pastedIds].filter((id) => !claimedIds.has(id)));
+        const { memberIds } = claimGroupMembers({ graph: workingNodes, groupId: node.id, memberIds: node.data.memberIds, allowedIds });
+        memberIds.forEach((id) => claimedIds.add(id));
+        upsertNodes[index] = { ...node, data: { ...node.data, memberIds } };
+      }
+    }
     let working: FlowGraph = { nodes: [...graph.nodes, ...upsertNodes], edges: [...graph.edges] };
     const upsertEdges: FlowEdge[] = [];
     for (const wire of input.edges) {
@@ -342,6 +415,81 @@ const pasteNodesAction = defineFlowAction({
       working = { ...working, edges: [...working.edges, edge] };
     }
     return { ...emptyPatch(), upsertNodes, upsertEdges };
+  },
+});
+
+const groupFrameSchema = z.object({ position: flowPositionSchema, size: flowSizeSchema });
+
+const groupNodesAction = defineFlowAction({
+  name: "groupNodes",
+  description:
+    "Wrap nodes in a new group that holds them and moves them together. Without a frame the group fits around the nodes with room for its label. Groups and missing ids are skipped, and a node leaves any group it was in.",
+  inputSchema: z.object({
+    id: nodeIdSchema.optional(),
+    nodeIds: z.array(nodeIdSchema).min(1).max(MAX_GROUP_MEMBERS),
+    label: z.string().max(120).optional(),
+    frame: groupFrameSchema.optional(),
+  }),
+  apply: ({ graph, input }) => {
+    const id = input.id ?? createId();
+    if (findNode({ graph, nodeId: id }) !== undefined) {
+      return { refusal: `A node with id ${id} already exists.` };
+    }
+    const { memberIds, otherGroups } = claimGroupMembers({ graph, groupId: id, memberIds: input.nodeIds });
+    if (memberIds.length === 0) {
+      return { refusal: "Choose at least one node on the canvas that isn't a group." };
+    }
+    const frame =
+      input.frame ??
+      fitGroupFrame({
+        memberBoxes: memberIds.map((memberId) => getNodeBox({ node: findNode({ graph, nodeId: memberId }) as FlowNode, boxes: {} })),
+      });
+    const label = input.label?.trim() ?? "";
+    const data = groupNodeDataSchema.parse({ label: label.length === 0 ? "Group" : label, memberIds });
+    const group: FlowNode = { id, kind: "group", position: frame.position, size: frame.size, data };
+    return { ...emptyPatch(), upsertNodes: [group, ...otherGroups] };
+  },
+});
+
+const ungroupAction = defineFlowAction({
+  name: "ungroup",
+  description: "Remove a group and leave its members where they are.",
+  inputSchema: z.object({ id: nodeIdSchema }),
+  apply: ({ graph, input }) => {
+    const node = findNode({ graph, nodeId: input.id });
+    if (node === undefined || !isGroupNode(node)) {
+      return { refusal: "That isn't a group on the canvas." };
+    }
+    return { ...emptyPatch(), removeNodeIds: [node.id] };
+  },
+});
+
+const setGroupAction = defineFlowAction({
+  name: "setGroup",
+  description:
+    "Change a group's position, size and members in one change. memberIds replaces the whole list; groups and missing ids are skipped, and a node leaves any other group it was in.",
+  inputSchema: z.object({
+    id: nodeIdSchema,
+    position: flowPositionSchema.optional(),
+    size: flowSizeSchema.optional(),
+    memberIds: z.array(nodeIdSchema).max(MAX_GROUP_MEMBERS).optional(),
+  }),
+  apply: ({ graph, input }) => {
+    const node = findNode({ graph, nodeId: input.id });
+    if (node === undefined || !isGroupNode(node)) {
+      return { refusal: "That isn't a group on the canvas." };
+    }
+    const claim =
+      input.memberIds === undefined
+        ? undefined
+        : claimGroupMembers({ graph, groupId: node.id, memberIds: input.memberIds });
+    const group: FlowNode = {
+      ...node,
+      ...(input.position === undefined ? {} : { position: input.position }),
+      ...(input.size === undefined ? {} : { size: input.size }),
+      data: claim === undefined ? node.data : { ...node.data, memberIds: claim.memberIds },
+    };
+    return { ...emptyPatch(), upsertNodes: [group, ...(claim?.otherGroups ?? [])] };
   },
 });
 
@@ -378,6 +526,9 @@ export const FLOW_ACTIONS = {
   connect: connectAction,
   disconnect: disconnectAction,
   pasteNodes: pasteNodesAction,
+  groupNodes: groupNodesAction,
+  ungroup: ungroupAction,
+  setGroup: setGroupAction,
   runNode: runNodeAction,
 } as const;
 
