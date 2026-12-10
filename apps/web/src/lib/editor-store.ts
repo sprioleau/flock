@@ -21,6 +21,7 @@ import { createStore } from "zustand/vanilla";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { toHistoryStepOutcome, type HistoryStepOutcome } from "./history-step-report";
+import { reportRolledBackSave, type RolledBackSave } from "./rolled-back-save";
 import { DEFAULT_DARK_MODE_CLIENT_ID, type DarkModeClientId } from "./email-dark-mode/clients";
 
 /**
@@ -745,14 +746,20 @@ export function createEditorStore(): EditorStoreApi {
     mutationPromise
       .then((result) => {
         if (!result.isOk) {
-          const detail = result.errors[0]?.message ?? "the server rejected it";
-          dropPendingOp(clientId, `A change couldn't be saved and was rolled back: ${detail}`);
+          dropPendingOp(clientId, null);
+          reportRolledBackSave({
+            reason: "rejected",
+            opNames: [pending.op.name],
+            errors: result.errors,
+            failedOperationIndex: result.failedOperationIndex,
+          });
           return;
         }
         confirmPendingEntry(clientId, result.headVersion);
       })
-      .catch(() => {
-        dropPendingOp(clientId, "A change couldn't be saved (connection error) and was rolled back.");
+      .catch((error: unknown) => {
+        dropPendingOp(clientId, null);
+        reportRolledBackSave({ reason: "connection", opNames: [pending.op.name], cause: error });
       });
   };
 
@@ -767,11 +774,12 @@ export function createEditorStore(): EditorStoreApi {
       return;
     }
     const clientIds = new Set(group.map((pending) => pending.clientId));
-    function dropGroup(noticeMessage: string): void {
+    const opNames = group.map((pending) => pending.op.name);
+    function dropGroup(rollback: Omit<RolledBackSave, "opNames">): void {
       for (const clientId of clientIds) {
         dropPendingOp(clientId, null);
       }
-      get().showNotice(noticeMessage);
+      reportRolledBackSave({ ...rollback, opNames });
     }
     convexClient
       .mutation(api.documents.applyOperations, {
@@ -782,16 +790,19 @@ export function createEditorStore(): EditorStoreApi {
       })
       .then((result) => {
         if (!result.isOk) {
-          const detail = result.errors[0]?.message ?? "the server rejected it";
-          dropGroup(`Some changes couldn't be saved and were rolled back: ${detail}`);
+          dropGroup({
+            reason: "rejected",
+            errors: result.errors,
+            failedOperationIndex: result.failedOperationIndex,
+          });
           return;
         }
         for (const clientId of clientIds) {
           confirmPendingEntry(clientId, result.headVersion);
         }
       })
-      .catch(() => {
-        dropGroup("Some changes couldn't be saved (connection error) and were rolled back.");
+      .catch((error: unknown) => {
+        dropGroup({ reason: "connection", cause: error });
       });
   }
 
