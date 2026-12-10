@@ -250,7 +250,8 @@ export const MAX_FILL_ROW_RATIO = 4;
   editor can measure the row, so it writes `ratio` (the image's width over
   the tallest sibling column's height) whenever the row's content changes;
   export and send crop to that ratio around the focal point. Without a
-  ratio the image shows whole until the email is next opened in the editor.
+  ratio, rendering estimates one from the copy beside the image
+  (render/estimate-fill-row.ts) until the editor measures it.
 */
 export const imageFillRowSchema = z
   .strictObject({
@@ -262,7 +263,7 @@ export const imageFillRowSchema = z
       .describe("Written by the editor when it measures the row; agents should leave it out."),
   })
   .describe(
-    "Set to {} on an image inside a column of a multi-column row to crop it to the full height of the tallest neighbouring column (the sides are cropped, around focalPoint). The editor measures the row and stores the ratio; until then the image shows whole. Omit to show the image at its own height.",
+    "Set to {} on an image inside a column of a multi-column row to crop it to the full height of the tallest neighbouring column (the sides are cropped, around focalPoint). The editor measures the row and stores the ratio; until then the ratio is estimated from the copy beside the image. Omit to show the image at its own height.",
   );
 
 export type ImageFillRow = z.infer<typeof imageFillRowSchema>;

@@ -7,6 +7,7 @@ import { inflate, type EmailTreeNode } from "../store/tree";
 import type { GlobalStyles } from "../schema/globals";
 import type { SectionBlock } from "../schema/blocks";
 import { DocumentIntegrityError } from "./errors";
+import { withEstimatedFillRowRatios } from "./estimate-fill-row";
 import { resolveBlockStyles, resolveColumnStylesInRow, resolveSectionStylesInFlow } from "./styles";
 import { resolveSurfaceGlobals } from "./surface";
 import { buildBlockAnnotation } from "./blocks/shared";
@@ -299,7 +300,12 @@ export function renderToReactEmail(
     Empty columns are editor drop zones, never email content: strip them
     (and any row they leave empty) before anything is rendered.
   */
-  const tree = inflate(stripEmptyColumnSlots(document));
+  /*
+    A fill-row image an agent switched on has no measured ratio yet; it is
+    shown at the estimated one (./estimate-fill-row) until the editor
+    measures the row.
+  */
+  const tree = inflate(stripEmptyColumnSlots(withEstimatedFillRowRatios(document)));
   const globals = tree.block.properties.globals;
   const rootStyles = resolveBlockStyles(globals, tree.block);
 

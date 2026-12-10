@@ -216,6 +216,7 @@ export { DocumentIntegrityError } from "./render/errors";
 export { previousSectionOf, renderToReactEmail } from "./render/render-to-react-email";
 export { renderToHTML } from "./render/render-to-html";
 export { applyShapeCrops, getActiveImageCrop, getIsFillingRow, getShapeCropAspect } from "./render/shape-crop";
+export { estimateFillRowRatios, withEstimatedFillRowRatios } from "./render/estimate-fill-row";
 export {
   DEFAULT_FOCAL_POINT,
   getFocalCropRect,

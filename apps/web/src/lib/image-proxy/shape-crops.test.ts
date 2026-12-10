@@ -94,8 +94,41 @@ describe("applyShapeCropsForDelivery", () => {
     expect(getImageProxyTransform(verifiedParamsOf(src))).toEqual({ kind: "ratio", ratio: 0.6123, focalPoint: DEFAULT_FOCAL });
   });
 
-  it("leaves a fill-row image whole until the editor has measured its row", async () => {
+  it("leaves a fill-row image whole when it has no neighbouring column to match", async () => {
     expect(await deliver({ src: STORED, alt: "", fillRow: {} })).toBe(STORED);
+  });
+
+  it("crops a fill-row image an agent switched on to the row's estimated height, before anyone opens the editor", async () => {
+    const document = {
+      [ROOT_BLOCK_ID]: { id: ROOT_BLOCK_ID, type: "root", parentId: null, childrenIds: ["sec_aaaa"], properties: { globals: {} } },
+      sec_aaaa: { id: "sec_aaaa", type: "section", parentId: ROOT_BLOCK_ID, childrenIds: ["row_aaaa"], properties: {} },
+      row_aaaa: { id: "row_aaaa", type: "row", parentId: "sec_aaaa", childrenIds: ["col_left", "col_rght"], properties: {} },
+      col_left: { id: "col_left", type: "column", parentId: "row_aaaa", childrenIds: ["txt_left"], properties: { widthPercent: 55 } },
+      col_rght: { id: "col_rght", type: "column", parentId: "row_aaaa", childrenIds: ["img_aaaa"], properties: { widthPercent: 45 } },
+      txt_left: {
+        id: "txt_left",
+        type: "text",
+        parentId: "col_left",
+        childrenIds: [],
+        properties: {
+          text: {
+            type: "doc",
+            content: [
+              { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Layers built for the long way home" }] },
+              { type: "paragraph", content: [{ type: "text", text: "Seams are taped, the hood adjusts with one hand, and the fabric sheds rain for years." }] },
+            ],
+          },
+        },
+      },
+      img_aaaa: { id: "img_aaaa", type: "image", parentId: "col_rght", childrenIds: [], properties: { src: STORED, alt: "", fillRow: {} } },
+    } as EmailDocument;
+    const delivered = await applyShapeCropsForDelivery({ document, origin: ORIGIN, secret: SECRET, convexUrl: CONVEX_URL });
+    const transform = getImageProxyTransform(verifiedParamsOf(srcOf(delivered)));
+    expect(transform.kind).toBe("ratio");
+    expect(transform.kind === "ratio" && transform.ratio).toBeGreaterThan(0.25);
+    expect(transform.kind === "ratio" && transform.ratio).toBeLessThan(4);
+    const stored = document.img_aaaa;
+    expect(stored.type === "image" && stored.properties.fillRow).toEqual({});
   });
 
   it("never replaces a crop the user saved", async () => {

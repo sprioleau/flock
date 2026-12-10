@@ -1,4 +1,4 @@
-import { applyShapeCrops, getShapeCropAspect, type EmailDocument } from "@flock/email-sdk";
+import { applyShapeCrops, getShapeCropAspect, withEstimatedFillRowRatios, type EmailDocument } from "@flock/email-sdk";
 import {
   buildImageProxyParams,
   DEFAULT_PROXY_WIDTH,
@@ -17,7 +17,9 @@ import { PRODUCTION_SITE_ORIGIN } from "../site-origin";
   preset, e.g. the square for a circle, placed around the image's focal
   point (or the upward-biased default). An image with a fixed `aspect` (a
   grid or mosaic tile) takes the same path to its own preset, and a
-  fill-row image to the ratio the editor measured for its row.
+  fill-row image to the ratio the editor measured for its row, or, when an
+  agent switched fill row on and nobody has opened the editor since, to
+  the SDK's estimate from the document (render/estimate-fill-row).
   The proxy works the crop out from the image itself, so nothing here needs
   the image's size.
 
@@ -72,7 +74,7 @@ function collectOutsideShapedSrcs({
 }
 
 export async function applyShapeCropsForDelivery({
-  document,
+  document: storedDocument,
   origin = PRODUCTION_SITE_ORIGIN,
   secret = readImageProxySecret(),
   convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL,
@@ -85,8 +87,9 @@ export async function applyShapeCropsForDelivery({
   rehostImage?: (sourceUrl: string) => Promise<string | null>;
 }): Promise<EmailDocument> {
   if (secret === null) {
-    return document;
+    return storedDocument;
   }
+  const document = withEstimatedFillRowRatios(storedDocument);
   const outsideSrcs = collectOutsideShapedSrcs({ document, convexUrl }).slice(0, MAX_REHOSTS_PER_DELIVERY);
   const storedCopies = new Map<string, string>();
   await Promise.all(

@@ -12,6 +12,13 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.10.1 (2026-12-09)
+
+A fill-row image is cropped the moment an agent switches it on. Every 1.10 call still works.
+
+- `export_email_html`, `send_test_email` and every screenshot (`preview_email`, draft and version previews): an image with `fillRow: {}` and no measured ratio is no longer shown whole until someone opens the editor. Its ratio is estimated from the document (the image column's width against the estimated height of the copy beside it) and the image is cropped to it, through the same signed proxy copy as a measured ratio. The estimate is never stored; the editor's measurement replaces it the first time the email is opened.
+- `edit_email`: the `fillRow` description no longer says the image shows whole until the editor measures it.
+
 ## 1.10.0 (2026-12-09)
 
 Shaped section dividers. Every 1.9 call still works.
