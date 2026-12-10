@@ -1,7 +1,9 @@
 import type { EmailDocument, GenerateImageCommand } from "@flock/email-sdk";
 import type { BrandGenerationContext } from "@/lib/brand-generation-context";
 import { IMAGE_GENERATION_CREDIT_COST } from "../generate-image/constants";
-import { generateAndStoreImages, isImageGenerationMocked } from "../generate-image/generation";
+import { deriveImageAltFromPrompt, generateAndStoreImages, isImageGenerationMocked } from "../generate-image/generation";
+import { createProductShot } from "@/lib/product-shot/create-product-shot";
+import { DEFAULT_PRODUCT_SHOT_SIZE_ID } from "@/lib/product-shot/presets";
 
 /*
   Fulfils the agent's generateImage command: checks the target, bills the
@@ -32,6 +34,7 @@ export interface FulfillGenerateImageInput {
   */
   chargeImageCredits?: ChargeImageCredits;
   generate?: typeof generateAndStoreImages;
+  makeProductShot?: typeof createProductShot;
   env?: Record<string, string | undefined>;
 }
 
@@ -43,6 +46,7 @@ export async function fulfillGenerateImageCommand({
   brandGenerationContext,
   chargeImageCredits,
   generate = generateAndStoreImages,
+  makeProductShot = createProductShot,
   env = process.env,
 }: FulfillGenerateImageInput): Promise<GenerateImageCommand> {
   const targetBlock = doc[command.blockId];
@@ -54,6 +58,25 @@ export async function fulfillGenerateImageCommand({
     throw new Error(
       `Block "${command.blockId}" is not an image block in the current document — call generateImage with the id of an existing image block.`,
     );
+  }
+  /*
+    A product shot is not a generation: the real screenshot or photo is
+    composited onto the brand's art direction (free, no model, never billed,
+    and identical in mock turns).
+  */
+  if (command.productShot !== undefined) {
+    const shot = await makeProductShot({
+      sessionId,
+      sourceUrl: command.productShot.sourceUrl,
+      sizeId: command.productShot.size ?? DEFAULT_PRODUCT_SHOT_SIZE_ID,
+      brandGenerationContext,
+      alt: deriveImageAltFromPrompt(command.prompt),
+      ...(command.productShot.style === undefined ? {} : { styleId: command.productShot.style }),
+    });
+    if (!shot.isOk) {
+      throw new Error(`The product shot for ${command.blockId} wasn't made: ${shot.message}`);
+    }
+    return { ...command, src: shot.src, alt: shot.alt };
   }
   const isImageMocked = isImageGenerationMocked({ isMockForced: isUsingMockModel, env });
   if (!isImageMocked && chargeImageCredits !== undefined) {

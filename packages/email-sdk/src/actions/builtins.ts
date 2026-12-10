@@ -328,6 +328,7 @@ export const generateImageAction = defineEmailAction({
     blockId: input.blockId,
     prompt: input.prompt,
     ...(input.referenceImageUrls === undefined ? {} : { referenceImageUrls: input.referenceImageUrls }),
+    ...(input.productShot === undefined ? {} : { productShot: input.productShot }),
   }),
 });
 
