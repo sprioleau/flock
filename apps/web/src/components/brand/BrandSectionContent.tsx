@@ -21,6 +21,7 @@ import {
   type BrandVoiceDraft,
 } from "@/components/studio/brand-kit/BrandVoiceEditor";
 import { EmailDesignDocEditor } from "@/components/studio/brand-kit/EmailDesignDocEditor";
+import { ArtDirectionPicker } from "@/components/studio/brand-kit/ArtDirectionPicker";
 import { ImageStyleDocEditor } from "@/components/studio/brand-kit/ImageStyleDocEditor";
 import {
   MOCK_BRAND_KIT,
@@ -383,11 +384,19 @@ function renderSection({
       );
     case "image-style":
       return (
-        <ImageStyleDocEditor
-          sessionId={sessionId}
-          imageStyleDoc={brandKit.imageStyleDoc}
-          colors={brandKit.colors ?? []}
-        />
+        <div className="flex flex-col gap-6">
+          <ArtDirectionPicker
+            sessionId={sessionId}
+            imageStyleDoc={brandKit.imageStyleDoc}
+            colors={brandKit.colors ?? []}
+            sourceImages={brandKit.sourceImages}
+          />
+          <ImageStyleDocEditor
+            sessionId={sessionId}
+            imageStyleDoc={brandKit.imageStyleDoc}
+            colors={brandKit.colors ?? []}
+          />
+        </div>
       );
     case "assets":
       return <BrandAssetsView sessionId={sessionId} brandKit={brandKit} />;
