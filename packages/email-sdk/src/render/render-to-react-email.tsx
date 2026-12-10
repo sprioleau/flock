@@ -97,7 +97,25 @@ function renderTreeNode({
     recolored for that surface; every other block passes its globals through.
   */
   const childGlobals = block.type === "section" ? resolveSurfaceGlobals({ globals, section: block }) : globals;
-  const mobileRoles = block.type === "row" && shouldStackRowOnMobile(node) ? mobileColumnRoles(node) : undefined;
+  /*
+    The bottom padding a stacked column already closes on: its own, plus its
+    last block's. A column ending on a padded button needs no extra gap.
+  */
+  function trailingInsetOf(column: EmailTreeNode): number {
+    if (column.block.type !== "column" || block.type !== "row") {
+      return 0;
+    }
+    const ownInset = resolveColumnStylesInRow({ globals, row: node, column: column.block }).paddingBottom;
+    const lastChild = column.children.at(-1);
+    const lastStyles = lastChild === undefined ? undefined : resolveBlockStyles(globals, lastChild.block);
+    const lastInset =
+      lastStyles !== undefined && "paddingBottom" in lastStyles && typeof lastStyles.paddingBottom === "number"
+        ? lastStyles.paddingBottom
+        : 0;
+    return ownInset + lastInset;
+  }
+  const mobileRoles =
+    block.type === "row" && shouldStackRowOnMobile(node) ? mobileColumnRoles(node, trailingInsetOf) : undefined;
   const columnCount = node.children.filter((child) => child.block.type === "column").length;
   /*
     The width each child is laid out in. A section's children get its content

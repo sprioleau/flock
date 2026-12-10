@@ -2074,7 +2074,7 @@ exports[`template hero-split > renders default-params HTML that matches its snap
                               <tbody style="width:100%">
                                 <tr style="width:100%">
                                   <td
-                                    class="flock-stack flock-stack-gap"
+                                    class="flock-stack"
                                     data-id="__react-email-column"
                                     style="width:55%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:12px">
                                     <table
@@ -2900,7 +2900,7 @@ exports[`template product > renders default-params HTML that matches its snapsho
                               <tbody style="width:100%">
                                 <tr style="width:100%">
                                   <td
-                                    class="flock-stack flock-stack-gap"
+                                    class="flock-stack"
                                     data-id="__react-email-column"
                                     style="width:45%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:12px">
                                     <table

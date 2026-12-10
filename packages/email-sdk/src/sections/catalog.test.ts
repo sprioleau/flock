@@ -1049,9 +1049,13 @@ describe("the gutter between side-by-side columns", () => {
   */
   it("turns into vertical space, not a side inset, when the split stacks on a phone", async () => {
     const { html, first, second } = await renderSplit("hero-split");
-    expect(columnCell(html, first.id)).toContain('class="flock-stack flock-stack-gap"');
     expect(columnCell(html, second.id)).toContain('class="flock-stack"');
     expect(html).toMatch(/\.flock-stack\{[^}]*padding-left:0!important;padding-right:0!important/);
-    expect(html).toContain(".flock-stack-gap{margin-bottom:24px!important}");
+    /*
+      The copy ends on its button's 24px inset, which is the gap: no second
+      gap is stacked on top of it.
+    */
+    expect(columnCell(html, first.id)).toContain('class="flock-stack"');
+    expect(columnCell(html, first.id)).not.toContain("flock-stack-gap");
   });
 });
