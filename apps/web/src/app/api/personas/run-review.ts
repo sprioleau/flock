@@ -17,6 +17,7 @@ import {
   type ModelTelemetryContext,
 } from "@/lib/observability/model-telemetry";
 import { stableStringify } from "@/lib/suggestions/serialize-block";
+import { getReviewSkipReason, type ReviewableContent } from "@/lib/personas/reviewable-content";
 import { MOCK_MODEL_ID } from "../chat/constants";
 import { selectSeededFinding } from "./demo-findings";
 import { runnerOutputSchema, type RunnerOutputFinding } from "./finding-schema";
@@ -26,6 +27,7 @@ import {
   type NormalizedFinding,
 } from "./normalize-findings";
 import { describePersonaRunFailure } from "./run-failure";
+import { isTransientProviderError, withTransientRetry } from "./transient-retry";
 
 /*
   One persona review of one email, apart from how the caller signed in.
@@ -195,6 +197,11 @@ interface DocumentRunState {
     Outline + enabled-set fingerprint of the last completed run.
   */
   lastRunKey: string | null;
+  /*
+    What the last completed editor-triggered run reviewed (reviewable-content.ts),
+    so an ambient run whose only changes since are placeholder edits skips.
+  */
+  lastReviewedContent: ReviewableContent | null;
   isRunInFlight: boolean;
 }
 
@@ -203,7 +210,7 @@ const runStateByDocument = new Map<string, DocumentRunState>();
 function getRunState(documentId: string): DocumentRunState {
   let state = runStateByDocument.get(documentId);
   if (state === undefined) {
-    state = { lastRunStartedAtMs: 0, lastRunKey: null, isRunInFlight: false };
+    state = { lastRunStartedAtMs: 0, lastRunKey: null, lastReviewedContent: null, isRunInFlight: false };
     runStateByDocument.set(documentId, state);
   }
   return state;
@@ -352,6 +359,7 @@ export async function runPersonaReview({
   triggerSummary,
   isManualSweep,
   isMockRequestedByClient,
+  isSkippedWhenNothingToReview = false,
   services,
 }: {
   documentKey: string;
@@ -359,6 +367,15 @@ export async function runPersonaReview({
   triggerSummary: string | undefined;
   isManualSweep: boolean;
   isMockRequestedByClient: boolean;
+  /*
+    The editor's agents (POST /api/personas) pass true: a document with no
+    real content (only placeholders and sample copy, e.g. right after Clear
+    content) is skipped as "no-real-content", and an AMBIENT run whose only
+    changes since the last pass are placeholder edits is skipped as
+    "placeholder-only-change". Optional and off by default, so the MCP
+    review_email tool, which shares this function, behaves as before.
+  */
+  isSkippedWhenNothingToReview?: boolean;
   services: PersonaReviewServices;
 }): Promise<PersonaReviewResult> {
   const convex = services.convex;
@@ -385,6 +402,23 @@ export async function runPersonaReview({
     return { kind: "failed", status: 404, message: "That document does not exist." };
   }
   const isDemoDocument = document.isDemo === true;
+
+  /*
+    NOTHING TO REVIEW (lib/personas/reviewable-content.ts). Decided before the
+    credit charge, so a "Check now" on an empty draft costs nothing, and
+    before any presence write, so no avatar starts "reading" placeholders.
+  */
+  let reviewedContent: ReviewableContent | null = null;
+  if (isSkippedWhenNothingToReview) {
+    const verdict = getReviewSkipReason({
+      doc: document.doc as EmailDocument,
+      previous: isManualSweep ? null : getRunState(documentKey).lastReviewedContent,
+    });
+    if (verdict.reason !== null) {
+      return { kind: "skipped", reason: verdict.reason };
+    }
+    reviewedContent = verdict.content;
+  }
 
   const isMockRun =
     selectIsMockForced({
@@ -590,9 +624,10 @@ export async function runPersonaReview({
     await setStatusForAll("reading", { staggerMaxMs: READING_STAGGER_MAX_MS });
 
     /*
-      Persisted-findings maintenance (the real "reading" work): prune open
-      rows whose target blocks drifted since they were recorded (they die
-      quietly — §5.6), and keep the fresh ones as dedup context (§5.6b).
+      Persisted-findings maintenance (the real "reading" work): mark open
+      rows whose target blocks drifted since they were recorded "outdated"
+      (kept as history under Earlier, out of every open feed, and free to be
+      raised again), and keep the fresh ones as dedup context (§5.6b).
     */
     const openFindingRows = await convex.query(api.personaFindings.listOpenFindings, {
       documentId: document.documentId,
@@ -657,20 +692,40 @@ export async function runPersonaReview({
       object = { findings: mock.findings };
       mockFindingSource = mock.findingSource;
     } else {
-      const generated = await generateObject({
-        model: google(PERSONA_MODEL_ID),
-        schema: runnerOutputSchema,
-        system,
-        prompt,
-        abortSignal: AbortSignal.timeout(GENERATION_TIMEOUT_MS),
-        telemetry: modelTelemetryFor(telemetryContext),
-        /*
-          ONE attempt. The SDK default retries twice and counts a 429 as
-          retryable, which made one agent run cost up to three calls of the
-          shared quota exactly when it had run out. A failed run is recorded
-          and retried by the next edit or by Try again.
-        */
-        maxRetries: 0,
+      /*
+        Provider overload ("high demand", 5xx) gets up to two short,
+        jittered retries (transient-retry.ts); everything else fails at once.
+      */
+      const generated = await withTransientRetry({
+        attempt: () =>
+          generateObject({
+            model: google(PERSONA_MODEL_ID),
+            schema: runnerOutputSchema,
+            system,
+            prompt,
+            abortSignal: AbortSignal.timeout(GENERATION_TIMEOUT_MS),
+            telemetry: modelTelemetryFor(telemetryContext),
+            /*
+              No SDK retries. Its default retries twice and counts a 429 as
+              retryable, which made one agent run cost up to three calls of
+              the shared quota exactly when it had run out. Only the
+              transient-overload retry above applies.
+            */
+            maxRetries: 0,
+          }),
+        onRetry: ({ attemptIndex, delayMs, error }) => {
+          const summary = summarizeError(error);
+          logRecord({
+            tag: "flock.personas.retry",
+            traceId,
+            model: PERSONA_MODEL_ID,
+            attempt: attemptIndex + 1,
+            delayMs,
+            errorCode: summary.code,
+            statusCode: summary.statusCode,
+            message: summary.message,
+          });
+        },
       });
       object = generated.object;
       usage = generated.usage;
@@ -686,6 +741,9 @@ export async function runPersonaReview({
     logFindingOutcomes({ outcomes: normalized.outcomes, traceId });
 
     runState.lastRunKey = runKey;
+    if (reviewedContent !== null) {
+      runState.lastReviewedContent = reviewedContent;
+    }
 
     /*
       Success: any earlier failure note for these agents on this email is
@@ -812,7 +870,11 @@ export async function runPersonaReview({
       edit can retry, then record the failure where every tab can see it.
     */
     runState.lastRunStartedAtMs = previousRunStartedAtMs;
-    const failure = describePersonaRunFailure({ kind: "error", errorCode: summary.code });
+    const failure = describePersonaRunFailure({
+      kind: "error",
+      errorCode: summary.code,
+      isProviderOverloaded: isTransientProviderError(error),
+    });
     await Promise.all([
       setStatusForAll("idle").catch(() => undefined),
       convex

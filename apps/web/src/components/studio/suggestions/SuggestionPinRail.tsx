@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { SparklesIcon } from "lucide-react";
+import { ArrowRightIcon, SparklesIcon } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   buildSuggestionPins,
@@ -10,6 +10,7 @@ import {
   type InboxSuggestion,
   type SuggestionPin,
 } from "@/lib/suggestions/suggestion-inbox-store";
+import { openAgentsPanel } from "../agents/agents-panel-store";
 import { usePersonaAvatars } from "../personas/AgentAvatar";
 import { SuggestionInboxCard } from "./SuggestionInboxCard";
 
@@ -168,6 +169,27 @@ function SuggestionPinButton({ pin, top }: { pin: SuggestionPin; top: number }) 
                 onAfterAction={() => setIsOpen(false)}
               />
             ))}
+            {/*
+              Every pending suggestion, not just this block's: the Agents
+              panel, unfiltered.
+            */}
+            <div className="border-t pt-2">
+              <button
+                type="button"
+                className={
+                  "inline-flex cursor-pointer items-center gap-1 rounded-sm text-xs font-medium text-muted-foreground " +
+                  "hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                }
+                onClick={() => {
+                  setIsOpen(false);
+                  openAgentsPanel({ tab: "suggestions" });
+                }}
+                data-testid="suggestion-pin-see-all"
+              >
+                See all suggestions
+                <ArrowRightIcon className="size-3" aria-hidden />
+              </button>
+            </div>
           </PopoverContent>
         </Popover>
       </div>

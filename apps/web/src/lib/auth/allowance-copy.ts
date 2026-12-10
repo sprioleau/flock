@@ -10,13 +10,36 @@ export function formatAllowanceTitle(credits: Pick<CreditBalance, "remaining">):
     : `${credits.remaining} AI requests left today`;
 }
 
-export function formatAllowanceCaption(
-  credits: Pick<CreditBalance, "resetsAtMs" | "isClaimedTier">,
-): string {
-  const resetTime = new Date(credits.resetsAtMs).toLocaleTimeString(undefined, {
+/*
+  The clock time the allowance fills back up, in the viewer's locale
+  ("3:15 PM").
+*/
+export function formatAllowanceResetTime(resetsAtMs: number): string {
+  return new Date(resetsAtMs).toLocaleTimeString(undefined, {
     hour: "numeric",
     minute: "2-digit",
   });
+}
+
+/*
+  The sidebar account menu's Credits row: the short count on top and when it
+  resets under it, so the menu says what the old studio header menu did
+  ("Resets at 3:15 PM.") without opening Settings.
+*/
+export function formatAllowanceMenuDetail(credits: Pick<CreditBalance, "remaining" | "resetsAtMs">): {
+  remaining: string;
+  resets: string;
+} {
+  return {
+    remaining: `${credits.remaining} left today`,
+    resets: `Resets ${formatAllowanceResetTime(credits.resetsAtMs)}`,
+  };
+}
+
+export function formatAllowanceCaption(
+  credits: Pick<CreditBalance, "resetsAtMs" | "isClaimedTier">,
+): string {
+  const resetTime = formatAllowanceResetTime(credits.resetsAtMs);
   return credits.isClaimedTier
     ? `Resets at ${resetTime}.`
     : `Resets at ${resetTime}. Saving your work raises it.`;

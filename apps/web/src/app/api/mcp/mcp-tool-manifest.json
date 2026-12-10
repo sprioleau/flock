@@ -1,5 +1,5 @@
 {
-  "version": "1.14.0",
+  "version": "1.15.0",
   "tools": {
     "add_comment": "72eb798fd62d5dc1",
     "apply_image": "3caf7de5fbc07031",
@@ -24,7 +24,7 @@
     "list_brands": "80324e1a71ee324a",
     "list_comments": "c0993c0ab139cebc",
     "list_emails": "9e28b9ce81fd825f",
-    "list_findings": "f055dbb5d1f66b05",
+    "list_findings": "b8406047c7a75b01",
     "list_flows": "2820e15289870a07",
     "list_images": "2d42f7f6bffc68d9",
     "list_personas": "0d0dc8194b2ad353",

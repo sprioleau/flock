@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /*
@@ -7,7 +8,8 @@ import { cn } from "@/lib/utils";
   the chat panel's Chat and Layers and the Asset Library's kinds. Put tabs in
   a role="tablist" row that draws the shared baseline (border-b) and lets the
   tabs stretch to its height; the selected tab's 2px primary underline sits
-  on that baseline.
+  on that baseline. `trailing` sits after the label (the Agents panel's
+  pending count).
 */
 export function UnderlineTab({
   label,
@@ -16,8 +18,10 @@ export function UnderlineTab({
   onSelect,
   className,
   testId,
+  trailing,
 }: {
   label: string;
+  trailing?: ReactNode;
   isActive: boolean;
   /*
     False while the tab bar is hidden: hidden tabs leave the tab order.
@@ -43,7 +47,14 @@ export function UnderlineTab({
       )}
       data-testid={testId}
     >
-      {label}
+      {trailing === undefined ? (
+        label
+      ) : (
+        <span className="inline-flex items-center justify-center gap-1.5">
+          {label}
+          {trailing}
+        </span>
+      )}
     </button>
   );
 }

@@ -61,7 +61,13 @@ vi.mock("@/lib/presence", () => ({
   useOptionalPresenceRoster: () => null,
 }));
 
-import { DisplayNameRow, splitFacepileMembers } from "./PresenceFacepile";
+import { useAgentsPanelStore } from "../agents/agents-panel-store";
+import {
+  DisplayNameRow,
+  buildHoverCardRecommendations,
+  openAgentSuggestionsFromFacepile,
+  splitFacepileMembers,
+} from "./PresenceFacepile";
 
 interface ElementWithProps extends ReactElement {
   props: Record<string, unknown>;
@@ -290,5 +296,50 @@ describe("splitFacepileMembers", () => {
   it("always keeps you visible, even at the tightest cap", () => {
     expect(splitFacepileMembers({ members, maxVisibleAvatars: 1 }).visibleMembers).toEqual(["you"]);
     expect(splitFacepileMembers({ members, maxVisibleAvatars: 0 }).hiddenMembers).toHaveLength(4);
+  });
+});
+
+/*
+  An agent's avatar no longer opens a dialog of its own: it opens the Agents
+  side panel on Suggestions, filtered to that agent.
+*/
+describe("clicking an agent in the facepile", () => {
+  it("opens the Agents panel on Suggestions filtered to that agent", () => {
+    useAgentsPanelStore.setState({ isOpen: false, tab: "agents", filterSlug: null });
+    openAgentSuggestionsFromFacepile("builtin/tone-police");
+    expect(useAgentsPanelStore.getState()).toMatchObject({
+      isOpen: true,
+      tab: "suggestions",
+      filterSlug: "builtin/tone-police",
+    });
+  });
+});
+
+describe("the agent hover card's recent recommendations", () => {
+  const rows = [
+    { findingId: "f_date", personaSlug: "builtin/date", status: "open" as const, isActionable: true, title: "Conflicting sale end dates" },
+    { findingId: "f_tone", personaSlug: "builtin/tone", status: "open" as const, isActionable: true, title: "Calm the tone" },
+    { findingId: "f_old", personaSlug: "builtin/date", status: "applied" as const, isActionable: true, title: "Fix the year" },
+  ];
+
+  it("labels a finding another edit made moot Outdated, matching the Agents panel", () => {
+    const recent = buildHoverCardRecommendations({ rows, slug: "builtin/date", outdatedIds: ["f_date"] });
+    expect(recent.map(({ row, outcome }) => [row.title, outcome.label])).toEqual([
+      ["Conflicting sale end dates", "Outdated"],
+      ["Fix the year", "Applied"],
+    ]);
+  });
+
+  it("labels a persisted outdated row Outdated after a reload, with no local verdict", () => {
+    const persisted = [
+      { findingId: "f_date", personaSlug: "builtin/date", status: "outdated" as const, isActionable: true, title: "Conflicting sale end dates" },
+    ];
+    const recent = buildHoverCardRecommendations({ rows: persisted, slug: "builtin/date", outdatedIds: [] });
+    expect(recent[0]!.outcome.label).toBe("Outdated");
+  });
+
+  it("still says Pending for an open finding that is not outdated", () => {
+    const recent = buildHoverCardRecommendations({ rows, slug: "builtin/date", outdatedIds: [] });
+    expect(recent[0]!.outcome.label).toBe("Pending");
   });
 });

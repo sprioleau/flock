@@ -1,8 +1,13 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import type { EmailDocument } from "@flock/email-sdk";
+import type { Id } from "@convex/_generated/dataModel";
+import { toast } from "@/components/ui/toast";
 import { MOCK_MODEL_HEADER } from "@/lib/chat-contract";
+import { peekEditorStore } from "@/lib/editor-store";
 import { recordPersonaRunStart } from "./persona-run-clock";
+import { NOTHING_TO_REVIEW_MESSAGE, analyzeReviewableContent } from "./reviewable-content";
 
 /*
   Manual persona sweep — "Check now" (owner ask, 2026-07-31): the human can
@@ -64,7 +69,25 @@ interface SweepResult {
     Server-side skip (e.g. another run already in flight).
   */
   skippedReason?: string;
+  /*
+    How many suggestions the check produced (completed runs only).
+  */
+  findingCount?: number;
 }
+
+/*
+  The result line a completed check with nothing to suggest shows, so a
+  person who pressed Check now can tell it ran: the agent by name when
+  there was one, otherwise how many agents looked.
+*/
+export function formatAllClearMessage(personaNames: readonly string[]): string {
+  if (personaNames.length === 1) {
+    return `All clear: no suggestions from ${personaNames[0]}`;
+  }
+  return `All clear: no suggestions from ${personaNames.length} agents`;
+}
+
+export const SWEEP_ALREADY_RUNNING_MESSAGE = "Your agents are already checking this email";
 
 /*
   Fresh-tokens note the model sees for a manual sweep.
@@ -80,9 +103,17 @@ export async function requestPersonaSweep({
   documentId,
   personaSlugs,
   isMockRun = false,
+  announcedNames,
 }: {
   documentId: string;
   personaSlugs: readonly string[];
+  /*
+    The swept agents' names, from a button a person pressed: a completed
+    check with no suggestions then says so ("All clear: ..."), and a check
+    the route skipped because one is already running says that. Left out
+    by scripted callers (the /demo sequencer), which narrate for themselves.
+  */
+  announcedNames?: readonly string[];
   /*
     Ask the route for its deterministic mock findings instead of a model call —
     the chat route's `x-flock-mock: 1` convention, and everything downstream of
@@ -103,6 +134,17 @@ export async function requestPersonaSweep({
   if (isSweepInFlight || personaSlugs.length === 0) {
     return { isOk: false };
   }
+  /*
+    NOTHING TO REVIEW YET (reviewable-content.ts): an email of placeholders
+    and sample copy gets a friendly no-op instead of a run. Checked here on
+    the draft's live store so the answer is instant, and again by the route
+    (the authority) for a draft this tab has no store for.
+  */
+  const liveDoc = readLiveDocument(documentId);
+  if (liveDoc !== null && !analyzeReviewableContent(liveDoc).hasRealContent) {
+    toast.info(NOTHING_TO_REVIEW_MESSAGE);
+    return { isOk: true, skippedReason: "no-real-content" };
+  }
   isSweepInFlight = true;
   notifyListeners();
   try {
@@ -121,18 +163,29 @@ export async function requestPersonaSweep({
       }),
     });
     const payload = (await response.json()) as
-      | { isOk: true; skippedReason?: string }
+      | { isOk: true; skippedReason?: string; findings?: unknown[] }
       | { isOk: false; message: string };
     if (!payload.isOk) {
       console.warn("[personas] manual sweep failed:", payload.message);
       return { isOk: false };
     }
-    if (payload.skippedReason === undefined) {
-      for (const slug of personaSlugs) {
-        recordPersonaRunStart({ documentId, slug, atMs: nowMs });
-      }
+    if (payload.skippedReason === "no-real-content") {
+      toast.info(NOTHING_TO_REVIEW_MESSAGE);
     }
-    return { isOk: true, ...(payload.skippedReason !== undefined ? { skippedReason: payload.skippedReason } : {}) };
+    if (payload.skippedReason !== undefined) {
+      if (announcedNames !== undefined && payload.skippedReason === "run-in-flight") {
+        toast.info(SWEEP_ALREADY_RUNNING_MESSAGE);
+      }
+      return { isOk: true, skippedReason: payload.skippedReason };
+    }
+    for (const slug of personaSlugs) {
+      recordPersonaRunStart({ documentId, slug, atMs: nowMs });
+    }
+    const findingCount = payload.findings?.length ?? 0;
+    if (announcedNames !== undefined && findingCount === 0) {
+      toast.success(formatAllClearMessage(announcedNames));
+    }
+    return { isOk: true, findingCount };
   } catch (error) {
     console.warn("[personas] manual sweep failed:", error);
     return { isOk: false };
@@ -140,6 +193,17 @@ export async function requestPersonaSweep({
     isSweepInFlight = false;
     notifyListeners();
   }
+}
+
+/*
+  The draft's document as this tab has it, when its editor store is live.
+*/
+function readLiveDocument(documentId: string): EmailDocument | null {
+  const state = peekEditorStore(documentId as Id<"documents">)?.getState();
+  if (state === undefined || !state.isDocumentReady || state.documentId !== documentId) {
+    return null;
+  }
+  return state.doc as EmailDocument;
 }
 
 /*

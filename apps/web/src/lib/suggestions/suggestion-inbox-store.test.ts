@@ -266,3 +266,33 @@ describe("stackPinTops", () => {
     expect(stackPinTops({ tops: [0, 50, 200], minGap: 24 })).toEqual([0, 50, 200]);
   });
 });
+
+describe("outdated suggestions", () => {
+  it("drops an outdated suggestion from every pending count and lists it as outdated", () => {
+    publish(DOC_A, [makeItem({ id: "tone" }), makeItem({ id: "date", personaSlug: "date" })]);
+    expect(displayedCount()).toBe(2);
+    /*
+      The controller found "date" stale after "tone" was applied: it is no
+      longer a card (so no pin, no badge) and it is published as outdated.
+    */
+    useSuggestionInboxStore.getState().publish({
+      documentId: DOC_A,
+      items: [],
+      outdatedIds: ["date"],
+      actions,
+    });
+    const state = useSuggestionInboxStore.getState();
+    expect(displayedCount()).toBe(0);
+    expect(state.outdatedIds).toEqual(["date"]);
+    expect(buildSuggestionPins({ items: state.items, hasBlock: () => true })).toEqual([]);
+  });
+
+  it("keeps the same outdatedIds array while unchanged and clears it on reset", () => {
+    useSuggestionInboxStore.getState().publish({ documentId: DOC_A, items: [], outdatedIds: ["x"], actions });
+    const first = useSuggestionInboxStore.getState().outdatedIds;
+    useSuggestionInboxStore.getState().publish({ documentId: DOC_A, items: [], outdatedIds: ["x"], actions });
+    expect(useSuggestionInboxStore.getState().outdatedIds).toBe(first);
+    useSuggestionInboxStore.getState().reset();
+    expect(useSuggestionInboxStore.getState().outdatedIds).toEqual([]);
+  });
+});

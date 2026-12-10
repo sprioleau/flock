@@ -1034,14 +1034,20 @@ export default defineSchema({
       drifted" implies "the ops still apply". A finding whose snapshot
       drifts is STALE and dies quietly: each client hides it against its own
       rendered doc (converges without any mutation, so applies never race),
-      and the runner deletes stale open rows before assembling its dedup
-      context.
+      and the runner marks stale open rows "outdated" before assembling its
+      dedup context (a client that sees the drift first marks it too, via
+      personaFindings.markFindingOutdated).
     - Persona identity (name/color) is denormalized from the `agents` row at
       recording time so cards render without a registry join; the slug stays
       the stable key.
-    - Lifecycle is one-way: open → dismissed | applied. A dismissed row also
-      blocks re-recording the same `patternKey` (the runner skips it), which
-      is the server-side twin of the client's localStorage dismissal keys.
+    - Lifecycle: open → dismissed | applied | outdated, and outdated →
+      dismissed | applied (a human decision that raced a staleness verdict
+      still wins). Nothing returns to open. A dismissed row also blocks
+      re-recording the same `patternKey` (the runner skips it), which is the
+      server-side twin of the client's localStorage dismissal keys. An
+      outdated row does NOT: if the issue is still there the agent records
+      it again as a new open row. Outdated rows are history only, capped
+      per document (personaFindings.ts).
       `appliedBatchId` links an applied row to its op-log batch (the ops
       themselves live in `operations` with `persona:<slug>` provenance —
       applying goes through the ONE history spine, never a new write path).
@@ -1086,7 +1092,16 @@ export default defineSchema({
       blockId → stableStringify(block) at recording time (staleness baseline).
     */
     targetSnapshots: v.record(v.string(), v.string()),
-    status: v.union(v.literal("open"), v.literal("dismissed"), v.literal("applied")),
+    status: v.union(
+      v.literal("open"),
+      v.literal("dismissed"),
+      v.literal("applied"),
+      v.literal("outdated"),
+    ),
+    /*
+      When the row went outdated (set with status "outdated").
+    */
+    outdatedAtMs: v.optional(v.number()),
     /*
       The op-log batchId of the human's apply (set with status "applied").
     */

@@ -53,7 +53,7 @@ interface FindingRow {
   ops: unknown[];
   suggestedPrompt?: string;
   targetSnapshots: Record<string, string>;
-  status: "open" | "dismissed" | "applied";
+  status: "open" | "dismissed" | "applied" | "outdated";
   createdAtMs: number;
 }
 
@@ -360,5 +360,31 @@ describe("list_findings and resolve_finding", () => {
     expect(again.structuredContent).toMatchObject({ status: "applied", hasChanged: false });
     expect(fake.state.findings[0]!.status).toBe("applied");
     expect(fake.calls.filter((entry) => entry.name.startsWith("personaFindings:") && entry.name !== "personaFindings:listFindingsForDocument")).toHaveLength(1);
+  });
+
+  it("lists outdated findings on request as closed and stale, and leaves them alone on resolve", async () => {
+    const { call, fake } = registerTools({
+      findings: [
+        openFinding({ findingId: "finding_open" }),
+        { ...openFinding({ findingId: "finding_outdated", patternKey: "outdated" }), status: "outdated" },
+      ],
+    });
+
+    const open = await call("list_findings", { documentId: "doc_mine" });
+    const outdated = await call("list_findings", { documentId: "doc_mine", status: "outdated" });
+    const resolved = await call("resolve_finding", {
+      documentId: "doc_mine",
+      findingId: "finding_outdated",
+      action: "dismiss",
+    });
+
+    expect((open.structuredContent.findings as Array<{ findingId: string }>).map((finding) => finding.findingId)).toEqual([
+      "finding_open",
+    ]);
+    expect(outdated.structuredContent.findings).toEqual([
+      expect.objectContaining({ findingId: "finding_outdated", status: "outdated", isStale: true, suggestedEdits: null }),
+    ]);
+    expect(resolved.structuredContent).toMatchObject({ status: "outdated", hasChanged: false });
+    expect(fake.state.findings[1]!.status).toBe("outdated");
   });
 });

@@ -12,13 +12,20 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
-## 1.14.0 (2026-12-10)
+## 1.15.0 (2026-12-10)
 
-Compose takes a logo image and places it precisely. Every 1.13 call still works.
+Compose takes a logo image and places it precisely. Every 1.14 call still works.
 
 - Compose has a new `logo` image input. An image wired there is the logo; without one the wired Brand's logo is used as before.
 - Compose data takes optional `logoSize` (5 to 60, percent of the image's width) and `logoOffsetX` and `logoOffsetY` (0 to 45, percent of the shorter side, in from the chosen corner).
 - Compose's text input is labelled Headline.
+
+## 1.14.0 (2026-12-10)
+
+Findings whose blocks changed after the persona checked are kept as `outdated` instead of disappearing. Every 1.13 call still works.
+
+- `list_findings`: `status` accepts `outdated`, and finding `status` may now be `outdated` in the output (with `isStale` true). An outdated finding is closed and has no edits; the persona may raise the same issue again on a later review.
+- `resolve_finding`: an outdated finding counts as already closed and is left as it is.
 
 ## 1.13.0 (2026-12-10)
 

@@ -105,6 +105,23 @@ describe("NumberInput markup", () => {
     expect(markup).toMatch(/<button[^>]*tabindex="-1"[^>]*aria-label="Decrease font size"/);
   });
 
+  it("centers the carets on whole pixels: 24px column with a 1px divider and 13px carets", () => {
+    /*
+      Button width = column - divider = 23px. (23 - 13) / 2 = 5px each side,
+      and the halves (17px at h-9, 15px at h-8) leave 2px or 1px. A
+      half-pixel remainder (19px button, 12px caret) snapped the caret right.
+      Verified in Chromium at deviceScaleFactor 2 by measuring the caret's
+      bounding box against its button's.
+    */
+    const markup = render();
+    expect(markup).toMatch(/data-slot="number-input-steppers" class="[^"]*\bw-6\b[^"]*\bborder-l\b/);
+    const carets = markup.match(/<svg[^>]*class="[^"]*lucide-chevron-(up|down)[^"]*"/g) ?? [];
+    expect(carets).toHaveLength(2);
+    for (const caret of carets) {
+      expect(caret).toContain("size-[13px]");
+    }
+  });
+
   it("disables the stepper that would leave the range", () => {
     expect(render({ value: 96 })).toMatch(/<button[^>]*aria-label="Increase font size"[^>]*disabled=""/);
     expect(render({ value: 8 })).toMatch(/<button[^>]*aria-label="Decrease font size"[^>]*disabled=""/);

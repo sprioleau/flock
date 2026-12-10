@@ -13,6 +13,7 @@ Every pull request records what changed so the history reads on its own later:
 - Show the testing evidence: which suites ran, their pass counts and any browser checks.
 - For any UI change, include screenshots (and recordings for interactions), each with a caption that says what it shows, what the feature does and how it changed. Show before and after where something changed.
 - Upload the images and recordings to GitHub as part of the PR (committed under `.github/pr-evidence/<branch>/`, since `docs/` is git-ignored, or attached to the PR description) so they stay with the PR.
+- If evidence has to live outside the PR branch, add it to the existing `pr-assets` branch (one folder per PR) and link it with `https://github.com/sprioleau/flock/blob/pr-assets/<folder>/<file>?raw=true`. Never create a new branch just for screenshots or demos. Vercel deploys every branch, and a branch with no app code fails its preview build. `pr-assets` and `pr-evidence` carry a `vercel.json` with `"git": { "deploymentEnabled": false }` so pushes to them never deploy: keep that file in place, and copy it (at the repo root and at `apps/web/`) into any other evidence-only branch before its first push.
 
 # Project memory
 

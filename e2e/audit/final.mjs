@@ -489,13 +489,10 @@ const ITEMS = [
     local: { ...anonQuiet, ...noAgents },
     run: async (page) => {
       await openStudio(page, BOOT.anonDocumentId);
-      await page.getByTestId("agent-collaborators-button").first().click({ timeout: 15_000 });
-      /* Older builds open a menu first; the dialog sits behind "Choose agents". */
-      const chooseAgents = page.getByRole("menuitem", { name: /choose agents/i }).first();
-      if (await chooseAgents.isVisible({ timeout: 2000 }).catch(() => false)) {
-        await chooseAgents.click();
-      }
-      await page.getByRole("dialog").first().waitFor({ timeout: 15_000 });
+      /* The Agents button opens the side panel; its Agents tab lists them. */
+      await page.getByTestId("suggestion-inbox-button").first().click({ timeout: 15_000 });
+      await page.getByTestId("agents-tab-agents").click();
+      await page.getByTestId("agents-roster-tab").waitFor({ timeout: 15_000 });
       await settle(page, 1200);
     },
   },

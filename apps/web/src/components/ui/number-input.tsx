@@ -457,9 +457,17 @@ function NumberInput({
           {unit}
         </span>
       )}
+      {/*
+        The stepper column is 24px with its 1px divider on the left, so each
+        button is 23px wide; with a 13px caret that leaves exactly 5px on
+        either side, and the halves (17px tall at h-9, 15px at h-8) leave
+        2px or 1px above and below. Odd button and caret sizes keep both
+        offsets whole pixels: a half-pixel offset (the old 19px button and
+        12px caret) got snapped to the right and the caret sat off-center.
+      */}
       <div
         data-slot="number-input-steppers"
-        className="flex w-5 shrink-0 flex-col border-l border-input"
+        className="flex w-6 shrink-0 flex-col border-l border-input"
       >
         <StepperButton
           direction="up"
@@ -514,7 +522,7 @@ function StepperButton({
       onPointerDown={(event) => event.preventDefault()}
       onClick={(event) => onStep(event.shiftKey)}
     >
-      <Icon className="size-3" aria-hidden="true" />
+      <Icon className="size-[13px] shrink-0" aria-hidden="true" />
     </button>
   );
 }

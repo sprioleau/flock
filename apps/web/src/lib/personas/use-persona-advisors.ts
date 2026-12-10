@@ -14,7 +14,6 @@ import {
   persistDismissedPatternKey,
   readDismissedPatternKeys,
 } from "@/lib/suggestions/dismissals";
-import { serializeBlock } from "@/lib/suggestions/serialize-block";
 import type { PersonaSuggestion } from "@/lib/suggestions/types";
 import {
   getArePersonasPaused,
@@ -26,7 +25,13 @@ import {
   recordPersonaCheckedHash,
   recordPersonaRunStart,
 } from "./persona-run-clock";
+import {
+  findStaleFindingIds,
+  persistOutdatedFindings,
+  selectOutdatedFindingIds,
+} from "./outdated-findings";
 import { useRevealedFindingIds } from "./use-finding-reveal";
+import { getReviewSkipReason, type ReviewableContent } from "./reviewable-content";
 import {
   computeWatchScopeHash,
   getPersonaStaggerMs,
@@ -65,12 +70,16 @@ import {
  * (source:"analysis"). Dismiss and Apply write the row's status back to
  * Convex (dismissFinding / markFindingApplied), so all tabs converge.
  *
- * STALENESS stays LOCAL-ONLY on purpose: each tab compares the persisted
+ * STALENESS is decided locally: each tab compares the persisted
  * `targetSnapshots` (recorded server-side from the same doc the ops were
  * dry-run against) with its OWN rendered doc — instant against the local
- * overlay, and convergent because every tab's doc converges. No mutation is
- * issued for staleness (that's what keeps apply-vs-staleness race-free
- * across tabs); the runner prunes stale open rows server-side each run.
+ * overlay, and convergent because every tab's doc converges. The verdict
+ * shows at once from local state, then is written to Convex with
+ * markFindingOutdated (open → outdated only), so it survives a reload and
+ * the runner's next pass. That write can never erase a human decision:
+ * dismissFinding and markFindingApplied still accept an outdated row, so an
+ * apply in one tab whose own edit made another tab see the drift first
+ * still lands as Applied.
  */
 
 type OperationsPage = FunctionReturnType<typeof api.documents.getOperations>;
@@ -188,6 +197,16 @@ export interface PersonaCard {
 
 export interface PersonaAdvisorsController {
   cards: PersonaCard[];
+  /*
+    One persona slug per open finding the MAX_VISIBLE_FINDINGS cap kept out
+    of `cards` (shown as a count, never as cards).
+  */
+  waitingFindingSlugs: string[];
+  /*
+    Open findings this tab found OUTDATED (outdated-findings.ts): a later
+    edit changed their blocks, so they are no longer pending anywhere.
+  */
+  outdatedFindingIds: string[];
   applySuggestion: (suggestionId: string) => void;
   dismissSuggestion: (suggestionId: string) => void;
   revertApplied: (suggestionId: string) => void;
@@ -233,6 +252,18 @@ function summarizeTriggerOps(page: OperationsPage): string | undefined {
   return `The user's most recent settled edits (oldest first): ${parts.join("; ")}.`;
 }
 
+/*
+  Persists a local outdated verdict (see STALENESS in the hook).
+*/
+function markFindingOutdated(
+  convexClient: ReturnType<typeof useConvex>,
+  findingId: string,
+): Promise<null> {
+  return convexClient.mutation(api.personaFindings.markFindingOutdated, {
+    findingId: findingId as Id<"personaFindings">,
+  });
+}
+
 export function usePersonaAdvisors(): PersonaAdvisorsController {
   const convexClient = useConvex();
   const documentId = useEditorStore((state) => state.documentId);
@@ -255,6 +286,12 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
     optimistically dismissed rows (hidden ahead of the mutation ack).
   */
   const [hiddenFindingIds, setHiddenFindingIds] = useState<ReadonlySet<string>>(new Set());
+  /*
+    The subset of hidden rows that were hidden BECAUSE they went stale (or
+    their ops failed a dry run at Apply): published as outdated so the
+    panel and hover card can say so instead of losing them.
+  */
+  const [staleFindingIds, setStaleFindingIds] = useState<ReadonlySet<string>>(new Set());
   /*
     Dismissed patternKeys: session dismissals ∪ the per-document localStorage
     bookkeeping (the pre-persistence twin of the dismissed rows' patternKey
@@ -285,12 +322,17 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
     lastEvaluatedVersion: number;
     lastRunAtMsBySlug: Map<string, number>;
     lastRunKey: string | null;
+    /*
+      What the last completed pass reviewed (reviewable-content.ts).
+    */
+    lastReviewedContent: ReviewableContent | null;
     isRunInFlight: boolean;
   }>({
     documentId: null,
     lastEvaluatedVersion: 0,
     lastRunAtMsBySlug: new Map(),
     lastRunKey: null,
+    lastReviewedContent: null,
     isRunInFlight: false,
   });
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -316,6 +358,7 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
   if (boundDocumentId !== documentId) {
     setBoundDocumentId(documentId);
     setHiddenFindingIds(new Set());
+    setStaleFindingIds(new Set());
     setDismissedPatternKeys(documentId !== null ? readDismissedPatternKeys(documentId) : new Set());
     setAppliedCards([]);
   }
@@ -446,6 +489,22 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
         matches the route: styling-only edits must count as outline changes.
       */
       const doc = useEditorStore.getState().doc;
+
+      /*
+        NOTHING TO REVIEW (reviewable-content.ts): no request at all when the
+        email holds only placeholders and sample copy (right after Clear
+        content, say), or when every change since the last pass was a
+        placeholder edit. Nothing is stamped, so the first real edit runs.
+      */
+      const contentVerdict = getReviewSkipReason({
+        doc: doc as EmailDocument,
+        previous: runner.lastReviewedContent,
+      });
+      if (contentVerdict.reason !== null) {
+        tracePersonas({ step: `skip-${contentVerdict.reason}` });
+        return;
+      }
+
       const outline = generateDocumentOutline({ doc, options: { depth: "full" } });
 
       /*
@@ -492,6 +551,7 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
       runner.isRunInFlight = true;
       const runDocumentId = documentId;
       function stampCompletedCheck(): void {
+        runner.lastReviewedContent = contentVerdict.content;
         /*
           The run-clock twin feeds the facepile popover's "checks again in
           about Ns" (localStorage, shared across this browser's tabs, zero
@@ -573,6 +633,7 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
           lastEvaluatedVersion: newest?.version ?? 0,
           lastRunAtMsBySlug: new Map(),
           lastRunKey: null,
+          lastReviewedContent: null,
           isRunInFlight: false,
         };
         tracePersonas({ step: "baseline", version: newest?.version ?? 0 });
@@ -660,12 +721,13 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
   /*
     -------------------------------------------------------------------------
     STALENESS: any drift between a finding's persisted targetSnapshots and
-    THIS tab's rendered doc hides it here, permanently ("dies quietly").
-    Local-only — no mutation — so it can never race an apply in another tab;
-    every tab converges to the same doc and reaches the same verdict, and
-    the runner prunes the stale rows server-side on its next pass. Findings
-    this tab applied are exempt (their revert affordance must survive the
-    very change the apply itself made).
+    THIS tab's rendered doc hides it here, permanently, and marks it
+    OUTDATED (outdated-findings.ts) so the panel's Earlier list and the
+    hover card say what happened instead of it vanishing. The local set is
+    the optimistic state; markFindingOutdated persists it (open → outdated
+    only, so it can never overwrite an apply or a dismissal from another
+    tab). Findings this tab applied are exempt (their revert affordance must
+    survive the very change the apply itself made).
     -------------------------------------------------------------------------
   */
   useEffect(() => {
@@ -673,20 +735,20 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
       return;
     }
     const checkStaleness = (doc: EmailDocument): void => {
-      const staleIds = findingRows
-        .filter(
-          (row) =>
-            !hiddenFindingIds.has(row.findingId) &&
-            !appliedFindingIdsRef.current.has(row.findingId) &&
-            Object.entries(row.targetSnapshots).some(
-              ([blockId, snapshot]) =>
-                serializeBlock(doc[blockId as keyof EmailDocument]) !== snapshot,
-            ),
-        )
-        .map((row) => row.findingId);
+      const staleIds = findStaleFindingIds({
+        rows: findingRows,
+        doc,
+        excludedIds: (findingId) =>
+          hiddenFindingIds.has(findingId) || appliedFindingIdsRef.current.has(findingId),
+      });
       if (staleIds.length > 0) {
         tracePersonas({ step: "stale", staleIds });
         setHiddenFindingIds((current) => new Set([...current, ...staleIds]));
+        setStaleFindingIds((current) => new Set([...current, ...staleIds]));
+        persistOutdatedFindings({
+          findingIds: staleIds,
+          markFindingOutdated: (findingId) => markFindingOutdated(convexClient, findingId),
+        });
       }
     };
     const unsubscribe = useEditorStore.subscribe((state) =>
@@ -702,7 +764,7 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
       isDisposed = true;
       unsubscribe();
     };
-  }, [findingRows, hiddenFindingIds]);
+  }, [convexClient, findingRows, hiddenFindingIds]);
 
   /*
     -------------------------------------------------------------------------
@@ -731,15 +793,27 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
     render): by the re-render after an apply, the card is in appliedCards.
   */
   const appliedFindingIds = new Set(appliedCards.map((card) => card.findingId));
-  const visibleOpenRows = (findingRows ?? [])
-    .filter(
-      (row) =>
-        revealedFindingIds.has(row.findingId) &&
-        !hiddenFindingIds.has(row.findingId) &&
-        !appliedFindingIds.has(row.findingId) &&
-        !dismissedPatternKeys.has(row.patternKey),
-    )
-    .slice(0, Math.max(0, MAX_VISIBLE_FINDINGS - appliedCards.length));
+  const eligibleOpenRows = (findingRows ?? []).filter(
+    (row) =>
+      revealedFindingIds.has(row.findingId) &&
+      !hiddenFindingIds.has(row.findingId) &&
+      !appliedFindingIds.has(row.findingId) &&
+      !dismissedPatternKeys.has(row.patternKey),
+  );
+  const visibleCount = Math.max(0, MAX_VISIBLE_FINDINGS - appliedCards.length);
+  const visibleOpenRows = eligibleOpenRows.slice(0, visibleCount);
+  /*
+    What the cap held back. The Agents panel counts these as "waiting" so a
+    long backlog never silently disappears; each one moves up as the ones
+    above it are applied or dismissed.
+  */
+  const waitingFindingSlugs = eligibleOpenRows.slice(visibleCount).map((row) => row.personaSlug);
+  const outdatedFindingIds = selectOutdatedFindingIds({
+    rows: findingRows ?? [],
+    staleIds: staleFindingIds,
+    appliedIds: appliedFindingIds,
+    dismissedPatternKeys,
+  });
 
   /*
     -------------------------------------------------------------------------
@@ -755,9 +829,15 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
     const store = useEditorStore.getState();
     if (!applyOperations(store.doc, suggestion.ops).isOk) {
       /*
-        Raced a concurrent edit — quietly drop (locally; the runner prunes).
+        Raced a concurrent edit: the ops no longer apply, so it is outdated
+        (here at once, and in Convex for every tab and the next reload).
       */
       setHiddenFindingIds((current) => new Set([...current, suggestionId]));
+      setStaleFindingIds((current) => new Set([...current, suggestionId]));
+      persistOutdatedFindings({
+        findingIds: [suggestionId],
+        markFindingOutdated: (findingId) => markFindingOutdated(convexClient, findingId),
+      });
       return;
     }
     /*
@@ -871,6 +951,8 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
         appliedState: null,
       })),
     ],
+    waitingFindingSlugs,
+    outdatedFindingIds,
     applySuggestion,
     dismissSuggestion,
     revertApplied,

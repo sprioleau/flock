@@ -9,7 +9,7 @@ import { mutation, query, type MutationCtx } from "./_generated/server";
   open rows reactively (listOpenFindings) and surfaces them as
   source:"analysis" suggestion cards; dismiss/apply flip the row's status so
   ALL tabs converge. See the schema doc comment for the full shape
-  invariants (unvalidated ops JSON, staleness snapshots, one-way lifecycle).
+  invariants (unvalidated ops JSON, staleness snapshots, the lifecycle).
 
   ADVISORY invariant restated: nothing in this module dispatches operations.
   A finding's ops reach the document ONLY when a human clicks Apply in the
@@ -31,10 +31,24 @@ const MAX_OPEN_FINDINGS_PER_DOCUMENT = 24;
 */
 const MAX_FINDINGS_PER_RECORD = 12;
 
+/*
+  Upper bound on OUTDATED rows kept per document. Outdated rows are history
+  only (the Agents panel's Earlier list, the hover card), and every pass can
+  outdate a few, so the oldest beyond this are deleted as new ones arrive.
+*/
+const MAX_OUTDATED_FINDINGS_PER_DOCUMENT = 24;
+
+/*
+  "outdated": the finding's blocks changed after the agent checked, so its
+  ops no longer apply. Set by the runner's stale sweep (pruneStaleFindings)
+  or by a client that saw the drift first (markFindingOutdated). Unlike
+  "dismissed" it does NOT block re-raising the same patternKey.
+*/
 const findingStatusValidator = v.union(
   v.literal("open"),
   v.literal("dismissed"),
   v.literal("applied"),
+  v.literal("outdated"),
 );
 
 /*
@@ -154,8 +168,8 @@ const findingHistoryPayloadValidator = v.object({
 
 /*
   The recommendations-history feed: EVERY finding for a document — open,
-  dismissed, and applied — newest first, bounded. Backs the recommendations
-  modal (all/agent tabs) and the facepile popover's recent list. Rows are
+  dismissed, applied and outdated — newest first, bounded. Backs the
+  Agents panel's Earlier list and the facepile hover card. Rows are
   trimmed to display fields only: no ops JSON or snapshots ride along (the
   modal's per-item actions go through the same dismiss/apply mutations the
   cards use, keyed by findingId).
@@ -197,6 +211,9 @@ export const listFindingsForDocument = query({
   - otherwise insert, bounded by MAX_OPEN_FINDINGS_PER_DOCUMENT.
   An APPLIED row never blocks re-recording: the doc changed when it was
   applied, so a same-key finding is presumptively about the new state.
+  Neither does an OUTDATED row: its blocks changed under it, so if the issue
+  is still there the agent may raise it again (as a NEW open row; the
+  outdated one stays as history).
 */
 export const recordFindings = mutation({
   args: {
@@ -254,11 +271,49 @@ export const recordFindings = mutation({
 });
 
 /*
-  Delete OPEN rows the runner found stale (a target-block snapshot drifted).
-  Only the runner calls this — clients hide stale findings locally and never
-  mutate, which is what keeps apply/staleness race-free across tabs. Rows
-  that were dismissed/applied (or deleted) since the runner read them are
-  left untouched: status transitions outrank a stale sweep.
+  open → outdated, stamped. Only an OPEN row moves: applied and dismissed
+  are human decisions and always win, and an already-outdated row is left
+  as it is (idempotent). Returns whether the row changed.
+*/
+async function markRowOutdated(
+  ctx: MutationCtx,
+  row: Doc<"personaFindings">,
+  nowMs: number,
+): Promise<boolean> {
+  if (row.status !== "open") {
+    return false;
+  }
+  await ctx.db.patch(row._id, { status: "outdated", outdatedAtMs: nowMs, updatedAtMs: nowMs });
+  return true;
+}
+
+/*
+  Retention: keep the newest MAX_OUTDATED_FINDINGS_PER_DOCUMENT outdated
+  rows of a document and delete the rest. Bounded read: each caller adds at
+  most MAX_OPEN_FINDINGS_PER_DOCUMENT rows before trimming.
+*/
+async function trimOutdatedFindings(
+  ctx: MutationCtx,
+  documentId: Id<"documents">,
+): Promise<void> {
+  const outdatedRows = await ctx.db
+    .query("personaFindings")
+    .withIndex("by_documentId_and_status", (q) =>
+      q.eq("documentId", documentId).eq("status", "outdated"),
+    )
+    .order("desc")
+    .take(MAX_OUTDATED_FINDINGS_PER_DOCUMENT + MAX_OPEN_FINDINGS_PER_DOCUMENT);
+  for (const row of outdatedRows.slice(MAX_OUTDATED_FINDINGS_PER_DOCUMENT)) {
+    await ctx.db.delete(row._id);
+  }
+}
+
+/*
+  The runner's stale sweep: OPEN rows whose target-block snapshot drifted
+  become "outdated" (kept as history, out of every open feed). The name is
+  kept from when this deleted them. Rows that were dismissed/applied since
+  the runner read them are left untouched: status transitions outrank a
+  stale sweep.
 */
 export const pruneStaleFindings = mutation({
   args: {
@@ -267,11 +322,37 @@ export const pruneStaleFindings = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
+    const nowMs = Date.now();
+    let hasChanged = false;
     for (const findingId of args.findingIds.slice(0, MAX_OPEN_FINDINGS_PER_DOCUMENT)) {
       const row = await ctx.db.get(findingId);
-      if (row !== null && row.documentId === args.documentId && row.status === "open") {
-        await ctx.db.delete(findingId);
+      if (row !== null && row.documentId === args.documentId) {
+        hasChanged = (await markRowOutdated(ctx, row, nowMs)) || hasChanged;
       }
+    }
+    if (hasChanged) {
+      await trimOutdatedFindings(ctx, args.documentId);
+    }
+    return null;
+  },
+});
+
+/*
+  A client saw a finding go outdated first (its blocks drifted in the
+  rendered doc, or its ops failed the dry run at Apply), so every tab and
+  the next reload agree without waiting for the runner's next pass. Only
+  open → outdated (see markRowOutdated); idempotent. If another tab's apply
+  or dismissal lands after this, those mutations still win (they accept an
+  outdated row), so a client's staleness verdict can never erase a human
+  decision.
+*/
+export const markFindingOutdated = mutation({
+  args: { findingId: v.id("personaFindings") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.findingId);
+    if (row !== null && (await markRowOutdated(ctx, row, Date.now()))) {
+      await trimOutdatedFindings(ctx, row.documentId);
     }
     return null;
   },
@@ -280,14 +361,16 @@ export const pruneStaleFindings = mutation({
 /*
   A human dismissed the finding: it disappears from EVERY tab's open feed,
   and its patternKey blocks re-recording (see recordFindings). Idempotent —
-  concurrent dismissals from two tabs both succeed quietly.
+  concurrent dismissals from two tabs both succeed quietly. An OUTDATED row
+  can still be dismissed: another tab may have marked it outdated a moment
+  before this human decision arrived, and the decision wins.
 */
 export const dismissFinding = mutation({
   args: { findingId: v.id("personaFindings") },
   returns: v.null(),
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.findingId);
-    if (row !== null && row.status === "open") {
+    if (row !== null && (row.status === "open" || row.status === "outdated")) {
       await ctx.db.patch(args.findingId, { status: "dismissed", updatedAtMs: Date.now() });
     }
     return null;
@@ -298,14 +381,17 @@ export const dismissFinding = mutation({
   A human applied the finding's ops (which went through the normal suggestions
   dispatch path — this mutation only RECORDS the outcome). `appliedBatchId`
   links to the op-log batch carrying the `persona:<slug>`-provenance ops.
-  Idempotent; a row that was pruned or dismissed in the meantime is left as-is.
+  Idempotent; a row that was dismissed in the meantime is left as-is. An
+  OUTDATED row still records the apply: the apply itself changes the
+  finding's blocks, so another tab can see the drift and mark the row
+  outdated before this lands. The apply really happened, so it wins.
 */
 export const markFindingApplied = mutation({
   args: { findingId: v.id("personaFindings"), appliedBatchId: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.findingId);
-    if (row !== null && row.status === "open") {
+    if (row !== null && (row.status === "open" || row.status === "outdated")) {
       await ctx.db.patch(args.findingId, {
         status: "applied",
         appliedBatchId: args.appliedBatchId,
