@@ -67,8 +67,9 @@ export const CHAT_SKILLS: readonly ChatSkill[] = [
   {
     name: "layout",
     description:
-      "Add or build whole sections from the section catalog, add shaped section dividers (slants, curves, waves, zigzags), propose section variations, reorder children, place blocks side by side or unstack them, replace or restore blocks.",
+      "Redesign or rebuild the whole email in one step, add or build whole sections from the section catalog, add shaped section dividers (slants, curves, waves, zigzags), propose section variations, reorder children, place blocks side by side or unstack them, replace or restore blocks.",
     toolNames: [
+      "rebuildEmail",
       "addSection",
       "scaffoldSection",
       "addSectionDivider",
@@ -79,7 +80,7 @@ export const CHAT_SKILLS: readonly ChatSkill[] = [
       "replaceBlockProperties",
       "restoreBlocks",
     ],
-    cue: /\b(sections?|dividers?|slant(ed|s)?|wav(y|es?)|zigzags?|layout|columns?|side by side|beside|next to|reorder|stack|unstack|testimonials?|hero|footer|header|variations?|restore)\b/i,
+    cue: /\b(re-?design\w*|rebuild\w*|revamp\w*|overhaul\w*|start over|from scratch|whole email|entire (email|draft)|sections?|dividers?|slant(ed|s)?|wav(y|es?)|zigzags?|layout|columns?|side by side|beside|next to|reorder|stack|unstack|testimonials?|hero|footer|header|variations?|restore)\b/i,
   },
   {
     name: "images",

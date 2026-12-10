@@ -145,7 +145,7 @@ const customSectionPlanSchema = z
   })
   .describe("A genuinely custom section, translated into safe theme-native blocks.");
 
-const draftSectionPlanSchema = z
+export const draftSectionPlanSchema = z
   .union([catalogSectionPlanSchema, customSectionPlanSchema])
   .describe("One section of a new draft: a catalog template or a bounded custom layout.");
 
