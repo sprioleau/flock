@@ -2,7 +2,7 @@
 
 import {
   ArrowRightFromLineIcon,
-  BrainCircuitIcon,
+  SparklesIcon,
   GripVerticalIcon,
   LayersIcon,
   LayoutGridIcon,
@@ -43,7 +43,7 @@ export const RAIL_CATEGORIES: RailCategory[] = [
     id: "generate",
     label: "Generate",
     hint: "Steps that call a model",
-    icon: BrainCircuitIcon,
+    icon: SparklesIcon,
     kinds: ["prompt", "generate"],
   },
   {
