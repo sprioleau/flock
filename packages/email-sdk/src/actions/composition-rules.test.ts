@@ -15,6 +15,7 @@ import {
   recastSection,
   separateAdjacentLayouts,
   unifyPrimaryAction,
+  isVagueActionLabel,
 } from "./composition-rules";
 
 /*
@@ -86,21 +87,18 @@ function blocksOfType<T extends Block["type"]>(doc: EmailDocument, type: T): Ext
 }
 
 describe("rule 1: the lead", () => {
-  it("leads with type on the photo when a real photo is supplied and the copy is short", () => {
-    expect(chooseLeadTemplateId({ headline: "Made for long walks", body: "Out now.", imageSrc: PHOTO })).toBe(
-      "hero-overlay",
-    );
-    const [, lead] = applyLeadRule([header, hero({ imageSrc: PHOTO }), footer]);
-    expect(lead).toEqual({
-      templateId: "hero-overlay",
-      params: expect.objectContaining({ headline: "Made for long walks", imageSrc: PHOTO, ctaLabel: "Shop the boots" }),
-    });
+  it("keeps a strong photo lead as planned instead of setting type on it", () => {
+    expect(chooseLeadTemplateId({ headline: "Made for long walks", body: "Out now.", imageSrc: PHOTO })).toBe("hero");
+    const plan = [header, hero({ imageSrc: PHOTO }), footer];
+    expect(applyLeadRule(plan)).toEqual(plan);
   });
 
-  it("puts the headline on the photo in the built email", () => {
-    const [doc] = compose([{ sections: [header, hero({ imageSrc: PHOTO }), footer] }]);
-    const sections = doc!.root!.childrenIds.map((id) => doc![id]!);
-    expect(sections[1]!.type === "section" && sections[1]!.properties.backgroundImageUrl).toBe(PHOTO);
+  it("keeps type on a photo when the plan chose it", () => {
+    const overlay: DraftSectionPlan = {
+      templateId: "hero-overlay",
+      params: { headline: "Made for long walks", body: "Out now.", imageSrc: PHOTO },
+    };
+    expect(templateIds(applyLeadRule([header, overlay, footer]))[1]).toBe("hero-overlay");
   });
 
   it("leads with the headline when there is no photo to set type on", () => {
@@ -170,6 +168,23 @@ describe("rule 3: one primary action", () => {
   it("repeats the lead's label for every button to the same place", () => {
     const { sections } = unifyPrimaryAction([header, hero({}), features, sameDestination, footer]);
     expect((sections[3] as { params: Record<string, unknown> }).params.ctaLabel).toBe("Shop the boots");
+  });
+
+  it("gives every button to the main place the specific label when the lead's says nothing", () => {
+    const vagueLead = hero({ ctaLabel: "Discover more" });
+    const specificLater: DraftSectionPlan = {
+      templateId: "cta",
+      params: { headline: "Still deciding?", ctaLabel: "Shop the boots", ctaHref: SITE },
+    };
+    const { sections } = unifyPrimaryAction([header, vagueLead, features, specificLater, footer]);
+    const labels = sections.map((section) => (section as { params?: Record<string, unknown> }).params?.ctaLabel);
+    expect(labels[1]).toBe("Shop the boots");
+    expect(labels[3]).toBe("Shop the boots");
+  });
+
+  it("recognises a label that names no action", () => {
+    expect(isVagueActionLabel("Learn More!")).toBe(true);
+    expect(isVagueActionLabel("Shop the boots")).toBe(false);
   });
 
   it("closes on the primary action as a real button, not a text link", () => {
@@ -250,7 +265,7 @@ describe("rule 5: variations differ in structure", () => {
     const plan = [header, hero({ imageSrc: PHOTO }), gallery, features, footer];
     const result = applyCompositionRules([plan, plan, plan]);
     const leads = result.map((sections) => templateIds(sections)[1]);
-    expect(new Set(leads)).toEqual(new Set(["hero-overlay", "headline-product", "hero-split"]));
+    expect(new Set(leads)).toEqual(new Set(["hero", "headline-product", "hero-split"]));
     const shapes = result.map((sections) => templateIds(sections).join(">"));
     expect(new Set(shapes).size).toBe(3);
     const editorial = result[leads.indexOf("hero-split")]!;
@@ -267,13 +282,15 @@ describe("rule 5: variations differ in structure", () => {
 
 describe("rule 6: eyebrows", () => {
   it("shows no eyebrow rather than repeat the sender's name under the logo", () => {
-    const [doc] = compose([{ sections: [header, hero({ imageSrc: PHOTO }), footer] }]);
+    const [doc] = compose([{ sections: [header, { ...hero({ imageSrc: PHOTO }), templateId: "hero-overlay" }, footer] }]);
     const eyebrows = blocksOfType(doc!, "text").filter((text) => text.properties.textTransform === "uppercase");
     expect(eyebrows).toHaveLength(0);
   });
 
   it("keeps the eyebrow the plan wrote, in tracked capitals", () => {
-    const [doc] = compose([{ sections: [header, hero({ imageSrc: PHOTO, eyebrow: "New season" }), footer] }]);
+    const [doc] = compose([
+      { sections: [header, { ...hero({ imageSrc: PHOTO, eyebrow: "New season" }), templateId: "hero-overlay" }, footer] },
+    ]);
     const eyebrow = blocksOfType(doc!, "text").find((text) => text.properties.textTransform === "uppercase");
     expect(JSON.stringify(eyebrow?.properties.text)).toContain("New season");
     expect(eyebrow?.properties.letterSpacing).toBeGreaterThan(0);

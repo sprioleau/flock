@@ -322,7 +322,7 @@ const PARALLEL_SECTION_CALLS_NOTE = [
   of choosing.
 */
 const COMPOSITION_NOTE =
-  "COMPOSE IT LIKE A DESIGNER. Lead with intent: hero-overlay (type on the photo) when there is a real photo and a headline under about 40 characters, otherwise headline-product or hero-split, and give that display headline a short eyebrow. Never put two sections of the same layout next to each other. Use one call to action with one verb, repeated with the same label wherever it goes to the same place; any other action is a text link. Keep the whole email on one ground, or use one or two bands (a quote-band or stats) on purpose. Write in the brand's own voice and never invent a fact.";
+  "COMPOSE IT LIKE A DESIGNER. Lead with intent and vary it: a strong photo (hero), a big headline (headline-product) or a split (hero-split); type on a photo (hero-overlay) only occasionally, with a headline under about 40 characters. Every button label is a verb plus a specific object, never \"Learn more\", \"Discover more\" or \"Read more\". Never put two sections of the same layout next to each other. Use one call to action with one verb, repeated with the same label wherever it goes to the same place; any other action is a text link. Keep the whole email on one ground, or use one or two bands (a quote-band or stats) on purpose. Write in the brand's own voice and never invent a fact.";
 
 /*
   The source-parity target, as a number the model is told rather than a

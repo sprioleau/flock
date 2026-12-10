@@ -19,12 +19,12 @@ import { defineSectionTemplate } from "../types";
   its colors from the theme. Here the text does not sit on the theme's
   content background but on a photo the theme never saw, so the theme's ink
   (dark on a light theme) would vanish into it. The scrim and the ink are
-  therefore a fixed pair chosen for each other: black at 0.45 under white
+  therefore a fixed pair chosen for each other: black at 0.55 under white
   type. Where a client drops background images the renderer shows the solid
   scrim color instead, and white still reads on black.
 */
 
-export const HERO_OVERLAY_SCRIM = { color: "#000000", opacity: 0.45 } as const;
+export const HERO_OVERLAY_SCRIM = { color: "#000000", opacity: 0.55 } as const;
 export const HERO_OVERLAY_INK = "#ffffff";
 
 export const heroOverlayParamsSchema = z
@@ -72,7 +72,7 @@ export const heroOverlayTemplate = defineSectionTemplate({
   name: "Hero on photo",
   category: "hero",
   useWhen:
-    "Lead with type set directly on a full-bleed photo under a dark scrim: a caps eyebrow, a large headline, one support line and one CTA button.",
+    "Occasionally lead with type set directly on a calm full-bleed photo under a dark scrim: an optional caps eyebrow, a short large headline, one support line and one CTA button, used sparingly since a strong photo above the headline (hero) is often better.",
   paramsSchema: heroOverlayParamsSchema,
   /*
     As `hero`: the headline and its support line are the substance.

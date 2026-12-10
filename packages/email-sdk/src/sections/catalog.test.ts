@@ -852,7 +852,7 @@ describe("chrome the caller did not supply is left out, not invented", () => {
     });
     expect(built.section.properties.backgroundImageUrl).toBe("https://storage.example.com/rehosted/coast.jpg");
     expect(built.section.properties.backgroundSize).toBe("cover");
-    expect(built.section.properties.backgroundOverlay).toEqual({ color: "#000000", opacity: 0.45 });
+    expect(built.section.properties.backgroundOverlay).toEqual({ color: "#000000", opacity: 0.55 });
     const texts = built.children.flatMap((block) => (block.type === "text" ? [block] : []));
     const [eyebrow, headline] = texts;
     expect(JSON.stringify(eyebrow!.properties.text)).toContain("New season");

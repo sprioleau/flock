@@ -15,14 +15,19 @@ import type { DraftSectionPlan } from "./compose-draft";
   touch what the plan leaves to chance, and every one of them keeps the plan's
   own copy:
 
-  1. LEAD. A plain image-then-text `hero` is re-cut as type on the photo when
-     a real photo is supplied and the copy is short, as a headline-first lead
-     when only the copy is short, and as a split otherwise. An overlay with no
-     photo becomes headline-first, because white type on a grey placeholder is
-     not a design.
+  1. LEAD. A plain image-then-text `hero` with a real photo and short copy
+     stays as it is: a strong photo is a lead in its own right. With no photo
+     it is re-cut as a headline-first lead, and long copy becomes a split.
+     Type on a photo is never imposed: it appears only where the model chose
+     it, because a real art-directed hero bakes its type into the image and
+     an approximation of that should stay occasional. An overlay with no photo
+     becomes headline-first, because white type on a grey placeholder is not
+     a design.
   2. RHYTHM. Two neighbouring body sections never share one layout: the
      second is re-cut as a sibling layout that its copy fills.
-  3. ONE ACTION. The lead's call to action is the email's main one. A later
+  3. ONE ACTION. The lead's call to action is the email's main one. Where it
+     has a vague label ("Learn more") and a later button to the same place
+     says something specific, the specific label wins everywhere. A later
      button to the same place repeats that exact label, and a closing `cta`
      section always repeats the main action as a real button. A button in a
      content section with another verb to another place is a secondary
@@ -62,9 +67,10 @@ export const MAX_BAND_SECTIONS = 2;
 
 /*
   The lead layouts, in the order a set of variations works through them:
-  type on a photo (a launch), headline-first (a sale), a split (editorial).
+  a strong photo, headline-first (a sale), a split (editorial), and only
+  then type on a photo, so a set of variations rarely reaches it.
 */
-export const LEAD_TEMPLATE_LADDER = ["hero-overlay", "headline-product", "hero-split"] as const;
+export const LEAD_TEMPLATE_LADDER = ["hero", "headline-product", "hero-split", "hero-overlay"] as const;
 
 export type LeadTemplateId = (typeof LEAD_TEMPLATE_LADDER)[number];
 
@@ -93,6 +99,29 @@ const NEIGHBOUR_ALTERNATIVES: Readonly<Record<string, readonly string[]>> = {
   header: ["header-centered"],
   footer: ["footer-social"],
 };
+
+/*
+  Labels that name no action and no object. A button should say what
+  happens ("Shop the boots"), so one of these loses to any specific label
+  the plan wrote for the same destination.
+*/
+const VAGUE_ACTION_LABELS: ReadonlySet<string> = new Set([
+  "click here",
+  "discover",
+  "discover more",
+  "explore",
+  "explore more",
+  "find out more",
+  "learn more",
+  "more",
+  "read more",
+  "see more",
+  "view more",
+]);
+
+export function isVagueActionLabel(label: string): boolean {
+  return VAGUE_ACTION_LABELS.has(label.trim().toLowerCase().replace(/[^a-z ]/g, "").replace(/\s+/g, " "));
+}
 
 /*
   A label's verb: its first word, lowercased, punctuation dropped.
@@ -147,7 +176,7 @@ export function chooseLeadTemplateId(params: Record<string, unknown>): LeadTempl
   if (!isShortLeadCopy(params)) {
     return "hero-split";
   }
-  return hasSuppliedPhoto(params) ? "hero-overlay" : "headline-product";
+  return hasSuppliedPhoto(params) ? "hero" : "headline-product";
 }
 
 /*
@@ -157,6 +186,9 @@ export function chooseLeadTemplateId(params: Record<string, unknown>): LeadTempl
 function isLeadEligible({ templateId, params }: { templateId: string; params: Record<string, unknown> }): boolean {
   if (templateId === "hero-overlay") {
     return hasSuppliedPhoto(params) && isShortLeadCopy(params);
+  }
+  if (templateId === "hero") {
+    return hasSuppliedPhoto(params);
   }
   return true;
 }
@@ -253,6 +285,9 @@ export function applyLeadRule(sections: DraftSectionPlan[]): DraftSectionPlan[] 
     return sections;
   }
   const chosen = chooseLeadTemplateId(params);
+  if (chosen === leadTemplateId) {
+    return sections;
+  }
   const recast = recastSection({ section: lead, templateId: chosen });
   return sections.map((section, index) => (index === leadIndex ? recast : section));
 }
@@ -392,12 +427,24 @@ export function unifyPrimaryAction(sections: DraftSectionPlan[]): PrimaryActionR
     }
     return [{ index, label, href, verb: readActionVerb(label) }];
   });
-  const primary = actions[0];
-  if (primary === undefined) {
+  const lead = actions[0];
+  if (lead === undefined) {
     return { sections, secondaryActionIndexes: new Set() };
   }
-  const secondaryActionIndexes = new Set<number>();
+  const specificLabel = isVagueActionLabel(lead.label)
+    ? actions.find((action) => action.href === lead.href && !isVagueActionLabel(action.label))?.label
+    : undefined;
+  const primary =
+    specificLabel === undefined ? lead : { ...lead, label: specificLabel, verb: readActionVerb(specificLabel) };
   const unified = [...sections];
+  if (specificLabel !== undefined) {
+    const leadSection = unified[lead.index]!;
+    unified[lead.index] = {
+      ...leadSection,
+      params: { ...readParams(leadSection), ctaLabel: specificLabel },
+    } as DraftSectionPlan;
+  }
+  const secondaryActionIndexes = new Set<number>();
   for (const action of actions.slice(1)) {
     const section = unified[action.index]!;
     const isClosingAction = readTemplateId(section) === CLOSING_ACTION_TEMPLATE_ID;

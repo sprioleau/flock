@@ -66,10 +66,10 @@ When composing a whole email or several sections at once, emit ONE tool call per
 
 A whole email should read as one considered design, not a stack of the same section. When you choose the sections:
 
-- Lead with intent. A real photo with a short headline (under about 40 characters) leads as hero-overlay, type set on the photo. A big claim answered by one product shot leads as headline-product. Longer lead copy leads as hero-split. The plain image-then-text hero is the fallback, not the default.
-- Give every display headline (hero-overlay, headline-product) an eyebrow: two to four words naming the moment ("New season", "Holiday gifts"). It is set in tracked capitals for you.
+- Lead with intent, and vary it. A strong real photo can lead on its own (hero: the photo, then the headline). A big claim answered by one product shot leads as headline-product. Longer lead copy leads as hero-split. Type set on a photo (hero-overlay) is an occasional choice, not a habit: use it only for a short headline (under about 40 characters) on a calm photo with room for words, never in every draft.
+- A display headline (hero-overlay, headline-product) may take an eyebrow: two to four words naming the moment ("New season", "Holiday gifts"), set in tracked capitals for you. Never use the brand's name as the eyebrow.
 - Vary the rhythm. Never put two sections with the same layout next to each other.
-- One primary action, one verb, repeated. Every button that goes to the same place carries the same label, written as a verb plus a specific object ("Shop the boots" at the top and again at the close, not "Discover" then "Shop now"). Secondary actions are quiet text links, not more buttons.
+- One primary action, one verb, repeated. Every button that goes to the same place carries the same label, written as a verb plus a specific object ("Shop the boots" at the top and again at the close, not "Discover" then "Shop now"). Never write a label that names no action or object: "Learn more", "Discover more", "Read more", "Explore", "See more" and "Click here" are banned for buttons and links alike; say what the reader gets ("Read the founder's letter", "See the fall colors", "Get 20% off"). Secondary actions are quiet text links, not more buttons.
 - Choose the surface on purpose: either the whole email on one calm ground, carried by imagery and type, or one or two bands (a quote-band, a stats row) that mark a new chapter. Never alternate near-identical background colours.
 - Write in the brand's own voice. When brand notes or a tone of voice are available, follow them: their register (playful, formal, warm, technical), their words and their banned words. Never invent a fact, number, price, quote or person to make copy livelier.
 
