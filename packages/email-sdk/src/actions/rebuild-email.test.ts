@@ -122,6 +122,9 @@ describe("redesign polish", () => {
     expect(isUtilityCopy({ type: "paragraph" }, "Made from trees.")).toBe(false);
     const clues = deriveDraftContentClues(createStarterDocument());
     expect(clues.body ?? "").not.toMatch(/view in browser/i);
+    const { isBodyCopy } = await import("./compose-draft");
+    expect(isBodyCopy("INTRODUCING FLOCK")).toBe(false);
+    expect(isBodyCopy("Describe the email you want and Flock builds it.")).toBe(true);
   });
 
   it("left-aligns the split hero's and product card's copy", () => {

@@ -435,6 +435,22 @@ function isWhollyLink(node: unknown): boolean {
   );
 }
 
+/*
+  A body is a sentence, not a label. Eyebrows ("INTRODUCING FLOCK") and
+  fine print fragments are paragraphs too, and carrying one over as a hero's
+  supporting line reads as a mislabelled caption.
+*/
+const MIN_BODY_WORDS = 5;
+
+export function isBodyCopy(text: string): boolean {
+  const trimmed = text.trim();
+  /*
+    Short AND unpunctuated is a label; "Scheduling, finally." is short but
+    still a sentence.
+  */
+  return trimmed.split(/\s+/).length >= MIN_BODY_WORDS || /[.!?…]["”’)]?$/.test(trimmed);
+}
+
 export function isUtilityCopy(node: unknown, text: string): boolean {
   return UTILITY_COPY_PATTERN.test(text.trim()) || isWhollyLink(node);
 }
@@ -489,7 +505,7 @@ function readSectionCopy(blocks: EmailDocument[string][]): SectionCopy {
       const nodeType = (node as { type?: unknown }).type;
       if (nodeType === "heading" && copy.headline === undefined) {
         copy.headline = text;
-      } else if (nodeType === "paragraph" && copy.body === undefined) {
+      } else if (nodeType === "paragraph" && copy.body === undefined && isBodyCopy(text)) {
         copy.body = text;
       }
     }
@@ -547,7 +563,7 @@ export function deriveDraftContentClues(doc: EmailDocument): DraftContentClues {
         if (nodeType === "heading" && clues.headline === undefined) {
           clues.headline = text;
           leadSectionIndex = Math.max(leadSectionIndex, sectionIndex);
-        } else if (nodeType === "paragraph" && clues.body === undefined) {
+        } else if (nodeType === "paragraph" && clues.body === undefined && isBodyCopy(text)) {
           clues.body = text;
           leadSectionIndex = Math.max(leadSectionIndex, sectionIndex);
         }
