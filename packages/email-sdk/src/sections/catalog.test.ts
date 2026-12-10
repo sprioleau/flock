@@ -989,6 +989,22 @@ describe("neighbouring band sections", () => {
   });
 });
 
+/*
+  A split layout's photo fills the height of the copy beside it, so it runs
+  from the top of the headline to the last line instead of floating in dead
+  space above and below.
+*/
+describe("split layouts fill the row with their photo", () => {
+  it.each(["hero-split", "product"])("%s crops its photo to the row's height", async (templateId) => {
+    const doc = scaffoldIntoEmptyDocument(getSectionTemplate(templateId)!);
+    const image = Object.values(doc).find((block) => block.type === "image");
+    expect(image?.type === "image" && image.properties.fillRow).toEqual({});
+    const html = await renderToHTML(doc);
+    expect(html).toContain("object-fit:cover");
+    expect(html).toContain('class="flock-fill-row"');
+  });
+});
+
 describe("the gutter between side-by-side columns", () => {
   /*
     The opening tag of the rendered cell for one column, found by the id the

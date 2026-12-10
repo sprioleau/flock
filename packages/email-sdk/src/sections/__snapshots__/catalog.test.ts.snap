@@ -2023,7 +2023,7 @@ exports[`template hero-split > renders default-params HTML that matches its snap
     <meta content="text/html; charset=UTF-8" http-equiv="Content-Type" />
     <meta name="x-apple-disable-message-reformatting" />
     <style>
-      @media only screen and (max-width:480px){.flock-stack{display:block!important;width:100%!important;box-sizing:border-box!important;padding-left:0!important;padding-right:0!important}.flock-stack-gap{margin-bottom:24px!important}.flock-gutter{display:none!important}}
+      @media only screen and (max-width:480px){.flock-stack{display:block!important;width:100%!important;box-sizing:border-box!important;padding-left:0!important;padding-right:0!important}.flock-stack-gap{margin-bottom:24px!important}.flock-gutter{display:none!important}.flock-stack .flock-fill-row{width:auto!important;max-width:100%!important;height:auto!important;max-height:420px!important}}
     </style>
   </head>
   <body dir="ltr" lang="en" style="background-color:#f4f4f4;margin:0;padding:0">
@@ -2151,9 +2151,10 @@ exports[`template hero-split > renders default-params HTML that matches its snap
                                             data-id="__react-email-column"
                                             style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                             <img
+                                              class="flock-fill-row"
                                               alt="Product preview"
                                               src="https://placehold.co/600x600.png"
-                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;margin-left:auto;margin-right:auto" />
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;width:100%;aspect-ratio:1.0629;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto" />
                                           </td>
                                         </tr>
                                       </tbody>
@@ -2849,7 +2850,7 @@ exports[`template product > renders default-params HTML that matches its snapsho
     <meta content="text/html; charset=UTF-8" http-equiv="Content-Type" />
     <meta name="x-apple-disable-message-reformatting" />
     <style>
-      @media only screen and (max-width:480px){.flock-stack{display:block!important;width:100%!important;box-sizing:border-box!important;padding-left:0!important;padding-right:0!important}.flock-stack-gap{margin-bottom:24px!important}.flock-gutter{display:none!important}}
+      @media only screen and (max-width:480px){.flock-stack{display:block!important;width:100%!important;box-sizing:border-box!important;padding-left:0!important;padding-right:0!important}.flock-stack-gap{margin-bottom:24px!important}.flock-gutter{display:none!important}.flock-stack .flock-fill-row{width:auto!important;max-width:100%!important;height:auto!important;max-height:420px!important}}
     </style>
   </head>
   <body dir="ltr" lang="en" style="background-color:#f4f4f4;margin:0;padding:0">
@@ -2916,9 +2917,10 @@ exports[`template product > renders default-params HTML that matches its snapsho
                                             data-id="__react-email-column"
                                             style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                             <img
+                                              class="flock-fill-row"
                                               alt="Product photo"
                                               src="https://placehold.co/600x600.png"
-                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;margin-left:auto;margin-right:auto" />
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;width:100%;aspect-ratio:1.3873;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto" />
                                           </td>
                                         </tr>
                                       </tbody>

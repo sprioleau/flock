@@ -231,6 +231,12 @@ export type LeafSpec =
         geometry, so only a tile with an `aspect` may set them.
       */
       gutter?: ImageGutter;
+      /*
+        Crop to the height of the copy beside it (a split layout), so the
+        photo runs from the top of the headline to the last line instead of
+        floating in dead space. Structural, like aspect.
+      */
+      isFillingRow?: boolean;
     }
   | { kind: "divider" }
   | {
@@ -305,6 +311,7 @@ export function buildLeafBlock({ spec, parentId, allocateId }: BuildLeafBlockInp
           ...(spec.align !== undefined ? { align: spec.align } : {}),
           ...(spec.shape !== undefined ? { shape: spec.shape } : {}),
           ...(spec.aspect !== undefined ? { aspect: spec.aspect, ...spec.gutter } : {}),
+          ...(spec.isFillingRow === true ? { fillRow: {} } : {}),
         },
       };
       return block;

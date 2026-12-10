@@ -12,6 +12,12 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.10.2 (2026-12-10)
+
+Split layouts fill their row with the photo. Every 1.10 call still works.
+
+- `create_email_drafts` and `scaffoldSection`: `hero-split` and `product` build their photo with `fillRow: {}`, so it is cropped at the sides to the height of the copy beside it instead of floating in space above and below. Turn it off with `edit_email` (`fillRow` unset) where a whole photo is wanted.
+
 ## 1.10.1 (2026-12-09)
 
 A fill-row image is cropped the moment an agent switches it on. Every 1.10 call still works.
