@@ -10,6 +10,8 @@ import { createDefaultSection, generateUniqueBlockId } from "./block-defaults";
 import { resolveSectionInsertPosition } from "./add-blocks/section-insert-position";
 import { useSectionHoverPreviewStore } from "./add-blocks/section-hover-preview-store";
 import { CanvasNode } from "./CanvasNode";
+import { DividerSeamButton } from "./dividers/DividerSeamButton";
+import { getDividableSeamIds } from "@/lib/dividers/divider-editing";
 import { CommentPinsOverlay } from "./comments/CommentPinsOverlay";
 import { CommentsModeOverlay } from "./comments/CommentsModeOverlay";
 import { PersonaCursorOverlay } from "./presence/PersonaCursorOverlay";
@@ -63,17 +65,32 @@ export function EditorCanvas() {
           }).index,
     [doc, editorStoreApi, hoverPreviewTemplateId],
   );
-  const sectionNodes = tree.children.map((child, index) => (
-    <CanvasNode
-      key={child.block.id}
-      node={child}
-      globals={globals}
-      previousSection={previousSectionOf(tree.children, index)}
-    />
-  ));
+  const dividableSeamIds = useMemo(() => getDividableSeamIds(doc), [doc]);
+  const sectionNodes = tree.children.flatMap((child, index) => {
+    const node = (
+      <CanvasNode
+        key={child.block.id}
+        node={child}
+        globals={globals}
+        previousSection={previousSectionOf(tree.children, index)}
+      />
+    );
+    /*
+      A seam between two sections offers a divider on hover (see
+      DividerSeamButton). It takes no height on the canvas.
+    */
+    return dividableSeamIds.has(child.block.id)
+      ? [node, <DividerSeamButton key={`seam-${child.block.id}`} afterSectionId={child.block.id} />]
+      : [node];
+  });
   if (hoverPreviewTemplateId !== null && hoverPreviewIndex !== null) {
+    /*
+      The preview index counts sections; the list also holds seam buttons.
+    */
+    const anchorKey = tree.children[hoverPreviewIndex]?.block.id;
+    const anchorPosition = sectionNodes.findIndex((element) => element.key === anchorKey);
     sectionNodes.splice(
-      hoverPreviewIndex,
+      anchorPosition === -1 ? sectionNodes.length : anchorPosition,
       0,
       <SectionHoverPreviewGhost
         key="section-hover-preview"

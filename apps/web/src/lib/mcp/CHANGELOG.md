@@ -12,6 +12,13 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.8.0 (2026-12-09)
+
+Shaped section dividers. Every 1.7 call still works.
+
+- `create_email_drafts`: each draft takes an optional `dividers` (`auto`, `none`, `slant`, `curve`, `wave` or `zigzag`). Where two neighboring sections sit on clearly different backgrounds, a divider in that one style goes between them, up to three per draft. Omitted means `auto`, which picks a style and varies it across the drafts of one call.
+- `edit_email`: new `addSectionDivider` edit puts a divider in the seam below a section, colored from the sections on either side. Image blocks gain an optional `divider` property that describes the shape; the email's image is drawn from it.
+
 ## 1.7.2 (2026-12-09)
 
 Shaped images from outside hosts crop too. Every 1.7 call still works.

@@ -528,6 +528,47 @@ export { HEADING_FONT_SIZES } from "./render/blocks/shared";
 export { buildColumns, computeEqualColumnWidths } from "./sections/build-columns";
 export type { BuildColumnsInput, BuildColumnsResult, ColumnSpec } from "./sections/build-columns";
 
+// --- Section dividers (dividers/) ---------------------------------------------
+export {
+  DIVIDER_SHAPES,
+  DIVIDER_DIRECTIONS,
+  DIVIDER_DEPTH_RANGE,
+  DIVIDER_COUNT_RANGE,
+  DIVIDER_LINE_WIDTH_RANGE,
+  DIVIDER_BASE_WIDTH,
+  DIVIDER_PIXEL_RATIO,
+  DIVIDER_IMAGE_ORIGIN,
+  DIVIDER_IMAGE_PATH_PREFIX,
+  DEFAULT_DIVIDER_SPEC,
+  DEFAULT_DIVIDER_DEPTH_BY_SHAPE,
+  DEFAULT_DIVIDER_COUNT_BY_SHAPE,
+  dividerSpecSchema,
+  normalizeHexColor,
+  getDividerAngleDegrees,
+  getDividerDepthForAngle,
+  getDividerHeight,
+  encodeDividerFileName,
+  decodeDividerFileName,
+  buildDividerImageUrl,
+  describeDivider,
+} from "./dividers/divider-spec";
+export type { DividerSpec, DividerShape, DividerDirection } from "./dividers/divider-spec";
+export { buildDividerSvg, buildDividerEdge } from "./dividers/divider-svg";
+export {
+  buildDividerSection,
+  buildDividerSpec,
+  buildInsertDividerOperation,
+  getDividerImage,
+  getIsDividerSection,
+  getIsContrastingSeam,
+  getSeamColors,
+  getSectionFillColor,
+} from "./dividers/divider-section";
+export type { DividerStyle, SeamColors, DividerSectionBuild } from "./dividers/divider-section";
+export { getImageRenderSrc } from "./render/blocks/ImageBlockView";
+export { addSectionDividerAction, addSectionDividerInputSchema } from "./actions/add-section-divider";
+export type { AddSectionDividerInput } from "./actions/add-section-divider";
+
 // --- Actions: scaffoldSection — intent-level section scaffolding (actions/scaffold-section) -----
 export {
   scaffoldSectionInputSchema,

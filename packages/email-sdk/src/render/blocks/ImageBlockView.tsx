@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { Column, Img, Link, Row } from "react-email";
+import { buildDividerImageUrl } from "../../dividers/divider-spec";
 import type { ImageBlock } from "../../schema/blocks";
 import { getShapeCropAspect } from "../shape-crop";
 import type { ResolvedImageStyles } from "../styles";
@@ -14,6 +15,17 @@ export interface ImageBlockViewProps {
     see BLOCK_ANNOTATION_ATTRIBUTE in ./shared.
   */
   annotation?: BlockAnnotation;
+}
+
+/*
+  The image URL an image block renders. A divider's picture is derived from
+  its spec, never from src, so a spec edited by hand or by the agent can
+  never show a stale picture. It always points at the production site,
+  because a sent email has to work wherever it is opened.
+*/
+export function getImageRenderSrc(block: ImageBlock): string {
+  const { divider, src } = block.properties;
+  return divider === undefined ? src : buildDividerImageUrl(divider);
 }
 
 /*
@@ -47,7 +59,8 @@ const ALIGN_MARGINS: Record<ResolvedImageStyles["align"], CSSProperties> = {
   src at a cropped copy as well, for the clients that ignore both.
 */
 export function ImageBlockView({ block, resolvedStyles, annotation = {} }: ImageBlockViewProps) {
-  const { src, alt, width, href } = block.properties;
+  const { alt, width, href } = block.properties;
+  const src = getImageRenderSrc(block);
   const hasBorder = resolvedStyles.borderWidth > 0 && resolvedStyles.borderStyle !== "none";
   const shapeAspect = getShapeCropAspect(block.properties);
   const image = (

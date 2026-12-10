@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  AUTO_DIVIDER_CHOICES,
+  insertAutoDividers,
+  resolveAutoDividerStyle,
+} from "../dividers/auto-dividers";
 import { PAGE_THEME_REFERENCE, themeReferenceSchema } from "./theme-target";
 import type { Operation } from "../operations/ops";
 import { getSectionTemplate, SECTION_TEMPLATES } from "../sections/catalog";
@@ -170,7 +175,7 @@ function describeDraftPlanFailure(keys: readonly string[]): string {
     stray.length === 0
       ? ""
       : `${stray.map((key) => `"${key}"`).join(", ")} ${stray.length === 1 ? "is not a field" : "are not fields"} of a draft. `;
-  return `${misplacedNote}${strayNote}A draft takes only "name" and "sections".`;
+  return `${misplacedNote}${strayNote}A draft takes only "name", "sections" and "dividers".`;
 }
 
 const draftPlanSchema = z
@@ -189,6 +194,12 @@ const draftPlanSchema = z
       .max(MAX_DRAFT_PLAN_SECTIONS)
       .describe(
         "The draft's sections in reading order. Give a header, one or more body sections (hero, feature columns, article, call to action, testimonial, …), and a footer — a missing header, body, or footer is added for you.",
+      ),
+    dividers: z
+      .enum(AUTO_DIVIDER_CHOICES)
+      .optional()
+      .describe(
+        'Shaped dividers between sections whose backgrounds clearly differ (a brand band against the white ground), in ONE style per draft so every slant runs the same way: "slant", "curve", "wave" or "zigzag". "auto" (the default) picks a style and varies it across drafts; "none" keeps plain seams. Use "none" for minimal, editorial or text-led drafts.',
       ),
     },
     {
@@ -1236,9 +1247,16 @@ export function buildComposedDrafts({
         }
       }
     });
+    const withDividers = insertAutoDividers({
+      ops,
+      style: resolveAutoDividerStyle({ choice: plan.dividers, draftIndex }),
+      globals: newDraftGlobals,
+      usedIds,
+      random,
+    });
     return {
       ...(plan.name === undefined ? {} : { name: plan.name }),
-      ops,
+      ops: withDividers.ops,
       composition,
     };
   });

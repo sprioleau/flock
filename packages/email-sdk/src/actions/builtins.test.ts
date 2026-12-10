@@ -134,10 +134,11 @@ describe("built-in editor actions", () => {
 });
 
 /*
-  11 op-mirroring content + styleTextSpan + scaffoldSection + 10 editor actions
+  11 op-mirroring content + styleTextSpan + scaffoldSection + addSectionDivider
+  + 10 editor actions
   + 1 analysis action (inspectRenderedEmail).
 */
-const BUILTIN_ACTION_COUNT = 26;
+const BUILTIN_ACTION_COUNT = 27;
 
 describe("emailActionRegistry", () => {
   it(`registers all ${BUILTIN_ACTION_COUNT} built-ins and looks them up by name`, () => {

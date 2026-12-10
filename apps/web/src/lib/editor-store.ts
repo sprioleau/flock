@@ -10,6 +10,7 @@ import {
   type EmailDocument,
   type Operation,
   type PreviewMode,
+  type AddSectionDividerInput,
   type ScaffoldSectionInput,
   type StyleTextSpanInput,
 } from "@flock/email-sdk";
@@ -164,7 +165,7 @@ export const UNDO_COALESCE_WINDOW_MS = 120;
   dispatchContentAction (SDK resolveOperation hooks) against the CURRENT
   local document. Type-only union — no dispatch logic branches on it.
 */
-export type DispatchableOp = Operation | StyleTextSpanInput | ScaffoldSectionInput;
+export type DispatchableOp = Operation | StyleTextSpanInput | ScaffoldSectionInput | AddSectionDividerInput;
 
 /*
   Coalesce key for an op, or null when the op never coalesces.

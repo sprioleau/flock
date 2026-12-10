@@ -2,6 +2,7 @@
 
 import { ImageBlockView, type ImageBlock, type ResolvedImageStyles } from "@flock/email-sdk";
 import { Loader2 } from "lucide-react";
+import { buildDividerSvgDataUri } from "@/lib/dividers/divider-editing";
 import { useEditorStore } from "@/lib/editor-store";
 import { getIsSessionFor, useImageCropStore } from "@/lib/image-crop/image-crop-store";
 import { useImagePreviewStore } from "@/lib/image-preview-store";
@@ -41,6 +42,23 @@ export function ImageBlockCanvasSlot({ block, resolvedStyles }: ImageBlockCanvas
   const preview = useImagePreviewStore((state) => state.previewsByBlockId[block.id]);
   const results = useImagePreviewStore((state) => state.resultsByBlockId[block.id]);
   const previewImage = results?.images[results.selectedIndex];
+
+  /*
+    A section divider paints from its spec's SVG: instant while the divider
+    editor's sliders move, and identical to the PNG the server draws from
+    the same SVG. Dividers are never cropped or generated over.
+  */
+  const divider = block.properties.divider;
+  if (divider !== undefined) {
+    const properties: ImageBlock["properties"] = { ...block.properties, src: buildDividerSvgDataUri(divider) };
+    delete properties.divider;
+    const displayBlock: ImageBlock = { ...block, properties };
+    return (
+      <div data-section-divider={divider.shape}>
+        <ImageBlockView block={displayBlock} resolvedStyles={resolvedStyles} />
+      </div>
+    );
+  }
 
   if (cropSession !== null) {
     return <ImageCropCanvas block={block} resolvedStyles={resolvedStyles} session={cropSession} />;

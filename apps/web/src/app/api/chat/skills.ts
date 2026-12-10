@@ -67,10 +67,11 @@ export const CHAT_SKILLS: readonly ChatSkill[] = [
   {
     name: "layout",
     description:
-      "Add or build whole sections from the section catalog, propose section variations, reorder children, place blocks side by side or unstack them, replace or restore blocks.",
+      "Add or build whole sections from the section catalog, add shaped section dividers (slants, curves, waves, zigzags), propose section variations, reorder children, place blocks side by side or unstack them, replace or restore blocks.",
     toolNames: [
       "addSection",
       "scaffoldSection",
+      "addSectionDivider",
       "proposeSectionVariations",
       "reorderChildren",
       "placeBlockBeside",
@@ -78,7 +79,7 @@ export const CHAT_SKILLS: readonly ChatSkill[] = [
       "replaceBlockProperties",
       "restoreBlocks",
     ],
-    cue: /\b(sections?|layout|columns?|side by side|beside|next to|reorder|stack|unstack|testimonials?|hero|footer|header|variations?|restore)\b/i,
+    cue: /\b(sections?|dividers?|slant(ed|s)?|wav(y|es?)|zigzags?|layout|columns?|side by side|beside|next to|reorder|stack|unstack|testimonials?|hero|footer|header|variations?|restore)\b/i,
   },
   {
     name: "images",

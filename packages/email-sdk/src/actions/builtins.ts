@@ -43,6 +43,7 @@ import {
   type UndoCommand,
 } from "./editor-commands";
 import { createActionRegistry } from "./registry";
+import { addSectionDividerAction } from "./add-section-divider";
 import { scaffoldSectionAction } from "./scaffold-section";
 import { styleTextSpanAction } from "./style-text-span";
 
@@ -585,6 +586,7 @@ export const emailActionRegistry = createActionRegistry([
   ...contentEmailActions,
   styleTextSpanAction,
   scaffoldSectionAction,
+  addSectionDividerAction,
   ...editorEmailActions,
   ...analysisEmailActions,
 ]);

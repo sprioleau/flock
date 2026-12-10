@@ -14,6 +14,9 @@ import {
   TextPanel,
 } from "./block-panels";
 import { DocumentSettingsPanel } from "./DocumentSettingsPanel";
+import { DividerPanel as SectionDividerPanel } from "../dividers/DividerPanel";
+import { findDividerSeam } from "@/lib/dividers/divider-editing";
+import { useEditorStore } from "@/lib/editor-store";
 
 /*
   Schema-driven property editor body: document settings when nothing is
@@ -22,8 +25,18 @@ import { DocumentSettingsPanel } from "./DocumentSettingsPanel";
 */
 
 export function PropertyPanel({ block }: { block: Block | undefined }) {
+  /*
+    A section divider (its image or the section around it) gets the divider
+    editor instead of the generic image or section panel.
+  */
+  const doc = useEditorStore((state) => state.doc);
+  const dividerSeam =
+    block === undefined || (block.type !== "image" && block.type !== "section") ? null : findDividerSeam(doc, block.id);
   if (block === undefined) {
     return <DocumentSettingsPanel />;
+  }
+  if (dividerSeam !== null) {
+    return <SectionDividerPanel seam={dividerSeam} />;
   }
   switch (block.type) {
     case "button":

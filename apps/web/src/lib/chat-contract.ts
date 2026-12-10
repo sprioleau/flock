@@ -18,10 +18,12 @@ import {
   operationSchema,
   updateBlockPropertiesOperationSchema,
   type Block,
+  addSectionDividerInputSchema,
   scaffoldSectionInputSchema,
   styleTextSpanInputSchema,
   type ActionDispatchError,
   type ActionFailureKind,
+  type AddSectionDividerInput,
   type ScaffoldSectionInput,
   type StyleTextSpanInput,
   type AddBlockOperation,
@@ -647,6 +649,7 @@ export type FlockChatTools = {
   updateText: { input: UpdateTextOperation; output: never };
   styleTextSpan: { input: StyleTextSpanInput; output: never };
   scaffoldSection: { input: ScaffoldSectionInput; output: never };
+  addSectionDivider: { input: AddSectionDividerInput; output: never };
   showPreview: { input: ShowPreviewInput; output: EditorToolOutput };
   sendTestEmail: { input: SendTestEmailInput; output: EditorToolOutput };
   generateImage: { input: GenerateImageInput; output: EditorToolOutput };
@@ -721,7 +724,11 @@ export type FlockChatDataPart = DataUIPart<FlockChatDataParts>;
   the CURRENT document via the SDK's resolveOperation hooks (styleTextSpan →
   updateText, scaffoldSection → addSection); only plain ops reach the op log.
 */
-export type DispatchableContentInput = Operation | StyleTextSpanInput | ScaffoldSectionInput;
+export type DispatchableContentInput =
+  | Operation
+  | StyleTextSpanInput
+  | ScaffoldSectionInput
+  | AddSectionDividerInput;
 
 export type ValidateAndClassifyOpResult =
   | { isValid: true; operation: DispatchableContentInput }
@@ -741,15 +748,16 @@ const formatZodIssues = (error: z.ZodError): string =>
   (the model only saw the compact agent schema) and classify any failure with
   the SDK's stop-vs-retry taxonomy before applying to the canvas.
 
-  styleTextSpan and scaffoldSection are the two content tools whose input is
-  NOT an Operation (intent-level args; the translation to an updateText /
-  addSection op happens in the store's dispatch, against the current
-  document) — their inputs are gated against their own intent schemas
-  instead, discriminated by `name`.
+  styleTextSpan, scaffoldSection and addSectionDivider are the content tools
+  whose input is NOT an Operation (intent-level args; the translation to an
+  updateText / addSection op happens in the store's dispatch, against the
+  current document) — their inputs are gated against their own intent
+  schemas instead, discriminated by `name`.
 */
 const INTENT_INPUT_SCHEMAS = {
   styleTextSpan: styleTextSpanInputSchema,
   scaffoldSection: scaffoldSectionInputSchema,
+  addSectionDivider: addSectionDividerInputSchema,
 } as const;
 
 export function validateAndClassifyOp(input: unknown): ValidateAndClassifyOpResult {
@@ -757,7 +765,7 @@ export function validateAndClassifyOp(input: unknown): ValidateAndClassifyOpResu
     typeof input === "object" && input !== null
       ? (input as { name?: unknown }).name
       : undefined;
-  if (intentName === "styleTextSpan" || intentName === "scaffoldSection") {
+  if (intentName === "styleTextSpan" || intentName === "scaffoldSection" || intentName === "addSectionDivider") {
     const parsedIntent = INTENT_INPUT_SCHEMAS[intentName].safeParse(input);
     if (parsedIntent.success) {
       return { isValid: true, operation: parsedIntent.data };

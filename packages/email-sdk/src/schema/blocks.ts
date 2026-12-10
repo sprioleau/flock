@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dividerSpecSchema } from "../dividers/divider-spec";
 import {
   buttonBlockIdSchema,
   codeBlockIdSchema,
@@ -637,6 +638,7 @@ export const imageBlockSchema = z
           ),
         shape: imageShapeSchema.optional(),
         crop: imageCropSchema.optional(),
+        divider: dividerSpecSchema.optional(),
         borderWidth: z
           .number()
           .min(0)
