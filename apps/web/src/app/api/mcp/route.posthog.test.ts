@@ -6,11 +6,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
   and is flushed before the request is done.
 */
 
-const { resolveMcpCallerMock, captureMock, flushMock } = vi.hoisted(() => ({
-  resolveMcpCallerMock: vi.fn(),
-  captureMock: vi.fn(),
-  flushMock: vi.fn(async () => {}),
-}));
+const { resolveMcpCallerMock, captureMock, flushMock, order } = vi.hoisted(() => {
+  const order: string[] = [];
+  return {
+    order,
+    resolveMcpCallerMock: vi.fn(),
+    captureMock: vi.fn((message: { event: string }) => {
+      order.push(message.event);
+    }),
+    flushMock: vi.fn(async () => {
+      order.push("flush");
+    }),
+  };
+});
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/mcp/caller", () => ({ resolveMcpCaller: resolveMcpCallerMock }));
@@ -86,6 +94,14 @@ describe("/api/mcp PostHog MCP analytics", () => {
           }),
         ]),
       );
+    });
+    /*
+      A tool call's response can stream, and the event is captured only once
+      the handler finishes, so the flush has to come after it, not when the
+      handler first returns.
+    */
+    await vi.waitFor(() => {
+      expect(order.lastIndexOf("flush")).toBeGreaterThan(order.indexOf("$mcp_tool_call"));
     });
     expect(flushMock).toHaveBeenCalled();
   });
