@@ -43,7 +43,6 @@ import {
   type FlowActionName,
   type FlowEdge as FlowEdgeRecord,
   type FlowGraph,
-  type FlowNodeGroup,
   type FlowNodeKind,
   type RunCostEstimate,
 } from "@flock/flows";
@@ -54,7 +53,7 @@ import { toast } from "@/components/ui/toast";
 import { FlowCanvasControls, FLOW_FIT_VIEW_OPTIONS } from "./FlowCanvasControls";
 import { FlowEditorContext, type FlowEditorContextValue } from "./flow-editor-context";
 import { FLOW_EDGE_TYPES, type FlowCanvasEdge } from "./FlowEdge";
-import { FLOW_NODE_DEFAULT_WIDTH, NODE_ICONS, PORT_COLOR_VARIABLE } from "./FlowNodeCard";
+import { FLOW_NODE_DEFAULT_WIDTH } from "./FlowNodeCard";
 import { RunConfirmDialog } from "./RunConfirmDialog";
 import { FLOW_NODE_TYPES } from "./flow-node-types";
 import { isBypassableNode } from "./FlowNodeCard";
@@ -66,12 +65,9 @@ import { useSnapToGrid } from "./use-snap-to-grid";
 import { EXPIRED_DESCRIPTION, getExpiredTitle } from "@/lib/unclaimed-work";
 import { FLOW_TOOLTIP_DELAY_MS } from "./flow-tooltip";
 import { computeAlignmentSnap, type AlignmentGuide } from "./flow-alignment";
+import { FlowNodeRail, RAIL_DRAG_TYPE } from "./FlowNodeRail";
 import { FlowAlignmentGuides, FlowConnectionLine, PickedWireContext } from "./FlowCanvasOverlays";
 
-/*
-  The drag payload when a node is dragged off the add rail.
-*/
-const RAIL_DRAG_TYPE = "application/x-flock-flow-node-kind";
 
 /*
   How close, in screen pixels, a Shift-dragged node has to come to line up.
@@ -101,17 +97,6 @@ function isTypingTarget(target: EventTarget | null): boolean {
   the shared @flock/flows actions. Runs go through /api/flows/run.
 */
 
-/*
-  The add rail, in the order a flow reads: things you bring in (free),
-  steps that call a model, free image edits, named results and helpers.
-*/
-const RAIL_GROUPS: { group: FlowNodeGroup; kinds: FlowNodeKind[] }[] = [
-  { group: "inputs", kinds: ["text", "image", "brand"] },
-  { group: "generate", kinds: ["prompt", "generate"] },
-  { group: "edit", kinds: ["resize", "compose"] },
-  { group: "finish", kinds: ["output"] },
-  { group: "helpers", kinds: ["router", "note", "group"] },
-];
 
 /*
   Starting sizes for nodes that aren't the usual card.
@@ -1145,52 +1130,7 @@ function FlowCanvas({
           </div>
         </header>
 
-        <nav
-          aria-label="Add nodes"
-          className="absolute top-1/2 left-3 flex max-h-[calc(100%-7rem)] -translate-y-1/2 flex-col gap-0.5 overflow-y-auto rounded-xl border bg-card p-1.5 shadow-sm"
-        >
-          {RAIL_GROUPS.map(({ group, kinds }, groupIndex) => (
-            <div key={group} className="flex flex-col gap-0.5">
-              {groupIndex > 0 && <div className="mx-1.5 my-1 border-t" role="separator" />}
-              {kinds.map((kind) => {
-                const Icon = NODE_ICONS[kind];
-                const spec = FLOW_NODE_SPECS[kind];
-                return (
-                  <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} key={kind} label={spec.description} side="right">
-                    {/*
-                      Click to add beside the node you're on, or drag it
-                      onto the canvas to place it yourself.
-                    */}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="w-full cursor-grab justify-start gap-2 px-2 active:cursor-grabbing"
-                      aria-label={`Add ${spec.label}`}
-                      draggable={!isLocked}
-                      onDragStart={(event) => {
-                        event.dataTransfer.setData(RAIL_DRAG_TYPE, kind);
-                        event.dataTransfer.effectAllowed = "copy";
-                      }}
-                      onClick={() => addNode(kind)}
-                      disabled={isLocked}
-                      data-testid={`flow-rail-${kind}`}
-                    >
-                      <Icon
-                        style={{
-                          color:
-                            kind === "note" || kind === "group" || kind === "output"
-                              ? "var(--muted-foreground)"
-                              : PORT_COLOR_VARIABLE[spec.outputs[0]?.type ?? "text"],
-                        }}
-                      />
-                      <span className="text-xs font-medium">{spec.label}</span>
-                    </Button>
-                  </IconButtonTooltip>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
+        <FlowNodeRail isLocked={isLocked} onAdd={(kind) => addNode(kind)} />
 
         <FlowCanvasControls
           layout={{ isSnapEnabled, setIsSnapEnabled, onCleanUp: cleanUp }}
