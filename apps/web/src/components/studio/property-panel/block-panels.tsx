@@ -691,6 +691,7 @@ export function TextPanel({ block }: { block: TextBlock }) {
             min={TEXT_LETTER_SPACING_RANGE.min}
             max={TEXT_LETTER_SPACING_RANGE.max}
             step={0.5}
+            unit="px"
             placeholder="0"
             helpText={helpFor("letterSpacing")}
             onCommit={(value) => commit({ letterSpacing: value })}
