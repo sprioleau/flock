@@ -1,11 +1,12 @@
 "use client";
 
-import { CrosshairIcon } from "lucide-react";
+import { CrosshairIcon, MessageSquarePlusIcon } from "lucide-react";
 import type { BlockId } from "@flock/email-sdk";
 import { getActiveEditorStore } from "@/lib/editor-store";
 import type { InboxSuggestion } from "@/lib/suggestions/suggestion-inbox-store";
 import { useSuggestionInboxStore } from "@/lib/suggestions/suggestion-inbox-store";
 import { scrollBlockIntoView } from "../add-blocks/scroll-block-into-view";
+import { handOffPromptToComposer } from "../chat/composer-handoff";
 import { SuggestionActionButton } from "../chat/SuggestionAction";
 import { AgentAvatar, type AgentAvatarValue } from "../personas/AgentAvatar";
 
@@ -31,8 +32,10 @@ export function revealSuggestionTarget(item: InboxSuggestion): boolean {
 }
 
 /*
-  One suggestion with its three actions. Shared by the pin popover and the
-  inbox so the two places always look and act the same.
+  One suggestion with its actions: Apply (when it carries an edit), Show
+  me, Dismiss, and Ask in chat for op-less advice that came with a prompt.
+  Shared by the pin popover and the Agents panel so the two places always
+  look and act the same.
 */
 export function SuggestionInboxCard({
   item,
@@ -43,14 +46,16 @@ export function SuggestionInboxCard({
   item: InboxSuggestion;
   avatar: AgentAvatarValue | undefined;
   /*
-    The pin popover names the agent on each card; the inbox names it once
-    per group instead.
+    Name the agent on the card (the pin popover and the unfiltered panel
+    list); a list already filtered to one agent leaves it off.
   */
   isAgentShown: boolean;
   /*
-    Close the surrounding popover once the user acted.
+    Close the surrounding popover once the user acted. The Agents panel
+    passes nothing: it stays open so the next card is one glance away, and
+    Show me highlights the block beside it.
   */
-  onAfterAction: () => void;
+  onAfterAction?: () => void;
 }) {
   const actions = useSuggestionInboxStore((state) => state.actions);
   return (
@@ -70,7 +75,7 @@ export function SuggestionInboxCard({
             className={FOCUS_RING_CLASS}
             onClick={() => {
               actions.apply(item.id);
-              onAfterAction();
+              onAfterAction?.();
             }}
           >
             Apply
@@ -79,13 +84,26 @@ export function SuggestionInboxCard({
         <SuggestionActionButton
           className={FOCUS_RING_CLASS}
           onClick={() => {
-            onAfterAction();
+            onAfterAction?.();
             revealSuggestionTarget(item);
           }}
         >
           <CrosshairIcon />
           Show me
         </SuggestionActionButton>
+        {!item.canApply && item.suggestedPrompt !== undefined && (
+          <SuggestionActionButton
+            className={FOCUS_RING_CLASS}
+            onClick={() => {
+              onAfterAction?.();
+              handOffPromptToComposer(item.suggestedPrompt!);
+            }}
+            data-testid="suggestion-inbox-ask-in-chat"
+          >
+            <MessageSquarePlusIcon />
+            Ask in chat
+          </SuggestionActionButton>
+        )}
         <SuggestionActionButton
           variant="ghost"
           className={FOCUS_RING_CLASS}

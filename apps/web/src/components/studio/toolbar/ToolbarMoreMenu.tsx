@@ -1,6 +1,6 @@
 "use client";
 
-import { BotIcon, ClockIcon, EllipsisIcon, HistoryIcon, PaletteIcon } from "lucide-react";
+import { BotIcon, ClockIcon, EllipsisIcon, PaletteIcon } from "lucide-react";
 import type { RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,7 +14,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useOptionalPresenceRoster, type PresenceRosterEntry } from "@/lib/presence";
+import { useSuggestionInboxStore } from "@/lib/suggestions/suggestion-inbox-store";
 import { requestUiSurfaceOpen } from "@/lib/ui-surfaces";
+import { openAgentsPanel } from "../agents/agents-panel-store";
 import { getPresenceMemberLabel } from "../presence/PresenceFacepile";
 import type { ToolbarOverflowItem } from "./toolbar-layout";
 
@@ -24,23 +26,35 @@ import type { ToolbarOverflowItem } from "./toolbar-layout";
 
   Each row opens the same surface its toolbar control would: Brand reopens
   the real Brand menu (anchored to this button, since its own trigger is
-  hidden), Agents opens the agent picker and the recommendation history,
-  History opens the History sheet. All go through the named open
-  requests the copilot already uses, so there is one way in, not two.
+  hidden), History opens the History sheet. Those go through the named
+  open requests the copilot already uses, so there is one way in, not two.
+
+  Agents never folds (its button carries the count and the hand-off
+  target), but once the toolbar is compact that button is an icon alone,
+  so the menu also lists Agents by name. It opens the Agents panel.
 */
 export function ToolbarMoreMenu({
   foldedItems,
+  isAgentsRowShown = false,
   triggerRef,
 }: {
   foldedItems: ToolbarOverflowItem[];
+  isAgentsRowShown?: boolean;
   triggerRef: RefObject<HTMLButtonElement | null>;
 }) {
+  /*
+    Cards plus the ones the cap holds back: the same count as the Agents
+    button badge and the panel's Suggestions tab.
+  */
+  const pendingCount = useSuggestionInboxStore(
+    (state) => state.items.length + state.waitingSlugs.length,
+  );
   const roster = useOptionalPresenceRoster();
   const onlineMembers = (roster ?? []).filter((entry) => entry.isOnline);
   const isPresenceShown = foldedItems.includes("presence") && onlineMembers.length > 0;
   const isBrandShown = foldedItems.includes("brand");
   const isHistoryShown = foldedItems.includes("history");
-  const isAgentsShown = foldedItems.includes("agents");
+  const isAgentsShown = isAgentsRowShown;
   const hasActionRows = isBrandShown || isAgentsShown || isHistoryShown;
 
   if (!hasActionRows && !isPresenceShown) {
@@ -83,14 +97,13 @@ export function ToolbarMoreMenu({
         )}
         {isAgentsShown && (
           <DropdownMenuGroup>
-            <MenuRow icon={<BotIcon />} onClick={() => requestUiSurfaceOpen("agents")}>
-              Choose agents
-            </MenuRow>
             <MenuRow
-              icon={<HistoryIcon />}
-              onClick={() => requestUiSurfaceOpen("recommendations")}
+              icon={<BotIcon />}
+              detail={pendingCount > 0 ? `${pendingCount} to review` : undefined}
+              onClick={() => openAgentsPanel({ tab: "suggestions" })}
+              data-testid="toolbar-more-agents"
             >
-              Recommendation history
+              Agents
             </MenuRow>
           </DropdownMenuGroup>
         )}

@@ -63,6 +63,7 @@ import type { SocialLinkDraft } from "@/lib/brand-social-links";
 import { SOCIAL_PLATFORM_LABELS, type SocialPlatform } from "@/lib/social-links";
 import { BRAND_PATH } from "@/lib/auth/config";
 import { useEditorStore } from "@/lib/editor-store";
+import { useExclusiveRightSidePanel } from "@/lib/right-side-panels";
 import { useUiSurfaceOpenRequest } from "@/lib/ui-surfaces";
 import { updatePanelPreferences } from "../panel-preferences";
 import { describeBrandScanFailure, generateBrandKitFromUrl } from "./brand-kit-generate-client";
@@ -276,6 +277,10 @@ export function BrandKitPanel({
     through the same reset-on-open path as a human click.
   */
   useUiSurfaceOpenRequest("brand-kit", () => handleOpenChange(true));
+  /*
+    One right-side panel at a time (lib/right-side-panels.ts).
+  */
+  useExclusiveRightSidePanel({ panelId: "brand-kit", isOpen, close: () => setIsOpen(false) });
 
   const generateFromUrl = async (): Promise<void> => {
     const url = websiteUrl.trim();

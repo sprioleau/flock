@@ -20,6 +20,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useEditorStore } from "@/lib/editor-store";
+import { useExclusiveRightSidePanel } from "@/lib/right-side-panels";
 import { cn } from "@/lib/utils";
 import {
   buildHistoryGroups,
@@ -105,6 +106,11 @@ export function HistoryPanel() {
       setNowMs(Date.now());
     }
   };
+
+  /*
+    One right-side panel at a time (lib/right-side-panels.ts).
+  */
+  useExclusiveRightSidePanel({ panelId: "history", isOpen, close: () => setIsOpen(false) });
 
   /*
     The live newest-first feed: fixed anchor, reactive — new ops stream in.

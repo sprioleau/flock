@@ -707,7 +707,7 @@ function buildScenarios(boot) {
 
   /* overlays: menus */
   scenarios.push(studio("menu-brand", async (page) => clickTestId(page, "theme-menu-trigger"), { core: true }));
-  scenarios.push(studio("menu-agents", async (page) => clickTestId(page, "agent-collaborators-button")));
+  scenarios.push(studio("panel-agents", async (page) => clickTestId(page, "suggestion-inbox-button")));
   scenarios.push(studio("menu-draft-selector", async (page) => clickTestId(page, "draft-selector-trigger")));
   scenarios.push(studio("menu-settings-fab", async (page) => clickTestId(page, "settings-fab")));
   scenarios.push(studio("menu-demo-brand-switcher", async (page) => clickTestId(page, "demo-brand-switcher")));
@@ -812,28 +812,29 @@ function buildScenarios(boot) {
   );
   scenarios.push(
     studio("dialog-agents", async (page) => {
-      await clickTestId(page, "agent-collaborators-button");
-      await clickMenuItem(page, "Choose agents");
+      await clickTestId(page, "suggestion-inbox-button");
+      await clickTestId(page, "agents-tab-agents");
+      await page.getByTestId("agents-roster-tab").getByRole("button", { name: /settings$/ }).first().click();
       await page.getByTestId("persona-picker").waitFor({ timeout: 15_000 });
     }, { core: true }),
   );
   scenarios.push(
     studio("dialog-agents-create", async (page) => {
-      await clickTestId(page, "agent-collaborators-button");
-      await clickMenuItem(page, "Choose agents");
-      await clickTestId(page, "persona-create-button");
+      await clickTestId(page, "suggestion-inbox-button");
+      await clickTestId(page, "agents-tab-agents");
+      await clickTestId(page, "agents-create-button");
     }),
   );
   scenarios.push(
-    studio("dialog-recommendations", async (page) => {
-      await clickTestId(page, "agent-collaborators-button");
-      await clickTestId(page, "recommendations-history-button");
+    studio("panel-agents-suggestions", async (page) => {
+      await clickTestId(page, "suggestion-inbox-button");
+      await page.getByTestId("agents-panel").waitFor({ timeout: 15_000 });
     }),
   );
   scenarios.push(
-    onFixture("dialog-recommendations-with-findings", FIXTURES.review, async (page) => {
-      await clickTestId(page, "agent-collaborators-button");
-      await clickTestId(page, "recommendations-history-button");
+    onFixture("panel-agents-with-findings", FIXTURES.review, async (page) => {
+      await clickTestId(page, "suggestion-inbox-button");
+      await page.getByTestId("agents-panel").waitFor({ timeout: 15_000 });
     }),
   );
   scenarios.push(

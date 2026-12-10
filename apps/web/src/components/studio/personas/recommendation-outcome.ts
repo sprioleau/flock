@@ -1,16 +1,25 @@
 /*
-  What happened to a recommendation, in user language (shared by the
-  recommendations modal rows and the facepile hover card): actionable ones
-  are Pending / Applied / Dismissed; advice that carries no ops is
-  Informational (there was never anything to apply).
+  What happened to a recommendation, in user language (shared by the Agents
+  panel's Earlier rows, the facepile hover card and the /demo card):
+  actionable ones are Pending / Applied / Dismissed; advice that carries no
+  ops is Informational (there was never anything to apply).
+
+  OUTDATED: an open finding whose blocks changed after the agent looked
+  (another suggestion's rewrite, the person's own edit). Its ops no longer
+  apply, so the controller (use-persona-advisors.ts) takes it out of To
+  review and every surface shows it as Outdated instead of Pending. The row
+  is still "open" in Convex until the runner's next pass prunes it, so the
+  flag comes from the controller, never from the row's status.
 */
 export function getRecommendationOutcome({
   status,
   isActionable,
+  isOutdated = false,
 }: {
   status: "open" | "dismissed" | "applied";
   isActionable: boolean;
-}): { label: string; className: string } {
+  isOutdated?: boolean;
+}): { label: string; className: string; description?: string } {
   if (status === "applied") {
     return {
       label: "Applied",
@@ -20,8 +29,26 @@ export function getRecommendationOutcome({
   if (status === "dismissed") {
     return { label: "Dismissed", className: "border-border bg-muted text-muted-foreground" };
   }
+  if (isOutdated) {
+    return {
+      label: "Outdated",
+      className: "border-border bg-muted text-muted-foreground",
+      description: "An edit changed this part of the email after the agent checked it.",
+    };
+  }
   if (!isActionable) {
     return { label: "Informational", className: "border-sky-500/40 bg-sky-500/10 text-sky-600" };
   }
   return { label: "Pending", className: "border-amber-500/40 bg-amber-500/10 text-amber-600" };
+}
+
+/*
+  The Earlier list: every finding that is no longer waiting for a decision,
+  newest first. Applied and dismissed rows, plus open rows the controller
+  found outdated. Pure so the panel and its tests agree.
+*/
+export function selectEarlierFindingRows<
+  Row extends { findingId: string; status: "open" | "dismissed" | "applied" },
+>({ rows, outdatedIds }: { rows: readonly Row[]; outdatedIds: ReadonlySet<string> }): Row[] {
+  return rows.filter((row) => row.status !== "open" || outdatedIds.has(row.findingId));
 }

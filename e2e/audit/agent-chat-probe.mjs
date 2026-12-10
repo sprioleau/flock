@@ -131,9 +131,9 @@ await checkNow("builtin/tone-police", "tone-police");
 await checkNow("builtin/styling-recommender", "styling-recommender");
 
 /* A custom agent, created through the editor. */
-await page.getByTestId("agent-collaborators-button").click();
-await page.getByRole("menuitem", { name: "Choose agents" }).click();
-await page.getByTestId("persona-create-button").click();
+await page.getByTestId("suggestion-inbox-button").click();
+await page.getByTestId("agents-tab-agents").click();
+await page.getByTestId("agents-create-button").click();
 await page.getByTestId("persona-form-name-new").fill("Link Checker");
 await page.getByTestId("persona-form-intro-new").fill(
   "You are the Link Checker. Your single job is making sure every link and button in the email has clear, specific text.",

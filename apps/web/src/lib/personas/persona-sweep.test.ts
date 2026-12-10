@@ -13,16 +13,23 @@ import {
 */
 
 const toastInfoMock = vi.hoisted(() => vi.fn());
+const toastSuccessMock = vi.hoisted(() => vi.fn());
 const liveStoreState = vi.hoisted(() => ({ current: null as null | Record<string, unknown> }));
 
-vi.mock("@/components/ui/toast", () => ({ toast: { info: toastInfoMock } }));
+vi.mock("@/components/ui/toast", () => ({
+  toast: { info: toastInfoMock, success: toastSuccessMock },
+}));
 vi.mock("@/lib/editor-store", () => ({
   peekEditorStore: () =>
     liveStoreState.current === null ? null : { getState: () => liveStoreState.current },
 }));
 vi.mock("./persona-run-clock", () => ({ recordPersonaRunStart: vi.fn() }));
 
-import { requestPersonaSweep } from "./persona-sweep";
+import {
+  SWEEP_ALREADY_RUNNING_MESSAGE,
+  formatAllClearMessage,
+  requestPersonaSweep,
+} from "./persona-sweep";
 import { NOTHING_TO_REVIEW_MESSAGE } from "./reviewable-content";
 
 const DOCUMENT_ID = "doc_1";
@@ -43,6 +50,7 @@ function setLiveDocument(doc: EmailDocument | null): void {
 
 beforeEach(() => {
   toastInfoMock.mockReset();
+  toastSuccessMock.mockReset();
   fetchMock.mockReset();
   fetchMock.mockResolvedValue({ json: async () => ({ isOk: true, findings: [] }) });
   vi.stubGlobal("fetch", fetchMock);
@@ -66,7 +74,7 @@ describe("requestPersonaSweep: nothing to review yet", () => {
   it("runs on a real draft", async () => {
     setLiveDocument(createDemoDocument());
     const result = await requestPersonaSweep({ documentId: DOCUMENT_ID, personaSlugs: ["builtin/qa-reviewer"] });
-    expect(result).toEqual({ isOk: true });
+    expect(result).toEqual({ isOk: true, findingCount: 0 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(toastInfoMock).not.toHaveBeenCalled();
   });
@@ -77,5 +85,60 @@ describe("requestPersonaSweep: nothing to review yet", () => {
     const result = await requestPersonaSweep({ documentId: DOCUMENT_ID, personaSlugs: ["builtin/qa-reviewer"] });
     expect(result).toEqual({ isOk: true, skippedReason: "no-real-content" });
     expect(toastInfoMock).toHaveBeenCalledWith(NOTHING_TO_REVIEW_MESSAGE);
+  });
+});
+
+describe("requestPersonaSweep: telling the person the check ran", () => {
+  beforeEach(() => {
+    setLiveDocument(createDemoDocument());
+  });
+
+  it("says all clear, naming how many agents looked, when a pressed check finds nothing", async () => {
+    const result = await requestPersonaSweep({
+      documentId: DOCUMENT_ID,
+      personaSlugs: ["builtin/tone", "builtin/qa", "builtin/date"],
+      announcedNames: ["Tone Police", "QA Reviewer", "Date Checker"],
+    });
+    expect(result).toEqual({ isOk: true, findingCount: 0 });
+    expect(toastSuccessMock).toHaveBeenCalledWith("All clear: no suggestions from 3 agents");
+  });
+
+  it("names the one agent when the check was filtered to it", async () => {
+    await requestPersonaSweep({
+      documentId: DOCUMENT_ID,
+      personaSlugs: ["builtin/date"],
+      announcedNames: ["Date Checker"],
+    });
+    expect(toastSuccessMock).toHaveBeenCalledWith("All clear: no suggestions from Date Checker");
+  });
+
+  it("stays quiet when the check found something (the cards announce themselves)", async () => {
+    fetchMock.mockResolvedValue({ json: async () => ({ isOk: true, findings: [{}, {}] }) });
+    const result = await requestPersonaSweep({
+      documentId: DOCUMENT_ID,
+      personaSlugs: ["builtin/date"],
+      announcedNames: ["Date Checker"],
+    });
+    expect(result).toEqual({ isOk: true, findingCount: 2 });
+    expect(toastSuccessMock).not.toHaveBeenCalled();
+  });
+
+  it("stays quiet for scripted callers that do not announce", async () => {
+    await requestPersonaSweep({ documentId: DOCUMENT_ID, personaSlugs: ["builtin/date"] });
+    expect(toastSuccessMock).not.toHaveBeenCalled();
+  });
+
+  it("never says all clear when the check failed or was skipped", async () => {
+    fetchMock.mockResolvedValue({ json: async () => ({ isOk: false, message: "boom" }) });
+    await requestPersonaSweep({ documentId: DOCUMENT_ID, personaSlugs: ["builtin/date"], announcedNames: ["Date Checker"] });
+    fetchMock.mockResolvedValue({ json: async () => ({ isOk: true, findings: [], skippedReason: "run-in-flight" }) });
+    await requestPersonaSweep({ documentId: DOCUMENT_ID, personaSlugs: ["builtin/date"], announcedNames: ["Date Checker"] });
+    expect(toastSuccessMock).not.toHaveBeenCalled();
+    expect(toastInfoMock).toHaveBeenCalledWith(SWEEP_ALREADY_RUNNING_MESSAGE);
+  });
+
+  it("formats the message without an Oxford comma or a list", () => {
+    expect(formatAllClearMessage(["Date Checker"])).toBe("All clear: no suggestions from Date Checker");
+    expect(formatAllClearMessage(["A", "B"])).toBe("All clear: no suggestions from 2 agents");
   });
 });

@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useEditorStore } from "@/lib/editor-store";
 import { cn } from "@/lib/utils";
+import { useExclusiveRightSidePanel } from "@/lib/right-side-panels";
 import { useUiSurfaceOpenRequest } from "@/lib/ui-surfaces";
 import { BeforeAfterChip } from "../history/BeforeAfterChip";
 import { ReadOnlyEmailPreview } from "../history/ReadOnlyEmailPreview";
@@ -111,6 +112,14 @@ export function ReplayPanel() {
     through the same freshly-frozen head path as a click.
   */
   useUiSurfaceOpenRequest("history", () => handleOpenChangeRef.current(true));
+  /*
+    One right-side panel at a time (lib/right-side-panels.ts).
+  */
+  useExclusiveRightSidePanel({
+    panelId: "replay",
+    isOpen,
+    close: () => handleOpenChangeRef.current(false),
+  });
 
   /*
     Warm the prefetch window around the playhead on every move.

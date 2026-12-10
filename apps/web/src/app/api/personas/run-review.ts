@@ -27,6 +27,7 @@ import {
   type NormalizedFinding,
 } from "./normalize-findings";
 import { describePersonaRunFailure } from "./run-failure";
+import { isTransientProviderError, withTransientRetry } from "./transient-retry";
 
 /*
   One persona review of one email, apart from how the caller signed in.
@@ -690,20 +691,40 @@ export async function runPersonaReview({
       object = { findings: mock.findings };
       mockFindingSource = mock.findingSource;
     } else {
-      const generated = await generateObject({
-        model: google(PERSONA_MODEL_ID),
-        schema: runnerOutputSchema,
-        system,
-        prompt,
-        abortSignal: AbortSignal.timeout(GENERATION_TIMEOUT_MS),
-        telemetry: modelTelemetryFor(telemetryContext),
-        /*
-          ONE attempt. The SDK default retries twice and counts a 429 as
-          retryable, which made one agent run cost up to three calls of the
-          shared quota exactly when it had run out. A failed run is recorded
-          and retried by the next edit or by Try again.
-        */
-        maxRetries: 0,
+      /*
+        Provider overload ("high demand", 5xx) gets up to two short,
+        jittered retries (transient-retry.ts); everything else fails at once.
+      */
+      const generated = await withTransientRetry({
+        attempt: () =>
+          generateObject({
+            model: google(PERSONA_MODEL_ID),
+            schema: runnerOutputSchema,
+            system,
+            prompt,
+            abortSignal: AbortSignal.timeout(GENERATION_TIMEOUT_MS),
+            telemetry: modelTelemetryFor(telemetryContext),
+            /*
+              No SDK retries. Its default retries twice and counts a 429 as
+              retryable, which made one agent run cost up to three calls of
+              the shared quota exactly when it had run out. Only the
+              transient-overload retry above applies.
+            */
+            maxRetries: 0,
+          }),
+        onRetry: ({ attemptIndex, delayMs, error }) => {
+          const summary = summarizeError(error);
+          logRecord({
+            tag: "flock.personas.retry",
+            traceId,
+            model: PERSONA_MODEL_ID,
+            attempt: attemptIndex + 1,
+            delayMs,
+            errorCode: summary.code,
+            statusCode: summary.statusCode,
+            message: summary.message,
+          });
+        },
       });
       object = generated.object;
       usage = generated.usage;
@@ -848,7 +869,11 @@ export async function runPersonaReview({
       edit can retry, then record the failure where every tab can see it.
     */
     runState.lastRunStartedAtMs = previousRunStartedAtMs;
-    const failure = describePersonaRunFailure({ kind: "error", errorCode: summary.code });
+    const failure = describePersonaRunFailure({
+      kind: "error",
+      errorCode: summary.code,
+      isProviderOverloaded: isTransientProviderError(error),
+    });
     await Promise.all([
       setStatusForAll("idle").catch(() => undefined),
       convex

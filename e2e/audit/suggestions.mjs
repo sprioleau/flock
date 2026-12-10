@@ -158,8 +158,8 @@ try {
   await shot(page, "overview");
 
   if (phase === "after") {
-    await page.getByRole("button", { name: /Suggestions inbox/ }).click();
-    await page.getByTestId("suggestion-inbox-popover").waitFor({ timeout: 10_000 });
+    await page.getByTestId("suggestion-inbox-button").click();
+    await page.getByTestId("agents-panel").waitFor({ timeout: 10_000 });
     await page.waitForTimeout(500);
     await shot(page, "inbox");
     await page.keyboard.press("Escape");
@@ -182,19 +182,17 @@ try {
     await page.waitForTimeout(350);
     await shot(page, "handoff");
     await page.waitForTimeout(2000);
-    const label = await page.getByRole("button", { name: /Suggestions inbox/ }).getAttribute("aria-label");
+    const label = await page.getByTestId("suggestion-inbox-button").getAttribute("aria-label");
     console.log("inbox label after hand-off:", label);
 
     /* Apply and dismiss leave both places. */
-    await page.getByRole("button", { name: /Suggestions inbox/ }).click();
-    await page.getByTestId("suggestion-inbox-popover").getByRole("button", { name: "Apply" }).first().click();
+    await page.getByTestId("agents-panel").getByRole("button", { name: "Apply" }).first().click();
     await page.waitForTimeout(800);
-    const afterApplyLabel = await page.getByRole("button", { name: /Suggestions inbox/ }).getAttribute("aria-label");
+    const afterApplyLabel = await page.getByTestId("suggestion-inbox-button").getAttribute("aria-label");
     console.log("after apply:", afterApplyLabel);
-    await page.getByRole("button", { name: /Suggestions inbox/ }).click();
-    await page.getByTestId("suggestion-inbox-popover").getByRole("button", { name: /^Dismiss/ }).first().click();
+    await page.getByTestId("agents-panel").getByRole("button", { name: /^Dismiss/ }).first().click();
     await page.waitForTimeout(800);
-    const finalLabel = await page.getByRole("button", { name: /Suggestions inbox/ }).getAttribute("aria-label");
+    const finalLabel = await page.getByTestId("suggestion-inbox-button").getAttribute("aria-label");
     const pinCount = await page.getByTestId("suggestion-pin").count();
     console.log("after apply + dismiss:", finalLabel, "pins:", pinCount);
   }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "convex/react";
 import { HistoryIcon, XIcon } from "lucide-react";
@@ -43,6 +43,7 @@ import {
 import { useDemoCommentFlow } from "@/lib/demo/use-demo-comment-flow";
 import { useDemoRun } from "@/lib/demo/use-demo-run";
 import { useEditorStore } from "@/lib/editor-store";
+import { useSuggestionInboxStore } from "@/lib/suggestions/suggestion-inbox-store";
 import { requestUiSurfaceAttention } from "@/lib/ui-surfaces";
 import { cn } from "@/lib/utils";
 import {
@@ -50,9 +51,11 @@ import {
   usePersonaAvatars,
   type AgentAvatarValue,
 } from "../personas/AgentAvatar";
+import { AGENTS_PANEL_WIDTH_PX, useAgentsPanelStore } from "../agents/agents-panel-store";
 import { getRecommendationOutcome } from "../personas/recommendation-outcome";
 
 const EMPTY_AVATARS: ReadonlyMap<string, AgentAvatarValue> = new Map();
+const EMPTY_IDS: readonly string[] = [];
 
 /*
   The /demo card: a PORTRAIT card docked beside the canvas that walks a
@@ -124,6 +127,10 @@ export function DemoRunPanel() {
     api.personaFindings.listFindingsForDocument,
     isDemoDocument && documentId !== null ? { documentId } : "skip",
   );
+  /*
+    Same Outdated label as the Agents panel and the hover card.
+  */
+  const outdatedIds = useSuggestionInboxStore((state) => state.outdatedIds);
 
   /*
     Step 2's preparation, in the spirit of lib/tour/tour-intents.ts: the
@@ -137,6 +144,11 @@ export function DemoRunPanel() {
     Agent thumbnails for the turn list and recommendation rows.
   */
   const personaAvatars = usePersonaAvatars(runState.turns.map((turn) => turn.script.personaSlug));
+  /*
+    "Show the agents' cards" opens the Agents panel over the canvas's right
+    edge, where this card docks: the card steps left to stay readable.
+  */
+  const rightInsetPx = useAgentsPanelCanvasOverlapPx(isDemoDocument);
   useEffect(() => {
     if (stepId === "recommendations") {
       updatePanelPreferences({ isChatPanelExpanded: true });
@@ -182,9 +194,11 @@ export function DemoRunPanel() {
       <DemoCanvasScrim stepId={stepId} progress={progress} />
       <DemoRunCardView
         personaAvatars={personaAvatars}
+        rightInsetPx={rightInsetPx}
         stepId={stepId}
         runState={runState}
         recommendations={recommendations}
+        outdatedIds={outdatedIds}
         progress={progress}
         chosenChoiceId={commentFlow.chosenChoiceId}
         onBack={() => {
@@ -335,20 +349,60 @@ export interface DemoRunCardViewProps {
   personaAvatars?: ReadonlyMap<string, AgentAvatarValue>;
   stepId: DemoStepId;
   runState: DemoRunState;
+  /*
+    Open findings the controller found outdated (labelled Outdated).
+  */
+  outdatedIds?: readonly string[];
   recommendations: readonly DemoRecommendationRow[];
   progress: DemoStepProgress;
   chosenChoiceId: string | null;
   onBack: () => void;
   onNext: () => void;
   /*
-    Reveal the suggestions tray, where the real Accept/Dismiss controls live —
-    expand, focus and highlight it (revealAgentCards above).
+    Reveal the agents' cards, where the real Apply/Dismiss controls live: the
+    "suggestions" attention cue opens the Agents panel on Suggestions
+    (revealAgentCards above).
   */
   onOpenRecommendations: () => void;
   onChooseComment: (choiceId: string) => void;
   onRewind: () => void;
   onStartOver: () => void;
   onExitToRealSession: () => void;
+  /*
+    Extra room on the right while the Agents panel covers that edge of the
+    canvas (see useAgentsPanelCanvasOverlapPx); 0 docks as usual.
+  */
+  rightInsetPx?: number;
+}
+
+/*
+  How far the open Agents panel reaches over the canvas area's right edge,
+  in pixels. The panel is viewport-fixed at the right edge; the card is
+  docked inside the canvas area, which ends wherever the property panel
+  begins, so the overlap is measured rather than assumed. 0 while closed.
+*/
+function useAgentsPanelCanvasOverlapPx(isEnabled: boolean): number {
+  const isPanelOpen = useAgentsPanelStore((state) => state.isOpen);
+  const isMeasured = isEnabled && isPanelOpen;
+  return useSyncExternalStore(
+    (onChange) => {
+      window.addEventListener("resize", onChange);
+      return () => window.removeEventListener("resize", onChange);
+    },
+    () => {
+      if (!isMeasured) {
+        return 0;
+      }
+      const area = document.querySelector('[data-testid="canvas-overlay-area"]');
+      if (area === null) {
+        return 0;
+      }
+      const panelWidth = Math.min(AGENTS_PANEL_WIDTH_PX, window.innerWidth - 32);
+      const panelLeft = window.innerWidth - panelWidth;
+      return Math.max(0, Math.round(area.getBoundingClientRect().right - panelLeft));
+    },
+    () => 0,
+  );
 }
 
 /*
@@ -389,6 +443,7 @@ export function DemoRunCardView({
   stepId,
   runState,
   recommendations,
+  outdatedIds = EMPTY_IDS,
   progress,
   chosenChoiceId,
   onBack,
@@ -398,6 +453,7 @@ export function DemoRunCardView({
   onRewind,
   onStartOver,
   onExitToRealSession,
+  rightInsetPx = 0,
 }: DemoRunCardViewProps) {
   const step = findDemoStep(stepId);
   const stepNumber = getDemoStepNumber(stepId);
@@ -413,6 +469,7 @@ export function DemoRunCardView({
         "max-h-[calc(100%-2rem)] rounded-xl border bg-background/95 p-4 shadow-lg backdrop-blur",
         DOCK_CLASS_NAMES[selectDemoCardDock(step)],
       )}
+      style={rightInsetPx > 0 ? { right: 16 + rightInsetPx } : undefined}
       data-testid="demo-run-panel"
       data-demo-step={stepId}
       data-demo-dock={selectDemoCardDock(step)}
@@ -469,6 +526,7 @@ export function DemoRunCardView({
           <DemoRecommendationsStep
             personaAvatars={personaAvatars}
             recommendations={recommendations}
+            outdatedIds={outdatedIds}
             onOpenRecommendations={onOpenRecommendations}
           />
         )}
@@ -633,8 +691,14 @@ export function DemoRecommendationsStep({
   recommendations,
   onOpenRecommendations,
   personaAvatars = EMPTY_AVATARS,
+  outdatedIds = EMPTY_IDS,
 }: {
   personaAvatars?: ReadonlyMap<string, AgentAvatarValue>;
+  /*
+    Open findings the controller found outdated: same label as the Agents
+    panel and the hover card (read by the caller, which can use hooks).
+  */
+  outdatedIds?: readonly string[];
   recommendations: readonly DemoRecommendationRow[];
   onOpenRecommendations: () => void;
 }) {
@@ -654,7 +718,10 @@ export function DemoRecommendationsStep({
       ) : (
         <div className="flex flex-col gap-1.5" data-testid="demo-recommendation-list">
           {recommendations.map((row) => {
-            const outcome = getRecommendationOutcome(row);
+            const outcome = getRecommendationOutcome({
+              ...row,
+              isOutdated: outdatedIds.includes(row.findingId),
+            });
             return (
               <div
                 key={row.findingId}
