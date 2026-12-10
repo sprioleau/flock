@@ -78,6 +78,16 @@ function getOpeningRect({
   });
 }
 
+/*
+  Picking the circle starts it fresh: no turn and no fine-tuned corners
+  left over from the shape before.
+*/
+const CIRCLE_SHAPE: Partial<ImageBlock["properties"]> = {
+  shape: "circle",
+  shapeRotation: undefined,
+  shapeCorners: undefined,
+};
+
 export function useImageCropActions(block: ImageBlock) {
   const commit = useCommitBlockProperties(block.id);
   const documentId = useEditorStore((state) => state.documentId);
@@ -211,13 +221,13 @@ export function useImageCropActions(block: ImageBlock) {
         Mid-crop: square the crop on the canvas and round now; Apply bakes it.
       */
       store.updateSession({ ratioId: "1:1", rect: fitRatioWithin({ within: session.rect, ratio: 1 }) });
-      commit({ shape: "circle" });
+      commit({ ...CIRCLE_SHAPE });
       return;
     }
     const activeCrop = getActiveImageCrop(properties);
     const originalSrc = activeCrop?.originalSrc ?? properties.src;
     if (!getIsCroppableSrc(originalSrc)) {
-      commit({ shape: "circle" });
+      commit({ ...CIRCLE_SHAPE });
       return;
     }
     store.setStatus({ kind: "loading", ...target, message: "Cropping to a square…" });
@@ -226,7 +236,7 @@ export function useImageCropActions(block: ImageBlock) {
       original = await loadImageSize(originalSrc);
     } catch {
       store.setStatus(null);
-      commit({ shape: "circle" });
+      commit({ ...CIRCLE_SHAPE });
       return;
     }
     const within =
@@ -234,7 +244,7 @@ export function useImageCropActions(block: ImageBlock) {
     const isAlreadySquare = Math.abs(within.width - within.height) <= Math.max(1, within.width * 0.005);
     if (isAlreadySquare) {
       store.setStatus(null);
-      commit({ shape: "circle" });
+      commit({ ...CIRCLE_SHAPE });
       return;
     }
     const square = fitRatioWithin({ within, ratio: 1 });
@@ -242,7 +252,7 @@ export function useImageCropActions(block: ImageBlock) {
       originalSrc,
       fractions: toCropFractions({ rect: square, image: original }),
       image: original,
-      extraProperties: { shape: "circle" },
+      extraProperties: CIRCLE_SHAPE,
     });
     useImageCropStore
       .getState()

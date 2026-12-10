@@ -99,8 +99,11 @@ export {
   SECTION_SPACINGS,
   sectionSpacingSchema,
   IMAGE_SHAPES,
+  IMAGE_SHAPE_ROTATIONS,
   IMAGE_ASPECTS,
   imageShapeSchema,
+  imageShapeRotationSchema,
+  imageShapeCornersSchema,
   imageCropSchema,
   imageFocalPointSchema,
   imageFillRowSchema,
@@ -128,6 +131,8 @@ export type {
   Block,
   BorderStyle,
   ImageShape,
+  ImageShapeRotation,
+  ImageShapeCorners,
   ImageAspect,
   ImageCrop,
   ImageFocalPoint,
@@ -183,6 +188,8 @@ export {
   resolveRootBlockStyles,
   resolveColumnStylesInRow,
   resolveSectionStylesInFlow,
+  resolveImageShapeCss,
+  getImageWidthHint,
 } from "./render/styles";
 export {
   BAND_MIN_CONTRAST,
@@ -213,7 +220,25 @@ export type {
   ResolvedBlockStyles,
 } from "./render/styles";
 export { DocumentIntegrityError } from "./render/errors";
-export { previousSectionOf, renderToReactEmail } from "./render/render-to-react-email";
+export { previousSectionOf, renderToReactEmail, resolveChildAvailableWidth } from "./render/render-to-react-email";
+export {
+  IMAGE_SHAPE_PRESET_CORNERS,
+  NO_SHAPE_CORNERS,
+  cornersToTuple,
+  formatCornerRadiiCss,
+  getAreShapeCornersEqual,
+  getEffectiveShapeRotation,
+  getImageShapeCornerSpec,
+  getImageShapeCorners,
+  getIsOriginalShapeCut,
+  getShapeReferenceLength,
+  nextShapeRotation,
+  resolveImageShapeRadiiPx,
+  toShapeRotation,
+  rotateCorners,
+  tupleToCorners,
+} from "./render/image-shape";
+export type { CornerTuple, ImageShapePresetCorner } from "./render/image-shape";
 export { renderToHTML } from "./render/render-to-html";
 export {
   applyShapeCrops,
