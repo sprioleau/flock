@@ -40,6 +40,17 @@ describe("prepareReferenceImage", () => {
     expect(metadata.height).toBeLessThan(512);
   });
 
+  it("reads a public http link over https", async () => {
+    const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#ff0000" } }).png().toBuffer();
+    const seen: string[] = [];
+    const fetchImpl = (async (input: string | URL | Request) => {
+      seen.push(String(input));
+      return new Response(new Uint8Array(png), { status: 200 });
+    }) as typeof fetch;
+    await prepareReferenceImage({ url: "http://www.example.com/logo.jpg", fetchImpl });
+    expect(seen).toEqual(["https://www.example.com/logo.jpg"]);
+  });
+
   it("refuses links that are not https", async () => {
     await expect(prepareReferenceImage({ url: "http://10.0.0.1/a.png" })).rejects.toThrow(/https/);
   });

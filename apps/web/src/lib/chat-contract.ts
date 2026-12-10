@@ -32,6 +32,7 @@ import {
   type BlockId,
   type ApplyThemeToDraftInput,
   type CreateDraftInput,
+  type RebuildEmailInput,
   type CreatePersonaInput,
   type EditorCommand,
   type GoToVersionInput,
@@ -577,6 +578,21 @@ export interface ApplyThemeReport {
 export type ApplyThemeToDraftToolOutput = ApplyThemeReport;
 
 /*
+  What a rebuildEmail call actually did, written by the browser that applied
+  it (components/studio/chat/rebuild-email-executor). Same standing as
+  createDraft's report: the action is client-result, so this is the only
+  answer the model ever gets.
+*/
+export interface RebuildEmailReport {
+  isApplied: boolean;
+  sectionCount: number;
+  filledImageCount: number;
+  note: string;
+}
+
+export type RebuildEmailToolOutput = RebuildEmailReport;
+
+/*
   Tool output returned by ANALYSIS actions (kind: "analysis") — executed
   server-side against the request's document, returned to the model in-loop.
   `isFound: false` is the model-facing "no such block" shape for a null
@@ -663,6 +679,7 @@ export type FlockChatTools = {
     input: ApplyThemeToDraftInput;
     output: ApplyThemeToDraftToolOutput;
   };
+  rebuildEmail: { input: RebuildEmailInput; output: RebuildEmailToolOutput };
   getBlockDetails: { input: { blockId: BlockId }; output: GetBlockDetailsToolOutput };
   readWebPage: { input: { url: string }; output: ReadWebPageToolOutput };
   /*

@@ -445,6 +445,7 @@ export {
   updateDocumentSettingsAction,
   applyThemeAction,
   applyThemeToDraftAction,
+  rebuildEmailAction,
   addBlockAction,
   addSectionAction,
   restoreBlocksAction,
@@ -602,6 +603,20 @@ export type {
   ResolveScaffoldSectionOperationInput,
   ResolveScaffoldSectionResult,
 } from "./actions/scaffold-section";
+
+// --- Actions: rebuildEmail — redesign the draft in view as one call (actions/rebuild-email) --------
+export {
+  rebuildEmailInputSchema,
+  rebuildEmailCommandSchema,
+  resolveRebuildEmailCommand,
+  buildEmailRebuild,
+} from "./actions/rebuild-email";
+export type {
+  RebuildEmailInput,
+  RebuildEmailCommand,
+  BuildEmailRebuildInput,
+  EmailRebuild,
+} from "./actions/rebuild-email";
 
 // --- Actions: createDraft composition — plan → a whole new email (actions/compose-draft) --------
 export {

@@ -5,6 +5,7 @@ import {
   type ResizeFocus,
   type ResizePreset,
 } from "@flock/flows";
+import { toSecureImageUrl } from "./image-url";
 
 /*
   The free image steps of a flow: Resize and crop, and Compose. Both run
@@ -27,10 +28,11 @@ export async function fetchSourceImage({
   url: string;
   fetchImpl?: typeof fetch;
 }): Promise<Buffer> {
-  if (!url.startsWith("https://")) {
+  const secureUrl = toSecureImageUrl(url);
+  if (!secureUrl.startsWith("https://")) {
     throw new ImageEditError("Images must be https links.");
   }
-  const response = await fetchImpl(url).catch(() => null);
+  const response = await fetchImpl(secureUrl).catch(() => null);
   if (response === null || !response.ok) {
     throw new ImageEditError("One of the wired images couldn't be read. Check its link and try again.");
   }

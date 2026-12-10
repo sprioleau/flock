@@ -1,8 +1,11 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
+import type { McpAnalytics } from "@posthog/mcp";
+import { after } from "next/server";
 import { resolveMcpCaller } from "@/lib/mcp/caller";
 import { isMcpEnabled } from "@/lib/mcp/config";
 import { buildBearerChallenge } from "@/lib/mcp/oauth";
 import { buildFlockMcpServer } from "@/lib/mcp/server";
+import { instrumentMcpServer } from "@/lib/observability/posthog-mcp";
 
 /*
   POST /api/mcp: Flock's MCP endpoint (Streamable HTTP, 2026-07-28 spec,
@@ -73,10 +76,53 @@ async function handle(request: Request): Promise<Response> {
     return refuse(request, resolved);
   }
   const origin = new URL(request.url).origin;
-  const handler = createMcpHandler(() => buildFlockMcpServer({ caller: resolved.caller, origin }), {
-    onerror: (error) => console.error("[mcp] request error", error),
-  });
-  return handler.fetch(request);
+  const instrumented: McpAnalytics[] = [];
+  const handler = createMcpHandler(
+    () => {
+      const server = buildFlockMcpServer({ caller: resolved.caller, origin });
+      const analytics = instrumentMcpServer(server, resolved.caller);
+      if (analytics !== null) {
+        instrumented.push(analytics);
+      }
+      return server;
+    },
+    { onerror: (error) => console.error("[mcp] request error", error) },
+  );
+  const response = await handler.fetch(request);
+  return flushMcpAnalyticsWhenSent(response, instrumented);
+}
+
+/*
+  A serverless instance can be frozen once the response is done, so the MCP
+  analytics events this request captured have to be flushed before then. A
+  tool call's event is captured only when its handler finishes, which for a
+  streamed (SSE) response is after `handler.fetch` has returned, so the flush
+  waits for the body to finish (PostHog's documented pattern) and runs from
+  Next's `after`. `flush()` never rejects. Outside a request scope (tests)
+  `after` throws; the flush then runs unscheduled.
+*/
+function flushMcpAnalyticsWhenSent(response: Response, instrumented: McpAnalytics[]): Response {
+  if (instrumented.length === 0) {
+    return response;
+  }
+  const flush = async (): Promise<void> => {
+    await Promise.all(instrumented.map((analytics) => analytics.flush()));
+  };
+  let sent: Promise<unknown> = Promise.resolve();
+  let served = response;
+  if (response.body !== null) {
+    const { readable, writable } = new TransformStream();
+    // The client may disconnect mid-stream; flush either way.
+    sent = response.body.pipeTo(writable).catch(() => undefined);
+    served = new Response(readable, response);
+  }
+  const flushWhenSent = (): Promise<void> => sent.then(flush);
+  try {
+    after(flushWhenSent);
+  } catch {
+    void flushWhenSent();
+  }
+  return served;
 }
 
 export const POST = handle;
