@@ -96,7 +96,7 @@ export const MOBILE_FILL_ROW_MAX_HEIGHT_PX = 420;
 /*
   The space between two columns once they sit one above the other.
 */
-const MOBILE_STACK_GAP_PX = 24;
+export const MOBILE_STACK_GAP_PX = 24;
 
 /*
   How a column of a stacking row behaves on a phone:
@@ -106,9 +106,13 @@ const MOBILE_STACK_GAP_PX = 24;
     "gap"     a content column with more content below it: full width, with
               a fixed gap underneath. The gap is a margin, not padding, so
               a column painted with a photo does not paint over it.
+    "flush"   a content column with more content below it whose own last
+              block already ends with at least the gap's worth of bottom
+              padding: full width, no extra gap. Adding one would double the
+              space (a button's 24px inset plus a 24px gap read as a hole).
     "last"    the final content column: full width, its own padding.
 */
-export type MobileColumnRole = "gutter" | "gap" | "last";
+export type MobileColumnRole = "gutter" | "gap" | "flush" | "last";
 
 /*
   Spacers alone do not make a gutter: a column can paint a photo (or a color)
@@ -132,16 +136,28 @@ export function isGutterColumn(column: EmailTreeNode): boolean {
   );
 }
 
-export function mobileColumnRoles(row: EmailTreeNode): Map<string, MobileColumnRole> {
+/*
+  `trailingInsetOf` gives the bottom padding a column already closes on, in
+  pixels (its own plus its last block's). The renderer supplies it, because
+  only it resolves styles against the theme.
+*/
+export function mobileColumnRoles(
+  row: EmailTreeNode,
+  trailingInsetOf: (column: EmailTreeNode) => number = () => 0,
+): Map<string, MobileColumnRole> {
   const columns = row.children.filter((child) => child.block.type === "column");
   const contentColumns = columns.filter((column) => !isGutterColumn(column));
   const lastContentId = contentColumns.at(-1)?.block.id;
-  return new Map(
-    columns.map((column) => [
-      column.block.id,
-      isGutterColumn(column) ? "gutter" : column.block.id === lastContentId ? "last" : "gap",
-    ]),
-  );
+  function roleOf(column: EmailTreeNode): MobileColumnRole {
+    if (isGutterColumn(column)) {
+      return "gutter";
+    }
+    if (column.block.id === lastContentId) {
+      return "last";
+    }
+    return trailingInsetOf(column) >= MOBILE_STACK_GAP_PX ? "flush" : "gap";
+  }
+  return new Map(columns.map((column) => [column.block.id, roleOf(column)]));
 }
 
 export function mobileColumnClass(role: MobileColumnRole): string {
@@ -150,6 +166,7 @@ export function mobileColumnClass(role: MobileColumnRole): string {
       return MOBILE_GUTTER_CLASS;
     case "gap":
       return `${MOBILE_STACK_CLASS} ${MOBILE_STACK_GAP_CLASS}`;
+    case "flush":
     case "last":
       return MOBILE_STACK_CLASS;
   }

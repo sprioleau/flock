@@ -104,15 +104,28 @@ describe("multi-column rows on phones", () => {
 
     expect(html).toContain("@media only screen and (max-width:480px)");
     expect(html).toMatch(/\.flock-stack\{display:block!important;width:100%!important/);
-    expect(html.match(/class="flock-stack flock-stack-gap"/g)).toHaveLength(1);
+    /*
+      The left column already closes on its paragraph's 24px inset, so it
+      stacks flush: a second 24px gap would double the space.
+    */
+    expect(html).not.toContain('class="flock-stack flock-stack-gap"');
     expect(html.match(/class="flock-gutter"/g)).toHaveLength(1);
-    expect(html.match(/class="flock-stack"/g)).toHaveLength(1);
+    expect(html.match(/class="flock-stack"/g)).toHaveLength(2);
     /*
       The columns stay percentage cells, so even a client that ignores the
       <style> gets columns that shrink rather than a sideways scroll.
     */
     expect(html).toContain("width:48%");
     expect(widestFixedPixelDemand(html)).toBeLessThanOrEqual(PHONE_CONTENT_WIDTH);
+  });
+
+  it("adds the stack gap only under a column that does not already end on one", async () => {
+    const blocks = twoColumnRow(RUNNING_COPY, RUNNING_COPY).map((block) =>
+      block.id === "txt_left" ? ({ ...block, properties: { ...block.properties, paddingBottom: 0 } } as Block) : block,
+    );
+    const html = await renderToHTML(documentWith(["row_aaaa"], blocks));
+    expect(html.match(/class="flock-stack flock-stack-gap"/g)).toHaveLength(1);
+    expect(html).toContain(".flock-stack-gap{margin-bottom:24px!important}");
   });
 
   it("keeps a grid of short labels side by side, with no phone rules at all", async () => {
