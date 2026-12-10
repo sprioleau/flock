@@ -105,6 +105,7 @@ export function DocumentSettingsPanel() {
       label={label}
       value={resolvedGlobals[key]}
       options={EMAIL_SAFE_FONT_OPTIONS}
+      isFontPreview
       helpText={getGlobalStyleHelp(key)}
       onCommit={(value) => commitGlobals({ [key]: value } as GlobalStyles)}
     />

@@ -187,6 +187,7 @@ export function ButtonPanel({ block }: { block: ButtonBlock }) {
         label="Font"
         value={resolved.fontFamily}
         options={EMAIL_SAFE_FONT_OPTIONS}
+        isFontPreview
         helpText={helpFor("fontFamily")}
         onCommit={(value) => commit({ fontFamily: value })}
       />
@@ -781,6 +782,7 @@ export function LinkPanel({ block }: { block: LinkBlock }) {
         label="Font"
         value={resolved.fontFamily}
         options={EMAIL_SAFE_FONT_OPTIONS}
+        isFontPreview
         helpText={helpFor("fontFamily")}
         onCommit={(value) => commit({ fontFamily: value })}
       />

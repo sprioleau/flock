@@ -569,8 +569,26 @@ export interface DropdownFieldProps {
   label: string;
   value: string | undefined;
   options: ReadonlyArray<DropdownFieldOption>;
+  /*
+    True when each option's value is a CSS font stack: the option then
+    previews itself in that font. Off for every other list: a value like
+    "solid" set as font-family names no installed font, so the browser fell
+    back to its default serif (the "serif border styles" bug).
+  */
+  isFontPreview?: boolean;
   helpText?: string;
   onCommit: (value: string) => void;
+}
+
+/*
+  An option's own style: font lists preview each stack in its font; every
+  other list keeps the UI font (see DropdownFieldProps.isFontPreview).
+*/
+export function getDropdownOptionStyle(
+  option: DropdownFieldOption,
+  isFontPreview: boolean,
+): React.CSSProperties | undefined {
+  return isFontPreview ? { fontFamily: option.value } : undefined;
 }
 
 /*
@@ -579,7 +597,7 @@ export interface DropdownFieldProps {
   stacks). A current value that matches no option renders as a disabled
   "Custom" entry so the control always reflects the underlying doc.
 */
-export function DropdownField({ label, value, options, helpText, onCommit }: DropdownFieldProps) {
+export function DropdownField({ label, value, options, isFontPreview = false, helpText, onCommit }: DropdownFieldProps) {
   const inputId = useId();
   const isKnownValue = value === undefined || options.some((option) => option.value === value);
 
@@ -605,7 +623,11 @@ export function DropdownField({ label, value, options, helpText, onCommit }: Dro
             </SelectItem>
           )}
           {options.map((option) => (
-            <SelectItem key={option.value} value={option.value} style={{ fontFamily: option.value }}>
+            <SelectItem
+              key={option.value}
+              value={option.value}
+              style={getDropdownOptionStyle(option, isFontPreview)}
+            >
               {option.label}
             </SelectItem>
           ))}
