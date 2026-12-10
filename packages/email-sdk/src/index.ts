@@ -175,6 +175,7 @@ export {
   resolveGlobalStyles,
   resolveBlockStyles,
   resolveRootBlockStyles,
+  resolveColumnStylesInRow,
   resolveSectionStylesInFlow,
 } from "./render/styles";
 export {

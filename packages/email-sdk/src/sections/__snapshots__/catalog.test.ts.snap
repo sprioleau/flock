@@ -404,7 +404,7 @@ exports[`template feature-columns > renders default-params HTML that matches its
                                 <tr style="width:100%">
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:33.34%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:33.34%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:16px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -433,7 +433,7 @@ exports[`template feature-columns > renders default-params HTML that matches its
                                   </td>
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:33.33%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:33.33%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:8px;padding-right:8px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -462,7 +462,7 @@ exports[`template feature-columns > renders default-params HTML that matches its
                                   </td>
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:33.33%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:33.33%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:16px;padding-right:0px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -893,7 +893,7 @@ exports[`template footer-detailed > renders default-params HTML that matches its
                                 <tr style="width:100%">
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:60%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:60%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:12px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -926,7 +926,7 @@ exports[`template footer-detailed > renders default-params HTML that matches its
                                   </td>
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:40%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:40%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:12px;padding-right:0px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -1253,7 +1253,7 @@ exports[`template header > renders default-params HTML that matches its snapshot
                                 <tr style="width:100%">
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:40%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:40%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:12px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -1278,7 +1278,7 @@ exports[`template header > renders default-params HTML that matches its snapshot
                                   </td>
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:60%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:60%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:12px;padding-right:0px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -2076,7 +2076,7 @@ exports[`template hero-split > renders default-params HTML that matches its snap
                                   <td
                                     class="flock-stack flock-stack-gap"
                                     data-id="__react-email-column"
-                                    style="width:55%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:55%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:12px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -2137,7 +2137,7 @@ exports[`template hero-split > renders default-params HTML that matches its snap
                                   <td
                                     class="flock-stack"
                                     data-id="__react-email-column"
-                                    style="width:45%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:45%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:12px;padding-right:0px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -2236,7 +2236,7 @@ exports[`template image-gallery > renders default-params HTML that matches its s
                                 <tr style="width:100%">
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:33.34%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:33.34%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:16px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -2260,7 +2260,7 @@ exports[`template image-gallery > renders default-params HTML that matches its s
                                   </td>
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:33.33%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:33.33%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:8px;padding-right:8px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -2284,7 +2284,7 @@ exports[`template image-gallery > renders default-params HTML that matches its s
                                   </td>
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:33.33%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:33.33%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:16px;padding-right:0px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -2403,7 +2403,7 @@ exports[`template image-mosaic > renders default-params HTML that matches its sn
                                 <tr style="width:100%">
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:60%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:60%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:12px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -2427,7 +2427,7 @@ exports[`template image-mosaic > renders default-params HTML that matches its sn
                                   </td>
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:40%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:40%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:12px;padding-right:0px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -2902,7 +2902,7 @@ exports[`template product > renders default-params HTML that matches its snapsho
                                   <td
                                     class="flock-stack flock-stack-gap"
                                     data-id="__react-email-column"
-                                    style="width:45%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:45%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:12px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -2927,7 +2927,7 @@ exports[`template product > renders default-params HTML that matches its snapsho
                                   <td
                                     class="flock-stack"
                                     data-id="__react-email-column"
-                                    style="width:55%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:55%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:12px;padding-right:0px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -3173,7 +3173,7 @@ exports[`template stats > renders default-params HTML that matches its snapshot 
                                 <tr style="width:100%">
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:33.34%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:33.34%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:16px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -3201,7 +3201,7 @@ exports[`template stats > renders default-params HTML that matches its snapshot 
                                   </td>
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:33.33%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:33.33%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:8px;padding-right:8px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -3229,7 +3229,7 @@ exports[`template stats > renders default-params HTML that matches its snapshot 
                                   </td>
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:33.33%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:33.33%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:16px;padding-right:0px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -3423,7 +3423,7 @@ exports[`template testimonial-columns > renders default-params HTML that matches
                                 <tr style="width:100%">
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:50%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:50%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:12px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -3455,7 +3455,7 @@ exports[`template testimonial-columns > renders default-params HTML that matches
                                   </td>
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:50%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:50%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:12px;padding-right:0px">
                                     <table
                                       align="center"
                                       width="100%"

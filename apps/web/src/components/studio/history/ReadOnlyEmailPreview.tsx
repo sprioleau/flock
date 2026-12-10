@@ -10,6 +10,7 @@ import {
   inflate,
   LinkBlockView,
   resolveBlockStyles,
+  resolveColumnStylesInRow,
   resolveRootBlockStyles,
   RowBlockView,
   SectionBlockView,
@@ -81,10 +82,26 @@ function useFitZoom(): { containerRef: React.RefObject<HTMLDivElement | null>; z
   Exported for the canvas's section hover preview, which renders one
   section inline through the same non-interactive path.
 */
-export function ReadOnlyNode({ node, globals }: { node: EmailTreeNode; globals: GlobalStyles | undefined }) {
+export function ReadOnlyNode({
+  node,
+  globals,
+  parentRow,
+}: {
+  node: EmailTreeNode;
+  globals: GlobalStyles | undefined;
+  /*
+    For a column: the row it sits in, which decides its gutter.
+  */
+  parentRow?: EmailTreeNode;
+}) {
   const { block } = node;
   const children = node.children.map((child) => (
-    <ReadOnlyNode key={child.block.id} node={child} globals={globals} />
+    <ReadOnlyNode
+      key={child.block.id}
+      node={child}
+      globals={globals}
+      parentRow={block.type === "row" ? node : undefined}
+    />
   ));
 
   switch (block.type) {
@@ -102,7 +119,14 @@ export function ReadOnlyNode({ node, globals }: { node: EmailTreeNode; globals: 
       );
     case "column":
       return (
-        <ColumnBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)}>
+        <ColumnBlockView
+          block={block}
+          resolvedStyles={
+            parentRow === undefined
+              ? resolveBlockStyles(globals, block)
+              : resolveColumnStylesInRow({ globals, row: parentRow, column: block })
+          }
+        >
           {children}
         </ColumnBlockView>
       );

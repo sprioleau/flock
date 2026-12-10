@@ -988,3 +988,70 @@ describe("neighbouring band sections", () => {
     expect(alone).not.toContain(FLUSH_BAND_CONTAINER);
   });
 });
+
+describe("the gutter between side-by-side columns", () => {
+  /*
+    The opening tag of the rendered cell for one column, found by the id the
+    analysis render stamps on it.
+  */
+  function columnCell(html: string, columnId: string): string {
+    const cell = new RegExp(`<td[^>]*data-flock-block-id="${columnId}"[^>]*>`).exec(html)?.[0];
+    if (cell === undefined) throw new Error(`no rendered cell for ${columnId}`);
+    return cell;
+  }
+
+  function columnCellStyle(html: string, columnId: string): string {
+    return /style="([^"]*)"/.exec(columnCell(html, columnId))?.[1] ?? "";
+  }
+
+  async function renderSplit(templateId: string, globals: GlobalStyles = CLASSIC_LIGHT) {
+    const doc = withGlobals(scaffoldIntoEmptyDocument(getSectionTemplate(templateId)!), globals);
+    const row = Object.values(doc).find((block) => block.type === "row")!;
+    const [first, second] = row.childrenIds.map((columnId) => {
+      const kinds = doc[columnId]!.childrenIds.map((childId) => doc[childId]!.type);
+      return { id: columnId, isImage: kinds.includes("image") };
+    });
+    const html = await renderToHTML(doc, { isBlockAnnotated: true });
+    return { html, first: first!, second: second! };
+  }
+
+  /*
+    Text on the left of the picture (hero-split) and on the right of it
+    (product): either way the copy stops half the theme's base spacing short
+    of the shared edge and the picture starts half of it in, so the two sit a
+    full base spacing (24px by default) apart, and neither column is inset
+    from the section's own edges.
+  */
+  it.each([
+    ["hero-split", false],
+    ["product", true],
+  ])("%s leaves a base-spacing gutter between the copy and the picture", async (templateId, isImageFirst) => {
+    const { html, first, second } = await renderSplit(templateId);
+    expect(first.isImage).toBe(isImageFirst);
+    expect(second.isImage).toBe(!isImageFirst);
+    const firstStyle = columnCellStyle(html, first.id);
+    const secondStyle = columnCellStyle(html, second.id);
+    expect(firstStyle).toContain("padding-left:0px");
+    expect(firstStyle).toContain("padding-right:12px");
+    expect(secondStyle).toContain("padding-left:12px");
+    expect(secondStyle).toContain("padding-right:0px");
+  });
+
+  it("follows the theme's base spacing", async () => {
+    const { html, first, second } = await renderSplit("hero-split", { ...CLASSIC_LIGHT, baseSpacing: 40 });
+    expect(columnCellStyle(html, first.id)).toContain("padding-right:20px");
+    expect(columnCellStyle(html, second.id)).toContain("padding-left:20px");
+  });
+
+  /*
+    On a phone the split stacks: the gutter must not survive as a side inset
+    on the full-width parts, only as the gap between them.
+  */
+  it("turns into vertical space, not a side inset, when the split stacks on a phone", async () => {
+    const { html, first, second } = await renderSplit("hero-split");
+    expect(columnCell(html, first.id)).toContain('class="flock-stack flock-stack-gap"');
+    expect(columnCell(html, second.id)).toContain('class="flock-stack"');
+    expect(html).toMatch(/\.flock-stack\{[^}]*padding-left:0!important;padding-right:0!important/);
+    expect(html).toContain(".flock-stack-gap{margin-bottom:24px!important}");
+  });
+});

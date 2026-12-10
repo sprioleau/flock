@@ -96,13 +96,23 @@ export type MobileColumnRole = "gutter" | "gap" | "last";
 /*
   Spacers alone do not make a gutter: a column can paint a photo (or a color)
   behind a spacer that only gives it height — that is a picture, and it stays.
+  The desktop gutter (see resolveColumnStylesInRow in ./styles) skips these
+  too: a row that already spaces its columns with one needs no second gap.
 */
-function isGutterColumn(column: EmailTreeNode): boolean {
+export function isGutterColumn(column: EmailTreeNode): boolean {
   const { block } = column;
   const isPainted =
     block.type === "column" &&
     (block.properties.backgroundImageUrl !== undefined || block.properties.backgroundColor !== undefined);
-  return !isPainted && column.children.every((child) => child.block.type === "spacer");
+  /*
+    An empty column is a drop zone waiting for content (only the canvas sees
+    one; export strips it), not a gutter.
+  */
+  return (
+    !isPainted &&
+    column.children.length > 0 &&
+    column.children.every((child) => child.block.type === "spacer")
+  );
 }
 
 export function mobileColumnRoles(row: EmailTreeNode): Map<string, MobileColumnRole> {
@@ -211,8 +221,8 @@ function hasStackingRow(node: EmailTreeNode): boolean {
   a phone rule — in which case the head stays exactly as it was.
 
   A stacked column drops its own horizontal padding (a desktop gutter between
-  columns is meaningless once they sit one above the other) and fills the
-  width. Gutter columns are hidden and a fixed gap
+  columns is meaningless once they sit one above the other, and would only
+  inset each stacked part from the section's edges) and fills the width. Gutter columns are hidden and a fixed gap
   separates the stacked content columns instead.
 */
 export function buildMobileStyles(root: EmailTreeNode): string | undefined {

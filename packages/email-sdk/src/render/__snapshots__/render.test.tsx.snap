@@ -275,7 +275,7 @@ exports[`golden fixtures (plan §1.4: globals-only, overrides-only, mixed) > blo
                                           </td>
                                           <td
                                             data-id="__react-email-column"
-                                            style="width:35%;vertical-align:bottom;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                            style="width:35%;vertical-align:bottom;padding-top:0px;padding-bottom:0px;padding-left:12px;padding-right:0px">
                                             <table
                                               align="center"
                                               width="100%"
@@ -566,7 +566,7 @@ exports[`golden fixtures (plan §1.4: globals-only, overrides-only, mixed) > glo
                                 <tr style="width:100%">
                                   <td
                                     data-id="__react-email-column"
-                                    style="vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:16px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -590,7 +590,7 @@ exports[`golden fixtures (plan §1.4: globals-only, overrides-only, mixed) > glo
                                   </td>
                                   <td
                                     data-id="__react-email-column"
-                                    style="vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:16px;padding-right:0px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -878,7 +878,7 @@ exports[`golden fixtures (plan §1.4: globals-only, overrides-only, mixed) > mix
                                 <tr style="width:100%">
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:55%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:55%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:12px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -902,7 +902,7 @@ exports[`golden fixtures (plan §1.4: globals-only, overrides-only, mixed) > mix
                                   </td>
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:45%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:45%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:12px;padding-right:0px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -1112,7 +1112,7 @@ exports[`golden fixtures (plan §1.4: globals-only, overrides-only, mixed) > sam
                                 <tr style="width:100%">
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:60%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:60%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:12px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -1137,7 +1137,7 @@ exports[`golden fixtures (plan §1.4: globals-only, overrides-only, mixed) > sam
                                   </td>
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:40%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                    style="width:40%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:12px;padding-right:0px">
                                     <table
                                       align="center"
                                       width="100%"
