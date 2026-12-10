@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { RenameSavedCheck } from "./RenameSavedCheck";
 import { useOptimisticRename } from "./use-optimistic-rename";
@@ -35,6 +35,13 @@ export function InlineRename({
   const { displayName, status, commit } = useOptimisticRename({ name, rename });
   const [draft, setDraft] = useState<string | null>(null);
   const isEditing = draft !== null;
+  /*
+    On a canvas the click that opens the field can also select the node it
+    sits in, which pulls focus back to the node a moment later. A blur that
+    soon after opening puts focus back in the field instead of saving.
+  */
+  const openedAtRef = useRef(0);
+  const isCancelledRef = useRef(false);
 
   return (
     <div className={cn("flex min-w-0 items-center gap-1.5", className)}>
@@ -52,8 +59,16 @@ export function InlineRename({
           )}
           onFocus={(event) => event.target.select()}
           onChange={(event) => setDraft(event.target.value)}
-          onBlur={() => {
-            commit(draft);
+          onBlur={(event) => {
+            if (!isCancelledRef.current && performance.now() - openedAtRef.current < 250) {
+              const input = event.currentTarget;
+              requestAnimationFrame(() => input.focus());
+              return;
+            }
+            if (!isCancelledRef.current) {
+              commit(draft);
+            }
+            isCancelledRef.current = false;
             setDraft(null);
           }}
           onKeyDown={(event) => {
@@ -61,7 +76,8 @@ export function InlineRename({
             if (event.key === "Enter") {
               event.currentTarget.blur();
             } else if (event.key === "Escape") {
-              setDraft(null);
+              isCancelledRef.current = true;
+              event.currentTarget.blur();
             }
           }}
         />
@@ -74,7 +90,14 @@ export function InlineRename({
             "nodrag h-7 min-w-0 truncate rounded-md border border-transparent px-1.5 text-left text-sm font-medium outline-none hover:border-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
             labelClassName,
           )}
-          onClick={() => setDraft(displayName)}
+          onPointerDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation();
+            openedAtRef.current = performance.now();
+            isCancelledRef.current = false;
+            setDraft(displayName);
+          }}
         >
           {displayName}
         </button>
