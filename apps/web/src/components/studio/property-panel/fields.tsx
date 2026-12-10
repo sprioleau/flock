@@ -6,6 +6,7 @@ import { AlignCenter, AlignLeft, AlignRight, RotateCcw, X } from "lucide-react";
 import type { ImageShape, TextAlign } from "@flock/email-sdk";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { clampNumber as clampNumberValue, NumberInput } from "@/components/ui/number-input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -124,22 +125,29 @@ export interface NumberFieldProps {
   min?: number;
   max?: number;
   step?: number;
+  /*
+    Suffix shown inside the field (e.g. "px") when the label carries no unit.
+  */
+  unit?: string;
   placeholder?: string;
+  /*
+    Where an empty field starts stepping from. Defaults to the placeholder
+    when it is a number (the inherited value the field shows).
+  */
+  fallbackValue?: number;
   helpText?: string;
   onCommit: (value: number | undefined) => void;
 }
 
 function clampNumber({ value, min, max }: { value: number; min?: number; max?: number }): number {
-  let result = value;
-  if (min !== undefined && result < min) {
-    result = min;
-  }
-  if (max !== undefined && result > max) {
-    result = max;
-  }
-  return result;
+  return clampNumberValue(value, { min, max });
 }
 
+/*
+  The numeric field every design property uses: the shared NumberInput
+  (steppers, arrow keys, clamping) inside the panel's label shell. Typing
+  commits live, like every other panel field; blur ends the gesture.
+*/
 export function NumberField({
   label,
   value,
@@ -147,45 +155,34 @@ export function NumberField({
   min,
   max,
   step,
+  unit,
   placeholder,
+  fallbackValue,
   helpText,
   onCommit,
 }: NumberFieldProps) {
   const inputId = useId();
   const endCoalescing = useEndCoalescing();
-  const { draft, setDraft, handleFocus, handleBlur } = useLiveDraft<string>({
-    value: value === undefined ? "" : String(value),
-    onCommit: (next) => {
-      const trimmed = next.trim();
-      if (trimmed === "") {
-        if (isClearable) {
-          onCommit(undefined);
-        }
-        return;
-      }
-      const parsed = Number(trimmed);
-      if (Number.isNaN(parsed)) {
-        return;
-      }
-      onCommit(clampNumber({ value: parsed, min, max }));
-    },
-    onGestureEnd: endCoalescing,
-  });
+  const placeholderNumber =
+    placeholder !== undefined && placeholder.trim() !== "" && Number.isFinite(Number(placeholder))
+      ? Number(placeholder)
+      : undefined;
 
   return (
     <FieldShell inputId={inputId} label={label} helpText={helpText}>
-      <Input
+      <NumberInput
         id={inputId}
-        type="number"
-        inputMode="decimal"
-        value={draft}
+        value={value}
+        isClearable={isClearable}
         min={min}
         max={max}
         step={step}
+        unit={unit}
         placeholder={placeholder}
-        onChange={(event) => setDraft(event.target.value)}
-        onFocus={handleFocus}
-        onBlur={handleBlur}
+        fallbackValue={fallbackValue ?? placeholderNumber}
+        stepperLabel={label.toLowerCase()}
+        onValueChange={onCommit}
+        onGestureEnd={endCoalescing}
       />
     </FieldShell>
   );
@@ -569,8 +566,26 @@ export interface DropdownFieldProps {
   label: string;
   value: string | undefined;
   options: ReadonlyArray<DropdownFieldOption>;
+  /*
+    True when each option's value is a CSS font stack: the option then
+    previews itself in that font. Off for every other list: a value like
+    "solid" set as font-family names no installed font, so the browser fell
+    back to its default serif (the "serif border styles" bug).
+  */
+  isFontPreview?: boolean;
   helpText?: string;
   onCommit: (value: string) => void;
+}
+
+/*
+  An option's own style: font lists preview each stack in its font; every
+  other list keeps the UI font (see DropdownFieldProps.isFontPreview).
+*/
+export function getDropdownOptionStyle(
+  option: DropdownFieldOption,
+  isFontPreview: boolean,
+): React.CSSProperties | undefined {
+  return isFontPreview ? { fontFamily: option.value } : undefined;
 }
 
 /*
@@ -579,7 +594,7 @@ export interface DropdownFieldProps {
   stacks). A current value that matches no option renders as a disabled
   "Custom" entry so the control always reflects the underlying doc.
 */
-export function DropdownField({ label, value, options, helpText, onCommit }: DropdownFieldProps) {
+export function DropdownField({ label, value, options, isFontPreview = false, helpText, onCommit }: DropdownFieldProps) {
   const inputId = useId();
   const isKnownValue = value === undefined || options.some((option) => option.value === value);
 
@@ -605,7 +620,11 @@ export function DropdownField({ label, value, options, helpText, onCommit }: Dro
             </SelectItem>
           )}
           {options.map((option) => (
-            <SelectItem key={option.value} value={option.value} style={{ fontFamily: option.value }}>
+            <SelectItem
+              key={option.value}
+              value={option.value}
+              style={getDropdownOptionStyle(option, isFontPreview)}
+            >
               {option.label}
             </SelectItem>
           ))}

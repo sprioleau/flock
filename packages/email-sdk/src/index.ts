@@ -546,7 +546,12 @@ export {
   The renderer's fixed heading sizes by level: the size a heading run has when
   it carries no textStyle fontSize mark.
 */
-export { HEADING_FONT_SIZES } from "./render/blocks/shared";
+export {
+  HEADING_FONT_SIZES,
+  PARAGRAPH_FONT_SIZE_PX,
+  PARAGRAPH_LINE_HEIGHT_PX,
+  SIZED_RUN_LINE_HEIGHT,
+} from "./render/blocks/shared";
 export { buildColumns, computeEqualColumnWidths } from "./sections/build-columns";
 export type { BuildColumnsInput, BuildColumnsResult, ColumnSpec } from "./sections/build-columns";
 

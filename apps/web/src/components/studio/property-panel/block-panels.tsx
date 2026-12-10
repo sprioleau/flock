@@ -39,6 +39,7 @@ import { EMAIL_SAFE_FONT_OPTIONS } from "../text-editor/email-safe-fonts";
 import { BrandLogoPromptRow } from "./BrandLogoPromptRow";
 import { BrandSocialFillRow } from "./BrandSocialFillRow";
 import { GenerateImageField } from "./GenerateImageField";
+import { FontSizeField } from "./FontSizeField";
 import { HeadingFitField } from "./HeadingFitField";
 import { ImageSourceField } from "./ImageSourceField";
 import { ImageFillRowField } from "./ImageFillRowField";
@@ -187,6 +188,7 @@ export function ButtonPanel({ block }: { block: ButtonBlock }) {
         label="Font"
         value={resolved.fontFamily}
         options={EMAIL_SAFE_FONT_OPTIONS}
+        isFontPreview
         helpText={helpFor("fontFamily")}
         onCommit={(value) => commit({ fontFamily: value })}
       />
@@ -676,13 +678,16 @@ export function TextPanel({ block }: { block: TextBlock }) {
         onCommit={(value) => commit({ textAlign: value })}
       />
       {/*
-        Typography group: block-level, so it sets every heading and
-        paragraph in the block. Empty fields fall back to the renderer
-        defaults.
+        Typography group. Letter spacing, line height and letter case are
+        block-level, so they set every heading and paragraph in the block;
+        empty fields fall back to the renderer defaults. Font size is a
+        span mark: the selected text while editing, else the whole block
+        (see text-font-size.ts).
       */}
       <div className="space-y-2">
         <PanelSectionHeading as="p">Typography</PanelSectionHeading>
         <div className="grid grid-cols-2 gap-2">
+          <FontSizeField block={block} />
           <NumberField
             label="Letter spacing"
             value={properties.letterSpacing}
@@ -690,6 +695,7 @@ export function TextPanel({ block }: { block: TextBlock }) {
             min={TEXT_LETTER_SPACING_RANGE.min}
             max={TEXT_LETTER_SPACING_RANGE.max}
             step={0.5}
+            unit="px"
             placeholder="0"
             helpText={helpFor("letterSpacing")}
             onCommit={(value) => commit({ letterSpacing: value })}
@@ -781,6 +787,7 @@ export function LinkPanel({ block }: { block: LinkBlock }) {
         label="Font"
         value={resolved.fontFamily}
         options={EMAIL_SAFE_FONT_OPTIONS}
+        isFontPreview
         helpText={helpFor("fontFamily")}
         onCommit={(value) => commit({ fontFamily: value })}
       />

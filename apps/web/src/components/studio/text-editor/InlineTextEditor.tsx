@@ -15,6 +15,7 @@ import { EditorProvider } from "@tiptap/react";
 import { useConvex, useMutation } from "convex/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  SIZED_RUN_LINE_HEIGHT,
   TextBlockView,
   textDocSchema,
   type ResolvedTextNodeStyles,
@@ -25,6 +26,11 @@ import {
 import { api } from "@convex/_generated/api";
 import { useEditorStore, useEditorStoreApi } from "@/lib/editor-store";
 import { useBroadcastPresence, usePresenceRoster } from "@/lib/presence";
+import {
+  clearActiveTextEditor,
+  getIsInTextEditorCompanion,
+  setActiveTextEditor,
+} from "./active-text-editor";
 import { createAgentPulseExtension } from "./agent-pulse-extension";
 import { AlignmentControls } from "./alignment-controls";
 import { getBlockSyncDocState } from "./block-sync-doc-state";
@@ -327,7 +333,11 @@ function SyncedTextEditor({
       if (wrapper === null || !(event.target instanceof Node)) {
         return;
       }
-      if (!wrapper.contains(event.target) && !getIsInInlineToolbarLayer(event.target)) {
+      if (
+        !wrapper.contains(event.target) &&
+        !getIsInInlineToolbarLayer(event.target) &&
+        !getIsInTextEditorCompanion(event.target)
+      ) {
         commitSession();
         stopTextEditing();
       }
@@ -350,6 +360,20 @@ function SyncedTextEditor({
     hasCommittedRef.current = false;
     return () => commitSession();
   }, [commitSession]);
+
+  /*
+    The panel's font size field styles this editor's selection while it is
+    open (active-text-editor.ts); unregister when the editor goes away.
+  */
+  useEffect(
+    () => () => {
+      const editor = editorRef.current;
+      if (editor !== null) {
+        clearActiveTextEditor(editor);
+      }
+    },
+    [],
+  );
 
   /*
     WRITE PATH (presence): selection broadcast on Tiptap focus/selection
@@ -472,6 +496,7 @@ function SyncedTextEditor({
         immediatelyRender={false}
         onCreate={({ editor }) => {
           editorRef.current = editor;
+          setActiveTextEditor({ blockId, editor });
           latestJsonRef.current = editor.getJSON();
           if (initialTextRef.current === null) {
             /*
@@ -605,8 +630,23 @@ function buildCongruenceCss(resolvedStyles: ResolvedTextStyles): string {
   color: ${linkTextColor};
   text-decoration: underline;
 }`,
+    sizedRunRule(resolvedStyles.typography),
     typographyRule(resolvedStyles.typography),
   ].join("\n");
+}
+
+/*
+  Mirrors TextBlockView: with no block line height, a paragraph run sized
+  above the paragraph's 24px line gets a 1.2 line height of its own, so the
+  line grows to hold it instead of overlapping the line above.
+*/
+function sizedRunRule({ lineHeight }: ResolvedTextStyles["typography"]): string {
+  if (lineHeight !== undefined) {
+    return "";
+  }
+  return `[data-inline-text-editor] .ProseMirror p span[style*="font-size"] {
+  line-height: ${SIZED_RUN_LINE_HEIGHT};
+}`;
 }
 
 /*
