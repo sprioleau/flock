@@ -17,6 +17,10 @@ import { CommentsModeOverlay } from "./comments/CommentsModeOverlay";
 import { PersonaCursorOverlay } from "./presence/PersonaCursorOverlay";
 import { PointerPresenceOverlay } from "./presence/PointerPresenceOverlay";
 import { SectionHoverPreviewGhost } from "./section-preview/SectionHoverPreviewGhost";
+import {
+  CANVAS_HEADROOM_BOTTOM_CSS,
+  CANVAS_HEADROOM_TOP_CSS,
+} from "@/lib/email-preview/canvas-headroom";
 
 /*
   The editing canvas: the store's document inflated and rendered through the
@@ -151,12 +155,12 @@ export function EditorCanvas() {
               less than the old 48px band; getSelectionChromePlacement flips
               the tag below the block if even this is not enough.
             */
-            paddingTop: "calc(34px / var(--canvas-zoom, 1))",
+            paddingTop: CANVAS_HEADROOM_TOP_CSS,
             /*
               Footroom for the action toolbar, which sits below the selected
               block, so the last block's toolbar is not clipped.
             */
-            paddingBottom: "max(40px, calc(48px / var(--canvas-zoom, 1)))",
+            paddingBottom: CANVAS_HEADROOM_BOTTOM_CSS,
             /*
               Section outlines clip to the email content width, not the
               full-bleed band (block-level-accent).
