@@ -8,6 +8,7 @@ import {
   resolveEdgeOrigin,
 } from "./graph";
 import {
+  COMPOSE_LOGO_PORT_ID,
   FLOW_RUN_CREDIT_COST,
   isRunnableKind,
   MAX_RUNS_PER_NODE,
@@ -219,6 +220,11 @@ export function estimatePlanCost({ graph, plan }: { graph: FlowGraph; plan: stri
 export type FlowRunInput = {
   texts: string[];
   imageUrls: string[];
+  /*
+    Images wired into a Compose node's Logo input, kept apart from the
+    picture the logo goes on.
+  */
+  logoUrls?: string[];
   hasBrand: boolean;
   /*
     A Prompt node's instruction with this run's variable values filled in.
@@ -235,16 +241,25 @@ export type FlowNodeRuns =
   | { isReady: true; runs: FlowRunInput[] }
   | { isReady: false; reason: "missing_input" | "nothing_selected" | "over_limit"; message: string; missingNodeIds: string[] };
 
-type Contribution = { texts: string[]; imageUrls: string[]; hasBrand: boolean; instruction?: string; labels: string[] };
+type Contribution = {
+  texts: string[];
+  imageUrls: string[];
+  logoUrls: string[];
+  hasBrand: boolean;
+  instruction?: string;
+  labels: string[];
+};
 
 function emptyContribution(): Contribution {
-  return { texts: [], imageUrls: [], hasBrand: false, labels: [] };
+  return { texts: [], imageUrls: [], logoUrls: [], hasBrand: false, labels: [] };
 }
 
 function itemContribution({ edge, items }: { edge: FlowEdge; items: FlowItem[] }): Contribution {
   const contribution = emptyContribution();
   if (edge.portType === "text") {
     contribution.texts = items.map((item) => item.value);
+  } else if (edge.portType === "image" && edge.targetHandle === COMPOSE_LOGO_PORT_ID) {
+    contribution.logoUrls = items.map((item) => item.value);
   } else if (edge.portType === "image") {
     contribution.imageUrls = items.map((item) => item.value);
   } else {
@@ -257,6 +272,7 @@ function merge(left: Contribution, right: Contribution): Contribution {
   return {
     texts: [...left.texts, ...right.texts],
     imageUrls: [...left.imageUrls, ...right.imageUrls],
+    logoUrls: [...left.logoUrls, ...right.logoUrls],
     hasBrand: left.hasBrand || right.hasBrand,
     ...(right.instruction !== undefined
       ? { instruction: right.instruction }
@@ -359,6 +375,7 @@ export function resolveNodeRuns({ graph, nodeId }: { graph: FlowGraph; nodeId: s
     runs: combinations.map((combination) => ({
       texts: combination.texts,
       imageUrls: combination.imageUrls,
+      ...(combination.logoUrls.length === 0 ? {} : { logoUrls: combination.logoUrls }),
       hasBrand: combination.hasBrand,
       instruction: combination.instruction ?? (node.kind === "prompt" ? node.data.instruction : ""),
       labels: combination.labels,

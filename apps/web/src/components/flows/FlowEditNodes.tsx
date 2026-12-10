@@ -4,6 +4,8 @@ import { NodeResizeControl, type NodeProps } from "@xyflow/react";
 import { Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import {
+  COMPOSE_LOGO_OFFSET,
+  COMPOSE_LOGO_SIZE,
   getNodeOutputItems,
   getRouterPortType,
   isRunnableNode,
@@ -18,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import { InlineRename } from "@/components/rename/InlineRename";
 import { cn } from "@/lib/utils";
@@ -60,7 +63,7 @@ function OptionField<Value extends string>({
         <SelectTrigger size="sm" className="w-40" aria-label={ariaLabel}>
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent alignItemWithTrigger={false}>
           {options.map((option) => (
             <SelectItem key={option.value} value={option.value}>
               {option.label}
@@ -128,6 +131,54 @@ const TEXT_COLOR_LABELS: Record<(typeof TEXT_COLORS)[number], string> = {
   brand: "Brand color",
 };
 
+/*
+  A labelled slider that shows its value while dragging and saves once on
+  release, so a drag is one change rather than dozens.
+*/
+function SliderField({
+  label,
+  value,
+  min,
+  max,
+  unit,
+  onCommit,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  unit: string;
+  onCommit: (value: number) => void;
+}) {
+  const [dragValue, setDragValue] = useState<number | null>(null);
+  const shown = dragValue ?? value;
+  return (
+    <div className="nodrag flex items-center justify-between gap-3 text-xs text-muted-foreground">
+      <span className="w-16 shrink-0">{label}</span>
+      <Slider
+        className="flex-1"
+        aria-label={label}
+        min={min}
+        max={max}
+        step={1}
+        value={shown}
+        onValueChange={(next) => setDragValue(Array.isArray(next) ? (next[0] ?? value) : next)}
+        onValueCommitted={(next) => {
+          setDragValue(null);
+          const committed = Array.isArray(next) ? (next[0] ?? value) : next;
+          if (committed !== value) {
+            onCommit(committed);
+          }
+        }}
+      />
+      <span className="w-9 shrink-0 text-right tabular-nums text-foreground">
+        {shown}
+        {unit}
+      </span>
+    </div>
+  );
+}
+
 export function ComposeSettings({ node }: { node: FlowNode }) {
   const { updateNodeData } = useFlowEditor();
   if (node.kind !== "compose") {
@@ -142,6 +193,34 @@ export function ComposeSettings({ node }: { node: FlowNode }) {
         options={LOGO_CORNERS.map((corner) => ({ value: corner, label: CORNER_LABELS[corner] }))}
         onChange={(logoCorner) => void updateNodeData({ nodeId: node.id, patch: { logoCorner } })}
       />
+      {(node.data.logoCorner ?? "top-left") !== "none" && (
+        <>
+          <SliderField
+            label="Logo size"
+            unit="%"
+            min={COMPOSE_LOGO_SIZE.min}
+            max={COMPOSE_LOGO_SIZE.max}
+            value={node.data.logoSize ?? COMPOSE_LOGO_SIZE.default}
+            onCommit={(logoSize) => void updateNodeData({ nodeId: node.id, patch: { logoSize } })}
+          />
+          <SliderField
+            label="Inset X"
+            unit="%"
+            min={COMPOSE_LOGO_OFFSET.min}
+            max={COMPOSE_LOGO_OFFSET.max}
+            value={node.data.logoOffsetX ?? COMPOSE_LOGO_OFFSET.default}
+            onCommit={(logoOffsetX) => void updateNodeData({ nodeId: node.id, patch: { logoOffsetX } })}
+          />
+          <SliderField
+            label="Inset Y"
+            unit="%"
+            min={COMPOSE_LOGO_OFFSET.min}
+            max={COMPOSE_LOGO_OFFSET.max}
+            value={node.data.logoOffsetY ?? COMPOSE_LOGO_OFFSET.default}
+            onCommit={(logoOffsetY) => void updateNodeData({ nodeId: node.id, patch: { logoOffsetY } })}
+          />
+        </>
+      )}
       <OptionField
         label="Text"
         ariaLabel="Text position"

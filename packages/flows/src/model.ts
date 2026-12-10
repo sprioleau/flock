@@ -74,6 +74,12 @@ export type FlowNodeSpec = {
 */
 export const OUTPUT_PORT_ID = "items";
 
+/*
+  Compose's own Logo input. An image wired here is the logo; without one
+  the wired Brand's logo is used.
+*/
+export const COMPOSE_LOGO_PORT_ID = "logo";
+
 export const ADAPTIVE_PORT_KINDS: readonly FlowNodeKind[] = ["output"];
 
 /*
@@ -177,11 +183,12 @@ export const FLOW_NODE_SPECS: Record<FlowNodeKind, FlowNodeSpec> = {
     kind: "compose",
     label: "Compose",
     group: "edit",
-    description: "Puts your logo in a corner and one line of text on an image. Free.",
+    description: "Places a logo and a line of text on an image. No model, free.",
     inputs: [
       { id: "image", type: "image", label: "Image", isMulti: false },
+      { id: COMPOSE_LOGO_PORT_ID, type: "image", label: "Logo", isMulti: false },
       { id: "brand", type: "brand", label: "Brand", isMulti: false },
-      { id: "text", type: "text", label: "Text", isMulti: false },
+      { id: "text", type: "text", label: "Headline", isMulti: false },
     ],
     outputs: [{ id: "image", type: "image", label: "Image", isMulti: true }],
   },
@@ -332,8 +339,18 @@ export const LOGO_CORNERS = ["top-left", "top-right", "bottom-left", "bottom-rig
 export const TEXT_POSITIONS = ["top", "center", "bottom"] as const;
 export const TEXT_COLORS = ["white", "black", "brand"] as const;
 
+/*
+  Logo size is a percent of the image's width; offsets are percents of the
+  shorter side, measured in from the chosen corner.
+*/
+export const COMPOSE_LOGO_SIZE = { min: 5, max: 60, default: 20 } as const;
+export const COMPOSE_LOGO_OFFSET = { min: 0, max: 45, default: 6 } as const;
+
 export const composeNodeDataSchema = z.object({
   logoCorner: z.enum(LOGO_CORNERS).optional(),
+  logoSize: z.number().min(COMPOSE_LOGO_SIZE.min).max(COMPOSE_LOGO_SIZE.max).optional(),
+  logoOffsetX: z.number().min(COMPOSE_LOGO_OFFSET.min).max(COMPOSE_LOGO_OFFSET.max).optional(),
+  logoOffsetY: z.number().min(COMPOSE_LOGO_OFFSET.min).max(COMPOSE_LOGO_OFFSET.max).optional(),
   textPosition: z.enum(TEXT_POSITIONS).optional(),
   textColor: z.enum(TEXT_COLORS).optional(),
   wires: wireSettingsSchema.optional(),

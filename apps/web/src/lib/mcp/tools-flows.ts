@@ -150,7 +150,7 @@ function describeSettings({ graph, node }: { graph: FlowGraph; node: FlowNode })
       return [`preset ${node.data.preset ?? "hero"}, keeps the ${node.data.focus ?? "center"}`];
     case "compose":
       return [
-        `logo ${node.data.logoCorner ?? "top-left"}, text ${node.data.textPosition ?? "bottom"} in ${node.data.textColor ?? "white"}`,
+        `logo ${node.data.logoCorner ?? "top-left"}${node.data.logoSize === undefined ? "" : ` at ${node.data.logoSize}% wide`}, text ${node.data.textPosition ?? "bottom"} in ${node.data.textColor ?? "white"}`,
       ];
     case "output":
       return node.data.name === undefined ? [] : [`name: "${node.data.name}"`];
@@ -820,7 +820,7 @@ const NODE_GUIDE = [
   "image { source: { kind: \"url\", url } } (free);",
   `generate { variations? 1-4 } (makes an image, ${FLOW_RUN_CREDIT_COST.generate} credits per image; inputs text (the prompt, one wire), image (references) and brand);`,
   "brand {} (the active brand kit); resize { preset: hero|banner|square|tall, focus: center|top|bottom|left|right } (free);",
-  "compose { logoCorner, textPosition: top|center|bottom, textColor: white|black|brand } (free; inputs image, brand and text);",
+  "compose { logoCorner, logoSize: 5-60 (% of width), logoOffsetX and logoOffsetY: 0-45 (% of the shorter side, in from the corner), textPosition: top|center|bottom, textColor: white|black|brand } (free; inputs image, logo (an image used as the logo, else the brand's logo), brand and text);",
   "router {} (tidies wiring: each input row in-1, in-2 and so on takes one wire of any type and sends exactly the same items out on out-1, out-2 and so on; get_flow lists its rows and next free input);",
   "output { name? } (a named result; its input port is items); note { text }; group { label, memberIds? } (a frame that holds the listed nodes and moves them together; make one with groupNodes, change it with setGroup, remove it with ungroup).",
   "Ports: other output and input ports are named by type (text, image or brand).",

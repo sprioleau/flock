@@ -12,6 +12,14 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.14.0 (2026-12-10)
+
+Compose takes a logo image and places it precisely. Every 1.13 call still works.
+
+- Compose has a new `logo` image input. An image wired there is the logo; without one the wired Brand's logo is used as before.
+- Compose data takes optional `logoSize` (5 to 60, percent of the image's width) and `logoOffsetX` and `logoOffsetY` (0 to 45, percent of the shorter side, in from the chosen corner).
+- Compose's text input is labelled Headline.
+
 ## 1.13.0 (2026-12-10)
 
 Image blocks get more shapes, quarter turns and per-corner control. New optional inputs only; existing shapes render exactly as before.

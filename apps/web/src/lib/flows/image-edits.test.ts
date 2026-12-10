@@ -38,6 +38,34 @@ describe("placeLogo", () => {
     expect(place.left + place.width).toBe(1200 - 36);
     expect(place.top + place.height).toBe(600 - 36);
   });
+
+  it("sizes the logo to a percent of the width, enlarging a small one, and insets it by the offsets", () => {
+    const place = placeLogo({
+      canvas: { width: 1000, height: 800 },
+      logo: { width: 100, height: 50 },
+      corner: "top-right",
+      size: 40,
+      offsetX: 10,
+      offsetY: 0,
+    });
+    expect(place.width).toBe(400);
+    expect(place.height).toBe(200);
+    expect(place.left).toBe(1000 - 80 - 400);
+    expect(place.top).toBe(0);
+  });
+
+  it("never lets the logo leave the image", () => {
+    const place = placeLogo({
+      canvas: { width: 400, height: 400 },
+      logo: { width: 100, height: 100 },
+      corner: "bottom-left",
+      size: 60,
+      offsetX: 45,
+      offsetY: 45,
+    });
+    expect(place.left + place.width).toBeLessThanOrEqual(400);
+    expect(place.top).toBeGreaterThanOrEqual(0);
+  });
 });
 
 describe("resolveTextColor", () => {

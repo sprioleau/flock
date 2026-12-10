@@ -3,7 +3,7 @@ import { dispatchFlowAction } from "./actions";
 import { getNodeOutputItems } from "./graph";
 import type { FlowGraph } from "./model";
 import { describeRunCost, estimateItemCount, estimatePlanCost, resolveNodeRuns } from "./runs";
-import { edge, generateNode, imageNode, promptNode, routerNode, textNode } from "./test-helpers";
+import { composeNode, edge, generateNode, imageNode, promptNode, routerNode, textNode } from "./test-helpers";
 
 describe("variables", () => {
   it("makes one version of a Text node per value, labelled with the value", () => {
@@ -155,5 +155,28 @@ describe("combinations and cost", () => {
     expect(
       dispatchFlowAction({ graph: tooMany, name: "runNode", input: { nodeId: "img" }, caller: { kind: "human" } }),
     ).toMatchObject({ isOk: false, code: "refused" });
+  });
+});
+
+describe("compose logo input", () => {
+  it("keeps the image wired into Logo apart from the picture it goes on", () => {
+    const graph: FlowGraph = {
+      nodes: [
+        imageNode({ id: "photo", url: "https://example.com/photo.png" }),
+        imageNode({ id: "mark", url: "https://example.com/logo.png" }),
+        composeNode({ id: "compose" }),
+      ],
+      edges: [
+        edge({ source: "photo", target: "compose", type: "image", targetHandle: "image" }),
+        edge({ source: "mark", target: "compose", type: "image", targetHandle: "logo" }),
+      ],
+    };
+    const result = resolveNodeRuns({ graph, nodeId: "compose" });
+    expect(result.isReady && result.runs).toEqual([
+      expect.objectContaining({
+        imageUrls: ["https://example.com/photo.png"],
+        logoUrls: ["https://example.com/logo.png"],
+      }),
+    ]);
   });
 });
