@@ -2,7 +2,6 @@
 
 import { useReactFlow, useStore } from "@xyflow/react";
 import {
-  ChevronDownIcon,
   Grid3x3Icon,
   LockIcon,
   LockOpenIcon,
@@ -12,22 +11,14 @@ import {
   BrushCleaningIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
 import { FLOW_TOOLTIP_DELAY_MS } from "./flow-tooltip";
 
 /*
   The bottom-right canvas controls, laid out like the email canvas zoom
   pill: zoom out, the zoom level (double-click to fit), zoom in and fit.
-  Next to them, the layout combo: snap to grid on or off, with Clean up in
-  its menu, and the lock.
+  Next to them, Clean up and the snap to grid switch side by side, then
+  the lock.
 */
 
 export const FLOW_FIT_VIEW_OPTIONS = { padding: 0.2, maxZoom: 1, duration: 300 };
@@ -79,44 +70,22 @@ export function FlowCanvasControls({
 
       <span className="mx-1 h-6 w-px bg-border" aria-hidden="true" />
 
-      <div className="flex items-center">
-        <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label={layout.isSnapEnabled ? "Snap to grid is on" : "Snap to grid is off"}>
-          <Button
-            variant={layout.isSnapEnabled ? "secondary" : "ghost"}
-            size="icon-sm"
-            className="rounded-r-none"
-            aria-label="Snap to grid"
-            aria-pressed={layout.isSnapEnabled}
-            onClick={() => layout.setIsSnapEnabled(!layout.isSnapEnabled)}
-          >
-            <Grid3x3Icon />
-          </Button>
-        </IconButtonTooltip>
-        <DropdownMenu>
-          <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label="Layout options">
-          <DropdownMenuTrigger
-            render={
-              <Button variant="ghost" size="icon-sm" className="w-5 rounded-l-none" aria-label="Layout options">
-                <ChevronDownIcon />
-              </Button>
-            }
-          />
-          </IconButtonTooltip>
-          <DropdownMenuContent side="top" align="end" className="w-52">
-            <DropdownMenuItem onClick={layout.onCleanUp}>
-              <BrushCleaningIcon />
-              Clean up layout
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuCheckboxItem
-              checked={layout.isSnapEnabled}
-              onCheckedChange={(isChecked) => layout.setIsSnapEnabled(isChecked === true)}
-            >
-              Snap to grid
-            </DropdownMenuCheckboxItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+      <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label="Clean up layout">
+        <Button variant="ghost" size="icon-sm" aria-label="Clean up layout" onClick={layout.onCleanUp}>
+          <BrushCleaningIcon />
+        </Button>
+      </IconButtonTooltip>
+      <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label={layout.isSnapEnabled ? "Snap to grid: on" : "Snap to grid: off"}>
+        <Button
+          variant={layout.isSnapEnabled ? "secondary" : "ghost"}
+          size="icon-sm"
+          aria-label="Snap to grid"
+          aria-pressed={layout.isSnapEnabled}
+          onClick={() => layout.setIsSnapEnabled(!layout.isSnapEnabled)}
+        >
+          <Grid3x3Icon />
+        </Button>
+      </IconButtonTooltip>
 
       <span className="mx-1 h-6 w-px bg-border" aria-hidden="true" />
 

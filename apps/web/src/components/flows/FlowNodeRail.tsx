@@ -2,11 +2,11 @@
 
 import {
   ArrowRightFromLineIcon,
+  BrainCircuitIcon,
   GripVerticalIcon,
   LayersIcon,
   LayoutGridIcon,
   SlidersHorizontalIcon,
-  SparklesIcon,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
@@ -43,7 +43,7 @@ export const RAIL_CATEGORIES: RailCategory[] = [
     id: "generate",
     label: "Generate",
     hint: "Steps that call a model",
-    icon: SparklesIcon,
+    icon: BrainCircuitIcon,
     kinds: ["prompt", "generate"],
   },
   {
@@ -68,6 +68,24 @@ export const RAIL_CATEGORIES: RailCategory[] = [
     kinds: ["router", "note", "group"],
   },
 ];
+
+/*
+  What each node is, short enough for one line in the list. The node's
+  full description lives in its spec and shows in the properties panel.
+*/
+const RAIL_BLURBS: Record<FlowNodeKind, string> = {
+  text: "Copy you type in",
+  image: "A picture from a link or your library",
+  brand: "Your logo, colors and voice",
+  prompt: "Writes copy with a model",
+  generate: "Makes an image with a model",
+  resize: "Crops to an email size",
+  compose: "Adds your logo and a line of text",
+  output: "A named result for your emails",
+  router: "Tidies wiring, passes things through",
+  note: "A sticky note on the canvas",
+  group: "A box that moves what's inside",
+};
 
 /*
   How long the list stays open after the pointer leaves, so moving from
@@ -221,7 +239,7 @@ export function FlowNodeRail({
                   <Icon className="mt-0.5 size-4 shrink-0" style={{ color: kindColor(kind) }} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium">{spec.label}</span>
-                    <span className="line-clamp-2 block text-2xs text-muted-foreground">{spec.description}</span>
+                    <span className="line-clamp-2 block text-2xs text-muted-foreground">{RAIL_BLURBS[kind]}</span>
                   </span>
                   <GripVerticalIcon
                     aria-hidden
