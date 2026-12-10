@@ -11,7 +11,6 @@ import { LibraryPanel } from "./library/LibraryPanel";
 import { AgentCollaboratorsButton } from "./personas/AgentCollaboratorsButton";
 import { PresenceFacepile } from "./presence/PresenceFacepile";
 import { ThemeMenu } from "./theme/ThemeMenu";
-import { ToolbarAccountSlot } from "./toolbar/ToolbarAccountSlot";
 import { ToolbarMoreMenu } from "./toolbar/ToolbarMoreMenu";
 import { planToolbarLayout } from "./toolbar/toolbar-layout";
 import { UndoRedoGroup } from "./toolbar/UndoRedoGroup";
@@ -96,16 +95,13 @@ export function StudioToolbar({
 
       <div className="flex shrink-0 items-center gap-1.5">
         {/*
-          ACCOUNT. First in the right cluster, immediately before the human
-          avatars it belongs with — both answer "who is here". One slot: the
-          account menu, or the way back to your emails while there is no
-          identity, wearing the same icon so the slot never flickers.
-        */}
-        <ToolbarAccountSlot />
-
-        {/*
           PRESENCE. The facepile sizes itself: whole avatars up to the
           layout's cap and a +N chip for the rest, never a parent clip.
+
+          No account button here: the sidebar's avatar menu (app-shell/
+          AccountArea) owns sign-in state, credits, sign out and "Save your
+          work", and the sidebar's Emails item is the way back to your
+          emails.
         */}
         {!isPresenceFolded && <PresenceFacepile maxVisibleAvatars={layout.maxVisibleAvatars} />}
 

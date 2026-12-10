@@ -518,7 +518,7 @@ function buildScenarios(boot) {
     ...dashboard("user-menu", "anon.json"),
     run: async (page) => {
       await page.goto(`${BASE_URL}/dashboard`, { waitUntil: "domcontentloaded" });
-      await clickTestId(page, "user-button-trigger");
+      await clickTestId(page, "account-menu-trigger");
       await settle(page);
     },
   });
@@ -712,7 +712,7 @@ function buildScenarios(boot) {
   scenarios.push(studio("menu-settings-fab", async (page) => clickTestId(page, "settings-fab")));
   scenarios.push(studio("menu-demo-brand-switcher", async (page) => clickTestId(page, "demo-brand-switcher")));
   scenarios.push(studio("menu-claim-more-options", async (page) => clickButton(page, "More canvas options")));
-  scenarios.push(studio("menu-user-button", async (page) => clickTestId(page, "user-button-trigger")));
+  scenarios.push(studio("menu-account", async (page) => clickTestId(page, "account-menu-trigger")));
   scenarios.push(
     onFixture("menu-group-move-draft", FIXTURES.manyDrafts, async (page) => {
       await page.getByTestId("draft-group-move-trigger").first().click({ timeout: 15_000, force: true });
