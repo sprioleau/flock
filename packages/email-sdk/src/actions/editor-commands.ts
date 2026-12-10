@@ -87,6 +87,40 @@ const referenceImageUrlsSchema = z
     "Up to four https image URLs the new image should follow (subject, product or style). Omit for a prompt-only image.",
   );
 
+/*
+  Product shots: a deterministic, on-brand treatment of a REAL screenshot or
+  product photo (the app composites it onto a brand-colored background; no
+  pixel of the source is redrawn by a model). The ids are the app's art
+  direction presets (apps/web/src/lib/product-shot/presets.ts); the sizes
+  are the three hero proportions it renders.
+*/
+export const PRODUCT_SHOT_STYLE_IDS = ["gradient-glow", "bold-block", "tilted-float", "soft-mesh"] as const;
+export type ProductShotStyleId = (typeof PRODUCT_SHOT_STYLE_IDS)[number];
+
+export const PRODUCT_SHOT_SIZE_IDS = ["wide", "square", "portrait"] as const;
+export type ProductShotSizeId = (typeof PRODUCT_SHOT_SIZE_IDS)[number];
+
+const productShotRequestSchema = z
+  .strictObject({
+    sourceUrl: z
+      .string()
+      .regex(/^https:\/\/\S+$/, "Must be an https URL")
+      .describe(
+        "https URL of the real screenshot or product photo to present (a library, brand-kit or document image).",
+      ),
+    style: z
+      .enum(PRODUCT_SHOT_STYLE_IDS)
+      .optional()
+      .describe("Art direction preset. Omit to use the brand's chosen style from its image style guidance."),
+    size: z
+      .enum(PRODUCT_SHOT_SIZE_IDS)
+      .optional()
+      .describe("wide 1200x800 (hero, default), square 1200x1200 (split rows), portrait 1200x1500."),
+  })
+  .describe(
+    "Present a real product UI screenshot or product photo as on-brand hero art (brand gradient background, rounded corners, soft shadow) instead of generating a new image. Free and deterministic: the source pixels are kept exactly.",
+  );
+
 export const generateImageInputSchema = z
   .strictObject({
     blockId: imageBlockIdSchema.describe(
@@ -100,11 +134,13 @@ export const generateImageInputSchema = z
         "Text prompt describing the image to generate (subject, style, mood). Also used to derive the block's alt text.",
       ),
     referenceImageUrls: referenceImageUrlsSchema.optional(),
+    productShot: productShotRequestSchema.optional(),
   })
   .describe(
     "Generates an AI image from a text prompt, optionally guided by up to four reference images, and sets it as an existing image block's source. " +
       "Pass referenceImageUrls (https image URLs already in the document or library, such as the block's current src) to keep a subject, product or style. " +
-      "The image is generated and stored server-side; the block's src and alt then update in one operation. Each image costs credits.",
+      "The image is generated and stored server-side; the block's src and alt then update in one operation. Each image costs credits. " +
+      "To show a product UI screenshot or product photo, pass productShot instead: the real image is placed on the brand's art direction (free, never redrawn), and prompt only describes it for alt text.",
   );
 
 export type GenerateImageInput = z.infer<typeof generateImageInputSchema>;
@@ -123,6 +159,7 @@ export const generateImageCommandSchema = z
     blockId: imageBlockIdSchema.describe("Id of the image block receiving the generated image."),
     prompt: z.string().min(1).describe("The prompt the image was generated from."),
     referenceImageUrls: referenceImageUrlsSchema.optional(),
+    productShot: productShotRequestSchema.optional(),
     src: z
       .string()
       .min(1)

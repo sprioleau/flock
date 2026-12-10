@@ -311,6 +311,11 @@ export interface StoreImageRegistrationInput {
     Prompt-derived alt text, stored alongside the asset.
   */
   alt?: string;
+  /*
+    Where the image came from, when it was made from another image (a
+    product shot records its screenshot's URL).
+  */
+  sourceUrl?: string;
 }
 
 export interface StoreImageInConvexInput {
@@ -364,6 +369,7 @@ export async function storeImageInConvex({
         kind: "generated",
         ...(registration.prompt === undefined ? {} : { prompt: registration.prompt }),
         ...(registration.alt === undefined ? {} : { alt: registration.alt }),
+        ...(registration.sourceUrl === undefined ? {} : { sourceUrl: registration.sourceUrl }),
       });
       return { isStored: true, src: url };
     }

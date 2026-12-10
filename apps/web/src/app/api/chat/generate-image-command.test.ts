@@ -123,4 +123,67 @@ describe("fulfillGenerateImageCommand", () => {
     ).rejects.toThrow(/not an image block/);
     expect(chargeImageCredits).not.toHaveBeenCalled();
   });
+
+  it("makes a free product shot from the real image instead of generating one", async () => {
+    const { doc, imageId } = documentWithImage();
+    const chargeImageCredits = vi.fn<(amount: number) => Promise<{ isAllowed: boolean; message: string }>>();
+    const generate = stubGenerate();
+    const makeProductShot = vi.fn(async () => ({
+      isOk: true as const,
+      src: "https://files.example/shot.jpg",
+      alt: "The dashboard",
+      styleId: "bold-block" as const,
+      width: 1200,
+      height: 1200,
+    }));
+    const command: GenerateImageCommand = {
+      type: "generateImage",
+      blockId: imageId,
+      prompt: "The dashboard",
+      productShot: { sourceUrl: "https://files.example/screen.png", style: "bold-block", size: "square" },
+    };
+
+    const fulfilled = await fulfillGenerateImageCommand({
+      command,
+      doc,
+      sessionId: "session_me",
+      isUsingMockModel: false,
+      brandGenerationContext: null,
+      chargeImageCredits,
+      generate,
+      makeProductShot,
+      env: CLOUDFLARE_ENV,
+    });
+
+    expect(fulfilled).toMatchObject({ src: "https://files.example/shot.jpg", alt: "The dashboard" });
+    expect(makeProductShot).toHaveBeenCalledWith({
+      sessionId: "session_me",
+      sourceUrl: "https://files.example/screen.png",
+      sizeId: "square",
+      styleId: "bold-block",
+      brandGenerationContext: null,
+      alt: "The dashboard",
+    });
+    expect(chargeImageCredits).not.toHaveBeenCalled();
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it("relays a product shot failure as one clean sentence", async () => {
+    const { doc, imageId } = documentWithImage();
+    await expect(
+      fulfillGenerateImageCommand({
+        command: {
+          type: "generateImage",
+          blockId: imageId,
+          prompt: "x",
+          productShot: { sourceUrl: "https://files.example/missing.png" },
+        },
+        doc,
+        sessionId: null,
+        isUsingMockModel: true,
+        brandGenerationContext: null,
+        makeProductShot: async () => ({ isOk: false as const, status: 422 as const, message: "We couldn't reach that address." }),
+      }),
+    ).rejects.toThrow(`The product shot for ${imageId} wasn't made: We couldn't reach that address.`);
+  });
 });
