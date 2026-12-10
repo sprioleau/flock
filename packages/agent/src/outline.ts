@@ -229,6 +229,11 @@ function summarizeBlockProps({ block, maxTextChars }: SummarizeBlockInput): stri
     case "image": {
       const width =
         block.properties.width !== undefined ? ` w=${block.properties.width}` : "";
+      const divider = block.properties.divider;
+      if (divider !== undefined) {
+        // A divider image IS the seam between two sections; its src is derived.
+        return ` shaped-divider=${divider.shape}/${divider.direction}${width}`;
+      }
       return ` alt="${block.properties.alt}"${width} src=${extractUrlHost(block.properties.src)}`;
     }
     case "link": {

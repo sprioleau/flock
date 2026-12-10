@@ -24,9 +24,9 @@ import {
 export const DEFAULT_IMAGE_SRC = "https://placehold.co/600x400";
 
 /*
-  The Logo preset's stand-in when the brand kit has no CONFIRMED logo yet
-  (owner decision 4: unconfirmed suggestions never enter documents — the
-  placeholder nudges the user toward the Brand kit panel's confirm flow).
+  The Logo preset's stand-in when the canvas has no brand logo at all (no
+  kit, or a kit whose scan found none). A kit with a logo never gets this:
+  useBrandLogo hands its logo over as soon as the scan saves it.
 */
 export const DEFAULT_LOGO_PLACEHOLDER_SRC = "https://placehold.co/240x80?text=Your+logo";
 
@@ -103,11 +103,12 @@ export function generateUniqueBlockId({ type, doc }: GenerateUniqueBlockIdInput)
 export type LeafBlockVariant = "heading" | "logo";
 
 /*
-  What the Logo preset sources: the brand kit's CONFIRMED logo, or null.
+  What the Logo preset sources: the brand kit's logo (useBrandLogo), or null.
 */
 export interface BrandLogoSource {
   /*
-    Durable Convex-storage serving URL (already passed the confirmed gate).
+    From getBrandAssetUrlForDocuments: the durable Convex-storage URL, or the
+    scanned public https address until the automatic rehost lands.
   */
   src: string;
   /*
@@ -137,9 +138,8 @@ export interface CreateDefaultLeafBlockInput {
   */
   doc: EmailDocument;
   /*
-    The brand kit's CONFIRMED logo, for the "logo" variant. Null/omitted =
-    no confirmed logo — the preset inserts the placeholder instead
-    (unconfirmed suggestions may never enter documents, owner decision 4).
+    The brand kit's logo, for the "logo" variant. Null/omitted = the canvas
+    has no brand logo, so the preset inserts the placeholder instead.
   */
   brandLogo?: BrandLogoSource | null;
 }

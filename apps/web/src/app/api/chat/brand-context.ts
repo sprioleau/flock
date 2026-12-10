@@ -3,7 +3,7 @@ import { formatBrandNotesContextLine, sanitizeBrandNotes } from "@/lib/brand-not
 import { formatBrandVoiceContextLine } from "@/lib/brand-voice";
 import { formatBrandEmailDesignContextLine } from "@/lib/brand-email-design";
 import { formatBrandImageStyleContextLine } from "@/lib/brand-image-style";
-import { getLiveThemeVariations } from "@/lib/brand-kit";
+import { getBrandAssetUrlForDocuments, getLiveThemeVariations } from "@/lib/brand-kit";
 import { fetchAuthQuery } from "@/lib/auth/auth-server";
 import type {
   BrandGenerationAsset,
@@ -65,14 +65,17 @@ export function toBrandGenerationContext(brandKit: BrandKitContextInput): BrandG
       ...(image.width === undefined ? {} : { width: image.width }),
       ...(image.height === undefined ? {} : { height: image.height }),
     }));
-  if (brandKit.logoConfirmedAtMs !== undefined && typeof brandKit.logoUrl === "string") {
-    assets.unshift({ name: "Brand logo", kind: "logo", url: brandKit.logoUrl });
+  /*
+    The logo and social card are in use as soon as the scan saved them — no
+    confirm step (see getBrandAssetUrlForDocuments for what stays out).
+  */
+  const logoUrl = getBrandAssetUrlForDocuments({ brandKit, kind: "logo" });
+  if (logoUrl !== null) {
+    assets.unshift({ name: "Brand logo", kind: "logo", url: logoUrl });
   }
-  if (
-    brandKit.socialImageConfirmedAtMs !== undefined &&
-    typeof brandKit.socialImageUrl === "string"
-  ) {
-    assets.push({ name: "Social card", kind: "social-card", url: brandKit.socialImageUrl });
+  const socialImageUrl = getBrandAssetUrlForDocuments({ brandKit, kind: "socialCard" });
+  if (socialImageUrl !== null) {
+    assets.push({ name: "Social card", kind: "social-card", url: socialImageUrl });
   }
   const notes = sanitizeBrandNotes(brandKit.notes ?? "");
   return {

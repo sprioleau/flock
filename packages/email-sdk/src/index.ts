@@ -240,8 +240,15 @@ export {
 } from "./render/image-shape";
 export type { CornerTuple, ImageShapePresetCorner } from "./render/image-shape";
 export { renderToHTML } from "./render/render-to-html";
-export { applyShapeCrops, getActiveImageCrop, getIsFillingRow, getShapeCropAspect } from "./render/shape-crop";
+export {
+  applyShapeCrops,
+  getActiveImageCrop,
+  getDoesShapeOverrideFillRow,
+  getIsFillingRow,
+  getShapeCropAspect,
+} from "./render/shape-crop";
 export { estimateFillRowRatios, withEstimatedFillRowRatios } from "./render/estimate-fill-row";
+export { getImageAvailableWidth } from "./render/image-layout";
 export {
   DEFAULT_FOCAL_POINT,
   getFocalCropRect,
@@ -571,7 +578,12 @@ export {
   The renderer's fixed heading sizes by level: the size a heading run has when
   it carries no textStyle fontSize mark.
 */
-export { HEADING_FONT_SIZES } from "./render/blocks/shared";
+export {
+  HEADING_FONT_SIZES,
+  PARAGRAPH_FONT_SIZE_PX,
+  PARAGRAPH_LINE_HEIGHT_PX,
+  SIZED_RUN_LINE_HEIGHT,
+} from "./render/blocks/shared";
 export { buildColumns, computeEqualColumnWidths } from "./sections/build-columns";
 export type { BuildColumnsInput, BuildColumnsResult, ColumnSpec } from "./sections/build-columns";
 
@@ -605,13 +617,23 @@ export {
   buildDividerSection,
   buildDividerSpec,
   buildInsertDividerOperation,
+  buildSetDividerOperation,
+  findSectionSeam,
+  DIVIDER_EDGES,
   getDividerImage,
   getIsDividerSection,
   getIsContrastingSeam,
   getSeamColors,
   getSectionFillColor,
 } from "./dividers/divider-section";
-export type { DividerStyle, SeamColors, DividerSectionBuild } from "./dividers/divider-section";
+export type {
+  DividerStyle,
+  SeamColors,
+  DividerSectionBuild,
+  DividerEdge,
+  SectionSeam,
+  SetDividerResult,
+} from "./dividers/divider-section";
 export { getImageRenderSrc } from "./render/blocks/ImageBlockView";
 export { addSectionDividerAction, addSectionDividerInputSchema } from "./actions/add-section-divider";
 export type { AddSectionDividerInput } from "./actions/add-section-divider";

@@ -608,8 +608,27 @@ function resolveImageStyles(globals: Required<GlobalStyles>, block: ImageBlock):
     borderWidth: properties.borderWidth ?? 0,
     borderStyle: properties.borderStyle ?? DEFAULT_BORDER_STYLE,
     borderColor: properties.borderColor ?? DEFAULT_IMAGE_BORDER_COLOR,
-    ...resolvePadding(properties, leafPaddingDefaults(globals.baseSpacing)),
+    ...resolvePadding(properties, imagePaddingDefaults({ baseSpacing: globals.baseSpacing, properties })),
   };
+}
+
+/*
+  An image that fills its row (`fillRow`) is the column: it runs from the
+  top of the row to the bottom, so it drops the leaf's default space below
+  (the 24px band under a split hero's photo the owner saw as "a white band
+  at the bottom of the image block"). Padding set on the block itself still
+  wins, and the fill measurement and the export estimate both read these
+  resolved values, so the crop is cut for the taller image.
+*/
+function imagePaddingDefaults({
+  baseSpacing,
+  properties,
+}: {
+  baseSpacing: number;
+  properties: ImageBlock["properties"];
+}): ResolvedPadding {
+  const defaults = leafPaddingDefaults(baseSpacing);
+  return properties.fillRow === undefined ? defaults : { ...defaults, paddingBottom: 0 };
 }
 
 function resolveDividerStyles(

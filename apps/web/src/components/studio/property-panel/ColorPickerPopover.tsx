@@ -5,6 +5,7 @@ import { HexColorPicker } from "react-colorful";
 import { PipetteIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NumberInput } from "@/components/ui/number-input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { BrandColorSwatches } from "./BrandColorSwatches";
 import { useLiveDraft } from "./useLiveDraft";
@@ -181,15 +182,19 @@ export function ColorPickerPopover({ color, ariaLabel, onPick, onGestureEnd }: C
           {(["R", "G", "B"] as const).map((channelLabel, channelIndex) => (
             <label key={channelLabel} className="flex min-w-0 flex-1 items-center gap-1">
               <span className="type-caption font-medium text-muted-foreground">{channelLabel}</span>
-              <Input
-                type="number"
+              <NumberInput
+                size="sm"
                 min={0}
                 max={255}
                 value={rgb[channelIndex]}
-                onChange={(event) => commitChannel(channelIndex as 0 | 1 | 2, event.target.value)}
-                onBlur={onGestureEnd}
+                onValueChange={(next) => {
+                  if (next !== undefined) {
+                    commitChannel(channelIndex as 0 | 1 | 2, String(next));
+                  }
+                }}
+                onGestureEnd={onGestureEnd}
                 aria-label={`${channelLabel === "R" ? "Red" : channelLabel === "G" ? "Green" : "Blue"} channel`}
-                className="h-8 px-1.5 text-xs"
+                stepperLabel={`${channelLabel === "R" ? "red" : channelLabel === "G" ? "green" : "blue"} channel`}
                 data-testid={`color-picker-channel-${channelLabel.toLowerCase()}`}
               />
             </label>

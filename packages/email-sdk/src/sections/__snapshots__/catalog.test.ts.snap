@@ -2149,12 +2149,12 @@ exports[`template hero-split > renders default-params HTML that matches its snap
                                         <tr style="width:100%">
                                           <td
                                             data-id="__react-email-column"
-                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                            style="padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
                                             <img
                                               class="flock-fill-row"
                                               alt="Product preview"
                                               src="https://placehold.co/600x600.png"
-                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;width:100%;aspect-ratio:1.0629;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto" />
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;width:100%;aspect-ratio:0.9594;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto" />
                                           </td>
                                         </tr>
                                       </tbody>

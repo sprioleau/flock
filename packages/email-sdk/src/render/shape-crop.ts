@@ -42,7 +42,8 @@ import { resolveFocalPoint } from "./focal-crop";
   An image in a multi-column row can also fill the row's height
   (`fillRow`): the editor measures the row and stores the ratio, which has
   no preset, so the proxy is given the ratio itself. It wins over
-  `aspect` (the user asked for it in this row) but not over a shape.
+  `aspect` and over a crop the user saved (it is cut from the cropped
+  picture), but not over a shape.
 
   Every one of these crops is placed around the image's focal point (see
   ./focal-crop), not simply centred.
@@ -109,27 +110,45 @@ export function getActiveImageCrop(properties: { src: string; crop?: ImageCrop }
 
 /*
   The aspect an image should be cropped to, or null when it needs none: a
-  crop the user already made, or no shape that needs a proportion and no
-  aspect of its own. A shape's proportion wins over the image's aspect.
+  crop the user already made (unless the image fills its row), or no shape
+  that needs a proportion, no fill and no aspect of its own. A shape's
+  proportion wins over fill row, which wins over the image's aspect.
 */
 export function getShapeCropAspect(properties: ImageBlock["properties"]): ShapeCropAspect | null {
-  if (getActiveImageCrop(properties) !== null) {
-    return null;
-  }
   const shapeAspect = getShapeAspect(properties);
+  const hasSavedCrop = getActiveImageCrop(properties) !== null;
   if (shapeAspect !== null) {
-    return shapeAspect;
+    return hasSavedCrop ? null : shapeAspect;
   }
+  /*
+    Fill row wins over a crop the user saved: the row decides the
+    proportion, and the fill is cut from the cropped picture (src already
+    points at it). Before, a saved crop silently switched fill row off while
+    the panel still showed it on, so the photo sat at the crop's own
+    proportion with a band of white under it.
+  */
   const fillRatio = properties.fillRow?.ratio;
   if (fillRatio !== undefined) {
     return { preset: null, ratio: fillRatio };
+  }
+  if (hasSavedCrop) {
+    return null;
   }
   return properties.aspect === undefined ? null : { preset: properties.aspect, ratio: ASPECT_RATIOS[properties.aspect] };
 }
 
 /*
-  Is the image cropped to its row's measured height? Only when no saved
-  crop or shape overrides it and the editor has measured the row.
+  Does the image's shape hold a proportion of its own (circle, arch), so
+  fill row cannot apply to it? The panel says so instead of showing a fill
+  that is not happening.
+*/
+export function getDoesShapeOverrideFillRow(properties: ImageBlock["properties"]): boolean {
+  return properties.shape !== undefined && SHAPE_CROP_ASPECTS[properties.shape] !== null;
+}
+
+/*
+  Is the image cropped to its row's measured height? Only when no shape
+  overrides it and the row has a ratio (measured, or estimated on export).
 */
 export function getIsFillingRow(properties: ImageBlock["properties"]): boolean {
   const aspect = getShapeCropAspect(properties);

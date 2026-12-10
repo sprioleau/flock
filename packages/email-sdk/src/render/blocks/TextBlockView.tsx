@@ -5,7 +5,13 @@ import type { TextAlign } from "../../schema/globals";
 import type { InlineNode, TextMark, TextNode } from "../../schema/text";
 import { textTypographyStyle, type ResolvedTextNodeStyles, type ResolvedTextStyles } from "../styles";
 import { displayFontClass } from "../mobile";
-import { blockPaddingStyle, HEADING_FONT_SIZES, type BlockAnnotation } from "./shared";
+import {
+  blockPaddingStyle,
+  HEADING_FONT_SIZES,
+  PARAGRAPH_LINE_HEIGHT_PX,
+  SIZED_RUN_LINE_HEIGHT,
+  type BlockAnnotation,
+} from "./shared";
 
 export interface TextBlockViewProps {
   block: TextBlock;
@@ -27,7 +33,25 @@ export interface TextBlockViewProps {
   CSS, highlight → <span> with an inline background-color. Everything stays
   on span/anchor elements with inline styles only — the email-safe subset.
 */
-function applyMarks(node: TextNode, linkTextColor: string): ReactNode {
+/*
+  True when a run of this size would overflow the paragraph's fixed line
+  (see SIZED_RUN_LINE_HEIGHT).
+*/
+function needsOwnLineHeight(fontSize: string): boolean {
+  const match = /^(\d+)px$/.exec(fontSize);
+  return match !== null && Number(match[1]) * SIZED_RUN_LINE_HEIGHT > PARAGRAPH_LINE_HEIGHT_PX;
+}
+
+/*
+  `isFixedLine`: the runs sit in a paragraph on its fixed 24px line (no block
+  line height), so oversized runs need their own line height.
+*/
+interface InlineRenderOptions {
+  linkTextColor: string;
+  isFixedLine: boolean;
+}
+
+function applyMarks(node: TextNode, { linkTextColor, isFixedLine }: InlineRenderOptions): ReactNode {
   return (node.marks ?? []).reduce<ReactNode>((content, mark: TextMark) => {
     switch (mark.type) {
       case "bold":
@@ -52,6 +76,9 @@ function applyMarks(node: TextNode, linkTextColor: string): ReactNode {
               ...(fontFamily !== undefined ? { fontFamily } : {}),
               ...(color !== undefined ? { color } : {}),
               ...(fontSize !== undefined ? { fontSize } : {}),
+              ...(isFixedLine && fontSize !== undefined && needsOwnLineHeight(fontSize)
+                ? { lineHeight: String(SIZED_RUN_LINE_HEIGHT) }
+                : {}),
             }}
           >
             {content}
@@ -73,15 +100,12 @@ function applyMarks(node: TextNode, linkTextColor: string): ReactNode {
   }, node.text);
 }
 
-function renderInlineNodes(
-  nodes: InlineNode[] | undefined,
-  linkTextColor: string,
-): ReactNode[] {
+function renderInlineNodes(nodes: InlineNode[] | undefined, options: InlineRenderOptions): ReactNode[] {
   return (nodes ?? []).map((node, index) =>
     node.type === "hardBreak" ? (
       <br key={index} />
     ) : (
-      <Fragment key={index}>{applyMarks(node, linkTextColor)}</Fragment>
+      <Fragment key={index}>{applyMarks(node, options)}</Fragment>
     ),
   );
 }
@@ -149,7 +173,7 @@ export function TextBlockView({ block, resolvedStyles, annotation = {} }: TextBl
                   ...typographyStyle,
                 }}
               >
-                {renderInlineNodes(node.content, resolvedStyles.linkTextColor)}
+                {renderInlineNodes(node.content, { linkTextColor: resolvedStyles.linkTextColor, isFixedLine: false })}
               </Heading>
             );
           }
@@ -163,7 +187,10 @@ export function TextBlockView({ block, resolvedStyles, annotation = {} }: TextBl
                 ...typographyStyle,
               }}
             >
-              {renderInlineNodes(node.content, resolvedStyles.linkTextColor)}
+              {renderInlineNodes(node.content, {
+                linkTextColor: resolvedStyles.linkTextColor,
+                isFixedLine: resolvedStyles.typography.lineHeight === undefined,
+              })}
             </Text>
           );
         })}

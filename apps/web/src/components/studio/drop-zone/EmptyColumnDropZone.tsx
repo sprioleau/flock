@@ -13,7 +13,7 @@ import {
 import { useEditorStore, useEditorStoreApi, type EditorStoreApi } from "@/lib/editor-store";
 import { cn } from "@/lib/utils";
 import { addPaletteItem } from "../add-blocks/use-click-to-add";
-import { useConfirmedBrandLogo } from "../brand-kit/useConfirmedBrandLogo";
+import { useBrandLogo } from "../brand-kit/useBrandLogo";
 import { useCanvasDragStore } from "../dnd/drag-drop-store";
 import {
   EMPTY_COLUMN_ADD_BUTTON_LABEL,
@@ -118,7 +118,7 @@ function EmptyColumnBlockPickerItems({
   store: EditorStoreApi;
   onPicked: () => void;
 }) {
-  const brandLogo = useConfirmedBrandLogo();
+  const brandLogo = useBrandLogo();
   return (
     <>
       {EMPTY_COLUMN_PICKER_ITEMS.map((item) => (

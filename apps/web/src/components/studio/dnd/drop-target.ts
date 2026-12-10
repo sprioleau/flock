@@ -769,7 +769,7 @@ export function buildPaletteDropInsertion(args: {
   item: PaletteItem;
   dropTarget: DropTarget;
   /*
-    The confirmed brand logo for the Logo preset (null = placeholder).
+    The brand logo for the Logo preset (null = placeholder).
   */
   brandLogo?: BrandLogoSource | null;
   /*

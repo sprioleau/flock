@@ -31,7 +31,7 @@ vi.mock("../dnd/drag-drop-store", () => ({
   useCanvasDragStore: (selector: (state: unknown) => unknown) => selector(dragState),
 }));
 
-vi.mock("../brand-kit/useConfirmedBrandLogo", () => ({ useConfirmedBrandLogo: () => null }));
+vi.mock("../brand-kit/useBrandLogo", () => ({ useBrandLogo: () => null }));
 
 import { addPaletteItem } from "../add-blocks/use-click-to-add";
 import { EMPTY_COLUMN_PICKER_ITEMS } from "./empty-column-drop-zone";

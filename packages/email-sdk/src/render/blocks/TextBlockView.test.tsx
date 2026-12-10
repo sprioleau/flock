@@ -312,4 +312,38 @@ describe("TextBlockView", () => {
     expect(html).not.toContain("letter-spacing");
     expect(html).not.toContain("text-transform");
   });
+
+  describe("font size marks (the panel's font size field)", () => {
+    const sized = (fontSize: string): TextDoc => ({
+      type: "doc",
+      content: [
+        { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Head", marks: [{ type: "textStyle", attrs: { fontSize } }] }] },
+        { type: "paragraph", content: [{ type: "text", text: "Body", marks: [{ type: "textStyle", attrs: { fontSize } }] }] },
+      ],
+    });
+
+    it("renders the size inline on the run in headings and paragraphs", async () => {
+      const html = await renderDoc(sized("18px"));
+      expect(html).toMatch(/<h1[^>]*>\s*<span style="font-size:18px">Head<\/span>/);
+      expect(html).toMatch(/<p[^>]*>\s*<span style="font-size:18px">Body<\/span>/);
+    });
+
+    it("gives a paragraph run larger than its fixed 24px line its own line height", async () => {
+      const html = await renderDoc(sized("32px"));
+      expect(html).toMatch(/<p[^>]*>\s*<span[^>]*style="font-size:32px;line-height:1.2"[^>]*>Body/);
+      /*
+        Headings already scale their line (1.3, unitless).
+      */
+      expect(html).toMatch(/<h1[^>]*>\s*<span[^>]*style="font-size:32px"[^>]*>Head/);
+    });
+
+    it("leaves runs that fit the line, and blocks with their own line height, alone", async () => {
+      expect(await renderDoc(sized("20px"))).not.toContain("line-height:1.2");
+      const block = textBlockWithDoc(sized("40px"));
+      block.properties.lineHeight = 1.5;
+      const html = await render(<TextBlockView block={block} resolvedStyles={resolveBlockStyles(undefined, block)} />);
+      expect(html).not.toContain("line-height:1.2");
+      expect(html).toMatch(/<p[^>]*line-height:1.5/);
+    });
+  });
 });

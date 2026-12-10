@@ -33,6 +33,7 @@ import { FlowNodeCard, PORT_COLOR_VARIABLE } from "./FlowNodeCard";
 import { FlowTextField } from "./FlowTextField";
 import { toSecureImageUrl } from "@/lib/flows/image-url";
 import { FLOW_TOOLTIP_DELAY_MS } from "./flow-tooltip";
+import { TransparentImagePreview } from "@/components/ui/transparent-image-preview";
 
 /*
   React Flow node types for Flows. Each one reads its FlowNode from `data`
@@ -492,10 +493,13 @@ export function BrandSummary() {
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
             {brandKit.logoUrl !== undefined && (
-              <span className="flow-checkerboard inline-flex shrink-0 rounded-md border p-1" title="Checks show where the logo is transparent">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={brandKit.logoUrl} alt={`${brandKit.name} logo`} className="h-7 max-w-24 object-contain" />
-              </span>
+              <TransparentImagePreview
+                src={brandKit.logoUrl}
+                alt={`${brandKit.name} logo`}
+                className="shrink-0 rounded-md border p-1"
+                imageClassName="h-7 max-w-24 object-contain"
+                title="Checks show where the logo is transparent"
+              />
             )}
             <span className="min-w-0 flex-1 truncate text-sm font-medium">{brandKit.name}</span>
           </div>
