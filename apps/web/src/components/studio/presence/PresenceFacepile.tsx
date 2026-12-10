@@ -7,7 +7,10 @@ import { CheckIcon, PencilIcon, SparklesIcon } from "lucide-react";
 import { api } from "@convex/_generated/api";
 import { PersonaCheckNowButton } from "@/components/studio/personas/PersonaCheckNowButton";
 import { openAgentsPanel } from "@/components/studio/agents/agents-panel-store";
-import { getRecommendationOutcome } from "@/components/studio/personas/recommendation-outcome";
+import {
+  getRecommendationOutcome,
+  type FindingStatus,
+} from "@/components/studio/personas/recommendation-outcome";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -395,15 +398,16 @@ const HOVER_CARD_RECENT_LIMIT = 3;
 
 /*
   The hover card's recent list: this agent's newest findings, each with the
-  outcome the Agents panel shows for it. An open finding the controller
-  found outdated reads Outdated, not Pending, so the card never claims a
-  suggestion is waiting while the panel says the agent has nothing.
+  outcome the Agents panel shows for it. An outdated finding (its row says
+  so, or the controller found it outdated before Convex caught up) reads
+  Outdated, not Pending, so the card never claims a suggestion is waiting
+  while the panel says the agent has nothing.
 */
 export function buildHoverCardRecommendations<
   Row extends {
     findingId: string;
     personaSlug: string;
-    status: "open" | "dismissed" | "applied";
+    status: FindingStatus;
     isActionable: boolean;
   },
 >({
@@ -456,8 +460,8 @@ function PersonaHoverCard({
   );
   /*
     The controller's outdated verdict, so a finding a later edit made moot
-    reads Outdated here exactly as it does in the Agents panel (the row is
-    still "open" in Convex until the runner's next pass prunes it).
+    reads Outdated here exactly as it does in the Agents panel even before
+    its row's "outdated" status reaches Convex.
   */
   const outdatedIds = useSuggestionInboxStore((state) => state.outdatedIds);
 

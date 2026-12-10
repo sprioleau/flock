@@ -15,7 +15,11 @@ import { serializeBlock } from "@/lib/suggestions/serialize-block";
   Now the controller keeps the verdict as a set and publishes it
   (suggestion-inbox-store `outdatedIds`), so every surface agrees: not
   pending (no card, pin or count), listed under Earlier as Outdated, and
-  labelled Outdated in the hover card.
+  labelled Outdated in the hover card. That local set is the optimistic
+  state; the controller also writes the verdict to Convex
+  (personaFindings.markFindingOutdated, open → outdated only), so the row
+  stays Outdated after a reload and after the runner's next pass instead of
+  dropping out of Earlier.
 */
 
 interface SnapshotRow {
@@ -70,4 +74,25 @@ export function selectOutdatedFindingIds({
         !dismissedPatternKeys.has(row.patternKey),
     )
     .map((row) => row.findingId);
+}
+
+/*
+  Write a local outdated verdict to Convex, one call per finding. The
+  mutation only moves open rows (applied and dismissed win) and is
+  idempotent, so every tab may report the same finding. Fire and forget:
+  the local set already shows it as Outdated, and the runner's stale sweep
+  catches anything a failed call missed.
+*/
+export function persistOutdatedFindings({
+  findingIds,
+  markFindingOutdated,
+}: {
+  findingIds: readonly string[];
+  markFindingOutdated: (findingId: string) => Promise<unknown>;
+}): void {
+  for (const findingId of findingIds) {
+    markFindingOutdated(findingId).catch((error: unknown) => {
+      console.warn("[personas] markFindingOutdated failed", error);
+    });
+  }
 }

@@ -12,6 +12,13 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.14.0 (2026-12-10)
+
+Findings whose blocks changed after the persona checked are kept as `outdated` instead of disappearing. Every 1.13 call still works.
+
+- `list_findings`: `status` accepts `outdated`, and finding `status` may now be `outdated` in the output (with `isStale` true). An outdated finding is closed and has no edits; the persona may raise the same issue again on a later review.
+- `resolve_finding`: an outdated finding counts as already closed and is left as it is.
+
 ## 1.13.0 (2026-12-10)
 
 Image blocks get more shapes, quarter turns and per-corner control. New optional inputs only; existing shapes render exactly as before.

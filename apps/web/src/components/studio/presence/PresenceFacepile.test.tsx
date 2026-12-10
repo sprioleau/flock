@@ -330,6 +330,14 @@ describe("the agent hover card's recent recommendations", () => {
     ]);
   });
 
+  it("labels a persisted outdated row Outdated after a reload, with no local verdict", () => {
+    const persisted = [
+      { findingId: "f_date", personaSlug: "builtin/date", status: "outdated" as const, isActionable: true, title: "Conflicting sale end dates" },
+    ];
+    const recent = buildHoverCardRecommendations({ rows: persisted, slug: "builtin/date", outdatedIds: [] });
+    expect(recent[0]!.outcome.label).toBe("Outdated");
+  });
+
   it("still says Pending for an open finding that is not outdated", () => {
     const recent = buildHoverCardRecommendations({ rows, slug: "builtin/date", outdatedIds: [] });
     expect(recent[0]!.outcome.label).toBe("Pending");

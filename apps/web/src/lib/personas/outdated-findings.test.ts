@@ -1,7 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { EmailDocument } from "@flock/email-sdk";
 import { serializeBlock } from "@/lib/suggestions/serialize-block";
-import { findStaleFindingIds, selectOutdatedFindingIds } from "./outdated-findings";
+import {
+  findStaleFindingIds,
+  persistOutdatedFindings,
+  selectOutdatedFindingIds,
+} from "./outdated-findings";
 
 /*
   The demo bug: Tone Police's rewrite of the promo paragraph also fixed the
@@ -64,5 +68,23 @@ describe("selectOutdatedFindingIds", () => {
         dismissedPatternKeys: new Set(),
       }),
     ).toEqual([]);
+  });
+});
+
+describe("persistOutdatedFindings", () => {
+  it("reports each local outdated verdict to Convex once", () => {
+    const markFindingOutdated = vi.fn(() => Promise.resolve(null));
+    persistOutdatedFindings({ findingIds: ["f_date", "f_tone"], markFindingOutdated });
+    expect(markFindingOutdated.mock.calls).toEqual([["f_date"], ["f_tone"]]);
+  });
+
+  it("swallows a failed call: the local verdict already shows it as Outdated", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const markFindingOutdated = vi.fn(() => Promise.reject(new Error("offline")));
+    expect(() => persistOutdatedFindings({ findingIds: ["f_date"], markFindingOutdated })).not.toThrow();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(warn).toHaveBeenCalledWith("[personas] markFindingOutdated failed", expect.any(Error));
+    warn.mockRestore();
   });
 });
