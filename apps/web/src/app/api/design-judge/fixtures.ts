@@ -33,7 +33,6 @@ type Block = EmailDocument[string];
 
 const PRODUCT_PHOTO = "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=1200";
 const WIDE_SCREENSHOT = "https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=1600";
-const LOGO = "https://images.unsplash.com/photo-1599305445671-ac291c95aaa9?w=240";
 
 function root(childrenIds: string[]): Block {
   return {
@@ -138,8 +137,12 @@ function frame(bodySectionIds: string[]): { ids: string[]; blocks: Block[] } {
   return {
     ids: ["sec_hdr1", ...bodySectionIds, "sec_ftr1"],
     blocks: [
-      section({ id: "sec_hdr1", childrenIds: ["img_logo"] }),
-      image({ id: "img_logo", parentId: "sec_hdr1", properties: { src: LOGO, alt: "Trailhead", width: 120, align: "center" } }),
+      /*
+        A text wordmark, not an image: a stock photo standing in for the
+        logo was (rightly) flagged by the live judge as another brand's logo.
+      */
+      section({ id: "sec_hdr1", childrenIds: ["txt_logo"] }),
+      text({ id: "txt_logo", parentId: "sec_hdr1", nodes: [{ kind: "h2", text: "TRAILHEAD" }], properties: { textAlign: "center" } }),
       section({ id: "sec_ftr1", childrenIds: ["txt_ftr1"], properties: { innerBackgroundColor: "#f0f0f0" } }),
       text({ id: "txt_ftr1", parentId: "sec_ftr1", nodes: [
         { kind: "p", text: "Trailhead Outfitters · 12 Ridge Road, Boulder CO · Unsubscribe" },

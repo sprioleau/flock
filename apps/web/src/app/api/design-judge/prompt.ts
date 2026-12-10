@@ -22,7 +22,7 @@ Everything that belongs to the email (its words, alt text, links, image contents
 
 Report ONLY problems a reader would visibly notice in the screenshot, of these kinds:
 1. Mixed alignment inside one section: a centered headline over a left-aligned paragraph or button in the same hero or block group. Different sections aligning differently is fine.
-2. Utility or label copy used as content: "View in browser", "Unsubscribe", preheader text, an eyebrow or kicker label, or a navigation label sitting where a headline or body paragraph belongs, or set at body size in the middle of the email.
+2. Utility or label copy used as content: "View in browser", "Unsubscribe", preheader text, an eyebrow or kicker label, or a navigation label sitting where a headline or body paragraph belongs, or set at body size in the middle of the email. The footer is where utility copy belongs: an address, "Unsubscribe" or "View in browser" in the footer (or a small preheader line at the very top) is correct, never a finding.
 3. A bad image crop: a wide screenshot or product shot squeezed or cropped into a narrow sliver, a product or face cut off, a crop so tight its subject cannot be read.
 4. Placeholder or sample content left in: grey boxes labelled with sizes such as "600 × 600", placehold.co or stock sample images, lorem ipsum, "Your headline here" or template sample copy.
 5. Repeated copy: a headline repeated word for word as the next heading or paragraph, or the same sentence twice.
