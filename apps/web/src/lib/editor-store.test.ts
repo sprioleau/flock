@@ -69,6 +69,31 @@ describe("createEditorStore isolation", () => {
     expect(storeB.getState().selectedBlockId).toBeNull();
     expect(storeB.getState().viewport).toBe("desktop");
   });
+
+  it("leaves the side by side view when desktop or mobile is picked", () => {
+    const store = createEditorStore();
+    store.getState().setDualView();
+    expect(store.getState().isDualView).toBe(true);
+    expect(store.getState().viewport).toBe("desktop");
+
+    store.getState().setViewport("mobile");
+    expect(store.getState().isDualView).toBe(false);
+    expect(store.getState().viewport).toBe("mobile");
+  });
+
+  it("keeps the view choice when dark mode is toggled and drops the selection", () => {
+    const store = createEditorStore();
+    store.getState().applyServerSnapshot({ doc: createStarterDocument(), headVersion: 1 });
+    store.getState().setDualView();
+    store.getState().selectBlock("root");
+
+    store.getState().setIsDarkPreview(true);
+    expect(store.getState().isDualView).toBe(true);
+    expect(store.getState().selectedBlockId).toBeNull();
+
+    store.getState().setIsDarkPreview(false);
+    expect(store.getState().isDualView).toBe(true);
+  });
 });
 
 describe("per-document registry", () => {

@@ -184,11 +184,21 @@ export function DraftFrameLabel({
   isActive,
   onActivate,
   actions,
+  nameAccessory,
+  headerControls,
 }: {
   draft: DraftListEntry;
   isActive: boolean;
   onActivate?: () => void;
   actions?: React.ReactNode;
+  /*
+    Muted context beside the name, such as the dark mode inbox picker.
+  */
+  nameAccessory?: React.ReactNode;
+  /*
+    Controls just left of the ⋯ menu, such as the dark mode toggle.
+  */
+  headerControls?: React.ReactNode;
 }) {
   const convexClient = useConvex();
   const [isRenaming, setIsRenaming] = useState(false);
@@ -283,7 +293,13 @@ export function DraftFrameLabel({
         </button>
         <RenameSavedCheck status={renameStatus} />
         <DraftBrandPill documentId={draft._id} />
-        {actions !== undefined ? <div className="ml-auto shrink-0">{actions}</div> : null}
+        {nameAccessory}
+        {actions !== undefined || headerControls !== undefined ? (
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            {headerControls}
+            {actions}
+          </div>
+        ) : null}
       </div>
     </div>
   );

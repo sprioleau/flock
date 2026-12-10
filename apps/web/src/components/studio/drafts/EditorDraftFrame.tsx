@@ -32,6 +32,10 @@ import {
   getIsDocEmpty,
 } from "./draft-frame-chrome";
 import { DraftFrameToolbar } from "./DraftFrameToolbar";
+import { DarkModeInboxLabel, DarkModeToggle } from "./DarkModeHeaderControls";
+import { RenderedEmailFrame, useRenderedEmailHtml } from "./RenderedEmailFrame";
+import { getDarkModeClient } from "@/lib/email-dark-mode/clients";
+import { hasAuthoredDarkStyles } from "@/lib/email-dark-mode/simulate";
 import type { DraftListEntry } from "./use-canvas-drafts";
 
 /*
@@ -178,6 +182,11 @@ export interface EditorDraftFrameProps {
   registerFrameRef: (element: HTMLDivElement | null) => void;
 }
 
+/*
+  Space between the desktop and mobile columns of the side by side view.
+*/
+const DUAL_VIEW_GAP_PX = 24;
+
 function ConnectedEditorDraftFrame({
   draft,
   isActive,
@@ -193,6 +202,28 @@ function ConnectedEditorDraftFrame({
     Per-frame viewport: each store instance carries its own toggle state.
   */
   const viewport = useStore(store, (state) => state.viewport);
+  const isDualView = useStore(store, (state) => state.isDualView);
+  const isDarkPreview = useStore(store, (state) => state.isDarkPreview);
+  const darkModeClientId = useStore(store, (state) => state.darkModeClientId);
+  const setDarkModeClientId = useStore(store, (state) => state.setDarkModeClientId);
+  const setIsDarkPreview = useStore(store, (state) => state.setIsDarkPreview);
+  const doc = useStore(store, (state) => state.doc);
+  /*
+    The exported HTML is only fetched while a view needs it: the mobile
+    column of the side by side view, or any dark mode preview.
+  */
+  const renderedHtml = useRenderedEmailHtml({
+    doc,
+    isEnabled: isDocumentReady && (isDualView || isDarkPreview),
+  });
+  const darkModeBehavior = isDarkPreview ? getDarkModeClient(darkModeClientId).behavior : null;
+  const primaryLayoutWidthPx =
+    viewport === "mobile" ? EDITOR_FRAME_MOBILE_LAYOUT_WIDTH_PX : EDITOR_FRAME_DESKTOP_LAYOUT_WIDTH_PX;
+  const frameWidthPx = isDualView
+    ? EDITOR_FRAME_DESKTOP_WIDTH_PX + DUAL_VIEW_GAP_PX + EDITOR_FRAME_MOBILE_WIDTH_PX
+    : viewport === "mobile"
+      ? EDITOR_FRAME_MOBILE_WIDTH_PX
+      : EDITOR_FRAME_DESKTOP_WIDTH_PX;
   /*
     Empty = no root sections yet. Drives the taller blank-frame minimum and,
     during a generation turn, the "first section landed" handover: the
@@ -228,67 +259,107 @@ function ConnectedEditorDraftFrame({
       frameActions={frameActions}
       onActivate={onActivate}
       registerFrameRef={registerFrameRef}
-      frameWidthPx={
-        viewport === "mobile" ? EDITOR_FRAME_MOBILE_WIDTH_PX : EDITOR_FRAME_DESKTOP_WIDTH_PX
+      frameWidthPx={frameWidthPx}
+      nameAccessory={
+        isDarkPreview ? (
+          <DarkModeInboxLabel
+            clientId={darkModeClientId}
+            onClientChange={setDarkModeClientId}
+            isMissingAuthoredStyles={
+              renderedHtml.status === "ok" && !hasAuthoredDarkStyles(renderedHtml.html)
+            }
+          />
+        ) : undefined
+      }
+      headerControls={
+        <DarkModeToggle isDarkPreview={isDarkPreview} onDarkPreviewChange={setIsDarkPreview} />
       }
     >
-      {/*
-        Height follows content (owner decision): no inner max-height or
-        scroll region — the email defines the frame's height and the frames
-        surface does all scrolling. `inert` while a generation streams in:
-        the frame is display-only (no pointer, no focus) until the turn
-        settles — every OTHER frame keeps normal interaction.
-      */}
       <div
-        inert={isGenerationTarget || undefined}
-        className={cn(
-          "relative flex flex-col overflow-hidden rounded-lg bg-background",
-          dragRole === "target" && "ring-2 ring-ring/50",
-          dragRole === "rejected" && "opacity-50 saturate-50",
-          isDocEmpty && EMPTY_FRAME_MIN_HEIGHT_CLASS,
-        )}
-        data-drop-rejected={dragRole === "rejected" || undefined}
+        className={cn("flex items-start", isDualView && "bg-muted/30")}
+        style={isDualView ? { gap: DUAL_VIEW_GAP_PX } : undefined}
+        data-view-layout={isDualView ? "both" : viewport}
       >
         {/*
-          Palette drops go to the active draft only (owner decision §8.3) —
-          surface the rule on rejected frames, matching the preview frames'
-          affordance. Cross-frame block drags dim without a badge: the
-          indicator line in the source frame already tells the story.
+          Height follows content (owner decision): no inner max-height or
+          scroll region — the email defines the frame's height and the frames
+          surface does all scrolling. `inert` while a generation streams in:
+          the frame is display-only (no pointer, no focus) until the turn
+          settles — every OTHER frame keeps normal interaction.
         */}
-        {dragRole === "rejected" && isPaletteDragActive && (
-          <div className="absolute inset-0 z-10 flex items-start justify-center pt-10">
-            <span className="inline-flex items-center gap-1.5 rounded-full border bg-background/95 px-2.5 py-1 text-xs text-muted-foreground shadow-sm">
-              <BanIcon className="size-3.5" aria-hidden />
-              Drops go to the active draft
-            </span>
+        <div
+          inert={isGenerationTarget || undefined}
+          className={cn(
+            "relative flex flex-col overflow-hidden rounded-lg bg-background",
+            dragRole === "target" && "ring-2 ring-ring/50",
+            dragRole === "rejected" && "opacity-50 saturate-50",
+            isDocEmpty && EMPTY_FRAME_MIN_HEIGHT_CLASS,
+          )}
+          data-drop-rejected={dragRole === "rejected" || undefined}
+        >
+          {/*
+            Palette drops go to the active draft only (owner decision §8.3) —
+            surface the rule on rejected frames, matching the preview frames'
+            affordance. Cross-frame block drags dim without a badge: the
+            indicator line in the source frame already tells the story.
+          */}
+          {dragRole === "rejected" && isPaletteDragActive && (
+            <div className="absolute inset-0 z-10 flex items-start justify-center pt-10">
+              <span className="inline-flex items-center gap-1.5 rounded-full border bg-background/95 px-2.5 py-1 text-xs text-muted-foreground shadow-sm">
+                <BanIcon className="size-3.5" aria-hidden />
+                Drops go to the active draft
+              </span>
+            </div>
+          )}
+          {isDarkPreview && (
+            <RenderedEmailFrame
+              state={renderedHtml}
+              widthPx={primaryLayoutWidthPx}
+              darkModeBehavior={darkModeBehavior}
+              title={`${draft.name} in dark mode, ${viewport === "mobile" ? "mobile" : "desktop"}`}
+            />
+          )}
+          {/*
+            The live editor stays mounted under a dark preview (hidden, not
+            unmounted) so the selection, presence and undo history are all
+            there the moment dark mode is turned off.
+          */}
+          <div
+            className={cn(isDarkPreview && "hidden")}
+            style={{ width: primaryLayoutWidthPx }}
+          >
+            {isDocumentReady ? (
+              <EditorStoreProvider value={store}>
+                {/*
+                  Frame-scoped presence room: this document's roster, cursors,
+                  and pins. For the active frame this nests inside the shell's
+                  provider for the SAME room — consumers resolve the nearest
+                  one, and the tree shape stays identical across activation
+                  flips (no editor remount mid-gesture).
+                */}
+                <PresenceProvider documentId={draft._id}>
+                  <EditorCanvas />
+                </PresenceProvider>
+              </EditorStoreProvider>
+            ) : (
+              <FrameEditorLoading />
+            )}
+            {isGenerationTarget && isDocEmpty && <GenerationWorkingOverlay />}
+          </div>
+        </div>
+        {isDualView && (
+          <div
+            className="shrink-0 overflow-hidden rounded-lg border bg-background"
+            data-testid="dual-view-mobile-column"
+          >
+            <RenderedEmailFrame
+              state={renderedHtml}
+              widthPx={EDITOR_FRAME_MOBILE_LAYOUT_WIDTH_PX}
+              darkModeBehavior={darkModeBehavior}
+              title={`${draft.name} on mobile${isDarkPreview ? " in dark mode" : ""}`}
+            />
           </div>
         )}
-        <div
-          style={{
-            width:
-              viewport === "mobile"
-                ? EDITOR_FRAME_MOBILE_LAYOUT_WIDTH_PX
-                : EDITOR_FRAME_DESKTOP_LAYOUT_WIDTH_PX,
-          }}
-        >
-          {isDocumentReady ? (
-            <EditorStoreProvider value={store}>
-              {/*
-                Frame-scoped presence room: this document's roster, cursors,
-                and pins. For the active frame this nests inside the shell's
-                provider for the SAME room — consumers resolve the nearest
-                one, and the tree shape stays identical across activation
-                flips (no editor remount mid-gesture).
-              */}
-              <PresenceProvider documentId={draft._id}>
-                <EditorCanvas />
-              </PresenceProvider>
-            </EditorStoreProvider>
-          ) : (
-            <FrameEditorLoading />
-          )}
-          {isGenerationTarget && isDocEmpty && <GenerationWorkingOverlay />}
-        </div>
       </div>
     </FrameShell>
   );
@@ -308,8 +379,15 @@ function FrameShell({
   onActivate,
   registerFrameRef,
   frameWidthPx,
+  nameAccessory,
+  headerControls,
   children,
-}: EditorDraftFrameProps & { frameWidthPx: number; children: React.ReactNode }) {
+}: EditorDraftFrameProps & {
+  frameWidthPx: number;
+  nameAccessory?: React.ReactNode;
+  headerControls?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <div
       ref={registerFrameRef}
@@ -333,6 +411,8 @@ function FrameShell({
           isActive={isActive}
           onActivate={isActive ? undefined : onActivate}
           actions={frameActions}
+          nameAccessory={nameAccessory}
+          headerControls={headerControls}
         />
         {/*
           Positioning wrapper so the generation glow can ring the content box

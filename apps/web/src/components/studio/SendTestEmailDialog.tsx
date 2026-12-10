@@ -149,7 +149,6 @@ export function SendTestEmailDialog({
               variant="ghost"
               size="icon-sm"
               aria-label="Send a test email"
-              title="Send test email"
             />
           }
           data-testid="send-test-email-trigger"

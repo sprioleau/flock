@@ -21,6 +21,7 @@ import { createStore } from "zustand/vanilla";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { toHistoryStepOutcome, type HistoryStepOutcome } from "./history-step-report";
+import { DEFAULT_DARK_MODE_CLIENT_ID, type DarkModeClientId } from "./email-dark-mode/clients";
 
 /**
  * The Phase 4 document store — Convex is the source of truth; this store is
@@ -510,6 +511,17 @@ export interface EditorState {
     Canvas viewport width preset.
   */
   viewport: Viewport;
+  /*
+    Desktop and mobile side by side. The live editor keeps the desktop
+    layout and a rendered mobile preview sits beside it.
+  */
+  isDualView: boolean;
+  /*
+    Dark mode preview: the visible view(s) swap to the rendered email as a
+    dark mode inbox would show it. Preview only; editing waits until it is off.
+  */
+  isDarkPreview: boolean;
+  darkModeClientId: DarkModeClientId;
 
   /*
     Bind the store to a loaded Convex document (called by StudioShell on load and on draft switch).
@@ -604,6 +616,9 @@ export interface EditorState {
   */
   setHoverPreviewBlock: (blockId: BlockId | null) => void;
   setViewport: (viewport: Viewport) => void;
+  setDualView: () => void;
+  setIsDarkPreview: (isDarkPreview: boolean) => void;
+  setDarkModeClientId: (clientId: DarkModeClientId) => void;
 }
 
 /*
@@ -851,6 +866,9 @@ export function createEditorStore(): EditorStoreApi {
     editingBlockId: null,
     hoverPreviewBlockId: null,
     viewport: "desktop",
+    isDualView: false,
+    isDarkPreview: false,
+    darkModeClientId: DEFAULT_DARK_MODE_CLIENT_ID,
 
     connectDocument: ({ convexClient: client, documentId, canvasId, authorId }) => {
       convexClient = client;
@@ -1228,7 +1246,11 @@ export function createEditorStore(): EditorStoreApi {
       set({ selectedBlockId: blockId, editingBlockId: blockId }),
     stopTextEditing: () => set({ editingBlockId: null }),
     setHoverPreviewBlock: (blockId) => set({ hoverPreviewBlockId: blockId }),
-    setViewport: (viewport) => set({ viewport }),
+    setViewport: (viewport) => set({ viewport, isDualView: false }),
+    setDualView: () => set({ viewport: "desktop", isDualView: true }),
+    setIsDarkPreview: (isDarkPreview) =>
+      set(isDarkPreview ? { isDarkPreview, selectedBlockId: null, editingBlockId: null } : { isDarkPreview }),
+    setDarkModeClientId: (darkModeClientId) => set({ darkModeClientId }),
   };
   });
 }

@@ -184,7 +184,7 @@ export function HtmlPreviewDialog({ isIconTrigger = false }: { isIconTrigger?: b
       {isIconTrigger ? (
         <DialogTrigger
           render={
-            <Button variant="ghost" size="icon-sm" aria-label="Email preview" title="Preview" />
+            <Button variant="ghost" size="icon-sm" aria-label="Email preview" />
           }
           data-testid="html-preview-trigger"
         >
