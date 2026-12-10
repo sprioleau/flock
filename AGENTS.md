@@ -6,6 +6,14 @@ Session handoff artifacts are saved in `/Users/temiloluwaprioleau/Desktop/🫴 H
 
 Always run the relevant test suites and confirm the linter passes. For substantial features, open the app in a browser, exercise the complete user-facing flow, and verify it behaves according to the owner's requirements. For any Convex schema change, run `convex deploy` successfully before committing and pushing; that deploy triggers the Vercel deployment. As soon as a feature set passes its automated and browser verification, commit and push it so continuous deployment can begin before starting the next feature set.
 
+# Pull request evidence
+
+Every pull request records what changed so the history reads on its own later:
+
+- Show the testing evidence: which suites ran, their pass counts and any browser checks.
+- For any UI change, include screenshots (and recordings for interactions), each with a caption that says what it shows, what the feature does and how it changed. Show before and after where something changed.
+- Upload the images and recordings to GitHub as part of the PR (committed under `.github/pr-evidence/<branch>/`, since `docs/` is git-ignored, or attached to the PR description) so they stay with the PR.
+
 # Project memory
 
 Project documentation is currently git-ignored and stored in `/Users/temiloluwaprioleau/dev/flock/docs`. Use that directory for decisions, feature ideas, and other project knowledge that should persist beyond a session, except for next-agent handoffs, which stay in the desktop handoff directory documented above. When the owner asks what to build next, inspect the project docs and resurface relevant unbuilt ideas captured by previous session agents.
