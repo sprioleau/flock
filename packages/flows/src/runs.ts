@@ -1,4 +1,12 @@
-import { findNode, findPort, getBypassEdges, getIncomingEdges, getNodeOutputItems, getRouterInputEdges } from "./graph";
+import {
+  findNode,
+  findPort,
+  getBypassEdges,
+  getEdgeItems,
+  getIncomingEdges,
+  getRouterSlots,
+  resolveEdgeOrigin,
+} from "./graph";
 import {
   FLOW_RUN_CREDIT_COST,
   isRunnableKind,
@@ -31,9 +39,10 @@ function getWireSettings(node: FlowNode): FlowWireSettings {
 }
 
 /*
-  Lists from a Router arrive gathered; every other list arrives one item
-  per run. A single input (Generate image's Prompt) always runs per item,
-  and a brand wire is never a list.
+  A list arrives one item per run unless the receiving node gathers it. A
+  single input (Generate image's Prompt) always runs per item, and a brand
+  wire is never a list. A Router passes lists through untouched, so a wire
+  from one behaves like a wire straight from its source.
 */
 export function getWireMode({ graph, node, edge }: { graph: FlowGraph; node: FlowNode; edge: FlowEdge }): ListMode {
   if (edge.portType === "brand") {
@@ -43,12 +52,7 @@ export function getWireMode({ graph, node, edge }: { graph: FlowGraph; node: Flo
   if (port !== undefined && !port.isMulti) {
     return "each";
   }
-  const saved = getWireSettings(node)[edge.id]?.mode;
-  if (saved !== undefined) {
-    return saved;
-  }
-  const source = findNode({ graph, nodeId: edge.source });
-  return source?.kind === "router" ? "together" : "each";
+  return getWireSettings(node)[edge.id]?.mode ?? "each";
 }
 
 export function isWireModeChangeable({ graph, node, edge }: { graph: FlowGraph; node: FlowNode; edge: FlowEdge }): boolean {
@@ -73,7 +77,7 @@ export function estimateItemCount({ graph, nodeId }: { graph: FlowGraph; nodeId:
     return 0;
   }
   if (node.isBypassed === true && isRunnableKind(node.kind)) {
-    return getBypassEdges({ graph, node }).reduce((total, edge) => total + estimateItemCount({ graph, nodeId: edge.source }), 0);
+    return getBypassEdges({ graph, node }).reduce((total, edge) => total + estimateEdgeItemCount({ graph, edge }), 0);
   }
   switch (node.kind) {
     case "note":
@@ -92,12 +96,24 @@ export function estimateItemCount({ graph, nodeId }: { graph: FlowGraph; nodeId:
     case "generate":
       return estimateRunCount({ graph, nodeId });
     case "router":
-    case "output":
-      return getRouterInputEdges({ graph, nodeId }).reduce(
-        (total, edge) => total + estimateItemCount({ graph, nodeId: edge.source }),
+      return getRouterSlots({ graph, nodeId }).reduce(
+        (total, slot) => total + (slot.inputEdge === undefined ? 0 : estimateEdgeItemCount({ graph, edge: slot.inputEdge })),
         0,
       );
+    case "output":
+      return getIncomingEdges({ graph, nodeId }).reduce((total, edge) => total + estimateEdgeItemCount({ graph, edge }), 0);
   }
+}
+
+/*
+  How many items one wire carries before the receiving node's switches:
+  its source's count, or for a wire leaving a Router row, the count of
+  what came into that row. Use this for a wire rather than
+  estimateItemCount on its source, which for a Router totals every row.
+*/
+export function estimateEdgeItemCount({ graph, edge }: { graph: FlowGraph; edge: FlowEdge }): number {
+  const origin = resolveEdgeOrigin({ graph, edge });
+  return origin === undefined ? 0 : estimateItemCount({ graph, nodeId: origin.source });
 }
 
 /*
@@ -105,7 +121,7 @@ export function estimateItemCount({ graph, nodeId }: { graph: FlowGraph; nodeId:
 */
 export function estimateWireCount({ graph, edge }: { graph: FlowGraph; edge: FlowEdge }): number {
   const target = findNode({ graph, nodeId: edge.target });
-  const total = estimateItemCount({ graph, nodeId: edge.source });
+  const total = estimateEdgeItemCount({ graph, edge });
   if (target === undefined) {
     return total;
   }
@@ -285,10 +301,9 @@ export function resolveNodeRuns({ graph, nodeId }: { graph: FlowGraph; nodeId: s
   const axes: Contribution[][] = [];
   const missingNodeIds: string[] = [];
   for (const edge of getIncomingEdges({ graph, nodeId })) {
-    const source = findNode({ graph, nodeId: edge.source });
-    const items = source === undefined ? undefined : getNodeOutputItems({ graph, node: source });
+    const items = getEdgeItems({ graph, edge });
     if (items === undefined) {
-      missingNodeIds.push(edge.source);
+      missingNodeIds.push(resolveEdgeOrigin({ graph, edge })?.source ?? edge.source);
       continue;
     }
     const off = new Set(getSwitchedOffPositions({ node, edgeId: edge.id }));

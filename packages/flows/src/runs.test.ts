@@ -68,7 +68,7 @@ describe("lists", () => {
     expect(resolveNodeRuns({ graph, nodeId: "img" })).toMatchObject({ isReady: false, reason: "nothing_selected" });
   });
 
-  it("hands a Router's list to one run as references", () => {
+  it("hands images passed through a Router to one run as references", () => {
     const graph: FlowGraph = {
       nodes: [
         imageNode({ id: "front", url: "front.png" }),
@@ -78,9 +78,10 @@ describe("lists", () => {
         generateNode({ id: "img" }),
       ],
       edges: [
-        edge({ source: "front", target: "r", type: "image", targetHandle: "items" }),
-        edge({ source: "side", target: "r", type: "image", targetHandle: "items" }),
-        edge({ source: "r", target: "img", type: "image", sourceHandle: "items" }),
+        edge({ source: "front", target: "r", type: "image", targetHandle: "in-1" }),
+        edge({ source: "side", target: "r", type: "image", targetHandle: "in-2" }),
+        edge({ id: "r-img-1", source: "r", target: "img", type: "image", sourceHandle: "out-1" }),
+        edge({ id: "r-img-2", source: "r", target: "img", type: "image", sourceHandle: "out-2" }),
         edge({ source: "brief", target: "img" }),
       ],
     };
@@ -125,16 +126,13 @@ describe("combinations and cost", () => {
       graph: {
         nodes: [
           textNode({ id: "scene", text: "On a {setting} table", variables: { setting: ["café", "beach", "snow"] } }),
-          imageNode({ id: "a", url: "a" }),
-          imageNode({ id: "b", url: "b" }),
-          imageNode({ id: "c", url: "c" }),
-          imageNode({ id: "d", url: "d" }),
+          generateNode({ id: "pics", variations: 4, output: ["a", "b", "c", "d"] }),
           routerNode({ id: "r" }),
-          generateNode({ id: "img", wires: { "r-img": { mode: "each" } } }),
+          generateNode({ id: "img" }),
         ],
         edges: [
-          ...["a", "b", "c", "d"].map((source) => edge({ source, target: "r", type: "image", targetHandle: "items" })),
-          edge({ source: "r", target: "img", type: "image", sourceHandle: "items" }),
+          edge({ source: "pics", target: "r", type: "image", targetHandle: "in-1" }),
+          edge({ source: "r", target: "img", type: "image", sourceHandle: "out-1" }),
           edge({ source: "scene", target: "img" }),
         ],
       },

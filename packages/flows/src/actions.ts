@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { findNode, isRunnableNode, validateConnection } from "./graph";
+import { findNode, getRouterSlots, isRunnableNode, validateConnection, type RouterSlot } from "./graph";
 import { resolveNodeRuns } from "./runs";
 import {
   FLOW_NODE_DATA_SCHEMAS,
@@ -8,6 +8,7 @@ import {
   flowPositionSchema,
   flowSizeSchema,
   isRunnableKind,
+  LEGACY_ROUTER_PORT_ID,
   type FlowEdge,
   type FlowGraph,
   type FlowNode,
@@ -90,7 +91,7 @@ const nodeIdSchema = z.string().min(1).max(100);
 const addNodeAction = defineFlowAction({
   name: "addNode",
   description:
-    "Add a node at a canvas position: text (typed copy), prompt (writes copy with a model), image (a picture from a link or library), generate (makes an image), brand, router (gathers wires into one list), resize (crops an image to a preset), compose (puts the logo and a line of copy on an image), output (a named result), note (a sticky note) or group (a labelled frame around nodes).",
+    "Add a node at a canvas position: text (typed copy), prompt (writes copy with a model), image (a picture from a link or library), generate (makes an image), brand, router (tidies wiring: each wire in comes back out on its own row, inputs in-1, in-2 and so on, outputs out-1, out-2 and so on), resize (crops an image to a preset), compose (puts the logo and a line of copy on an image), output (a named result), note (a sticky note) or group (a labelled frame around nodes).",
   inputSchema: z.object({
     id: nodeIdSchema.optional(),
     kind: flowNodeKindSchema,
@@ -147,7 +148,7 @@ const resizeNodeAction = defineFlowAction({
 const updateNodeDataAction = defineFlowAction({
   name: "updateNodeData",
   description:
-    "Replace a node's editable fields: a Text node's text and variables, a Prompt's instruction, variables, list count and wire switches, an Image node's source, Generate image's variations and wire switches, a Router's wire order, Resize and crop's preset and focus, Compose's logo corner, text position and text color, an Output's name, a Note's text or a Group's label.",
+    "Replace a node's editable fields: a Text node's text and variables, a Prompt's instruction, variables, list count and wire switches, an Image node's source, Generate image's variations and wire switches, Resize and crop's preset and focus, Compose's logo corner, text position and text color, an Output's name, a Note's text or a Group's label.",
   inputSchema: z.object({ id: nodeIdSchema, data: z.unknown() }),
   apply: ({ graph, input }) => {
     const node = findNode({ graph, nodeId: input.id });
@@ -216,7 +217,7 @@ const removeNodesAction = defineFlowAction({
 const connectAction = defineFlowAction({
   name: "connect",
   description:
-    "Connect an output port to an input port. Port types must match (text, image or brand) and loops are refused.",
+    "Connect an output port to an input port. Port types must match (text, image or brand) and loops are refused. A Router input (in-n) takes one wire of any type; its output out-n carries the same type.",
   inputSchema: z.object({
     id: z.string().min(1).max(100).optional(),
     source: nodeIdSchema,
@@ -224,7 +225,16 @@ const connectAction = defineFlowAction({
     target: nodeIdSchema,
     targetHandle: z.string().min(1).max(40),
   }),
-  apply: ({ graph, input }) => {
+  apply: ({ graph, input: rawInput }) => {
+    /*
+      Wiring into an old Router's "items" port lands on its next free row,
+      so callers that still use that name keep working.
+    */
+    const targetNode = findNode({ graph, nodeId: rawInput.target });
+    const input =
+      targetNode?.kind === "router" && rawInput.targetHandle === LEGACY_ROUTER_PORT_ID
+        ? { ...rawInput, targetHandle: (getRouterSlots({ graph, nodeId: targetNode.id }).at(-1) as RouterSlot).inputPortId }
+        : rawInput;
     const verdict = validateConnection({ graph, connection: input });
     if (!verdict.isValid) {
       return { refusal: verdict.message };
@@ -248,6 +258,90 @@ const disconnectAction = defineFlowAction({
   apply: ({ graph, input }) => {
     const existingIds = new Set(graph.edges.map((edge) => edge.id));
     return { ...emptyPatch(), removeEdgeIds: input.ids.filter((id) => existingIds.has(id)) };
+  },
+});
+
+/*
+  Paste or duplicate: new nodes (already given fresh ids by the caller) and
+  the wires between them, in one change. Settings, names, sizes and bypass
+  come along; run results don't, so a copy starts clean. Wires that no
+  longer make sense (a Router row whose input was left behind) are dropped
+  rather than refusing the whole paste.
+*/
+const MAX_PASTE_NODES = 100;
+
+const pasteNodesAction = defineFlowAction({
+  name: "pasteNodes",
+  description:
+    "Add copies of nodes in one change: each with a new id, kind, position and data (plus optional title, size and isBypassed), and optional wires between the new nodes.",
+  inputSchema: z.object({
+    nodes: z
+      .array(
+        z.object({
+          id: nodeIdSchema,
+          kind: flowNodeKindSchema,
+          position: flowPositionSchema,
+          data: z.unknown(),
+          title: z.string().max(200).optional(),
+          size: flowSizeSchema.optional(),
+          isBypassed: z.boolean().optional(),
+        }),
+      )
+      .min(1)
+      .max(MAX_PASTE_NODES),
+    edges: z
+      .array(
+        z.object({
+          id: z.string().min(1).max(100),
+          source: nodeIdSchema,
+          sourceHandle: z.string().min(1).max(40),
+          target: nodeIdSchema,
+          targetHandle: z.string().min(1).max(40),
+        }),
+      )
+      .max(400)
+      .default([]),
+  }),
+  apply: ({ graph, input }) => {
+    const upsertNodes: FlowNode[] = [];
+    for (const pasted of input.nodes) {
+      if (findNode({ graph, nodeId: pasted.id }) !== undefined || upsertNodes.some((node) => node.id === pasted.id)) {
+        return { refusal: `A node with id ${pasted.id} already exists.` };
+      }
+      const parsedData = FLOW_NODE_DATA_SCHEMAS[pasted.kind].safeParse(pasted.data);
+      if (!parsedData.success) {
+        return { refusal: `That ${pasted.kind} node data isn't valid.` };
+      }
+      const title = pasted.title?.trim().slice(0, MAX_TITLE_LENGTH) ?? "";
+      upsertNodes.push({
+        id: pasted.id,
+        kind: pasted.kind,
+        position: pasted.position,
+        data: parsedData.data,
+        ...(pasted.size === undefined ? {} : { size: pasted.size }),
+        ...(title.length === 0 ? {} : { title }),
+        ...(pasted.isBypassed === true && isRunnableKind(pasted.kind) ? { isBypassed: true } : {}),
+      } as FlowNode);
+    }
+    const pastedIds = new Set(upsertNodes.map((node) => node.id));
+    let working: FlowGraph = { nodes: [...graph.nodes, ...upsertNodes], edges: [...graph.edges] };
+    const upsertEdges: FlowEdge[] = [];
+    for (const wire of input.edges) {
+      if (!pastedIds.has(wire.source) || !pastedIds.has(wire.target)) {
+        continue;
+      }
+      if (working.edges.some((edge) => edge.id === wire.id)) {
+        continue;
+      }
+      const verdict = validateConnection({ graph: working, connection: wire });
+      if (!verdict.isValid) {
+        continue;
+      }
+      const edge: FlowEdge = { ...wire, portType: verdict.portType };
+      upsertEdges.push(edge);
+      working = { ...working, edges: [...working.edges, edge] };
+    }
+    return { ...emptyPatch(), upsertNodes, upsertEdges };
   },
 });
 
@@ -283,6 +377,7 @@ export const FLOW_ACTIONS = {
   removeNodes: removeNodesAction,
   connect: connectAction,
   disconnect: disconnectAction,
+  pasteNodes: pasteNodesAction,
   runNode: runNodeAction,
 } as const;
 

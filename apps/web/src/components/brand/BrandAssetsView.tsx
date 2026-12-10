@@ -5,12 +5,22 @@ import Image from "next/image";
 import { ImageIcon, ImagesIcon } from "lucide-react";
 import { api } from "@convex/_generated/api";
 import { EmptyState, LoadingState } from "@/components/ui/async-state";
-import type { BrandKit } from "@/lib/brand-kit";
+import {
+  getBrandLogoVariantLabel,
+  listExtraBrandLogoVariants,
+  type BrandKit,
+} from "@/lib/brand-kit";
 
-function IdentityAssetCard({ label, url }: { label: string; url: string }) {
+interface IdentityAsset {
+  label: string;
+  url: string;
+  isOnDarkBackground?: boolean;
+}
+
+function IdentityAssetCard({ label, url, isOnDarkBackground = false }: IdentityAsset) {
   return (
     <li className="overflow-hidden rounded-lg border bg-background">
-      <div className="relative h-36 bg-white p-4">
+      <div className={`relative h-36 p-4 ${isOnDarkBackground ? "bg-neutral-900" : "bg-white"}`}>
         <Image
           src={url}
           alt={label}
@@ -40,13 +50,21 @@ export function BrandAssetsView({
     brandKit.logoUrl === undefined
       ? null
       : { label: "Logo", url: brandKit.logoUrl },
+    /*
+      The other logo versions the scan found (inverse, mark, footer…).
+    */
+    ...listExtraBrandLogoVariants(brandKit).map((variant) => ({
+      label: getBrandLogoVariantLabel(variant),
+      url: variant.url,
+      isOnDarkBackground: variant.background === "dark",
+    })),
     brandKit.faviconUrl === undefined
       ? null
       : { label: "Favicon", url: brandKit.faviconUrl },
     brandKit.socialImageUrl === undefined
       ? null
       : { label: "Social card", url: brandKit.socialImageUrl },
-  ].filter((asset): asset is { label: string; url: string } => asset !== null);
+  ].filter((asset): asset is IdentityAsset => asset !== null);
   const scrapedAssets = (assets ?? []).filter((asset) => asset.kind === "scraped");
 
   return (
@@ -72,7 +90,7 @@ export function BrandAssetsView({
         ) : (
           <ul className="grid gap-3 sm:grid-cols-3">
             {identityAssets.map((asset) => (
-              <IdentityAssetCard key={asset.label} {...asset} />
+              <IdentityAssetCard key={`${asset.label}:${asset.url}`} {...asset} />
             ))}
           </ul>
         )}

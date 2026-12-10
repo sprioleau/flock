@@ -665,6 +665,40 @@ export default defineSchema({
     */
     logoUrl: v.optional(v.string()),
     /*
+      ADDITIVE + OPTIONAL. Every distinct logo variant the brand scan found
+      (primary first, then inverse / mark / wordmark / footer), each an
+      absolute URL or data:image/svg+xml URI that passed the scan's URL guard
+      and render check. Scan evidence only, like an unconfirmed logoUrl: no
+      document-writing code may read it (owner decision 4) — confirming a
+      logo still goes through logoUrl. Absent on every older row, which reads
+      exactly as "the scan found no extra variants". Replaced wholesale by
+      each scan (nothing here is human-edited).
+    */
+    logoVariants: v.optional(
+      v.array(
+        v.object({
+          url: v.string(),
+          kind: v.union(
+            v.literal("primary"),
+            v.literal("inverse"),
+            v.literal("mark"),
+            v.literal("wordmark"),
+            v.literal("footer"),
+          ),
+          background: v.optional(v.union(v.literal("light"), v.literal("dark"))),
+          source: v.optional(
+            v.union(
+              v.literal("og-logo"),
+              v.literal("json-ld"),
+              v.literal("header"),
+              v.literal("footer"),
+              v.literal("icon"),
+            ),
+          ),
+        }),
+      ),
+    ),
+    /*
       Explicit site icon used as brand-evidence UI, not a confirmable document asset.
     */
     faviconUrl: v.optional(v.string()),

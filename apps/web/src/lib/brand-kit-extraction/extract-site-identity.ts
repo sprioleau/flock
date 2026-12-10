@@ -25,6 +25,7 @@
   a page can never plant a private-network URL on the brand-kit row.
 */
 
+import type { BrandLogoVariant, BrandLogoVariantSource } from "@/lib/brand-kit";
 import {
   classifySocialUrl,
   dedupeSocialLinks,
@@ -38,6 +39,7 @@ import {
   getAttribute,
   resolveUrl,
 } from "./html-utils";
+import { getRelativeLuminance, normalizeCssColor } from "./color-utils";
 import { validateUrlSyntax } from "./url-guard";
 
 export interface SiteIdentity {
@@ -50,6 +52,12 @@ export interface SiteIdentity {
     URI when the logo was an inline <svg> in the page's masthead.
   */
   logoUrl: string | null;
+  /*
+    Every distinct logo variant on the page, primary first (its `url` is
+    exactly `logoUrl`), at most MAX_LOGO_VARIANTS. Empty when there is no
+    logo. Additive: nothing about how `logoUrl` is chosen depends on it.
+  */
+  logoVariants: BrandLogoVariant[];
   /*
     The best explicit link-rel icon, kept separately even when it is also the
     only usable logo fallback.
@@ -215,7 +223,10 @@ function parseDeclaredSize(sizesAttribute: string | null): number {
   return match === null ? 0 : Number(match[1]);
 }
 
-function extractIconLogo({ html, baseUrl }: { html: string; baseUrl: string }): string | null {
+/*
+  Every <link rel*="icon"> on the page, best first (the ladder's order).
+*/
+function findSortedIconCandidates(html: string): IconCandidate[] {
   const candidates: IconCandidate[] = [];
   for (const tag of findTags({ html, tagName: "link" })) {
     const rel = (getAttribute({ tag, name: "rel" }) ?? "").toLowerCase();
@@ -248,7 +259,11 @@ function extractIconLogo({ html, baseUrl }: { html: string; baseUrl: string }): 
     }
     return b.declaredSize - a.declaredSize;
   });
-  for (const candidate of candidates) {
+  return candidates;
+}
+
+function extractIconLogo({ html, baseUrl }: { html: string; baseUrl: string }): string | null {
+  for (const candidate of findSortedIconCandidates(html)) {
     const resolved = resolveGuardedUrl({ raw: candidate.href, baseUrl });
     if (resolved !== null) {
       return resolved;
@@ -421,6 +436,514 @@ function extractMastheadLogo({ html, baseUrl }: { html: string; baseUrl: string 
 
 /*
   ---------------------------------------------------------------------------
+  Logo variants — every distinct logo the page ships, not just the primary
+  ---------------------------------------------------------------------------
+
+  ADDITIVE to the ladder above: the primary is whatever that ladder chose,
+  untouched, and is always the first variant. The others are collected from
+  the same evidence the ladder reads (og:logo, JSON-LD, the masthead's logo /
+  home-link images) plus the footer's home link or "logo"-labeled image and
+  the site icons, then deduped and classified from what the page says about
+  them: fill colors, the background they sit on, words in the file name, and
+  where they were found. No guessing beyond that — a variant whose background
+  the page does not reveal simply carries none.
+*/
+
+export const MAX_LOGO_VARIANTS = 6;
+/*
+  Site icons are marks; two (e.g. an SVG favicon and the apple-touch-icon)
+  is plenty — the rest are the same symbol at other sizes.
+*/
+const MAX_ICON_VARIANTS = 2;
+/*
+  Raster favicons smaller than this are too small to use as a logo.
+*/
+const MIN_RASTER_ICON_SIZE = 96;
+/*
+  Width / height at or under this is a square-ish symbol, not a wordmark.
+*/
+const MAX_MARK_ASPECT_RATIO = 1.5;
+/*
+  Fill luminance thresholds: a logo drawn only in light fills is meant for a
+  dark background, and the reverse.
+*/
+const LIGHT_FILL_MIN_LUMINANCE = 0.7;
+const DARK_FILL_MAX_LUMINANCE = 0.4;
+
+type LogoBackground = "light" | "dark";
+
+interface LogoVariantCandidate {
+  url: string;
+  /*
+    Same key = same logo (normalized URL, or whitespace-normalized SVG).
+  */
+  dedupeKey: string;
+  source: BrandLogoVariantSource;
+  background: LogoBackground | null;
+  aspectRatio: number | null;
+}
+
+/*
+  Query parameters that only resize or cache-bust an image.
+*/
+const NON_IDENTITY_QUERY_PARAMS = new Set([
+  "v",
+  "ver",
+  "version",
+  "w",
+  "h",
+  "width",
+  "height",
+  "q",
+  "quality",
+  "format",
+  "fm",
+  "auto",
+  "fit",
+  "crop",
+  "dpr",
+]);
+
+function normalizeSvgMarkup(svgMarkup: string): string {
+  return svgMarkup.replace(/>\s+</g, "><").replace(/\s+/g, " ").trim();
+}
+
+function decodeSvgDataUri(url: string): string | null {
+  const match = url.match(/^data:image\/svg\+xml;base64,(.*)$/);
+  return match === null ? null : Buffer.from(match[1], "base64").toString("utf-8");
+}
+
+function buildDedupeKey(url: string): string {
+  const svgMarkup = decodeSvgDataUri(url);
+  if (svgMarkup !== null) {
+    /*
+      Serialization may have injected xmlns — drop it so a page copy with and
+      without it still match.
+    */
+    return `svg:${normalizeSvgMarkup(svgMarkup.replace(/\sxmlns="http:\/\/www\.w3\.org\/2000\/svg"/, ""))}`;
+  }
+  try {
+    const parsed = new URL(url);
+    for (const key of [...parsed.searchParams.keys()]) {
+      if (NON_IDENTITY_QUERY_PARAMS.has(key.toLowerCase())) {
+        parsed.searchParams.delete(key);
+      }
+    }
+    parsed.hash = "";
+    return `url:${parsed.toString()}`;
+  } catch {
+    return `url:${url}`;
+  }
+}
+
+/*
+  Class/id/style hints that the element (or its container) is a dark band or
+  carries a light-on-dark logo.
+*/
+const DARK_CONTEXT_PATTERN =
+  /(?:^|[\s_-])(?:dark|inverse|inverted|reversed?|negative|knockout|bg-black|bg-dark|text-white|bg-(?:gray|grey|neutral|slate|zinc|stone)-(?:8|9)\d\d)(?:$|[\s_-])/i;
+/*
+  File-name / label words that say "this logo is light, for dark backgrounds".
+*/
+const LIGHT_LOGO_NAME_PATTERN =
+  /(?:^|[^a-z])(?:white|inverse|inverted|reversed?|negative|knockout|light)(?:[^a-z]|$)/i;
+/*
+  …and "this logo is dark, for light backgrounds".
+*/
+const DARK_LOGO_NAME_PATTERN = /(?:^|[^a-z])(?:black|dark)(?:[^a-z]|$)/i;
+
+function readStyleColor({ style, property }: { style: string; property: string }): string | null {
+  const match = style.match(new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+)`, "i"));
+  return match === null ? null : parseColorToken(match[1]);
+}
+
+function parseColorToken(raw: string): string | null {
+  const value = raw.trim().toLowerCase().replace(/\s*!important$/, "");
+  if (value === "white") {
+    return "#ffffff";
+  }
+  if (value === "black") {
+    return "#000000";
+  }
+  return normalizeCssColor(value);
+}
+
+/*
+  Does this opening tag say it is (or sits on) a dark band?
+*/
+function hasDarkContext(openingTag: string): boolean {
+  const labels = `${getAttribute({ tag: openingTag, name: "class" }) ?? ""} ${getAttribute({ tag: openingTag, name: "id" }) ?? ""}`;
+  if (DARK_CONTEXT_PATTERN.test(labels.trim())) {
+    return true;
+  }
+  const style = getAttribute({ tag: openingTag, name: "style" }) ?? "";
+  const background =
+    readStyleColor({ style, property: "background-color" }) ?? readStyleColor({ style, property: "background" });
+  const luminance = background === null ? null : getRelativeLuminance(background);
+  return luminance !== null && luminance <= DARK_FILL_MAX_LUMINANCE / 2;
+}
+
+/*
+  The background an inline SVG is drawn for, from its own fill colors.
+  `currentColor` fills defer to the context (a dark band or a light text
+  color on the svg/anchor); no explicit fills at all reveals nothing.
+*/
+function readSvgBackground({ svgMarkup, contextTags }: { svgMarkup: string; contextTags: string[] }): LogoBackground | null {
+  const fills = [...svgMarkup.matchAll(/\bfill\s*(?:=\s*["']|:\s*)([^"';>]+)/gi)].map((match) =>
+    match[1].trim().toLowerCase(),
+  );
+  const luminances: number[] = [];
+  let usesCurrentColor = false;
+  for (const fill of fills) {
+    if (fill === "none" || fill === "transparent" || fill.startsWith("url(")) {
+      continue;
+    }
+    if (fill === "currentcolor" || fill === "inherit") {
+      usesCurrentColor = true;
+      continue;
+    }
+    const hex = parseColorToken(fill);
+    const luminance = hex === null ? null : getRelativeLuminance(hex);
+    if (luminance !== null) {
+      luminances.push(luminance);
+    }
+  }
+  if (luminances.length > 0 && !usesCurrentColor) {
+    if (luminances.every((luminance) => luminance >= LIGHT_FILL_MIN_LUMINANCE)) {
+      return "dark";
+    }
+    if (luminances.every((luminance) => luminance <= DARK_FILL_MAX_LUMINANCE)) {
+      return "light";
+    }
+    return null;
+  }
+  if (usesCurrentColor) {
+    for (const tag of contextTags) {
+      const color = readStyleColor({ style: getAttribute({ tag, name: "style" }) ?? "", property: "color" });
+      const luminance = color === null ? null : getRelativeLuminance(color);
+      if (luminance !== null) {
+        return luminance >= LIGHT_FILL_MIN_LUMINANCE ? "dark" : luminance <= DARK_FILL_MAX_LUMINANCE ? "light" : null;
+      }
+    }
+    return contextTags.some(hasDarkContext) ? "dark" : null;
+  }
+  return null;
+}
+
+/*
+  The background an <img> logo is made for: its file name / class / alt
+  first ("logo-white.png"), then the container it sits in.
+*/
+function readImgBackground({ imgTag, contextTags }: { imgTag: string; contextTags: string[] }): LogoBackground | null {
+  const src = getAttribute({ tag: imgTag, name: "src" }) ?? "";
+  const fileName = src.split(/[?#]/)[0].split("/").pop() ?? "";
+  const labels = [
+    fileName,
+    getAttribute({ tag: imgTag, name: "class" }) ?? "",
+    getAttribute({ tag: imgTag, name: "id" }) ?? "",
+    getAttribute({ tag: imgTag, name: "alt" }) ?? "",
+  ].join(" ");
+  if (LIGHT_LOGO_NAME_PATTERN.test(labels)) {
+    return "dark";
+  }
+  if (DARK_LOGO_NAME_PATTERN.test(labels)) {
+    return "light";
+  }
+  return contextTags.some(hasDarkContext) ? "dark" : null;
+}
+
+function readSvgAspectRatio(svgMarkup: string): number | null {
+  const openingTag = svgMarkup.match(/^<svg\b[^>]*>/i)?.[0] ?? "";
+  const viewBox = getAttribute({ tag: openingTag, name: "viewBox" })?.trim().split(/[\s,]+/).map(Number);
+  if (viewBox !== undefined && viewBox.length === 4 && viewBox[2] > 0 && viewBox[3] > 0) {
+    return viewBox[2] / viewBox[3];
+  }
+  return readDeclaredAspectRatio(openingTag);
+}
+
+function readDeclaredAspectRatio(tag: string): number | null {
+  const width = Number.parseFloat(getAttribute({ tag, name: "width" }) ?? "");
+  const height = Number.parseFloat(getAttribute({ tag, name: "height" }) ?? "");
+  return width > 0 && height > 0 ? width / height : null;
+}
+
+/*
+  An inline SVG that only references a sprite (<use href="#logo">) renders
+  nothing once lifted out of the page.
+*/
+function isSpriteOnlySvg(svgMarkup: string): boolean {
+  return /<use\b/i.test(svgMarkup) && !/<(?:path|rect|circle|ellipse|polygon|polyline|line|text|image)\b/i.test(svgMarkup);
+}
+
+function buildImgCandidate({
+  imgTag,
+  baseUrl,
+  source,
+  contextTags,
+}: {
+  imgTag: string;
+  baseUrl: string;
+  source: BrandLogoVariantSource;
+  contextTags: string[];
+}): LogoVariantCandidate | null {
+  const url = resolveGuardedUrl({ raw: getAttribute({ tag: imgTag, name: "src" }), baseUrl });
+  if (url === null) {
+    return null;
+  }
+  return {
+    url,
+    dedupeKey: buildDedupeKey(url),
+    source,
+    background: readImgBackground({ imgTag, contextTags }),
+    aspectRatio: readDeclaredAspectRatio(imgTag),
+  };
+}
+
+function buildSvgCandidate({
+  svgMarkup,
+  source,
+  contextTags,
+}: {
+  svgMarkup: string;
+  source: BrandLogoVariantSource;
+  contextTags: string[];
+}): LogoVariantCandidate | null {
+  if (isSpriteOnlySvg(svgMarkup)) {
+    return null;
+  }
+  const url = serializeInlineSvg(svgMarkup);
+  if (url === null) {
+    return null;
+  }
+  const openingTag = svgMarkup.match(/^<svg\b[^>]*>/i)?.[0] ?? "";
+  return {
+    url,
+    dedupeKey: buildDedupeKey(url),
+    source,
+    background: readSvgBackground({ svgMarkup, contextTags: [openingTag, ...contextTags] }),
+    aspectRatio: readSvgAspectRatio(svgMarkup),
+  };
+}
+
+function openingTagOf(markup: string): string {
+  return markup.match(/^<[a-z][^>]*>/i)?.[0] ?? "";
+}
+
+/*
+  Logo candidates inside one masthead or footer region: "logo"-labeled
+  images/SVGs and whatever sits in the link back to the home page. In the
+  footer the "logo" label must be on the element's class/id/src — footers are
+  full of partner, payment and award badges whose ALT text says "logo".
+*/
+function collectRegionCandidates({
+  region,
+  baseUrl,
+  source,
+}: {
+  region: string;
+  baseUrl: string;
+  source: "header" | "footer";
+}): LogoVariantCandidate[] {
+  const regionTag = openingTagOf(region);
+  const candidates: LogoVariantCandidate[] = [];
+  const isLabeledLogoImg = (tag: string): boolean => {
+    if (source === "header") {
+      return isLogoLookingImgTag(tag);
+    }
+    const haystack = `${getAttribute({ tag, name: "src" }) ?? ""} ${getAttribute({ tag, name: "class" }) ?? ""} ${getAttribute({ tag, name: "id" }) ?? ""}`;
+    return haystack.toLowerCase().includes("logo");
+  };
+  const isLabeledLogoSvg = (svgMarkup: string): boolean => {
+    if (source === "header") {
+      return isLogoLookingSvg(svgMarkup);
+    }
+    const openingTag = openingTagOf(svgMarkup);
+    return `${getAttribute({ tag: openingTag, name: "class" }) ?? ""} ${getAttribute({ tag: openingTag, name: "id" }) ?? ""}`
+      .toLowerCase()
+      .includes("logo");
+  };
+  const regionWithoutButtons = removeButtons(region);
+  for (const tag of findTags({ html: regionWithoutButtons, tagName: "img" })) {
+    if (isLabeledLogoImg(tag)) {
+      const candidate = buildImgCandidate({ imgTag: tag, baseUrl, source, contextTags: [regionTag] });
+      if (candidate !== null) {
+        candidates.push(candidate);
+      }
+    }
+  }
+  for (const svgMarkup of findInlineSvgs(regionWithoutButtons)) {
+    if (isLabeledLogoSvg(svgMarkup)) {
+      const candidate = buildSvgCandidate({ svgMarkup, source, contextTags: [regionTag] });
+      if (candidate !== null) {
+        candidates.push(candidate);
+      }
+    }
+  }
+  for (const anchorMarkup of findHomeLinks({ region: regionWithoutButtons, baseUrl })) {
+    const contextTags = [openingTagOf(anchorMarkup), regionTag];
+    for (const imgTag of findTags({ html: anchorMarkup, tagName: "img" })) {
+      const candidate = buildImgCandidate({ imgTag, baseUrl, source, contextTags });
+      if (candidate !== null) {
+        candidates.push(candidate);
+      }
+    }
+    for (const svgMarkup of findInlineSvgs(anchorMarkup)) {
+      const candidate = buildSvgCandidate({ svgMarkup, source, contextTags });
+      if (candidate !== null) {
+        candidates.push(candidate);
+      }
+    }
+  }
+  return candidates;
+}
+
+/*
+  Site icons worth keeping as marks: SVG icons, apple-touch-icons, and large
+  raster icons — never a 16px favicon.ico.
+*/
+function collectIconCandidates({ html, baseUrl }: { html: string; baseUrl: string }): LogoVariantCandidate[] {
+  const candidates: LogoVariantCandidate[] = [];
+  for (const icon of findSortedIconCandidates(html)) {
+    if (!icon.isSvg && !icon.isAppleTouchIcon && icon.declaredSize < MIN_RASTER_ICON_SIZE) {
+      continue;
+    }
+    const url = resolveGuardedUrl({ raw: icon.href, baseUrl });
+    if (url !== null) {
+      candidates.push({ url, dedupeKey: buildDedupeKey(url), source: "icon", background: null, aspectRatio: 1 });
+    }
+  }
+  return candidates;
+}
+
+/*
+  The primary's own evidence: where the ladder found it, and its background
+  when its markup or file name says so.
+*/
+function buildPrimaryCandidate({
+  logoUrl,
+  source,
+}: {
+  logoUrl: string;
+  source: BrandLogoVariantSource;
+}): LogoVariantCandidate {
+  const svgMarkup = decodeSvgDataUri(logoUrl);
+  return {
+    url: logoUrl,
+    dedupeKey: buildDedupeKey(logoUrl),
+    source,
+    background:
+      svgMarkup !== null
+        ? readSvgBackground({ svgMarkup, contextTags: [openingTagOf(svgMarkup)] })
+        : readImgBackground({ imgTag: `<img src="${logoUrl.replace(/"/g, "&quot;")}">`, contextTags: [] }),
+    aspectRatio: svgMarkup !== null ? readSvgAspectRatio(svgMarkup) : null,
+  };
+}
+
+function classifyVariant({
+  candidate,
+  primaryBackground,
+}: {
+  candidate: LogoVariantCandidate;
+  primaryBackground: LogoBackground;
+}): BrandLogoVariant["kind"] {
+  if (candidate.source === "icon") {
+    return "mark";
+  }
+  if (candidate.background !== null && candidate.background !== primaryBackground) {
+    return "inverse";
+  }
+  if (candidate.aspectRatio !== null && candidate.aspectRatio <= MAX_MARK_ASPECT_RATIO) {
+    return "mark";
+  }
+  return candidate.source === "footer" ? "footer" : "wordmark";
+}
+
+function toVariant(candidate: LogoVariantCandidate, kind: BrandLogoVariant["kind"]): BrandLogoVariant {
+  return {
+    url: candidate.url,
+    kind,
+    ...(candidate.background === null ? {} : { background: candidate.background }),
+    source: candidate.source,
+  };
+}
+
+/*
+  Every distinct logo variant, primary first, deduped and capped. The site
+  icon keeps one slot even on a crowded page — it is the only square mark
+  many sites ship.
+*/
+function extractLogoVariants({
+  html,
+  baseUrl,
+  primary,
+  ogLogoUrl,
+  jsonLdLogoUrl,
+}: {
+  html: string;
+  baseUrl: string;
+  primary: { url: string; source: BrandLogoVariantSource } | null;
+  ogLogoUrl: string | null;
+  jsonLdLogoUrl: string | null;
+}): BrandLogoVariant[] {
+  const seenKeys = new Set<string>();
+  const backgroundByKey = new Map<string, LogoBackground>();
+  const keep = (candidates: LogoVariantCandidate[]): LogoVariantCandidate[] => {
+    const kept: LogoVariantCandidate[] = [];
+    for (const candidate of candidates) {
+      if (candidate.background !== null && !backgroundByKey.has(candidate.dedupeKey)) {
+        backgroundByKey.set(candidate.dedupeKey, candidate.background);
+      }
+      if (!seenKeys.has(candidate.dedupeKey)) {
+        seenKeys.add(candidate.dedupeKey);
+        kept.push(candidate);
+      }
+    }
+    return kept;
+  };
+
+  const headOrBodyCandidates: LogoVariantCandidate[] = [
+    ...(primary === null ? [] : [buildPrimaryCandidate({ logoUrl: primary.url, source: primary.source })]),
+    ...[
+      { url: ogLogoUrl, source: "og-logo" as const },
+      { url: jsonLdLogoUrl, source: "json-ld" as const },
+    ].flatMap(({ url, source }) =>
+      url === null ? [] : [buildPrimaryCandidate({ logoUrl: url, source })],
+    ),
+    ...findMastheadRegions(html).flatMap((region) =>
+      collectRegionCandidates({ region, baseUrl, source: "header" }),
+    ),
+    ...findFooterRegions(html).flatMap((region) =>
+      collectRegionCandidates({ region, baseUrl, source: "footer" }),
+    ),
+  ];
+  const keptBodyCandidates = keep(headOrBodyCandidates);
+  const keptIconCandidates = keep(collectIconCandidates({ html, baseUrl })).slice(0, MAX_ICON_VARIANTS);
+
+  /*
+    A duplicate found elsewhere may know the background the first sighting
+    did not (the header copy of a masthead SVG sits in a dark band).
+  */
+  const withBackground = (candidate: LogoVariantCandidate): LogoVariantCandidate => ({
+    ...candidate,
+    background: candidate.background ?? backgroundByKey.get(candidate.dedupeKey) ?? null,
+  });
+  const iconSlots = Math.min(keptIconCandidates.length, 1);
+  const bodyVariants = keptBodyCandidates.slice(0, MAX_LOGO_VARIANTS - iconSlots).map(withBackground);
+  const selected = [
+    ...bodyVariants,
+    ...keptIconCandidates.slice(0, MAX_LOGO_VARIANTS - bodyVariants.length),
+  ];
+  const primaryBackground = primary === null ? "light" : (selected[0]?.background ?? "light");
+  return selected.map((candidate, index) =>
+    toVariant(
+      candidate,
+      primary !== null && index === 0 ? "primary" : classifyVariant({ candidate, primaryBackground }),
+    ),
+  );
+}
+
+/*
+  ---------------------------------------------------------------------------
   Social profile links (item 26)
   ---------------------------------------------------------------------------
 */
@@ -568,11 +1091,26 @@ export function extractSiteIdentity({
   const organization = extractJsonLdOrganization(html);
 
   const faviconUrl = extractIconLogo({ html, baseUrl });
-  const logoUrl =
-    resolveGuardedUrl({ raw: findMetaContent({ html, key: "og:logo" }), baseUrl }) ??
-    resolveGuardedUrl({ raw: organization.logo, baseUrl }) ??
-    extractMastheadLogo({ html, baseUrl }) ??
-    faviconUrl;
+  /*
+    The primary-logo ladder, unchanged; each rung is kept apart only so the
+    variant list can say where the primary came from.
+  */
+  const ogLogoUrl = resolveGuardedUrl({ raw: findMetaContent({ html, key: "og:logo" }), baseUrl });
+  const jsonLdLogoUrl = resolveGuardedUrl({ raw: organization.logo, baseUrl });
+  const mastheadLogoUrl =
+    ogLogoUrl === null && jsonLdLogoUrl === null ? extractMastheadLogo({ html, baseUrl }) : null;
+  const primaryLogo: { url: string; source: BrandLogoVariantSource } | null =
+    ogLogoUrl !== null
+      ? { url: ogLogoUrl, source: "og-logo" }
+      : jsonLdLogoUrl !== null
+        ? { url: jsonLdLogoUrl, source: "json-ld" }
+        : mastheadLogoUrl !== null
+          ? { url: mastheadLogoUrl, source: "header" }
+          : faviconUrl !== null
+            ? { url: faviconUrl, source: "icon" }
+            : null;
+  const logoUrl = primaryLogo?.url ?? null;
+  const logoVariants = extractLogoVariants({ html, baseUrl, primary: primaryLogo, ogLogoUrl, jsonLdLogoUrl });
 
   const siteName =
     findMetaContent({ html, key: "og:site_name" }) ??
@@ -593,5 +1131,5 @@ export function extractSiteIdentity({
     sameAsUrls: organization.sameAsUrls,
   });
 
-  return { siteName, logoUrl, faviconUrl, socialImageUrl, socialLinks };
+  return { siteName, logoUrl, logoVariants, faviconUrl, socialImageUrl, socialLinks };
 }

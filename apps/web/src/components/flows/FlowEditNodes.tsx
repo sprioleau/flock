@@ -24,6 +24,7 @@ import { useFlowEditor } from "./flow-editor-context";
 import { ImageItems, TextItems, WireListControls } from "./FlowListParts";
 import { FlowNodeCard } from "./FlowNodeCard";
 import { GeneratedImage, RunDebugPanel, type FlowCanvasNode } from "./FlowNodes";
+import { FLOW_TOOLTIP_DELAY_MS } from "./flow-tooltip";
 
 /*
   The edit, finish and helper nodes: Resize and crop, Compose, Output,
@@ -248,7 +249,7 @@ function OutputFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
 function DeleteNodeButton({ nodeId, className }: { nodeId: string; className?: string }) {
   const { dispatch } = useFlowEditor();
   return (
-    <IconButtonTooltip label="Delete">
+    <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label="Delete">
       <Button
         variant="ghost"
         size="icon-xs"

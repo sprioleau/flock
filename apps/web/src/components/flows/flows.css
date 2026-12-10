@@ -356,8 +356,8 @@
 }
 
 /*
-  Lists: a wire carrying several items is a double line (a thick stroke
-  with a background-colored gap down its middle) with a count on each end.
+  Lists: a wire carrying several items keeps its dashed line and gains a
+  faint solid band of its own color underneath, with a count on each end.
 */
 .flows-canvas {
   --flow-count: oklch(0.6 0.19 10);
@@ -367,8 +367,14 @@
   --flow-count: #ff8fa3;
 }
 
-.flows-canvas .flow-edge-gap {
-  stroke: var(--background);
+.flows-canvas .flow-edge-list-band {
+  stroke-dasharray: none;
+  stroke-linecap: round;
+  opacity: 0.3;
+}
+
+.flows-canvas .flow-edge-queued .flow-edge-list-band {
+  opacity: 0.14;
 }
 
 .flows-canvas .flow-count-badge {
@@ -413,4 +419,26 @@
   --node-accent: var(--muted-foreground);
   background: color-mix(in oklch, var(--foreground) 3%, transparent);
   border-color: color-mix(in oklch, var(--foreground) 22%, transparent);
+}
+
+/*
+  The wire being dragged out: dashed like a connected wire.
+*/
+.flows-canvas .flow-connection-line {
+  stroke-dasharray: 6 5;
+}
+
+/*
+  Shift-drag alignment guides.
+*/
+.flows-canvas .flow-alignment-guide {
+  z-index: 1000;
+  background: var(--primary);
+}
+
+/*
+  The wires of nodes being duplicated stay behind with the originals.
+*/
+.flows-canvas .flow-edge-hidden {
+  visibility: hidden;
 }
