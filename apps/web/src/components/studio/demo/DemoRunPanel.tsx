@@ -55,6 +55,7 @@ import { AGENTS_PANEL_WIDTH_PX, useAgentsPanelStore } from "../agents/agents-pan
 import { getRecommendationOutcome } from "../personas/recommendation-outcome";
 
 const EMPTY_AVATARS: ReadonlyMap<string, AgentAvatarValue> = new Map();
+const EMPTY_IDS: readonly string[] = [];
 
 /*
   The /demo card: a PORTRAIT card docked beside the canvas that walks a
@@ -126,6 +127,10 @@ export function DemoRunPanel() {
     api.personaFindings.listFindingsForDocument,
     isDemoDocument && documentId !== null ? { documentId } : "skip",
   );
+  /*
+    Same Outdated label as the Agents panel and the hover card.
+  */
+  const outdatedIds = useSuggestionInboxStore((state) => state.outdatedIds);
 
   /*
     Step 2's preparation, in the spirit of lib/tour/tour-intents.ts: the
@@ -193,6 +198,7 @@ export function DemoRunPanel() {
         stepId={stepId}
         runState={runState}
         recommendations={recommendations}
+        outdatedIds={outdatedIds}
         progress={progress}
         chosenChoiceId={commentFlow.chosenChoiceId}
         onBack={() => {
@@ -343,6 +349,10 @@ export interface DemoRunCardViewProps {
   personaAvatars?: ReadonlyMap<string, AgentAvatarValue>;
   stepId: DemoStepId;
   runState: DemoRunState;
+  /*
+    Open findings the controller found outdated (labelled Outdated).
+  */
+  outdatedIds?: readonly string[];
   recommendations: readonly DemoRecommendationRow[];
   progress: DemoStepProgress;
   chosenChoiceId: string | null;
@@ -433,6 +443,7 @@ export function DemoRunCardView({
   stepId,
   runState,
   recommendations,
+  outdatedIds = EMPTY_IDS,
   progress,
   chosenChoiceId,
   onBack,
@@ -515,6 +526,7 @@ export function DemoRunCardView({
           <DemoRecommendationsStep
             personaAvatars={personaAvatars}
             recommendations={recommendations}
+            outdatedIds={outdatedIds}
             onOpenRecommendations={onOpenRecommendations}
           />
         )}
@@ -679,8 +691,14 @@ export function DemoRecommendationsStep({
   recommendations,
   onOpenRecommendations,
   personaAvatars = EMPTY_AVATARS,
+  outdatedIds = EMPTY_IDS,
 }: {
   personaAvatars?: ReadonlyMap<string, AgentAvatarValue>;
+  /*
+    Open findings the controller found outdated: same label as the Agents
+    panel and the hover card (read by the caller, which can use hooks).
+  */
+  outdatedIds?: readonly string[];
   recommendations: readonly DemoRecommendationRow[];
   onOpenRecommendations: () => void;
 }) {
@@ -690,10 +708,6 @@ export function DemoRecommendationsStep({
     control and step 2's own Next go quiet on the same beat.
   */
   const hasUndecidedRecommendations = recommendations.some((row) => row.status === "open");
-  /*
-    Same Outdated label as the Agents panel and the hover card.
-  */
-  const outdatedIds = useSuggestionInboxStore((state) => state.outdatedIds);
   const demoAvatars = personaAvatars;
   return (
     <>
