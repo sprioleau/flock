@@ -215,8 +215,15 @@ export type {
 export { DocumentIntegrityError } from "./render/errors";
 export { previousSectionOf, renderToReactEmail } from "./render/render-to-react-email";
 export { renderToHTML } from "./render/render-to-html";
-export { applyShapeCrops, getActiveImageCrop, getIsFillingRow, getShapeCropAspect } from "./render/shape-crop";
+export {
+  applyShapeCrops,
+  getActiveImageCrop,
+  getDoesShapeOverrideFillRow,
+  getIsFillingRow,
+  getShapeCropAspect,
+} from "./render/shape-crop";
 export { estimateFillRowRatios, withEstimatedFillRowRatios } from "./render/estimate-fill-row";
+export { getImageAvailableWidth } from "./render/image-layout";
 export {
   DEFAULT_FOCAL_POINT,
   getFocalCropRect,
@@ -585,13 +592,23 @@ export {
   buildDividerSection,
   buildDividerSpec,
   buildInsertDividerOperation,
+  buildSetDividerOperation,
+  findSectionSeam,
+  DIVIDER_EDGES,
   getDividerImage,
   getIsDividerSection,
   getIsContrastingSeam,
   getSeamColors,
   getSectionFillColor,
 } from "./dividers/divider-section";
-export type { DividerStyle, SeamColors, DividerSectionBuild } from "./dividers/divider-section";
+export type {
+  DividerStyle,
+  SeamColors,
+  DividerSectionBuild,
+  DividerEdge,
+  SectionSeam,
+  SetDividerResult,
+} from "./dividers/divider-section";
 export { getImageRenderSrc } from "./render/blocks/ImageBlockView";
 export { addSectionDividerAction, addSectionDividerInputSchema } from "./actions/add-section-divider";
 export type { AddSectionDividerInput } from "./actions/add-section-divider";

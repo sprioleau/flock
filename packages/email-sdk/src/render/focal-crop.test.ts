@@ -122,6 +122,38 @@ describe("fill row crops", () => {
     expect(getShapeCropAspect(imageProperties({ fillRow: { ratio: 0.75 }, shape: "circle" }))).toEqual({ preset: "1:1", ratio: 1 });
   });
 
+  /*
+    The owner's split hero: Fill row height was on, but a crop saved on the
+    photo had silently switched the fill off while the panel still showed it
+    on, so the photo sat at the crop's proportion over a band of white.
+  */
+  it("fills the row from a crop the user saved, instead of being switched off by it", () => {
+    const cropped = imageProperties({
+      src: "https://cdn.test/portrait-cropped.jpg",
+      crop: { originalSrc: "https://cdn.test/portrait.jpg", croppedSrc: "https://cdn.test/portrait-cropped.jpg", x: 0, y: 0, width: 1, height: 0.6 },
+      fillRow: { ratio: 0.9 },
+    });
+    expect(getShapeCropAspect(cropped)).toEqual({ preset: null, ratio: 0.9 });
+    const calls: { src: string; ratio: number }[] = [];
+    applyShapeCrops(documentWithImage(cropped), ({ src, ratio }) => {
+      calls.push({ src, ratio });
+      return null;
+    });
+    expect(calls).toEqual([{ src: "https://cdn.test/portrait-cropped.jpg", ratio: 0.9 }]);
+    const { fillRow: _fillRow, ...withoutFill } = cropped;
+    expect(getShapeCropAspect({ ...withoutFill, aspect: "4:3" })).toBeNull();
+    expect(getShapeCropAspect({ ...cropped, shape: "circle" })).toBeNull();
+  });
+
+  it("runs to the bottom of its column: no default space below a filling image, an explicit one still wins", async () => {
+    const filling = await renderToHTML(documentWithImage(imageProperties({ fillRow: { ratio: 0.75 } })));
+    expect(filling).toMatch(/padding-bottom:0px;padding-left:0px;padding-right:0px"><img class="flock-fill-row"/);
+    const spaced = await renderToHTML(documentWithImage(imageProperties({ fillRow: { ratio: 0.75 }, paddingBottom: 16 })));
+    expect(spaced).toMatch(/padding-bottom:16px;padding-left:0px;padding-right:0px"><img class="flock-fill-row"/);
+    const plain = await renderToHTML(documentWithImage(imageProperties({})));
+    expect(plain).toMatch(/padding-bottom:24px;padding-left:0px;padding-right:0px"><img/);
+  });
+
   it("fills its column's width", async () => {
     const html = await renderToHTML(documentWithImage(imageProperties({ fillRow: { ratio: 0.75 } })));
     expect(html).toMatch(/width:100%/);

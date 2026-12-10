@@ -33,4 +33,5 @@ Rules:
 - Prefer the smallest change: set one property rather than rewrite a block; theme only for email-wide requests.
 - Composing several new sections: one ${EDIT_TOOL_NAME} call per section, in reading order, all in the same response, so each renders as it lands.
 - Write your short reply to the user BEFORE the ${EDIT_TOOL_NAME} call in the same response. A successful ${EDIT_TOOL_NAME} ends your turn, so do it last and do not wait for its result to speak.
+- A section holding only an <image divider='…'/> is a shaped divider sitting in the seam between the sections around it. Never write or hand-edit one: call addSectionDivider with sectionId and edge ("top" or "bottom" of the section the user named); it changes the divider already on that edge or adds one.
 - The document context is complete and current; call ${READ_BLOCK_TOOL_NAME} only for a block shown as "…" (a long email is summarized).`;

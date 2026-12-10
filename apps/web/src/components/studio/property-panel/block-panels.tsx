@@ -3,7 +3,8 @@
 import {
   BORDER_STYLES,
   CODE_BLOCK_LANGUAGES,
-  getActiveImageCrop,
+  getDoesShapeOverrideFillRow,
+  getImageAvailableWidth,
   getShapeCropAspect,
   resolveBlockStyles,
   TEXT_LETTER_SPACING_RANGE,
@@ -45,6 +46,7 @@ import { ImageSourceField } from "./ImageSourceField";
 import { ImageFillRowField } from "./ImageFillRowField";
 import { ImageFocalPointField } from "./ImageFocalPointField";
 import { getCanFillRow } from "@/components/studio/image-fill-row";
+import { getImageWidthForPercent, getImageWidthSliderState, MIN_IMAGE_WIDTH_PERCENT } from "@/components/studio/image-width";
 import { measureFillRowForBlock } from "@/components/studio/use-fill-row-measure";
 import { useEditorStore } from "@/lib/editor-store";
 import { PaddingFields } from "./PaddingFields";
@@ -217,8 +219,21 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
     measurement too). A crop the user saved replaces all of them.
   */
   const isAutoCropped =
-    getShapeCropAspect(properties) !== null ||
-    (properties.fillRow !== undefined && getActiveImageCrop(properties) === null);
+    getShapeCropAspect(properties) !== null || (properties.fillRow !== undefined && !getDoesShapeOverrideFillRow(properties));
+  /*
+    Fill row takes the column's whole width, so while it is on the width
+    slider has nothing to set; a shape that holds its own proportion
+    (circle, arch) keeps fill row from applying at all.
+  */
+  const isFillOverriddenByShape = properties.fillRow !== undefined && getDoesShapeOverrideFillRow(properties);
+  const isFillingColumn = properties.fillRow !== undefined && !isFillOverriddenByShape;
+  const doc = useEditorStore((state) => state.doc);
+  /*
+    Recomputed only when the document changes (the React Compiler memoizes
+    it on doc and block.id), never on selection or hover updates.
+  */
+  const availableWidth = getImageAvailableWidth(doc, block.id) ?? globals.contentWidth;
+  const widthSlider = getImageWidthSliderState({ width: properties.width, availableWidth });
 
   return (
     <div className="space-y-4 p-4">
@@ -251,35 +266,35 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
         onCommit={(value) => commit({ alt: value ?? "" })}
       />
       {/*
-        Width as a SCALE slider: the stored property stays pixels (the
-        schema's `width`), but the control reads/writes it as a percent of
-        the RESOLVED contentWidth — the same mapping new images use (60% at
-        creation). Every movement commits instantly (never debounced); the
-        exact px value stays visible in the readout, and clearing restores
-        "natural" via the replaceBlockProperties clear path.
+        Width as a SCALE slider of the image's CONTAINER (its column, or the
+        section's content box): 100% is the widest it can really render, so
+        every position changes the image. The stored property stays pixels
+        (the schema's `width`), the readout shows the pixels it renders at,
+        and clearing restores "natural". See ../image-width.
       */}
-      <PercentSliderField
-        label="Width"
-        valuePercent={
-          properties.width !== undefined
-            ? Math.round(
-                (Math.min(properties.width, globals.contentWidth) / globals.contentWidth) * 100,
-              )
-            : undefined
-        }
-        min={10}
-        max={100}
-        step={1}
-        detailText={
-          properties.width !== undefined
-            ? `${Math.min(properties.width, globals.contentWidth)}px`
-            : undefined
-        }
-        clearedLabel="natural"
-        helpText={helpFor("width")}
-        onCommit={(percent) => commit({ width: Math.round((percent / 100) * globals.contentWidth) })}
-        onClear={() => commit({ width: undefined })}
-      />
+      {isFillingColumn ? (
+        <div className="space-y-1" data-slot="panel-field">
+          <p className="text-xs font-medium text-muted-foreground">Width</p>
+          <p className="text-xs text-muted-foreground">
+            Full column width ({availableWidth}px) while Fill column height is on.
+          </p>
+        </div>
+      ) : (
+        <PercentSliderField
+          label="Width"
+          valuePercent={widthSlider.valuePercent}
+          min={MIN_IMAGE_WIDTH_PERCENT}
+          max={100}
+          step={1}
+          detailText={
+            widthSlider.renderedWidth !== undefined ? `${widthSlider.renderedWidth}px of ${availableWidth}px` : undefined
+          }
+          clearedLabel="natural"
+          helpText={helpFor("width")}
+          onCommit={(percent) => commit({ width: getImageWidthForPercent({ percent, availableWidth }) })}
+          onClear={() => commit({ width: undefined })}
+        />
+      )}
       <AlignField
         label="Alignment"
         value={properties.align}
@@ -304,12 +319,23 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
       {(canFillRow || properties.fillRow !== undefined) && (
         <ImageFillRowField
           isFillingRow={properties.fillRow !== undefined}
+          isOverriddenByShape={isFillOverriddenByShape}
           onCommit={(isFillingRow) => {
             if (!isFillingRow) {
               commit({ fillRow: undefined });
               return;
             }
-            const ratio = measureFillRowForBlock(block.id);
+            /*
+              Measured now, for the box the image will fill: filling drops
+              the space below the image, so that height is handed back.
+            */
+            const fillStyles = resolveBlockStyles(globals, {
+              ...block,
+              properties: { ...properties, fillRow: {} },
+            });
+            const ratio = measureFillRowForBlock(block.id, {
+              reclaimedHeight: resolved.paddingBottom - fillStyles.paddingBottom,
+            });
             commit({ fillRow: ratio === null ? {} : { ratio: Math.round(ratio * 10_000) / 10_000 } });
           }}
         />

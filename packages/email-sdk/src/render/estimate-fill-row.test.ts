@@ -81,17 +81,19 @@ describe("estimateFillRowRatios", () => {
   /*
     The reference ratios were measured in Chromium at 600px: the image
     column's fill width over the height the copy column really reaches,
-    the same model the editor canvas measures.
+    the same model the editor canvas measures. Re-measured when a filling
+    image stopped carrying the leaf's 24px space below it (it now runs to
+    the bottom of the row, so the same copy asks for a taller crop).
   */
   it("lands within 5% of the measured ratio beside a heading, three paragraphs and a link", () => {
-    const measuredRatio = 0.6962;
+    const measuredRatio = 0.6498;
     const estimate = estimateFillRowRatios(splitHero({ copy: HERO_COPY, extraLeft: [SHOP_LINK] })).get("img_rght");
     expect(estimate).toBeDefined();
     expect(Math.abs((estimate ?? 0) - measuredRatio) / measuredRatio).toBeLessThan(0.05);
   });
 
   it("lands within 5% of the measured ratio beside a heading, a paragraph and a button", () => {
-    const measuredRatio = 1.0631;
+    const measuredRatio = 0.9578;
     const button = { id: "btn_left", type: "button", properties: { label: "Get started", href: "https://shop.test" } };
     const copy = [
       heading("Ship email your whole team loves"),

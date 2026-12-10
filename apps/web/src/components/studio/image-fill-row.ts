@@ -6,7 +6,7 @@ import {
 } from "@flock/email-sdk";
 
 /*
-  Fill row height: an image in one column of a multi-column row crops to
+  Fill column height ("fill row" in the document): an image in one column of a multi-column row crops to
   the height of the tallest neighbouring column (its sides are cropped,
   around the focal point), so a text + photo row has no dead space above
   and below the photo.

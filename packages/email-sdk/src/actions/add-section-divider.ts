@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { buildInsertDividerOperation } from "../dividers/divider-section";
+import { buildSetDividerOperation, DIVIDER_EDGES } from "../dividers/divider-section";
 import {
   DIVIDER_COUNT_RANGE,
   DIVIDER_DEPTH_RANGE,
@@ -13,11 +13,23 @@ import { sectionBlockIdSchema } from "../schema/ids";
 import { defineEmailAction } from "./define";
 
 /*
-  `addSectionDivider`: put a shaped divider (slant, curve, wave, zigzag) in
-  the seam below a top-level section. Same principle as scaffoldSection: the
-  model names the seam and the style, and this resolves the colors from the
-  two sections, builds the zero-padding divider section and emits ONE
-  addSection operation, so one divider is one undo step.
+  `addSectionDivider`: put a shaped divider (slant, curve, wave, zigzag) on
+  the top or bottom edge of a top-level section. Same principle as
+  scaffoldSection: the model names the section, the edge and the style, and
+  this resolves the seam (skipping any divider sections already in it),
+  matches the colors to the two sections on either side and emits ONE
+  operation, so one divider is one undo step:
+
+  - an empty seam gets a new zero-padding divider section (addSection);
+  - a seam that already has a divider has THAT divider changed in place
+    (updateBlockProperties on its image), never a second one stacked.
+
+  Why the edge is explicit: the old input only had `afterSectionId` (the
+  seam BELOW a section). Asked for "a slant at the top of the Why You'll
+  Love Them band", the model named the band itself, which addressed the
+  band's bottom seam, already holding a slant, and the action refused with
+  "already a divider next to section" — the owner's divider never landed on
+  the top edge they asked for. `sectionId` + `edge` says what people say.
 */
 
 const looseHexSchema = z
@@ -28,9 +40,20 @@ const looseHexSchema = z
 export const addSectionDividerInputSchema = z
   .strictObject({
     name: z.literal("addSectionDivider").describe("Action discriminator."),
-    afterSectionId: sectionBlockIdSchema.describe(
-      "The top-level section the divider goes directly BELOW. The divider takes this section's background as its top color and the next section's as its bottom color.",
-    ),
+    sectionId: sectionBlockIdSchema
+      .optional()
+      .describe(
+        'The content section whose edge gets the divider, e.g. the band the user named. Use it with `edge`. You may also pass the id of an existing divider section to change that divider.',
+      ),
+    edge: z
+      .enum(DIVIDER_EDGES)
+      .optional()
+      .describe(
+        '"top": the seam between this section and the content section above it. "bottom": the seam between this section and the one below it. Required with sectionId.',
+      ),
+    afterSectionId: sectionBlockIdSchema
+      .optional()
+      .describe("Legacy form: the same as sectionId with edge \"bottom\". Prefer sectionId + edge."),
     shape: z
       .enum(DIVIDER_SHAPES)
       .describe(
@@ -70,23 +93,52 @@ export const addSectionDividerInputSchema = z
       .optional()
       .describe("Accent line width in pixels (default 2 when lineColor is set)."),
   })
-  .describe("Insert a shaped section divider in the seam below one top-level section.");
+  .superRefine((input, context) => {
+    if (input.sectionId === undefined && input.afterSectionId === undefined) {
+      context.addIssue({
+        code: "custom",
+        path: ["sectionId"],
+        message: 'Give sectionId and edge ("top" or "bottom") for the section whose edge gets the divider.',
+      });
+    }
+    if (input.sectionId !== undefined && input.afterSectionId !== undefined) {
+      context.addIssue({
+        code: "custom",
+        path: ["afterSectionId"],
+        message: "Give sectionId + edge or afterSectionId, not both.",
+      });
+    }
+    if (input.sectionId !== undefined && input.edge === undefined) {
+      context.addIssue({
+        code: "custom",
+        path: ["edge"],
+        message: 'Say which edge of the section: "top" or "bottom".',
+      });
+    }
+  })
+  .describe(
+    "Put a shaped divider on the top or bottom edge of one top-level section, or change the divider already on that edge.",
+  );
 
 export type AddSectionDividerInput = z.infer<typeof addSectionDividerInputSchema>;
 
 export const addSectionDividerAction = defineEmailAction({
   name: "addSectionDivider",
   description:
-    "Add a shaped divider (slant, curve, wave or zigzag) between two sections, drawn as an image that blends the section above into the one below. Colors match the two sections automatically. Best where neighboring sections have clearly different backgrounds (a colored band next to a white one). Keep every divider in one email the same shape and direction, and use them on a few seams, not all of them. To change a divider, remove its section and add a new one.",
+    'Add or change a shaped divider (slant, curve, wave or zigzag) on the top or bottom edge of a section, drawn as an image that blends the section above into the one below. Name the section the user means and the edge: "a slant at the top of the features band" is sectionId=<the band> edge="top"; "below the hero" is sectionId=<the hero> edge="bottom". A divider is its own small section in the seam (a section holding only an <image divider=...>); if that edge already has one, this call CHANGES it in place (shape, direction, depth) instead of stacking another, so use this same call to restyle an existing divider. Colors match the two sections automatically. Best where neighboring sections have clearly different backgrounds. Keep every divider in one email the same shape and direction unless the user asks otherwise, and use them on a few seams, not all of them.',
   kind: "content",
   schema: addSectionDividerInputSchema,
   readOnly: false,
   parallelSafe: false /* structural: sibling indices shift */,
   needsApproval: false,
   resolveOperation: (doc, input) => {
-    const result = buildInsertDividerOperation({
+    const target =
+      input.sectionId !== undefined
+        ? { sectionId: input.sectionId, edge: input.edge ?? "bottom" }
+        : { sectionId: input.afterSectionId!, edge: "bottom" as const };
+    const result = buildSetDividerOperation({
       doc,
-      afterSectionId: input.afterSectionId,
+      ...target,
       style: {
         shape: input.shape,
         direction: input.direction,
@@ -101,13 +153,14 @@ export const addSectionDividerAction = defineEmailAction({
     if (!result.isOk) {
       return {
         isOk: false,
-        errors: [{ code: result.code, message: result.message, blockId: input.afterSectionId }],
+        errors: [{ code: result.code, message: result.message, blockId: target.sectionId }],
       };
     }
     return { isOk: true, op: result.op };
   },
   /*
-    dispatchContentAction calls run with the RESOLVED addSection operation.
+    dispatchContentAction calls run with the RESOLVED operation (addSection
+    for a new divider, updateBlockProperties for a changed one).
   */
   run: (doc, input) => applyOperation(doc, input as unknown as Operation),
 });

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ImageFillRowField } from "./ImageFillRowField";
 
 function switchFor(markup: string): string {
-  return /<[^>]*aria-label="Fill row height"[^>]*>/.exec(markup)?.[0] ?? "";
+  return /<[^>]*aria-label="Fill column height"[^>]*>/.exec(markup)?.[0] ?? "";
 }
 
 describe("ImageFillRowField", () => {
@@ -14,5 +14,14 @@ describe("ImageFillRowField", () => {
     expect(switchFor(renderToStaticMarkup(<ImageFillRowField isFillingRow={false} onCommit={() => {}} />))).toContain(
       'aria-checked="false"',
     );
+  });
+
+  it("says what it does, and says so when a shape keeps it from applying", () => {
+    expect(renderToStaticMarkup(<ImageFillRowField isFillingRow onCommit={() => {}} />)).toContain(
+      "Crops the sides so the image runs the full height of the tallest column.",
+    );
+    expect(
+      renderToStaticMarkup(<ImageFillRowField isFillingRow isOverriddenByShape onCommit={() => {}} />),
+    ).toContain("Not applied while the image has a circle or arch shape");
   });
 });

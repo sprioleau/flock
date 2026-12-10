@@ -10,7 +10,7 @@ import type { RandomFn } from "../schema/ids";
 import { createEmptyDocument, createSampleDocument, type EmailDocument } from "../store/document";
 import { checkDocumentIntegrity } from "../store/integrity";
 import { insertAutoDividers, MAX_AUTO_DIVIDERS_PER_DRAFT } from "./auto-dividers";
-import { getDividerImage, getTopLevelSections } from "./divider-section";
+import { buildInsertDividerOperation, getDividerImage, getTopLevelSections } from "./divider-section";
 import {
   buildDividerImageUrl,
   decodeDividerFileName,
@@ -135,7 +135,7 @@ describe("addSectionDivider", () => {
     expect(undone.isOk && undone.doc).toEqual(doc);
   });
 
-  it("refuses to stack a second divider on the same seam and names a missing section", () => {
+  it("changes the divider already on a seam instead of stacking a second one, and names a missing section", () => {
     const first = dispatchContentAction({
       registry: emailActionRegistry,
       doc: createRedBandDocument(),
@@ -144,14 +144,21 @@ describe("addSectionDivider", () => {
       context: agentContext,
     });
     if (!first.isOk) throw new Error("first divider failed");
-    const stacked = dispatchContentAction({
+    const again = dispatchContentAction({
       registry: emailActionRegistry,
       doc: first.doc,
       name: "addSectionDivider",
-      input: { name: "addSectionDivider", afterSectionId: "sec_a1b2", shape: "wave", direction: "up" },
+      input: { name: "addSectionDivider", afterSectionId: "sec_a1b2", shape: "zigzag", direction: "down" },
       context: agentContext,
     });
-    expect(stacked.isOk).toBe(false);
+    expect(again.isOk).toBe(true);
+    if (!again.isOk) return;
+    const dividers = getTopLevelSections(again.doc).flatMap((section) => {
+      const image = getDividerImage(again.doc, section);
+      return image === null ? [] : [image.properties.divider!];
+    });
+    expect(dividers).toHaveLength(1);
+    expect(dividers[0]).toMatchObject({ shape: "zigzag", direction: "down" });
 
     const missing = dispatchContentAction({
       registry: emailActionRegistry,
@@ -248,5 +255,167 @@ describe("automatic dividers in composed drafts", () => {
     const none = insertAutoDividers({ ops: stripes, style: null, globals: undefined, usedIds: new Set() });
     expect(none.dividerCount).toBe(0);
     expect(none.ops).toEqual(stripes);
+  });
+});
+
+/*
+  The production failure (2026-12-10): a hero, a CURVE divider into a gray
+  "Why You'll Love Them" band, and a SLANT on the band's bottom edge. The
+  owner asked for a slant at the TOP of the band. The model could only say
+  afterSectionId (the seam BELOW a section), named the band itself and hit
+  the band's bottom slant: "There is already a divider next to section ...".
+*/
+describe("dividers on a section's top or bottom edge", () => {
+  const HERO = "sec_a1b2";
+  const BAND = "sec_c3d4";
+  const NEXT = "sec_e5f6";
+
+  function dispatchDivider(doc: EmailDocument, input: Record<string, unknown>) {
+    return dispatchContentAction({
+      registry: emailActionRegistry,
+      doc,
+      name: "addSectionDivider",
+      input: { name: "addSectionDivider", ...input },
+      context: agentContext,
+    });
+  }
+
+  function listDividers(doc: EmailDocument): { sectionId: string; spec: DividerSpec; index: number }[] {
+    return getTopLevelSections(doc).flatMap((section, index) => {
+      const image = getDividerImage(doc, section);
+      return image === null ? [] : [{ sectionId: section.id, spec: image.properties.divider!, index }];
+    });
+  }
+
+  /*
+    hero (white) → curve → gray band → slant → white section.
+  */
+  function createProductionDocument(): EmailDocument {
+    const doc = createSampleDocument();
+    const band = doc[BAND] as SectionBlock;
+    doc[BAND] = { ...band, properties: { ...band.properties, innerBackgroundColor: "#d7d7d7" } };
+    const curve = dispatchDivider(doc, { afterSectionId: HERO, shape: "curve", direction: "down" });
+    if (!curve.isOk) throw new Error("curve failed");
+    const slant = dispatchDivider(curve.doc, { sectionId: BAND, edge: "bottom", shape: "slant", direction: "up" });
+    if (!slant.isOk) throw new Error("slant failed");
+    return slant.doc;
+  }
+
+  it("builds the production layout: curve on the band's top edge, slant on its bottom edge", () => {
+    const doc = createProductionDocument();
+    expect(getTopLevelSections(doc).map((section) => section.id)[0]).toBe(HERO);
+    expect(listDividers(doc).map((divider) => [divider.index, divider.spec.shape])).toEqual([
+      [1, "curve"],
+      [3, "slant"],
+    ]);
+    expect(getTopLevelSections(doc)[2]!.id).toBe(BAND);
+  });
+
+  it("puts a slant on the band's TOP edge by changing the curve already there", () => {
+    const doc = createProductionDocument();
+    const [curveBefore, slantBefore] = listDividers(doc);
+    const result = dispatchDivider(doc, { sectionId: BAND, edge: "top", shape: "slant", direction: "down" });
+    expect(result.isOk).toBe(true);
+    if (!result.isOk) return;
+    expect(checkDocumentIntegrity(result.doc).errors).toEqual([]);
+    const after = listDividers(result.doc);
+    expect(after).toHaveLength(2);
+    expect(after[0]).toMatchObject({
+      sectionId: curveBefore!.sectionId,
+      index: 1,
+      spec: { shape: "slant", direction: "down", topColor: "#ffffff", bottomColor: "#d7d7d7", depth: 40 },
+    });
+    expect(after[1]).toEqual(slantBefore);
+    const undone = applyOperation(result.doc, result.inverse);
+    expect(undone.isOk && undone.doc).toEqual(doc);
+  });
+
+  it("addresses the same seam as the hero's bottom edge or as the divider section itself", () => {
+    const doc = createProductionDocument();
+    const curveId = listDividers(doc)[0]!.sectionId;
+    for (const target of [
+      { sectionId: HERO, edge: "bottom" },
+      { sectionId: curveId, edge: "bottom" },
+      { sectionId: curveId, edge: "top" },
+    ]) {
+      const result = dispatchDivider(doc, { ...target, shape: "wave", direction: "down" });
+      expect(result.isOk).toBe(true);
+      if (!result.isOk) continue;
+      const after = listDividers(result.doc);
+      expect(after.map((divider) => divider.spec.shape)).toEqual(["wave", "slant"]);
+      expect(after[0]!.sectionId).toBe(curveId);
+    }
+  });
+
+  it("changes only the bottom slant when the model names the band's bottom edge (the exact production call)", () => {
+    const doc = createProductionDocument();
+    const result = dispatchDivider(doc, { afterSectionId: BAND, shape: "slant", direction: "down" });
+    expect(result.isOk).toBe(true);
+    if (!result.isOk) return;
+    expect(listDividers(result.doc).map((divider) => [divider.spec.shape, divider.spec.direction])).toEqual([
+      ["curve", "down"],
+      ["slant", "down"],
+    ]);
+  });
+
+  it("adds a new divider on an empty edge, right against the section, even when its other edge has one", () => {
+    const doc = createProductionDocument();
+    const result = dispatchDivider(doc, { sectionId: NEXT, edge: "bottom", shape: "slant", direction: "down" });
+    expect(result.isOk).toBe(true);
+    if (!result.isOk) return;
+    const sections = getTopLevelSections(result.doc);
+    expect(sections.at(-2)!.id).toBe(NEXT);
+    expect(listDividers(result.doc)).toHaveLength(3);
+
+    const fresh = createRedBandDocument();
+    const top = dispatchDivider(fresh, { sectionId: "sec_c3d4", edge: "top", shape: "slant", direction: "down" });
+    expect(top.isOk).toBe(true);
+    if (!top.isOk) return;
+    expect(getTopLevelSections(top.doc).map((section) => section.id)[0]).toBe("sec_a1b2");
+    expect(getTopLevelSections(top.doc)[2]!.id).toBe("sec_c3d4");
+    expect(listDividers(top.doc)[0]!.spec).toMatchObject({ topColor: "#ffffff", bottomColor: "#c8102e" });
+  });
+
+  it("keeps the depth, count and accent line a restyle does not mention", () => {
+    const doc = createSampleDocument();
+    const band = doc[BAND] as SectionBlock;
+    doc[BAND] = { ...band, properties: { ...band.properties, innerBackgroundColor: "#d7d7d7" } };
+    const first = dispatchDivider(doc, {
+      sectionId: BAND,
+      edge: "top",
+      shape: "slant",
+      direction: "down",
+      depth: 80,
+      lineColor: "#ff0000",
+    });
+    if (!first.isOk) throw new Error("first failed");
+    const flipped = dispatchDivider(first.doc, { sectionId: BAND, edge: "top", shape: "slant", direction: "up" });
+    if (!flipped.isOk) throw new Error("flip failed");
+    expect(listDividers(flipped.doc)[0]!.spec).toMatchObject({
+      direction: "up",
+      depth: 80,
+      lineColor: "#ff0000",
+      lineWidth: 2,
+    });
+  });
+
+  it("asks for the edge when the section is named without one", () => {
+    const result = dispatchDivider(createProductionDocument(), { sectionId: BAND, shape: "slant", direction: "down" });
+    expect(result.isOk).toBe(false);
+    if (result.isOk) return;
+    expect(result.errors[0]?.message).toMatch(/edge/);
+  });
+
+  it("the canvas seam button still refuses only the exact seam that has a divider", () => {
+    const doc = createProductionDocument();
+    const curveId = listDividers(doc)[0]!.sectionId;
+    const onCurveSeam = buildInsertDividerOperation({ doc, afterSectionId: HERO, style: { shape: "slant", direction: "down" } });
+    expect(onCurveSeam.isOk).toBe(false);
+    if (!onCurveSeam.isOk) {
+      expect(onCurveSeam.message).toContain(`between section "${HERO}" and section "${BAND}"`);
+      expect(onCurveSeam.message).toContain(curveId);
+    }
+    const belowNext = buildInsertDividerOperation({ doc, afterSectionId: NEXT, style: { shape: "slant", direction: "down" } });
+    expect(belowNext.isOk).toBe(true);
   });
 });
