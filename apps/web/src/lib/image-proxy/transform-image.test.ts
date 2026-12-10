@@ -51,6 +51,45 @@ describe("transformImage", () => {
     expect(result.height).toBe(169);
   });
 
+  it("a preset with a focal point keeps a portrait's upper part instead of its middle", async () => {
+    /*
+      300x600, red over green over blue in 200px bands. A 4:3 window is
+      225px tall: centred it would reach into the blue; at the default
+      focal point it runs from 67px to 292px, red at the top, green below.
+    */
+    const bytes = new Uint8Array(
+      await sharp(await createBandedImage({ width: 600, height: 300 }))
+        .rotate(90)
+        .png()
+        .toBuffer(),
+    );
+    const result = await transformImage({
+      bytes,
+      contentType: "image/png",
+      transform: { kind: "preset", preset: "4:3", focalPoint: { x: 0.5, y: 0.3 } },
+      outputWidth: 1200,
+    });
+    expect({ width: result.width, height: result.height }).toEqual({ width: 300, height: 225 });
+    const [topRed] = await getPixel(result.bytes, { x: 150, y: 2 });
+    const [, bottomGreen, bottomBlue] = await getPixel(result.bytes, { x: 150, y: 222 });
+    expect(topRed).toBeGreaterThan(200);
+    expect(bottomGreen).toBeGreaterThan(200);
+    expect(bottomBlue).toBeLessThan(50);
+  });
+
+  it("a ratio crop slides to the focal point and stops at the image's edge", async () => {
+    const result = await transformImage({
+      bytes: await createBandedImage({ width: 300, height: 100 }),
+      contentType: "image/png",
+      transform: { kind: "ratio", ratio: 1, focalPoint: { x: 1, y: 0.5 } },
+      outputWidth: 1200,
+    });
+    expect({ width: result.width, height: result.height }).toEqual({ width: 100, height: 100 });
+    const [red, green, blue] = await getPixel(result.bytes, { x: 50, y: 50 });
+    expect(blue).toBeGreaterThan(200);
+    expect(red + green).toBeLessThan(50);
+  });
+
   it("shrinks to the output width but never enlarges", async () => {
     const bytes = await createBandedImage({ width: 300, height: 100 });
     const shrunk = await transformImage({

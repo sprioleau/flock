@@ -109,8 +109,13 @@ export const imageGalleryTemplate = defineSectionTemplate({
           leaves: [
             {
               kind: "image",
-              src: resolveImageSrc({ src: image.src, width: 600, height: 400 }),
+              src: resolveImageSrc({ src: image.src, width: 600, height: 750 }),
               alt: image.alt,
+              /*
+                Every tile the same tall 4:5 crop, so photos of different
+                proportions still make an even grid.
+              */
+              aspect: "4:5",
               ...(image.href !== undefined ? { href: image.href } : {}),
             } satisfies LeafSpec,
           ],

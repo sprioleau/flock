@@ -354,9 +354,32 @@ describe("buildIdeateDraftPrompt", () => {
     );
   });
 
+  /*
+    These paths build with scaffoldSection, where no composer re-cuts the
+    plan, so the composition choices have to reach the model here.
+  */
+  it("asks for a deliberate lead, one repeated action and no repeated neighbouring layouts", () => {
+    const prompts = [
+      buildIdeateDraftPrompt(promptInput),
+      buildDesignVariationPrompt({
+        sourceDraftName: "Launch email",
+        sourceBrief: "",
+        sourceSectionCount: 4,
+        themeState: "source-theme",
+        direction: "",
+      }),
+    ];
+    for (const prompt of prompts) {
+      expect(prompt).toMatch(/hero-overlay\) only occasionally/);
+      expect(prompt).toContain("never \"Learn more\"");
+      expect(prompt).toContain("Never put two sections of the same layout next to each other");
+      expect(prompt).toContain("one call to action with one verb");
+    }
+  });
+
   it("falls back to a whole-email target when the source has no sections to match", () => {
     const prompt = buildIdeateDraftPrompt({ ...promptInput, sourceSectionCount: 0 });
-    expect(prompt).toMatch(/about 5 sections/);
+    expect(prompt).toMatch(/about 7 sections/);
     expect(prompt).toMatch(/One or two sections is not an email/);
   });
 

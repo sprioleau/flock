@@ -12,12 +12,32 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
-## 1.8.0 (2026-12-09)
+## 1.10.0 (2026-12-09)
 
-Shaped section dividers. Every 1.7 call still works.
+Shaped section dividers. Every 1.9 call still works.
 
 - `create_email_drafts`: each draft takes an optional `dividers` (`auto`, `none`, `slant`, `curve`, `wave` or `zigzag`). Where two neighboring sections sit on clearly different backgrounds, a divider in that one style goes between them, up to three per draft. Omitted means `auto`, which picks a style and varies it across the drafts of one call.
 - `edit_email`: new `addSectionDivider` edit puts a divider in the seam below a section, colored from the sections on either side. Image blocks gain an optional `divider` property that describes the shape; the email's image is drawn from it.
+
+## 1.9.0 (2026-12-09)
+
+Crops keep what matters in the photo, and an image can fill its row's height. Every 1.8 call still works.
+
+- `edit_email`: an image block takes a new optional `focalPoint` (`{ x, y }`, each 0 to 1 across the whole image). Every automatic crop (a shape's proportion, `aspect`, `fillRow`) centres its window on it and stops at the image's edges, in the editor and in the cropped copy that `export_email_html`, `send_test_email` and previews point at. Without one, a crop centres across and sits on the upper third down, so a portrait cropped into a wider tile keeps the person's head instead of cutting it off.
+- `edit_email`: an image in a column of a multi-column row takes a new optional `fillRow` (`{}`): the image spans its column and crops its sides to the height of the tallest neighbouring column. The editor measures the row and stores `fillRow.ratio`; until the email is next opened in the editor the image shows whole. When the row stacks on a phone, the image's height is capped at 420px (proportion kept) so it never becomes a screen-tall sliver.
+
+## 1.8.0 (2026-12-09)
+
+Drafts are composed like designed marketing emails, and images can hold a fixed proportion. Every 1.7 call still works.
+
+- `edit_email`: an image block takes a new optional `aspect` ("1:1", "4:5", "4:3", "3:2" or "16:9"), shown as a centred crop. The editor and Apple Mail crop with CSS; `export_email_html`, `send_test_email` and previews point the src at a cropped copy, copying an outside image into Flock storage first, as for shapes. A shape that needs its own proportion wins, and a crop the user saved wins over both.
+- `image-gallery` tiles are cropped to 4:5, and the `image-mosaic` lead to 1:1 beside two 4:3 tiles, so photos of different proportions make an even grid and the mosaic's two sides meet.
+- `create_email_drafts`: a plain `hero` with an `imageSrc` and short copy stays a photo lead; with no photo it becomes `headline-product`, and longer copy becomes `hero-split`. Type on the photo (`hero-overlay`) is used only when the plan chooses it, and variations reach it last. The overlay scrim is 55% black.
+- `create_email_drafts`: when the lead's button says something vague ("Learn more") and a later button to the same place is specific, the specific label is used for both. An overlay with no photo becomes `headline-product`. Eyebrows come only from the plan.
+- `create_email_drafts`: sibling drafts never open on the same lead, and in a set of drafts an editorial split gets an `image-mosaic`, a headline-first draft a `feature-list`, and both a `quote-band` for a lone testimonial. Two neighbouring sections never share a layout.
+- `create_email_drafts`: the lead's call to action is the main one. A closing `cta` section repeats it as a button, with the same label and destination, and a later button to the same place repeats its label. A content section's button with another verb to another place is set as a text link. At most two band sections, never two in a row.
+- `create_email_drafts`: a closing `cta` whose headline repeats the lead's leads with its own support line instead, or is left out when it has nothing else to say.
+- The `create_email_drafts` description and the `draft_email` prompt say how to compose a draft: lead, eyebrow, one action, surface and brand voice.
 
 ## 1.7.2 (2026-12-09)
 

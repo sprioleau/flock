@@ -7,6 +7,7 @@ const SECRET = "test-secret-that-is-at-least-32-characters-long";
 const ORIGIN = "https://flockto.email";
 const CONVEX_URL = "https://savory-bass-839.convex.cloud";
 const STORED = `${CONVEX_URL}/api/storage/abc-123`;
+const DEFAULT_FOCAL = { x: 0.5, y: 0.3 };
 
 function documentWithImage(properties: ImageBlock["properties"]): EmailDocument {
   return {
@@ -61,7 +62,7 @@ describe("applyShapeCropsForDelivery", () => {
     if (verified.isOk) {
       expect(verified.params.s).toBe(STORED);
       expect(verified.params.w).toBe(280);
-      expect(getImageProxyTransform(verified.params)).toEqual({ kind: "preset", preset: "1:1" });
+      expect(getImageProxyTransform(verified.params)).toEqual({ kind: "preset", preset: "1:1", focalPoint: DEFAULT_FOCAL });
     }
   });
 
@@ -69,7 +70,32 @@ describe("applyShapeCropsForDelivery", () => {
     const src = await deliver({ src: "https://flockto.email/demo-brands/allbirds/hero.jpg", alt: "", shape: "arch-top" });
     const [segment = "", signature = ""] = new URL(src).pathname.replace(/^\/i\//, "").split("/");
     const verified = verifyImageProxySegments({ segment, signature, secret: SECRET });
-    expect(verified.isOk && getImageProxyTransform(verified.params)).toEqual({ kind: "preset", preset: "4:5" });
+    expect(verified.isOk && getImageProxyTransform(verified.params)).toEqual({ kind: "preset", preset: "4:5", focalPoint: DEFAULT_FOCAL });
+  });
+
+  it("crops a grid tile to the aspect it asks for, copying an outside image first", async () => {
+    const rehostImage = vi.fn(async () => REHOSTED);
+    const src = await deliver({ src: OUTSIDE, alt: "", aspect: "4:3" }, { rehostImage });
+    expect(rehostImage).toHaveBeenCalledWith(OUTSIDE);
+    expect(getImageProxyTransform(verifiedParamsOf(src))).toEqual({ kind: "preset", preset: "4:3", focalPoint: DEFAULT_FOCAL });
+  });
+
+  it("signs the image's own focal point, so the crop keeps what the user chose", async () => {
+    const src = await deliver({ src: STORED, alt: "", aspect: "4:3", focalPoint: { x: 0.2, y: 0.15 } });
+    expect(getImageProxyTransform(verifiedParamsOf(src))).toEqual({
+      kind: "preset",
+      preset: "4:3",
+      focalPoint: { x: 0.2, y: 0.15 },
+    });
+  });
+
+  it("crops a fill-row image to the ratio the editor measured", async () => {
+    const src = await deliver({ src: STORED, alt: "", fillRow: { ratio: 0.6123456 } });
+    expect(getImageProxyTransform(verifiedParamsOf(src))).toEqual({ kind: "ratio", ratio: 0.6123, focalPoint: DEFAULT_FOCAL });
+  });
+
+  it("leaves a fill-row image whole until the editor has measured its row", async () => {
+    expect(await deliver({ src: STORED, alt: "", fillRow: {} })).toBe(STORED);
   });
 
   it("never replaces a crop the user saved", async () => {
@@ -88,7 +114,7 @@ describe("applyShapeCropsForDelivery", () => {
     expect(src.startsWith(`${ORIGIN}/i/`)).toBe(true);
     const params = verifiedParamsOf(src);
     expect(params.s).toBe(REHOSTED);
-    expect(getImageProxyTransform(params)).toEqual({ kind: "preset", preset: "1:1" });
+    expect(getImageProxyTransform(params)).toEqual({ kind: "preset", preset: "1:1", focalPoint: DEFAULT_FOCAL });
   });
 
   it("never copies an unshaped outside image", async () => {

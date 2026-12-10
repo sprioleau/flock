@@ -12,7 +12,7 @@ import {
   resolveSurfacePalette,
   SURFACE_TEXT_MIN_CONTRAST,
 } from "../render/surface";
-import { SECTION_SPACINGS, SECTION_SURFACES } from "../schema/blocks";
+import { SECTION_SPACINGS, SECTION_SURFACES, type Block } from "../schema/blocks";
 import { createEmptyDocument, emailDocumentSchema, type EmailDocument } from "../store/document";
 import { checkDocumentIntegrity } from "../store/integrity";
 import { getSectionTemplate, SECTION_TEMPLATE_IDS, SECTION_TEMPLATES } from "./catalog";
@@ -201,9 +201,16 @@ describe.each(SECTION_TEMPLATES.map((template) => [template.id, template] as con
       const { surface, spacing } = built.section.properties;
       if (surface !== undefined) expect(SECTION_SURFACES).toContain(surface);
       if (spacing !== undefined) expect(SECTION_SPACINGS).toContain(spacing);
+      /*
+        The second: a fixed-aspect tile's gutters are part of its layout's
+        geometry (a mosaic's sides only meet with known gaps), so an image
+        with an aspect may set its own padding.
+      */
+      const isTileGutter = (block: Block, key: string): boolean =>
+        block.type === "image" && block.properties.aspect !== undefined && key.startsWith("padding");
       for (const block of [built.section, ...built.children]) {
         const propertyKeys = Object.keys(block.properties).filter(
-          (key) => !(isOnScrim && block.type === "text" && key === "textColor"),
+          (key) => !(isOnScrim && block.type === "text" && key === "textColor") && !isTileGutter(block, key),
         );
         for (const themeOwnedKey of THEME_OWNED_PROPERTY_KEYS) {
           expect(propertyKeys).not.toContain(themeOwnedKey);
@@ -352,6 +359,13 @@ describe("template-specific structure", () => {
     });
     expect(built.children.filter((block) => block.type === "row")).toHaveLength(2);
     expect(built.children.filter((block) => block.type === "image")).toHaveLength(4);
+    /*
+      Every tile is cropped to one proportion, so photos of different shapes
+      still make an even grid.
+    */
+    expect(
+      built.children.flatMap((block) => (block.type === "image" ? [block.properties.aspect] : [])),
+    ).toEqual(["4:5", "4:5", "4:5", "4:5"]);
   });
 
   it("image-mosaic: one large image at 60% beside two stacked images at 40%", () => {
@@ -377,6 +391,45 @@ describe("template-specific structure", () => {
       column.childrenIds.map((leafId) => (blocksById.get(leafId)!.properties as { alt: string }).alt),
     );
     expect(altsByColumn).toEqual([["Lead"], ["Top", "Bottom"]]);
+    /*
+      A square lead at 60% is as tall as two 4:3 tiles stacked at 40%
+      (0.6 = 2 x 0.4 x 3/4), so the two sides meet whatever the photos are.
+    */
+    const aspectsByColumn = columns.map((column) =>
+      column.childrenIds.map((leafId) => (blocksById.get(leafId)!.properties as { aspect?: string }).aspect),
+    );
+    expect(aspectsByColumn).toEqual([["1:1"], ["4:3", "4:3"]]);
+    /*
+      With its gutters, each side is exactly as tall as the other at any
+      content width and under any theme image padding the mosaic leaves to
+      the theme (here 24px and 0px).
+    */
+    const RATIOS: Record<string, number> = { "1:1": 1, "4:3": 4 / 3 };
+    function columnHeight({ column, width, themePadding }: { column: Block; width: number; themePadding: number }) {
+      const columnWidth = (width * (column.properties as { widthPercent: number }).widthPercent) / 100;
+      return column.childrenIds.reduce((total, leafId) => {
+        const image = blocksById.get(leafId)!.properties as {
+          aspect: string;
+          paddingTop?: number;
+          paddingRight?: number;
+          paddingBottom?: number;
+          paddingLeft?: number;
+        };
+        const imageWidth = columnWidth - (image.paddingLeft ?? themePadding) - (image.paddingRight ?? themePadding);
+        return (
+          total +
+          imageWidth / RATIOS[image.aspect]! +
+          (image.paddingTop ?? themePadding) +
+          (image.paddingBottom ?? themePadding)
+        );
+      }, 0);
+    }
+    for (const width of [552, 320]) {
+      for (const themePadding of [24, 0]) {
+        const [lead, stack] = columns.map((column) => columnHeight({ column, width, themePadding }));
+        expect(stack).toBeCloseTo(lead!, 6);
+      }
+    }
   });
 
   it("image-mosaic: an optional heading leads the section, and the mosaic needs exactly three images", () => {
@@ -799,7 +852,7 @@ describe("chrome the caller did not supply is left out, not invented", () => {
     });
     expect(built.section.properties.backgroundImageUrl).toBe("https://storage.example.com/rehosted/coast.jpg");
     expect(built.section.properties.backgroundSize).toBe("cover");
-    expect(built.section.properties.backgroundOverlay).toEqual({ color: "#000000", opacity: 0.45 });
+    expect(built.section.properties.backgroundOverlay).toEqual({ color: "#000000", opacity: 0.55 });
     const texts = built.children.flatMap((block) => (block.type === "text" ? [block] : []));
     const [eyebrow, headline] = texts;
     expect(JSON.stringify(eyebrow!.properties.text)).toContain("New season");
@@ -933,5 +986,72 @@ describe("neighbouring band sections", () => {
     const alone = await renderToHTML(scaffoldSequence(["stats"]));
     expect(joined).toContain(FLUSH_BAND_CONTAINER);
     expect(alone).not.toContain(FLUSH_BAND_CONTAINER);
+  });
+});
+
+describe("the gutter between side-by-side columns", () => {
+  /*
+    The opening tag of the rendered cell for one column, found by the id the
+    analysis render stamps on it.
+  */
+  function columnCell(html: string, columnId: string): string {
+    const cell = new RegExp(`<td[^>]*data-flock-block-id="${columnId}"[^>]*>`).exec(html)?.[0];
+    if (cell === undefined) throw new Error(`no rendered cell for ${columnId}`);
+    return cell;
+  }
+
+  function columnCellStyle(html: string, columnId: string): string {
+    return /style="([^"]*)"/.exec(columnCell(html, columnId))?.[1] ?? "";
+  }
+
+  async function renderSplit(templateId: string, globals: GlobalStyles = CLASSIC_LIGHT) {
+    const doc = withGlobals(scaffoldIntoEmptyDocument(getSectionTemplate(templateId)!), globals);
+    const row = Object.values(doc).find((block) => block.type === "row")!;
+    const [first, second] = row.childrenIds.map((columnId) => {
+      const kinds = doc[columnId]!.childrenIds.map((childId) => doc[childId]!.type);
+      return { id: columnId, isImage: kinds.includes("image") };
+    });
+    const html = await renderToHTML(doc, { isBlockAnnotated: true });
+    return { html, first: first!, second: second! };
+  }
+
+  /*
+    Text on the left of the picture (hero-split) and on the right of it
+    (product): either way the copy stops half the theme's base spacing short
+    of the shared edge and the picture starts half of it in, so the two sit a
+    full base spacing (24px by default) apart, and neither column is inset
+    from the section's own edges.
+  */
+  it.each([
+    ["hero-split", false],
+    ["product", true],
+  ])("%s leaves a base-spacing gutter between the copy and the picture", async (templateId, isImageFirst) => {
+    const { html, first, second } = await renderSplit(templateId);
+    expect(first.isImage).toBe(isImageFirst);
+    expect(second.isImage).toBe(!isImageFirst);
+    const firstStyle = columnCellStyle(html, first.id);
+    const secondStyle = columnCellStyle(html, second.id);
+    expect(firstStyle).toContain("padding-left:0px");
+    expect(firstStyle).toContain("padding-right:12px");
+    expect(secondStyle).toContain("padding-left:12px");
+    expect(secondStyle).toContain("padding-right:0px");
+  });
+
+  it("follows the theme's base spacing", async () => {
+    const { html, first, second } = await renderSplit("hero-split", { ...CLASSIC_LIGHT, baseSpacing: 40 });
+    expect(columnCellStyle(html, first.id)).toContain("padding-right:20px");
+    expect(columnCellStyle(html, second.id)).toContain("padding-left:20px");
+  });
+
+  /*
+    On a phone the split stacks: the gutter must not survive as a side inset
+    on the full-width parts, only as the gap between them.
+  */
+  it("turns into vertical space, not a side inset, when the split stacks on a phone", async () => {
+    const { html, first, second } = await renderSplit("hero-split");
+    expect(columnCell(html, first.id)).toContain('class="flock-stack flock-stack-gap"');
+    expect(columnCell(html, second.id)).toContain('class="flock-stack"');
+    expect(html).toMatch(/\.flock-stack\{[^}]*padding-left:0!important;padding-right:0!important/);
+    expect(html).toContain(".flock-stack-gap{margin-bottom:24px!important}");
   });
 });

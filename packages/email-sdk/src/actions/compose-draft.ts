@@ -23,6 +23,13 @@ import type { Block } from "../schema/blocks";
 import type { GlobalStyles } from "../schema/globals";
 import type { EmailDocument } from "../store/document";
 import type { SectionBuildResult } from "../sections/types";
+import {
+  applyCompositionRules,
+  demoteButtonsToLinks,
+  limitBandSurfaces,
+  removeHeadlineEchoes,
+  unifyPrimaryAction,
+} from "./composition-rules";
 
 /*
   The create-draft composition primitive.
@@ -59,6 +66,10 @@ import type { SectionBuildResult } from "../sections/types";
     identically is the common model failure; identical plans are deterministically
     diversified (plain hero ⇄ split hero, feature columns ⇄ feature list, …) so
     "explore some ideas" yields structurally different emails, not N copies.
+  - DESIGNED, NOT TEMPLATED. The composition rules (./composition-rules)
+    re-cut the lead to suit its photo and copy, keep neighbouring layouts
+    apart, give siblings different leads, keep one primary action and cap the
+    bands, all without changing a word the plan wrote.
 
   The output is a list of plain `addSection` (+ optional `applyTheme`)
   operations per draft — the same replayable ops any other edit produces — so
@@ -1074,6 +1085,28 @@ function applyBrandCompositionTreatment({
 }
 
 /*
+  The band rule (composition-rules) over one draft's finished ops: a section
+  that loses its band is set on the ground by dropping its surface role.
+*/
+function limitDraftBands(ops: Operation[]): Operation[] {
+  const sectionOps = ops.filter((op) => op.name === "addSection");
+  const kept = limitBandSurfaces(sectionOps.map((op) => op.section.properties.surface));
+  let sectionIndex = 0;
+  return ops.map((op) => {
+    if (op.name !== "addSection") {
+      return op;
+    }
+    const surface = kept[sectionIndex];
+    sectionIndex += 1;
+    if (surface === op.section.properties.surface) {
+      return op;
+    }
+    const { surface: _droppedSurface, ...properties } = op.section.properties;
+    return { ...op, section: { ...op.section, properties } };
+  });
+}
+
+/*
   Turn a resolved createDraft command into the ops that build each draft.
   Returns an empty list for the empty-starter form (no `drafts` plan) — the
   host then falls back to its plain new-draft path, unchanged.
@@ -1119,11 +1152,30 @@ export function buildComposedDrafts({
   const isRequestedByDraft = command.drafts.map((plan, draftIndex) =>
     completedSections[draftIndex]!.map((section) => plan.sections.includes(section)),
   );
-  const diversified = diversifyDraftSections(completedSections);
+  /*
+    The composition rules re-cut sections in place and never move one, so
+    `isRequestedByDraft` still lines up by position afterwards.
+  */
+  const diversified = applyCompositionRules(diversifyDraftSections(completedSections));
 
   return command.drafts.map((plan, draftIndex) => {
     const plannedSections = diversified[draftIndex]!;
-    const sections = applyContentClues({ sections: plannedSections, clues });
+    const resolutions = resolveSectionsToAvailableContent(
+      applyContentClues({ sections: plannedSections, clues }),
+    );
+    /*
+      The action and headline rules read the sections that will actually be
+      built: a substitution can turn a planned section into the closing cta
+      (or out of it), and a dropped section, left as a bare stub, says
+      nothing. Positions still line up with the plan.
+    */
+    const unified = unifyPrimaryAction(
+      resolutions.map((resolution): DraftSectionPlan =>
+        resolution.outcome === "dropped" ? { templateId: resolution.plannedTemplateId } : resolution.section,
+      ),
+    );
+    const { secondaryActionIndexes } = unified;
+    const { sections, redundantSectionIndexes } = removeHeadlineEchoes(unified.sections);
     const ops: Operation[] = hasThemeToApply
       ? [{ name: "applyTheme", globals: newDraftGlobals }]
       : [];
@@ -1144,7 +1196,15 @@ export function buildComposedDrafts({
       is counted separately: dropped sections leave no gap in the new email.
     */
     let documentIndex = 0;
-    resolveSectionsToAvailableContent(sections).forEach((resolution, sectionIndex) => {
+    resolutions.forEach((resolution, sectionIndex) => {
+      /*
+        A closing call to action that only repeated the lead is left out on
+        purpose (composition rule 6), not for want of copy, so it is not
+        reported as dropped.
+      */
+      if (redundantSectionIndexes.has(sectionIndex)) {
+        return;
+      }
       const isRequested = isRequestedByDraft[draftIndex]![sectionIndex] === true;
       if (resolution.outcome === "dropped") {
         if (isRequested) {
@@ -1152,7 +1212,7 @@ export function buildComposedDrafts({
         }
         return;
       }
-      const { section } = resolution;
+      const section = sections[sectionIndex]!;
       if (isCustomSectionPlan(section)) {
         const parsedSection = customSectionSchema.safeParse(section.custom);
         if (!parsedSection.success) {
@@ -1207,8 +1267,11 @@ export function buildComposedDrafts({
       }
       const params = parsedParams.data;
       for (let attempt = 0; attempt < MAX_BUILD_ATTEMPTS; attempt += 1) {
+        const templateBuilt = template.build({ params, random });
         const built = applyBrandCompositionTreatment({
-          built: template.build({ params, random }),
+          built: secondaryActionIndexes.has(sectionIndex)
+            ? demoteButtonsToLinks({ built: templateBuilt, random })
+            : templateBuilt,
           category: template.category,
           treatment: brandTreatment,
           globals: newDraftGlobals,
@@ -1247,8 +1310,12 @@ export function buildComposedDrafts({
         }
       }
     });
+    /*
+      Dividers go in after the band rule, so they only mark seams that
+      survive it.
+    */
     const withDividers = insertAutoDividers({
-      ops,
+      ops: limitDraftBands(ops),
       style: resolveAutoDividerStyle({ choice: plan.dividers, draftIndex }),
       globals: newDraftGlobals,
       usedIds,

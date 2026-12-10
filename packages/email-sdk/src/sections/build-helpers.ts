@@ -13,6 +13,7 @@ import type {
   SectionSpacing,
   SectionSurface,
   SpacerBlock,
+  ImageAspect,
   ImageShape,
   TextBlock,
   TextTransform,
@@ -180,6 +181,11 @@ export function resolveImageSrc({ src, width, height }: ResolveImageSrcInput): s
 */
 
 /*
+  The padding a fixed-aspect tile sets to make its gutters, side by side.
+*/
+export type ImageGutter = Partial<Record<"paddingTop" | "paddingRight" | "paddingBottom" | "paddingLeft", number>>;
+
+/*
   A leaf block, declaratively — id/parentId are the composer's business.
   Only structural knobs are expressible; theme-owned styling is not.
 */
@@ -215,6 +221,16 @@ export type LeafSpec =
         A one-click shape (circle, pill, arches): structural, like width.
       */
       shape?: ImageShape;
+      /*
+        A fixed tile proportion (grids, mosaics): structural, like width.
+      */
+      aspect?: ImageAspect;
+      /*
+        Gutters between fixed-aspect tiles, in px. Structural, not theme
+        spacing: a mosaic's sides only meet when its gutters are part of its
+        geometry, so only a tile with an `aspect` may set them.
+      */
+      gutter?: ImageGutter;
     }
   | { kind: "divider" }
   | {
@@ -288,6 +304,7 @@ export function buildLeafBlock({ spec, parentId, allocateId }: BuildLeafBlockInp
           ...(spec.href !== undefined ? { href: spec.href } : {}),
           ...(spec.align !== undefined ? { align: spec.align } : {}),
           ...(spec.shape !== undefined ? { shape: spec.shape } : {}),
+          ...(spec.aspect !== undefined ? { aspect: spec.aspect, ...spec.gutter } : {}),
         },
       };
       return block;

@@ -7,7 +7,7 @@ import { inflate, type EmailTreeNode } from "../store/tree";
 import type { GlobalStyles } from "../schema/globals";
 import type { SectionBlock } from "../schema/blocks";
 import { DocumentIntegrityError } from "./errors";
-import { resolveBlockStyles, resolveSectionStylesInFlow } from "./styles";
+import { resolveBlockStyles, resolveColumnStylesInRow, resolveSectionStylesInFlow } from "./styles";
 import { resolveSurfaceGlobals } from "./surface";
 import { buildBlockAnnotation } from "./blocks/shared";
 import { buildMobileStyles, mobileColumnRoles, shouldStackRowOnMobile, type MobileColumnRole } from "./mobile";
@@ -50,6 +50,11 @@ interface RenderTreeNodeOptions {
     ./mobile). Unset for every other block.
   */
   mobileRole?: MobileColumnRole;
+  /*
+    For a column: the row it sits in, which decides its gutter (see
+    resolveColumnStylesInRow). Unset for every other block.
+  */
+  parentRow?: EmailTreeNode;
 }
 
 /*
@@ -74,8 +79,19 @@ function renderTreeNode({
   previousSection,
   availableWidth,
   mobileRole,
+  parentRow,
 }: RenderTreeNodeOptions): ReactElement {
   const { block } = node;
+  /*
+    A column's padding includes its gutter, which only the row can decide;
+    a column rendered without its row (never in a real tree) gets none.
+  */
+  const columnStyles =
+    block.type === "column"
+      ? parentRow === undefined
+        ? resolveBlockStyles(globals, block)
+        : resolveColumnStylesInRow({ globals, row: parentRow, column: block })
+      : undefined;
   /*
     A section on a band or inverse surface hands its children globals
     recolored for that surface; every other block passes its globals through.
@@ -104,9 +120,9 @@ function renderTreeNode({
         return (rowWidth * share) / 100;
       }
       case "column":
-        return availableWidth === undefined
+        return availableWidth === undefined || columnStyles === undefined
           ? undefined
-          : innerWidth(availableWidth, resolveBlockStyles(globals, block));
+          : innerWidth(availableWidth, columnStyles);
       default:
         return availableWidth;
     }
@@ -119,6 +135,7 @@ function renderTreeNode({
       previousSection: previousSectionOf(node.children, index),
       availableWidth: childAvailableWidth(child),
       mobileRole: mobileRoles?.get(child.block.id),
+      parentRow: block.type === "row" ? node : undefined,
     }),
   );
   /*
@@ -158,7 +175,7 @@ function renderTreeNode({
           key={block.id}
           annotation={annotation}
           block={block}
-          resolvedStyles={resolveBlockStyles(globals, block)}
+          resolvedStyles={columnStyles ?? resolveBlockStyles(globals, block)}
           mobileRole={mobileRole}
         >
           {children}

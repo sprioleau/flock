@@ -33,6 +33,37 @@ describe("favicon identity evidence", () => {
   });
 });
 
+describe("masthead logo without a logo label", () => {
+  const CLOSE_ICON = '<svg viewBox="0 0 24 24"><path d="M8 7L17 16"></path></svg>';
+  const WORDMARK = '<svg width="74" height="24" viewBox="0 0 74 24"><path d="M1 1h72v22H1z"></path></svg>';
+
+  function decodeSvgLogo(logoUrl: string | null): string {
+    return Buffer.from((logoUrl ?? "").split(",")[1] ?? "", "base64").toString("utf-8");
+  }
+
+  it("takes the SVG in the home link over a menu button's close icon", () => {
+    const identity = identityFor(
+      `</head><body><header><nav><button aria-label="Open main menu">${CLOSE_ICON}</button>` +
+        `<a href="https://acme.test/" title="Acme">${WORDMARK}</a></nav></header></body>`,
+    );
+    expect(decodeSvgLogo(identity.logoUrl)).toContain('viewBox="0 0 74 24"');
+  });
+
+  it("never uses an icon inside a button, even with no home link", () => {
+    const identity = identityFor(
+      `</head><body><header><button>${CLOSE_ICON}</button><span>${WORDMARK}</span></header></body>`,
+    );
+    expect(decodeSvgLogo(identity.logoUrl)).toContain('viewBox="0 0 74 24"');
+  });
+
+  it("ignores links to other pages when looking for the home link", () => {
+    const identity = identityFor(
+      `</head><body><header><a href="/cart">${CLOSE_ICON}</a><a href="/">${WORDMARK}</a></header></body>`,
+    );
+    expect(decodeSvgLogo(identity.logoUrl)).toContain('viewBox="0 0 74 24"');
+  });
+});
+
 describe("buildXProfileUrlFromHandle", () => {
   it("accepts a handle with or without the @", () => {
     expect(buildXProfileUrlFromHandle("@acme")).toBe("https://x.com/acme");

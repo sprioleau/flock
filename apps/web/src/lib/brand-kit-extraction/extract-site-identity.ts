@@ -325,6 +325,48 @@ function serializeInlineSvg(svgMarkup: string): string | null {
 }
 
 /*
+  Anchors in a masthead region that link to the site's home page.
+*/
+function findHomeLinks({ region, baseUrl }: { region: string; baseUrl: string }): string[] {
+  const homeLinks: string[] = [];
+  for (const anchorMarkup of region.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi) ?? []) {
+    const openingTag = anchorMarkup.match(/^<a\b[^>]*>/i)?.[0] ?? "";
+    const href = getAttribute({ tag: openingTag, name: "href" });
+    if (href !== null && isHomeHref({ href, baseUrl })) {
+      homeLinks.push(anchorMarkup);
+    }
+  }
+  return homeLinks;
+}
+
+function isHomeHref({ href, baseUrl }: { href: string; baseUrl: string }): boolean {
+  try {
+    const resolved = new URL(href, baseUrl);
+    const base = new URL(baseUrl);
+    const isSameSite = resolved.hostname.replace(/^www\./, "") === base.hostname.replace(/^www\./, "");
+    return isSameSite && (resolved.pathname === "/" || resolved.pathname === "") && resolved.hash === "";
+  } catch {
+    return false;
+  }
+}
+
+function readFirstImageOrSvg({ region, baseUrl }: { region: string; baseUrl: string }): string | null {
+  const firstImg = findTags({ html: region, tagName: "img" })[0];
+  if (firstImg !== undefined) {
+    const resolved = resolveGuardedUrl({ raw: getAttribute({ tag: firstImg, name: "src" }), baseUrl });
+    if (resolved !== null) {
+      return resolved;
+    }
+  }
+  const firstSvg = findInlineSvgs(region)[0];
+  return firstSvg === undefined ? null : serializeInlineSvg(firstSvg);
+}
+
+function removeButtons(region: string): string {
+  return region.replace(/<button\b[\s\S]*?<\/button>/gi, "");
+}
+
+/*
   Scan the masthead for the brand logo: logo-hinted <img>/<svg> first, then
   the region's first image/svg (the masthead's leading image is almost
   always the logo).
@@ -353,22 +395,25 @@ function extractMastheadLogo({ html, baseUrl }: { html: string; baseUrl: string 
     }
   }
   /*
-    Pass 2 — the masthead's first image, else its first inline SVG.
+    Pass 2 — the image or SVG inside the link back to the home page. Sites
+    put the logo there even when nothing is labeled "logo".
   */
   for (const region of regions) {
-    const firstImg = findTags({ html: region, tagName: "img" })[0];
-    if (firstImg !== undefined) {
-      const resolved = resolveGuardedUrl({ raw: getAttribute({ tag: firstImg, name: "src" }), baseUrl });
-      if (resolved !== null) {
-        return resolved;
+    for (const anchorMarkup of findHomeLinks({ region, baseUrl })) {
+      const logo = readFirstImageOrSvg({ region: anchorMarkup, baseUrl });
+      if (logo !== null) {
+        return logo;
       }
     }
-    const firstSvg = findInlineSvgs(region)[0];
-    if (firstSvg !== undefined) {
-      const serialized = serializeInlineSvg(firstSvg);
-      if (serialized !== null) {
-        return serialized;
-      }
+  }
+  /*
+    Pass 3 — the masthead's first image, else its first inline SVG. Buttons
+    are skipped: their icons are menu, close and cart glyphs, not the logo.
+  */
+  for (const region of regions.map(removeButtons)) {
+    const logo = readFirstImageOrSvg({ region, baseUrl });
+    if (logo !== null) {
+      return logo;
     }
   }
   return null;

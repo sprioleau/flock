@@ -1,4 +1,5 @@
 import type { EmailTreeNode } from "../store/tree";
+import { getIsFillingRow } from "./shape-crop";
 
 /*
   PHONE RENDERING — the one place the renderer reaches for a <style> block.
@@ -75,6 +76,22 @@ const MOBILE_DISPLAY_MIN_PX = 32;
 export const MOBILE_STACK_CLASS = "flock-stack";
 export const MOBILE_STACK_GAP_CLASS = "flock-stack-gap";
 export const MOBILE_GUTTER_CLASS = "flock-gutter";
+export const MOBILE_FILL_ROW_CLASS = "flock-fill-row";
+
+/*
+  FILL-ROW IMAGES ON PHONES. An image cropped to fill its row's height
+  (image block `fillRow`) is cut to the proportion of that row: often a
+  portrait, and as tall as 1:4 beside a long column of copy. Once the row
+  stacks, the image spans the phone's width, and that proportion would make
+  it a screen-tall sliver. Decision: cap its height at 420px, about a 4:5
+  portrait at a phone's content width, and let its width give way
+  (width:auto under max-width and max-height keeps the proportion in every
+  client, with no object-fit, which Gmail lacks). Fill crops at 4:5 or
+  wider are unaffected; taller ones show narrower, aligned as on desktop.
+  A second, phone-proportioned file was the alternative, but it would
+  double the image's downloads and markup for the sake of a rare case.
+*/
+export const MOBILE_FILL_ROW_MAX_HEIGHT_PX = 420;
 
 /*
   The space between two columns once they sit one above the other.
@@ -96,13 +113,23 @@ export type MobileColumnRole = "gutter" | "gap" | "last";
 /*
   Spacers alone do not make a gutter: a column can paint a photo (or a color)
   behind a spacer that only gives it height — that is a picture, and it stays.
+  The desktop gutter (see resolveColumnStylesInRow in ./styles) skips these
+  too: a row that already spaces its columns with one needs no second gap.
 */
-function isGutterColumn(column: EmailTreeNode): boolean {
+export function isGutterColumn(column: EmailTreeNode): boolean {
   const { block } = column;
   const isPainted =
     block.type === "column" &&
     (block.properties.backgroundImageUrl !== undefined || block.properties.backgroundColor !== undefined);
-  return !isPainted && column.children.every((child) => child.block.type === "spacer");
+  /*
+    An empty column is a drop zone waiting for content (only the canvas sees
+    one; export strips it), not a gutter.
+  */
+  return (
+    !isPainted &&
+    column.children.length > 0 &&
+    column.children.every((child) => child.block.type === "spacer")
+  );
 }
 
 export function mobileColumnRoles(row: EmailTreeNode): Map<string, MobileColumnRole> {
@@ -206,13 +233,27 @@ function hasStackingRow(node: EmailTreeNode): boolean {
   );
 }
 
+function hasFillRowImage(node: EmailTreeNode): boolean {
+  return (
+    (node.block.type === "image" && getIsFillingRow(node.block.properties)) ||
+    node.children.some((child) => hasFillRowImage(child))
+  );
+}
+
+function hasStackingFillRowImage(node: EmailTreeNode): boolean {
+  if (node.block.type === "row" && shouldStackRowOnMobile(node)) {
+    return hasFillRowImage(node);
+  }
+  return node.children.some((child) => hasStackingFillRowImage(child));
+}
+
 /*
   The <style> body for this document, or undefined when nothing in it needs
   a phone rule — in which case the head stays exactly as it was.
 
   A stacked column drops its own horizontal padding (a desktop gutter between
-  columns is meaningless once they sit one above the other) and fills the
-  width. Gutter columns are hidden and a fixed gap
+  columns is meaningless once they sit one above the other, and would only
+  inset each stacked part from the section's edges) and fills the width. Gutter columns are hidden and a fixed gap
   separates the stacked content columns instead.
 */
 export function buildMobileStyles(root: EmailTreeNode): string | undefined {
@@ -222,6 +263,11 @@ export function buildMobileStyles(root: EmailTreeNode): string | undefined {
       `.${MOBILE_STACK_CLASS}{display:block!important;width:100%!important;box-sizing:border-box!important;padding-left:0!important;padding-right:0!important}`,
       `.${MOBILE_STACK_GAP_CLASS}{margin-bottom:${MOBILE_STACK_GAP_PX}px!important}`,
       `.${MOBILE_GUTTER_CLASS}{display:none!important}`,
+    );
+  }
+  if (hasStackingFillRowImage(root)) {
+    rules.push(
+      `.${MOBILE_STACK_CLASS} .${MOBILE_FILL_ROW_CLASS}{width:auto!important;max-width:100%!important;height:auto!important;max-height:${MOBILE_FILL_ROW_MAX_HEIGHT_PX}px!important}`,
     );
   }
   const sizes = new Set<number>();

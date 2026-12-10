@@ -1,0 +1,595 @@
+import type { Block, SectionSurface } from "../schema/blocks";
+import { generateBlockId, type RandomFn } from "../schema/ids";
+import { getSectionTemplate } from "../sections/catalog";
+import { hasContentForTemplate, projectParamsOntoTemplate } from "../sections/content-fit";
+import { isCustomSectionPlan } from "../sections/custom-section";
+import type { SectionBuildResult } from "../sections/types";
+import type { DraftSectionPlan } from "./compose-draft";
+
+/*
+  COMPOSITION RULES: the design decisions code makes so a composed draft reads
+  like a considered marketing email rather than one templated skeleton.
+
+  Source: the 2026-12-09 pattern study (docs/research/email-patterns-2026-12-09.md).
+  The model still picks the sections and writes every word. These rules only
+  touch what the plan leaves to chance, and every one of them keeps the plan's
+  own copy:
+
+  1. LEAD. A plain image-then-text `hero` with a real photo and short copy
+     stays as it is: a strong photo is a lead in its own right. With no photo
+     it is re-cut as a headline-first lead, and long copy becomes a split.
+     Type on a photo is never imposed: it appears only where the model chose
+     it, because a real art-directed hero bakes its type into the image and
+     an approximation of that should stay occasional. An overlay with no photo
+     becomes headline-first, because white type on a grey placeholder is not
+     a design.
+  2. RHYTHM. Two neighbouring body sections never share one layout: the
+     second is re-cut as a sibling layout that its copy fills.
+  3. ONE ACTION. The lead's call to action is the email's main one. Where it
+     has a vague label ("Learn more") and a later button to the same place
+     says something specific, the specific label wins everywhere. A later
+     button to the same place repeats that exact label, and a closing `cta`
+     section always repeats the main action as a real button. A button in a
+     content section with another verb to another place is a secondary
+     action and is set as a text link.
+  4. SURFACE. At most two band sections, never two in a row; the rest sit on
+     the ground. One calm ground or one or two purposeful bands, never a
+     stripe pattern.
+  5. VARIATION. Sibling drafts never open on the same lead layout, and each
+     sibling's body is re-cut to suit its lead: an editorial split gets a
+     mosaic, a headline-first sale gets a stacked list, and in both a lone
+     quote becomes a band.
+  6. NO ECHO. A closing call to action never repeats the lead's headline:
+     its own support line takes the headline's place, and one with nothing
+     else to say is left out, since the lead already said it.
+
+  Eyebrows come only from the plan. A display headline whose plan wrote none
+  shows none: the sender's name would only repeat the logo above it.
+
+  Everything here is pure and deterministic: same plan, same email.
+*/
+
+/*
+  A display headline longer than this is not "short copy" (it is also the
+  point at which headline fitting starts stepping the size down).
+*/
+export const SHORT_HEADLINE_MAX_CHARS = 40;
+
+/*
+  Support copy longer than this does not fit on a photo without crowding it.
+*/
+export const SHORT_BODY_MAX_CHARS = 120;
+
+/*
+  Most band sections one email carries.
+*/
+export const MAX_BAND_SECTIONS = 2;
+
+/*
+  The lead layouts, in the order a set of variations works through them:
+  a strong photo, headline-first (a sale), a split (editorial), and only
+  then type on a photo, so a set of variations rarely reaches it.
+*/
+export const LEAD_TEMPLATE_LADDER = ["hero", "headline-product", "hero-split", "hero-overlay"] as const;
+
+export type LeadTemplateId = (typeof LEAD_TEMPLATE_LADDER)[number];
+
+/*
+  Lead layouts the rules may re-cut. A hero the model picked on purpose
+  (overlay with a photo, headline-first, split) is left as chosen.
+*/
+const GENERIC_LEAD_TEMPLATE_IDS: ReadonlySet<string> = new Set(["hero"]);
+
+/*
+  Sibling layouts a section can be re-cut as when it sits next to its twin,
+  first fit wins.
+*/
+const NEIGHBOUR_ALTERNATIVES: Readonly<Record<string, readonly string[]>> = {
+  hero: ["hero-split"],
+  "hero-split": ["hero"],
+  "feature-columns": ["feature-list"],
+  "feature-list": ["feature-columns"],
+  testimonial: ["quote-band", "testimonial-columns"],
+  "testimonial-columns": ["testimonial"],
+  "quote-band": ["testimonial"],
+  "image-gallery": ["image-mosaic"],
+  "image-mosaic": ["image-gallery"],
+  article: ["cta"],
+  cta: ["article"],
+  header: ["header-centered"],
+  footer: ["footer-social"],
+};
+
+/*
+  Labels that name no action and no object. A button should say what
+  happens ("Shop the boots"), so one of these loses to any specific label
+  the plan wrote for the same destination.
+*/
+const VAGUE_ACTION_LABELS: ReadonlySet<string> = new Set([
+  "click here",
+  "discover",
+  "discover more",
+  "explore",
+  "explore more",
+  "find out more",
+  "learn more",
+  "more",
+  "read more",
+  "see more",
+  "view more",
+]);
+
+export function isVagueActionLabel(label: string): boolean {
+  return VAGUE_ACTION_LABELS.has(label.trim().toLowerCase().replace(/[^a-z ]/g, "").replace(/\s+/g, " "));
+}
+
+/*
+  A label's verb: its first word, lowercased, punctuation dropped.
+*/
+function readActionVerb(label: string): string {
+  return label.trim().split(/\s+/)[0]?.toLowerCase().replace(/[^a-z]/g, "") ?? "";
+}
+
+function readText(params: Record<string, unknown>, key: string): string | undefined {
+  const value = params[key];
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function readParams(section: DraftSectionPlan): Record<string, unknown> {
+  return isCustomSectionPlan(section) ? {} : (section.params ?? {});
+}
+
+function readTemplateId(section: DraftSectionPlan): string | undefined {
+  return isCustomSectionPlan(section) ? undefined : section.templateId;
+}
+
+function getCategory(section: DraftSectionPlan): string | undefined {
+  const templateId = readTemplateId(section);
+  return templateId === undefined ? "content" : getSectionTemplate(templateId)?.category;
+}
+
+/*
+  Whether the plan supplied a real image for this section (programmatic
+  callers do; the model never writes an image address).
+*/
+export function hasSuppliedPhoto(params: Record<string, unknown>): boolean {
+  return readText(params, "imageSrc") !== undefined;
+}
+
+/*
+  Whether a headline and its support line are short enough to sit on a photo.
+*/
+export function isShortLeadCopy(params: Record<string, unknown>): boolean {
+  const headline = readText(params, "headline");
+  const body = readText(params, "body");
+  return (
+    headline !== undefined &&
+    headline.length <= SHORT_HEADLINE_MAX_CHARS &&
+    (body === undefined || body.length <= SHORT_BODY_MAX_CHARS)
+  );
+}
+
+/*
+  Rule 1: the lead layout this copy and imagery call for.
+*/
+export function chooseLeadTemplateId(params: Record<string, unknown>): LeadTemplateId {
+  if (!isShortLeadCopy(params)) {
+    return "hero-split";
+  }
+  return hasSuppliedPhoto(params) ? "hero" : "headline-product";
+}
+
+/*
+  Whether a lead layout can carry this copy and imagery at all: type on a
+  photo needs a real photo and short copy.
+*/
+function isLeadEligible({ templateId, params }: { templateId: string; params: Record<string, unknown> }): boolean {
+  if (templateId === "hero-overlay") {
+    return hasSuppliedPhoto(params) && isShortLeadCopy(params);
+  }
+  if (templateId === "hero") {
+    return hasSuppliedPhoto(params);
+  }
+  return true;
+}
+
+/*
+  The params a section needs to be rebuilt as another template, element-wise
+  where a list's items differ (a gallery image's link has no place in a
+  mosaic, which also wants exactly three).
+*/
+function mapParamsOntoTemplate({
+  fromTemplateId,
+  toTemplateId,
+  params,
+}: {
+  fromTemplateId: string;
+  toTemplateId: string;
+  params: Record<string, unknown>;
+}): Record<string, unknown> | undefined {
+  const template = getSectionTemplate(toTemplateId);
+  if (template === undefined) {
+    return undefined;
+  }
+  let source = params;
+  if (fromTemplateId === "image-gallery" && toTemplateId === "image-mosaic") {
+    const images = Array.isArray(params.images) ? (params.images as Record<string, unknown>[]) : [];
+    if (images.length !== 3) {
+      return undefined;
+    }
+    source = {
+      ...params,
+      images: images.map((image) => ({
+        alt: image.alt,
+        ...(image.src === undefined ? {} : { src: image.src }),
+      })),
+    };
+  }
+  const projected = projectParamsOntoTemplate({ template, params: source });
+  return hasContentForTemplate({ template, params: projected }) ? projected : undefined;
+}
+
+/*
+  Re-cut one section as another template, or return it unchanged when its
+  copy does not fill that template. Nothing the plan wrote is dropped: a
+  template that has no place for one of the section's params is refused.
+  (A gallery image's link is the one exception, by design of the mosaic.)
+*/
+export function recastSection({
+  section,
+  templateId,
+}: {
+  section: DraftSectionPlan;
+  templateId: string;
+}): DraftSectionPlan {
+  const fromTemplateId = readTemplateId(section);
+  if (fromTemplateId === undefined || fromTemplateId === templateId) {
+    return section;
+  }
+  const params = readParams(section);
+  const mapped = mapParamsOntoTemplate({ fromTemplateId, toTemplateId: templateId, params });
+  if (mapped === undefined) {
+    return section;
+  }
+  const isLosingParam = Object.keys(params).some(
+    (key) => params[key] !== undefined && mapped[key] === undefined,
+  );
+  return isLosingParam ? section : { templateId, params: mapped };
+}
+
+/*
+  The index of the first body section, or -1.
+*/
+function findLeadIndex(sections: DraftSectionPlan[]): number {
+  return sections.findIndex((section) => {
+    const category = getCategory(section);
+    return category !== "header" && category !== "footer";
+  });
+}
+
+/*
+  Rule 1 applied to one plan: re-cut a generic lead, rescue an overlay that
+  has no photo to stand on.
+*/
+export function applyLeadRule(sections: DraftSectionPlan[]): DraftSectionPlan[] {
+  const leadIndex = findLeadIndex(sections);
+  const lead = leadIndex === -1 ? undefined : sections[leadIndex];
+  const leadTemplateId = lead === undefined ? undefined : readTemplateId(lead);
+  if (lead === undefined || leadTemplateId === undefined || getCategory(lead) !== "hero") {
+    return sections;
+  }
+  const params = readParams(lead);
+  const isGeneric = GENERIC_LEAD_TEMPLATE_IDS.has(leadTemplateId);
+  const isStrandedOverlay = leadTemplateId === "hero-overlay" && !hasSuppliedPhoto(params);
+  if (!isGeneric && !isStrandedOverlay) {
+    return sections;
+  }
+  const chosen = chooseLeadTemplateId(params);
+  if (chosen === leadTemplateId) {
+    return sections;
+  }
+  const recast = recastSection({ section: lead, templateId: chosen });
+  return sections.map((section, index) => (index === leadIndex ? recast : section));
+}
+
+/*
+  Rule 5: sibling drafts never open on the same lead layout. A draft whose
+  lead repeats an earlier sibling's walks the ladder from its own best fit
+  and takes the first layout nobody has used that its copy and imagery can
+  carry. A draft with no hero lead is already a different structure.
+*/
+export function diversifyLeads(plans: DraftSectionPlan[][]): DraftSectionPlan[][] {
+  const usedLeads = new Set<string>();
+  return plans.map((sections) => {
+    const leadIndex = findLeadIndex(sections);
+    const lead = leadIndex === -1 ? undefined : sections[leadIndex];
+    const leadTemplateId = lead === undefined ? undefined : readTemplateId(lead);
+    if (lead === undefined || leadTemplateId === undefined || getCategory(lead) !== "hero") {
+      return sections;
+    }
+    if (!usedLeads.has(leadTemplateId)) {
+      usedLeads.add(leadTemplateId);
+      return sections;
+    }
+    const params = readParams(lead);
+    const preferred = chooseLeadTemplateId(params);
+    const ladder = [preferred, ...LEAD_TEMPLATE_LADDER.filter((templateId) => templateId !== preferred)];
+    for (const templateId of ladder) {
+      if (usedLeads.has(templateId) || !isLeadEligible({ templateId, params })) {
+        continue;
+      }
+      const recast = recastSection({ section: lead, templateId });
+      if (readTemplateId(recast) === templateId) {
+        usedLeads.add(templateId);
+        return sections.map((section, index) => (index === leadIndex ? recast : section));
+      }
+    }
+    return sections;
+  });
+}
+
+/*
+  How each lead layout re-cuts a body section a sibling draft already used,
+  so a set of variations differs below the fold too. Type on a photo (the
+  launch) keeps the plan's body as written.
+*/
+const LEAD_BODY_TREATMENTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "hero-split": { "image-gallery": "image-mosaic", testimonial: "quote-band" },
+  "headline-product": { "feature-columns": "feature-list", testimonial: "quote-band" },
+};
+
+/*
+  Rule 5, below the lead: in a set of variations, each draft's body is
+  re-cut by its lead's treatment, so the editorial take reads as editorial
+  all the way down. Only sibling sets are touched; a single draft keeps the
+  body the plan chose.
+*/
+export function diversifyBodies(plans: DraftSectionPlan[][]): DraftSectionPlan[][] {
+  if (plans.length < 2) {
+    return plans;
+  }
+  return plans.map((sections) => {
+    const leadIndex = findLeadIndex(sections);
+    const leadTemplateId = leadIndex === -1 ? undefined : readTemplateId(sections[leadIndex]!);
+    const treatment = leadTemplateId === undefined ? undefined : LEAD_BODY_TREATMENTS[leadTemplateId];
+    if (treatment === undefined) {
+      return sections;
+    }
+    return sections.map((section) => {
+      const templateId = readTemplateId(section);
+      const alternative = templateId === undefined ? undefined : treatment[templateId];
+      return alternative === undefined ? section : recastSection({ section, templateId: alternative });
+    });
+  });
+}
+
+/*
+  Rule 2: no two neighbouring sections share a layout. The second of a pair
+  is re-cut as the first sibling layout its copy fills and that does not
+  repeat the section after it either; a pair with no such sibling stays.
+*/
+export function separateAdjacentLayouts(sections: DraftSectionPlan[]): DraftSectionPlan[] {
+  const result = [...sections];
+  for (let index = 1; index < result.length; index += 1) {
+    const previousTemplateId = readTemplateId(result[index - 1]!);
+    const templateId = readTemplateId(result[index]!);
+    if (templateId === undefined || templateId !== previousTemplateId) {
+      continue;
+    }
+    const nextTemplateId = index + 1 < result.length ? readTemplateId(result[index + 1]!) : undefined;
+    for (const alternative of NEIGHBOUR_ALTERNATIVES[templateId] ?? []) {
+      if (alternative === nextTemplateId) {
+        continue;
+      }
+      const recast = recastSection({ section: result[index]!, templateId: alternative });
+      if (readTemplateId(recast) === alternative) {
+        result[index] = recast;
+        break;
+      }
+    }
+  }
+  return result;
+}
+
+/*
+  What rule 3 decided for one plan: the sections with their labels unified,
+  and which section positions hold a secondary action to set as a text link.
+*/
+export interface PrimaryActionResult {
+  sections: DraftSectionPlan[];
+  secondaryActionIndexes: ReadonlySet<number>;
+  primaryLabel?: string;
+}
+
+/*
+  The template whose whole job is the closing button.
+*/
+const CLOSING_ACTION_TEMPLATE_ID = "cta";
+
+/*
+  Rule 3: one primary action, repeated. The lead's button is the primary
+  action: it is the one the email opens on, and it often sits on a photo,
+  where a text link would not read. A later button to the same destination
+  repeats the primary label word for word, and a closing `cta` section takes
+  the primary label and destination whatever it planned, so the email ends
+  on the one action as a real button. In a content section, a button with
+  the primary verb keeps its own object ("Shop the Cruiser"); anything else
+  is a secondary action.
+*/
+export function unifyPrimaryAction(sections: DraftSectionPlan[]): PrimaryActionResult {
+  const actions = sections.flatMap((section, index) => {
+    const params = readParams(section);
+    const label = readText(params, "ctaLabel");
+    const href = readText(params, "ctaHref");
+    const category = getCategory(section);
+    if (label === undefined || href === undefined || category === "header" || category === "footer") {
+      return [];
+    }
+    return [{ index, label, href, verb: readActionVerb(label) }];
+  });
+  const lead = actions[0];
+  if (lead === undefined) {
+    return { sections, secondaryActionIndexes: new Set() };
+  }
+  const specificLabel = isVagueActionLabel(lead.label)
+    ? actions.find((action) => action.href === lead.href && !isVagueActionLabel(action.label))?.label
+    : undefined;
+  const primary =
+    specificLabel === undefined ? lead : { ...lead, label: specificLabel, verb: readActionVerb(specificLabel) };
+  const unified = [...sections];
+  if (specificLabel !== undefined) {
+    const leadSection = unified[lead.index]!;
+    unified[lead.index] = {
+      ...leadSection,
+      params: { ...readParams(leadSection), ctaLabel: specificLabel },
+    } as DraftSectionPlan;
+  }
+  const secondaryActionIndexes = new Set<number>();
+  for (const action of actions.slice(1)) {
+    const section = unified[action.index]!;
+    const isClosingAction = readTemplateId(section) === CLOSING_ACTION_TEMPLATE_ID;
+    if (isClosingAction || action.href === primary.href) {
+      unified[action.index] = {
+        ...section,
+        params: { ...readParams(section), ctaLabel: primary.label, ctaHref: primary.href },
+      } as DraftSectionPlan;
+      continue;
+    }
+    if (action.verb !== primary.verb) {
+      secondaryActionIndexes.add(action.index);
+    }
+  }
+  return { sections: unified, secondaryActionIndexes, primaryLabel: primary.label };
+}
+
+/*
+  Headline text compared for repetition: case, punctuation and spacing aside.
+*/
+function normalizeHeadline(text: string): string {
+  return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+/*
+  What rule 6 decided for one plan: the sections with echoes rewritten, and
+  which positions hold a closing call to action with nothing of its own to
+  say, to leave out.
+*/
+export interface HeadlineEchoResult {
+  sections: DraftSectionPlan[];
+  redundantSectionIndexes: ReadonlySet<number>;
+}
+
+/*
+  Rule 6: a closing call to action never repeats the lead's headline. Its
+  own support line becomes its headline (it no longer has anything to
+  support), and when it has none the section is redundant: the lead already
+  said it, with the same button.
+*/
+export function removeHeadlineEchoes(sections: DraftSectionPlan[]): HeadlineEchoResult {
+  const leadIndex = findLeadIndex(sections);
+  const leadHeadline = leadIndex === -1 ? undefined : readText(readParams(sections[leadIndex]!), "headline");
+  const redundantSectionIndexes = new Set<number>();
+  if (leadHeadline === undefined) {
+    return { sections, redundantSectionIndexes };
+  }
+  const echoed = normalizeHeadline(leadHeadline);
+  const result = sections.map((section, index) => {
+    const params = readParams(section);
+    const headline = readText(params, "headline");
+    if (
+      index === leadIndex ||
+      readTemplateId(section) !== CLOSING_ACTION_TEMPLATE_ID ||
+      headline === undefined ||
+      normalizeHeadline(headline) !== echoed
+    ) {
+      return section;
+    }
+    const body = readText(params, "body");
+    if (body === undefined || normalizeHeadline(body) === echoed) {
+      redundantSectionIndexes.add(index);
+      return section;
+    }
+    const { body: _promotedBody, ...rest } = params;
+    return { ...section, params: { ...rest, headline: body } } as DraftSectionPlan;
+  });
+  return { sections: result, redundantSectionIndexes };
+}
+
+/*
+  Set a built section's buttons as quiet text links: same words, same
+  destination, same alignment. The link takes the theme's link colour.
+*/
+export function demoteButtonsToLinks({
+  built,
+  random,
+}: {
+  built: SectionBuildResult;
+  random: RandomFn;
+}): SectionBuildResult {
+  const replacedIds = new Map<string, string>();
+  const children: Block[] = built.children.map((block) => {
+    if (block.type !== "button") {
+      return block;
+    }
+    const linkId = generateBlockId("link", random);
+    replacedIds.set(block.id, linkId);
+    return {
+      id: linkId,
+      type: "link",
+      parentId: block.parentId,
+      childrenIds: [],
+      properties: {
+        text: block.properties.label,
+        href: block.properties.href,
+        align: block.properties.align ?? "center",
+        fontSize: 16,
+        isUnderlined: true,
+      },
+    } as Block;
+  });
+  if (replacedIds.size === 0) {
+    return built;
+  }
+  const rewire = (ids: string[]): string[] => ids.map((id) => replacedIds.get(id) ?? id);
+  return {
+    section: { ...built.section, childrenIds: rewire(built.section.childrenIds) },
+    children: children.map((block) =>
+      block.childrenIds.some((id) => replacedIds.has(id))
+        ? ({ ...block, childrenIds: rewire(block.childrenIds) } as Block)
+        : block,
+    ),
+  };
+}
+
+/*
+  Rule 4: which band sections keep their band. At most two, never two in a
+  row; a section that loses its band sits on the ground. Inverse sections
+  count as bands. Positions are the draft's sections in reading order.
+*/
+export function limitBandSurfaces(
+  surfaces: readonly (SectionSurface | undefined)[],
+): (SectionSurface | undefined)[] {
+  let bandCount = 0;
+  let isPreviousBand = false;
+  return surfaces.map((surface) => {
+    const isBand = surface === "band" || surface === "inverse";
+    if (!isBand) {
+      isPreviousBand = false;
+      return surface;
+    }
+    if (isPreviousBand || bandCount >= MAX_BAND_SECTIONS) {
+      isPreviousBand = false;
+      return undefined;
+    }
+    bandCount += 1;
+    isPreviousBand = true;
+    return surface;
+  });
+}
+
+/*
+  Every plan-level rule for one set of sibling drafts, in order.
+*/
+export function applyCompositionRules(plans: DraftSectionPlan[][]): DraftSectionPlan[][] {
+  return diversifyBodies(diversifyLeads(plans.map(applyLeadRule))).map(separateAdjacentLayouts);
+}

@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { getFocalCropRect } from "@flock/email-sdk";
 import {
   fitRatioWithin,
   getFullCropRect,
@@ -39,10 +40,20 @@ function resolveFractions({
     return transform;
   }
   /*
-    A preset is the largest centered region of its ratio: a portrait photo
-    loses its top and bottom, a landscape one its sides.
+    A preset or ratio is the largest region of its proportion: a portrait
+    photo loses some of its top and bottom, a landscape one its sides. With
+    a focal point (every URL minted since focal points) the window centres
+    on it and stops at the edges, the same math the canvas positions its
+    CSS crop with; a preset URL without one predates them and stays
+    centred, so emails already sent keep their bytes.
   */
-  const ratio = resolveCropRatio({ ratioId: transform.preset, image }) ?? image.width / image.height;
+  const ratio =
+    transform.kind === "ratio"
+      ? transform.ratio
+      : (resolveCropRatio({ ratioId: transform.preset, image }) ?? image.width / image.height);
+  if (transform.focalPoint !== undefined) {
+    return getFocalCropRect({ imageRatio: image.width / image.height, cropRatio: ratio, focalPoint: transform.focalPoint });
+  }
   const rect = fitRatioWithin({ within: getFullCropRect(image), ratio });
   return toCropFractions({ rect, image });
 }

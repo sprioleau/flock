@@ -2,12 +2,14 @@
 
 import { ImageBlockView, type ImageBlock, type ResolvedImageStyles } from "@flock/email-sdk";
 import { Loader2 } from "lucide-react";
+import { useState } from "react";
 import { buildDividerSvgDataUri } from "@/lib/dividers/divider-editing";
 import { useEditorStore } from "@/lib/editor-store";
 import { getIsSessionFor, useImageCropStore } from "@/lib/image-crop/image-crop-store";
 import { useImagePreviewStore } from "@/lib/image-preview-store";
 import { ImageCropCanvas } from "./image-crop/ImageCropCanvas";
 import { useImageCropActions } from "./image-crop/use-image-crop-actions";
+import { useFillRowMeasure, useImageRatio } from "./use-fill-row-measure";
 
 /*
   Canvas-only wrapper around the SDK's ImageBlockView. While AI choices are
@@ -42,6 +44,18 @@ export function ImageBlockCanvasSlot({ block, resolvedStyles }: ImageBlockCanvas
   const preview = useImagePreviewStore((state) => state.previewsByBlockId[block.id]);
   const results = useImagePreviewStore((state) => state.resultsByBlockId[block.id]);
   const previewImage = results?.images[results.selectedIndex];
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const imageRatio = useImageRatio(container, block.properties.src);
+  const liveFillRatio = useFillRowMeasure(block, container);
+  /*
+    A fill-row image shows the row's live measurement, so it keeps meeting
+    the tallest column while someone types beside it; the stored ratio
+    catches up a beat later (see use-fill-row-measure).
+  */
+  const fillBlock: ImageBlock =
+    liveFillRatio === undefined || block.properties.fillRow === undefined
+      ? block
+      : { ...block, properties: { ...block.properties, fillRow: { ...block.properties.fillRow, ratio: liveFillRatio } } };
 
   /*
     A section divider paints from its spec's SVG: instant while the divider
@@ -67,6 +81,7 @@ export function ImageBlockCanvasSlot({ block, resolvedStyles }: ImageBlockCanvas
   if (preview === undefined && previewImage === undefined) {
     return (
       <div
+        ref={setContainer}
         onDoubleClick={(event) => {
           if (!isSelected) {
             return;
@@ -75,18 +90,18 @@ export function ImageBlockCanvasSlot({ block, resolvedStyles }: ImageBlockCanvas
           void startCrop();
         }}
       >
-        <ImageBlockView block={block} resolvedStyles={resolvedStyles} />
+        <ImageBlockView block={fillBlock} resolvedStyles={resolvedStyles} imageRatio={imageRatio} />
       </div>
     );
   }
 
   const displayBlock: ImageBlock =
     previewImage === undefined
-      ? block
-      : { ...block, properties: { ...block.properties, src: previewImage.dataUri, alt: previewImage.alt } };
+      ? fillBlock
+      : { ...fillBlock, properties: { ...fillBlock.properties, src: previewImage.dataUri, alt: previewImage.alt } };
 
   return (
-    <div className="relative" data-image-preview-status={preview?.status ?? "preview"}>
+    <div ref={setContainer} className="relative" data-image-preview-status={preview?.status ?? "preview"}>
       <ImageBlockView block={displayBlock} resolvedStyles={resolvedStyles} />
       {preview?.status === "generating" ? (
         <div className="absolute inset-0 flex items-center justify-center bg-background/40">

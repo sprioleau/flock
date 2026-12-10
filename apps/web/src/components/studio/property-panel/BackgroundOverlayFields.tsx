@@ -12,7 +12,7 @@ import { ColorField, PercentSliderField } from "./fields";
   treatment; resetting the strength removes the overlay.
 */
 
-const DEFAULT_OVERLAY: BackgroundOverlay = { color: "#000000", opacity: 0.45 };
+const DEFAULT_OVERLAY: BackgroundOverlay = { color: "#000000", opacity: 0.55 };
 
 const HEX_COLOR_PATTERN = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 

@@ -22,6 +22,8 @@ import type {
   TextTransform,
 } from "../schema/blocks";
 import { isSafeBackgroundImageUrl } from "../schema/blocks";
+import type { EmailTreeNode } from "../store/tree";
+import { isGutterColumn } from "./mobile";
 import {
   DEFAULT_GLOBAL_STYLES,
   type GlobalStyles,
@@ -50,7 +52,8 @@ import { resolveSurfaceBackgroundColor } from "./surface";
     section — top/left/right = baseSpacing, bottom = 0 (the last leaf's own
               bottom padding closes the section symmetrically)
     leaves  — bottom = baseSpacing (the "space between blocks"), others 0
-    rows/columns — 0
+    rows/columns — 0, except the gutter: neighbouring columns of a row sit
+              baseSpacing apart (see resolveColumnStylesInRow)
 */
 
 /*
@@ -690,6 +693,67 @@ export function resolveSectionStylesInFlow({
     previousSection.properties.innerBackgroundColor === undefined &&
     section.properties.paddingTop === undefined;
   return isContinuedBand ? { ...resolved, paddingTop: 0 } : resolved;
+}
+
+/*
+  Column styles that depend on the row around them: the gutter. Two columns
+  side by side with no padding put copy flush against the picture beside it,
+  so neighbouring columns sit one theme base spacing apart (24px by
+  default), split between the two cells that meet (half each in a pair, so a
+  picture on the left and a picture on the right leave the same gap). The
+  outer sides stay at 0, so the row still lines up with the section's edges.
+
+  Only unset sides take the gutter: an explicit paddingLeft/paddingRight
+  (0 included) is the author's own spacing. A row spaced by a spacer-only
+  gutter column already has its gap, so none of its columns take another.
+  On phones a stacking row drops every column's side padding (see ./mobile),
+  so the gutter never becomes a side inset there.
+*/
+export function resolveColumnStylesInRow({
+  globals,
+  row,
+  column,
+}: {
+  globals: GlobalStyles | undefined;
+  row: EmailTreeNode;
+  column: ColumnBlock;
+}): ResolvedColumnStyles {
+  const resolved = resolveColumnStyles(column);
+  const columns = row.children.filter((child) => child.block.type === "column");
+  const index = columns.findIndex((child) => child.block.id === column.id);
+  if (index === -1 || columns.some((child) => isGutterColumn(child))) {
+    return resolved;
+  }
+  const gutter = resolveGlobalStyles(globals).baseSpacing;
+  const { paddingLeft, paddingRight } = gutterPadding({ gutter, index, count: columns.length });
+  return {
+    ...resolved,
+    paddingLeft: column.properties.paddingLeft ?? paddingLeft,
+    paddingRight: column.properties.paddingRight ?? paddingRight,
+  };
+}
+
+/*
+  Split the gutters of a row of `count` columns so every gap is exactly
+  `gutter` AND every column gives up the same width to them. Halving each gap
+  would cost a middle column of three twice what the outer ones lose, so
+  three equal photos would not come out equal: instead column i takes
+  i/count of a gutter on its left and the rest of the gap on its right
+  (two columns: 0 | half, half | 0; three: 0 | ⅔, ⅓ | ⅓, ⅔ | 0).
+*/
+function gutterPadding({
+  gutter,
+  index,
+  count,
+}: {
+  gutter: number;
+  index: number;
+  count: number;
+}): { paddingLeft: number; paddingRight: number } {
+  return {
+    paddingLeft: Math.round((index * gutter) / count),
+    paddingRight: index === count - 1 ? 0 : gutter - Math.round(((index + 1) * gutter) / count),
+  };
 }
 
 /*

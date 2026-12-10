@@ -22,7 +22,7 @@ function srcOf(document: EmailDocument): string {
   return block.type === "image" ? block.properties.src : "";
 }
 
-function signedProxy({ src, preset }: { src: string; preset: string }): string {
+function signedProxy({ src, preset }: { src: string; preset: string | null }): string {
   return `https://app.test/i/${preset}/${encodeURIComponent(src)}`;
 }
 
@@ -46,6 +46,27 @@ describe("getShapeCropAspect", () => {
   it("ignores a stale crop record left behind by an image swap", () => {
     const crop = { originalSrc: "https://cdn.test/old.jpg", croppedSrc: "https://app.test/i/old", x: 0, y: 0, width: 1, height: 0.5 };
     expect(getShapeCropAspect(imageProperties({ shape: "circle", crop }))).toEqual({ preset: "1:1", ratio: 1 });
+  });
+});
+
+describe("tile aspects", () => {
+  it("gives an unshaped image the fixed proportion it asks for", () => {
+    expect(getShapeCropAspect(imageProperties({ aspect: "4:3" }))).toEqual({ preset: "4:3", ratio: 4 / 3 });
+  });
+
+  it("lets a shape that needs its own proportion win over the aspect", () => {
+    expect(getShapeCropAspect(imageProperties({ shape: "circle", aspect: "4:5" }))).toEqual({ preset: "1:1", ratio: 1 });
+    expect(getShapeCropAspect(imageProperties({ shape: "pill", aspect: "4:5" }))).toEqual({ preset: "4:5", ratio: 4 / 5 });
+  });
+
+  it("points a tile at its centred crop on export, and holds the proportion with CSS", async () => {
+    const document = documentWithImage(imageProperties({ aspect: "4:5" }));
+    expect(srcOf(applyShapeCrops(document, signedProxy))).toBe(
+      signedProxy({ src: "https://cdn.test/portrait.jpg", preset: "4:5" }),
+    );
+    const html = await renderToHTML(document);
+    expect(html).toMatch(/aspect-ratio:0\.8(?![\d])/);
+    expect(html).toContain("object-fit:cover");
   });
 });
 

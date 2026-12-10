@@ -5,8 +5,10 @@ import {
   imageSrcParamSchema,
   resolveImageSrc,
   textDocOf,
+  type ImageGutter,
   type LeafSpec,
 } from "../build-helpers";
+import type { ImageAspect } from "../../schema/blocks";
 import { defineSectionTemplate } from "../types";
 
 /*
@@ -72,6 +74,11 @@ const imageMosaicModelFacingParamsSchema = z
   })
   .describe(IMAGE_MOSAIC_PARAMS_DESCRIPTION);
 
+/*
+  The gap between the lead and the stacked tiles, in px.
+*/
+const MOSAIC_GUTTER = 8;
+
 export const imageMosaicTemplate = defineSectionTemplate({
   id: "image-mosaic",
   name: "Image mosaic",
@@ -108,27 +115,62 @@ export const imageMosaicTemplate = defineSectionTemplate({
       });
     }
     const [leadImage, topImage, bottomImage] = params.images;
+    /*
+      Fixed crops and fixed gutters make the two sides meet, whatever the
+      source photos' proportions and whatever spacing the theme gives images.
+      The 60% lead is square; the 40% column holds two 4:3 tiles inset by a
+      gutter G from the lead and split by 1.5 × G. Its height is then
+      2 × 3/4 × (0.4W − G) + 1.5G = 0.6W, the lead's. Only the space below
+      the whole mosaic is left to the theme, and both sides end on it.
+    */
     function imageLeaf({
       image,
       height,
+      aspect,
+      gutter,
     }: {
       image: z.output<typeof mosaicImageSchema>;
       height: number;
+      aspect: ImageAspect;
+      gutter: ImageGutter;
     }): LeafSpec {
       return {
         kind: "image",
         src: resolveImageSrc({ src: image.src, width: 600, height }),
         alt: image.alt,
+        aspect,
+        gutter,
       };
     }
     composer.addColumns([
-      { widthPercent: 60, verticalAlign: "top", leaves: [imageLeaf({ image: leadImage!, height: 600 })] },
+      {
+        widthPercent: 60,
+        verticalAlign: "top",
+        leaves: [
+          imageLeaf({
+            image: leadImage!,
+            height: 600,
+            aspect: "1:1",
+            gutter: { paddingLeft: 0, paddingRight: 0 },
+          }),
+        ],
+      },
       {
         widthPercent: 40,
         verticalAlign: "top",
         leaves: [
-          imageLeaf({ image: topImage!, height: 450 }),
-          imageLeaf({ image: bottomImage!, height: 450 }),
+          imageLeaf({
+            image: topImage!,
+            height: 450,
+            aspect: "4:3",
+            gutter: { paddingLeft: MOSAIC_GUTTER, paddingRight: 0, paddingBottom: MOSAIC_GUTTER * 1.5 },
+          }),
+          imageLeaf({
+            image: bottomImage!,
+            height: 450,
+            aspect: "4:3",
+            gutter: { paddingLeft: MOSAIC_GUTTER, paddingRight: 0, paddingTop: 0 },
+          }),
         ],
       },
     ]);

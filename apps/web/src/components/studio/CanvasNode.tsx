@@ -7,6 +7,7 @@ import {
   LinkBlockView,
   previousSectionOf,
   resolveBlockStyles,
+  resolveColumnStylesInRow,
   resolveSectionStylesInFlow,
   resolveSurfaceGlobals,
   RowBlockView,
@@ -30,6 +31,11 @@ export interface CanvasNodeProps {
     the HTML renderer draws it.
   */
   previousSection?: SectionBlock;
+  /*
+    For a column: the row it sits in, which decides its gutter exactly as
+    the HTML renderer does.
+  */
+  parentRow?: EmailTreeNode;
 }
 
 /*
@@ -41,7 +47,7 @@ export interface CanvasNodeProps {
   the cell around the column's content (or around its drop zone when the
   column is empty).
 */
-export function CanvasNode({ node, globals, previousSection }: CanvasNodeProps) {
+export function CanvasNode({ node, globals, previousSection, parentRow }: CanvasNodeProps) {
   const { block } = node;
   /*
     A band or inverse section recolors its subtree for its surface, exactly
@@ -54,6 +60,7 @@ export function CanvasNode({ node, globals, previousSection }: CanvasNodeProps) 
       node={child}
       globals={childGlobals}
       previousSection={previousSectionOf(node.children, index)}
+      parentRow={block.type === "row" ? node : undefined}
     />
   ));
 
@@ -81,7 +88,14 @@ export function CanvasNode({ node, globals, previousSection }: CanvasNodeProps) 
       );
     case "column":
       return (
-        <ColumnBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)}>
+        <ColumnBlockView
+          block={block}
+          resolvedStyles={
+            parentRow === undefined
+              ? resolveBlockStyles(globals, block)
+              : resolveColumnStylesInRow({ globals, row: parentRow, column: block })
+          }
+        >
           <BlockShell block={block} className="min-h-6">
             {/*
               An empty column is a slot: an editor-only drop zone (export

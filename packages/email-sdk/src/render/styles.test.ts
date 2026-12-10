@@ -13,9 +13,11 @@ import type {
 import {
   backgroundImageStyle,
   resolveBlockStyles,
+  resolveColumnStylesInRow,
   resolveGlobalStyles,
   resolveRootBlockStyles,
 } from "./styles";
+import type { EmailTreeNode } from "../store/tree";
 import { createTextDoc } from "../schema/text";
 
 const rootBlock = (globals?: GlobalStyles): RootBlock => ({
@@ -378,5 +380,69 @@ describe("resolveBlockStyles precedence (defaults → globals → block override
     const viaHelper = resolveRootBlockStyles(rootBlock({ contentWidth: 480 }));
     expect(viaHelper.contentWidth).toBe(480);
     expect(viaHelper.baseSpacing).toBe(DEFAULT_GLOBAL_STYLES.baseSpacing);
+  });
+});
+
+describe("resolveColumnStylesInRow (the gutter between columns)", () => {
+  /*
+    A row node of columns, each holding one text leaf unless it is a spacer
+    gutter column.
+  */
+  function rowOf(columns: { id: string; properties?: ColumnBlock["properties"]; isSpacer?: boolean }[]): EmailTreeNode {
+    return {
+      block: { ...rowBlock(), childrenIds: columns.map((column) => column.id) },
+      children: columns.map((column) => ({
+        block: { ...columnBlock(column.properties), id: column.id },
+        children: [
+          {
+            block: column.isSpacer
+              ? { id: `spc_${column.id}`, type: "spacer", parentId: column.id, childrenIds: [], properties: { height: 16 } }
+              : { ...textBlock(), id: `txt_${column.id}`, parentId: column.id },
+            children: [],
+          },
+        ],
+      })),
+    };
+  }
+
+  function sidePaddings(row: EmailTreeNode, globals?: GlobalStyles): [number, number][] {
+    return row.children.map((column) => {
+      const styles = resolveColumnStylesInRow({ globals, row, column: column.block as ColumnBlock });
+      return [styles.paddingLeft, styles.paddingRight];
+    });
+  }
+
+  /*
+    Three equal photos must come out equal: every gap is the full base
+    spacing and every column gives up the same width to the gutters.
+  */
+  it("keeps every gap at the base spacing and every column equally narrowed in a row of three", () => {
+    const paddings = sidePaddings(rowOf([{ id: "col_aaaa" }, { id: "col_bbbb" }, { id: "col_cccc" }]));
+    expect(paddings).toEqual([
+      [0, 16],
+      [8, 8],
+      [16, 0],
+    ]);
+  });
+
+  it("keeps the author's own side padding, 0 included", () => {
+    const paddings = sidePaddings(
+      rowOf([{ id: "col_aaaa", properties: { paddingRight: 0 } }, { id: "col_bbbb", properties: { paddingLeft: 30 } }]),
+    );
+    expect(paddings).toEqual([
+      [0, 0],
+      [30, 0],
+    ]);
+  });
+
+  it("adds no second gap to a row already spaced by a spacer gutter column", () => {
+    const paddings = sidePaddings(
+      rowOf([{ id: "col_aaaa" }, { id: "col_gapp", isSpacer: true }, { id: "col_cccc" }]),
+    );
+    expect(paddings).toEqual([
+      [0, 0],
+      [0, 0],
+      [0, 0],
+    ]);
   });
 });

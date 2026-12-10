@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildImageProxyParams,
+  getImageProxyTransform,
   getIsAllowedProxySource,
   signImageProxyUrl,
   verifyImageProxySegments,
@@ -64,6 +65,32 @@ describe("image proxy URLs", () => {
       secret: "another-secret-that-is-at-least-32-characters",
     });
     expect(verifyImageProxySegments({ ...getSegments(url), secret: SECRET }).isOk).toBe(false);
+  });
+
+  it("round-trips a focal ratio crop, rounded so equal crops sign the same URL", () => {
+    const sign = (ratio: number) =>
+      signImageProxyUrl({
+        params: buildImageProxyParams({ sourceUrl: SOURCE, transform: { kind: "ratio", ratio, focalPoint: { x: 0.25, y: 0.1 } } }),
+        origin: ORIGIN,
+        secret: SECRET,
+      });
+    expect(sign(0.71231)).toBe(sign(0.71234));
+    const verified = verifyImageProxySegments({ ...getSegments(sign(0.71234)), secret: SECRET });
+    expect(verified.isOk && getImageProxyTransform(verified.params)).toEqual({
+      kind: "ratio",
+      ratio: 0.7123,
+      focalPoint: { x: 0.25, y: 0.1 },
+    });
+  });
+
+  it("still reads a preset URL signed before focal points as a centred crop", () => {
+    const url = signImageProxyUrl({
+      params: { v: 1, s: SOURCE, p: "1:1", w: 1200 },
+      origin: ORIGIN,
+      secret: SECRET,
+    });
+    const verified = verifyImageProxySegments({ ...getSegments(url), secret: SECRET });
+    expect(verified.isOk && getImageProxyTransform(verified.params)).toEqual({ kind: "preset", preset: "1:1" });
   });
 
   it("caps the output width so nobody can ask for a giant render", () => {

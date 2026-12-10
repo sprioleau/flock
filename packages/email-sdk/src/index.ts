@@ -99,8 +99,13 @@ export {
   SECTION_SPACINGS,
   sectionSpacingSchema,
   IMAGE_SHAPES,
+  IMAGE_ASPECTS,
   imageShapeSchema,
   imageCropSchema,
+  imageFocalPointSchema,
+  imageFillRowSchema,
+  MIN_FILL_ROW_RATIO,
+  MAX_FILL_ROW_RATIO,
   BACKGROUND_IMAGE_URL_MAX_LENGTH,
   BACKGROUND_POSITIONS,
   BACKGROUND_REPEATS,
@@ -123,7 +128,10 @@ export type {
   Block,
   BorderStyle,
   ImageShape,
+  ImageAspect,
   ImageCrop,
+  ImageFocalPoint,
+  ImageFillRow,
   RootBlock,
   SectionBlock,
   SectionSurface,
@@ -173,6 +181,7 @@ export {
   resolveGlobalStyles,
   resolveBlockStyles,
   resolveRootBlockStyles,
+  resolveColumnStylesInRow,
   resolveSectionStylesInFlow,
 } from "./render/styles";
 export {
@@ -206,7 +215,14 @@ export type {
 export { DocumentIntegrityError } from "./render/errors";
 export { previousSectionOf, renderToReactEmail } from "./render/render-to-react-email";
 export { renderToHTML } from "./render/render-to-html";
-export { applyShapeCrops, getActiveImageCrop, getShapeCropAspect } from "./render/shape-crop";
+export { applyShapeCrops, getActiveImageCrop, getIsFillingRow, getShapeCropAspect } from "./render/shape-crop";
+export {
+  DEFAULT_FOCAL_POINT,
+  getFocalCropRect,
+  getFocalObjectPosition,
+  resolveFocalPoint,
+} from "./render/focal-crop";
+export type { FocalCropRect } from "./render/focal-crop";
 export type { ShapeCropAspect, ShapeCropPreset, ShapeCropSrcResolver } from "./render/shape-crop";
 export type { RenderToHTMLOptions } from "./render/render-to-html";
 export { normalizePlainText, renderToPlainText } from "./render/render-to-plain-text";
