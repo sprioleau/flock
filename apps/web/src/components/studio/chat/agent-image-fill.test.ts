@@ -50,6 +50,24 @@ describe("agent image fill", () => {
     expect(pool.logo).toBe("https://cdn.example.com/allbirds-logo.svg");
   });
 
+  it("treats an unmarked image whose alt ends in logo as the draft's logo, not a photo", () => {
+    const doc = createStarterDocument();
+    const imageId = Object.values(doc).find((block) => block.type === "image")?.id;
+    expect(imageId).toBeDefined();
+    const withLogo = applyOperations(doc, [
+      {
+        name: "updateBlockProperties",
+        blockId: imageId!,
+        properties: { src: "https://cdn.example.com/flock-logo.png", alt: "Flock logo" },
+      },
+    ]);
+    expect(withLogo.isOk).toBe(true);
+    if (!withLogo.isOk) return;
+    const pool = buildAgentImagePool({ draftDoc: withLogo.doc, sources: { ...SOURCES, brandLogoUrl: null } });
+    expect(pool.logo).toBe("https://cdn.example.com/flock-logo.png");
+    expect(pool.photos).not.toContain("https://cdn.example.com/flock-logo.png");
+  });
+
   it("leaves ops alone when the pool is empty", () => {
     const ops: Operation[] = [];
     expect(fillOperationImages({ ops, pool: { photos: [], logo: null } }).filledImageCount).toBe(0);

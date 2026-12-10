@@ -1,6 +1,5 @@
-import type { Block, EmailDocument, ImageBlock, Operation } from "@flock/email-sdk";
+import { ROOT_BLOCK_ID, type Block, type EmailDocument, type ImageBlock, type Operation } from "@flock/email-sdk";
 import {
-  collectDraftImages,
   isSampleImageSrc,
   type LibraryImageSource,
   type PreviewImagePool,
@@ -74,7 +73,7 @@ export function buildAgentImagePool({
   */
   shouldPreferUnusedImages?: boolean;
 }): PreviewImagePool {
-  const draft = collectDraftImages(draftDoc);
+  const draft = collectDraftImagesForAgent(draftDoc);
   const libraryPhotos = sources.libraryImages
     .filter((asset) => LIBRARY_PHOTO_KINDS.has(asset.kind))
     .map((asset) => asset.url);
@@ -95,6 +94,36 @@ export function buildAgentImagePool({
 
 function isLogoSlot(image: ImageBlock): boolean {
   return image.properties.role === "logo" || /\blogo$/i.test(image.properties.alt.trim());
+}
+
+/*
+  The draft's photos (bottom-up, most recently added first) and logos. A
+  logo is an image marked role "logo" OR one whose alt text ends in "logo":
+  many drafts (the starter email included) carry an unmarked "Flock logo",
+  and handing it out as a product photo, or losing it from the header of a
+  redesign, are both wrong.
+*/
+function collectDraftImagesForAgent(doc: EmailDocument): { photos: string[]; logos: string[] } {
+  const images: ImageBlock[] = [];
+  const visit = (blockId: string): void => {
+    const block = doc[blockId];
+    if (block === undefined) return;
+    if (block.type === "image") {
+      images.push(block);
+      return;
+    }
+    for (const childId of (block as { childrenIds?: readonly string[] }).childrenIds ?? []) visit(childId);
+  };
+  visit(ROOT_BLOCK_ID);
+  const bottomUp = images.reverse();
+  return {
+    photos: bottomUp.filter((image) => !isLogoSlot(image)).map((image) => image.properties.src),
+    logos: images
+      .slice()
+      .reverse()
+      .filter((image) => isLogoSlot(image))
+      .map((image) => image.properties.src),
+  };
 }
 
 /*
