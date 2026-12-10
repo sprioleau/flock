@@ -14,6 +14,15 @@ export interface PersonaRunFailure {
   message: string;
 }
 
+/*
+  The model provider was overloaded (and stayed so through the short
+  retries in transient-retry.ts). Stored under the "busy" reason (no new
+  Convex literal) with its own words, because "taking a short break so chat
+  stays quick" is the shared-budget story, not this one.
+*/
+export const PROVIDER_OVERLOADED_MESSAGE =
+  "The AI model is overloaded right now. Try again in a minute.";
+
 const FAILURE_MESSAGES: Record<PersonaRunFailureReason, string> = {
   busy: "Agents are taking a short break so chat stays quick. Try again in a minute.",
   timeout: "The check took too long to finish.",
@@ -38,8 +47,13 @@ function reasonForErrorCode(errorCode: ModelErrorCode): PersonaRunFailureReason 
 }
 
 export function describePersonaRunFailure(
-  input: { kind: "budget" } | { kind: "error"; errorCode: ModelErrorCode },
+  input:
+    | { kind: "budget" }
+    | { kind: "error"; errorCode: ModelErrorCode; isProviderOverloaded?: boolean },
 ): PersonaRunFailure {
+  if (input.kind === "error" && input.isProviderOverloaded === true) {
+    return { reason: "busy", message: PROVIDER_OVERLOADED_MESSAGE };
+  }
   const reason = input.kind === "budget" ? "busy" : reasonForErrorCode(input.errorCode);
   return { reason, message: FAILURE_MESSAGES[reason] };
 }
