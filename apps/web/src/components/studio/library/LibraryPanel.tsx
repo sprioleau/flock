@@ -2,7 +2,16 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { CheckIcon, ImagesIcon, LinkIcon, Loader2, PencilIcon, Trash2Icon, Upload } from "lucide-react";
+import {
+  CheckIcon,
+  ImagesIcon,
+  LinkIcon,
+  Loader2,
+  PencilIcon,
+  Trash2Icon,
+  Upload,
+  WandSparklesIcon,
+} from "lucide-react";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -44,6 +53,10 @@ import {
   type AssetDeleteRefusal,
 } from "./library-management";
 import { useUploadImageAsset } from "./use-upload-image-asset";
+import { ProductShotDialog } from "./ProductShotDialog";
+import { useActiveBrandKit } from "../brand-kit/useActiveBrandKit";
+import { readArtDirectionStyleId } from "@/lib/product-shot/art-direction-doc";
+import { DEFAULT_PRODUCT_SHOT_STYLE_ID } from "@/lib/product-shot/presets";
 
 /*
   Content Studio Stage S — the session's asset library (proposal §8; the
@@ -129,6 +142,13 @@ export function LibraryPanel({
     (state) =>
       state.selectedBlockId !== null && state.doc[state.selectedBlockId]?.type === "image",
   );
+
+  const documentId = useEditorStore((state) => state.documentId);
+  const { brandKit } = useActiveBrandKit();
+  /*
+    The library image being turned into a product shot; null closes it.
+  */
+  const [productShotAsset, setProductShotAsset] = useState<LibraryAsset | null>(null);
 
   const [isOpen, setIsOpen] = useState(false);
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
@@ -607,6 +627,7 @@ export function LibraryPanel({
                     rename={(name) => renameAssetById(asset._id, name)}
                     onCancelRename={() => setRenamingAssetId(null)}
                     onRequestDelete={() => requestDelete(asset)}
+                    onMakeProductShot={() => setProductShotAsset(asset)}
                   />
                 ))}
               </ul>
@@ -645,6 +666,27 @@ export function LibraryPanel({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ProductShotDialog
+        source={productShotAsset === null ? null : { url: productShotAsset.url, name: productShotAsset.name }}
+        sessionId={sessionId}
+        documentId={documentId}
+        colors={brandKit.colors ?? []}
+        defaultStyleId={readArtDirectionStyleId(brandKit.imageStyleDoc?.markdown) ?? DEFAULT_PRODUCT_SHOT_STYLE_ID}
+        onOpenChange={(nextIsOpen) => {
+          if (!nextIsOpen) {
+            setProductShotAsset(null);
+          }
+        }}
+        onCreated={(url) => {
+          setProductShotAsset(null);
+          toast.success("Product shot added to your library");
+          if (kindFilter !== "all" && kindFilter !== "generated") {
+            setKindFilter("all");
+          }
+          setHighlightUrl(url);
+        }}
+      />
 
       {/*
         The destructive confirm, a SIBLING dialog (BrandKitPanel's structure)
@@ -715,6 +757,7 @@ function LibraryAssetCard({
   rename,
   onCancelRename,
   onRequestDelete,
+  onMakeProductShot,
 }: {
   asset: LibraryAsset;
   isSelected: boolean;
@@ -728,6 +771,7 @@ function LibraryAssetCard({
   rename: (name: string) => Promise<unknown>;
   onCancelRename: () => void;
   onRequestDelete: () => void;
+  onMakeProductShot: () => void;
 }) {
   const { displayName, status: renameStatus, commit } = useOptimisticRename({
     name: asset.name,
@@ -813,6 +857,17 @@ function LibraryAssetCard({
           8px in from the edges so the 22px corner never clips the buttons.
         */}
         <div className="absolute top-2 right-2 z-10 flex gap-0.5">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Make a product shot from ${displayName}`}
+            title="Make product shot"
+            className="bg-background/70 backdrop-blur-sm"
+            onClick={onMakeProductShot}
+            data-testid={`library-product-shot-${asset._id}`}
+          >
+            <WandSparklesIcon />
+          </Button>
           <Button
             variant="ghost"
             size="icon-sm"

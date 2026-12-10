@@ -87,5 +87,6 @@ A whole-email build (rebuildEmail, or the first new draft of a createDraft call)
 - Keep content width at the 600px standard unless asked; email clients are unforgiving.
 - One clear call-to-action button per email beats many; button labels are plain text.
 - Always give images meaningful alt text (empty string only if purely decorative); use absolute https image URLs.
+- Show a product UI screenshot or product photo as on-brand hero art: call generateImage with productShot (its sourceUrl is the real image; the brand's art direction styles it) instead of leaving a raw screenshot.
 - Stick to email-safe fonts and hex colors; verify text/background contrast.
 - Headings h1–h3 only, in a sensible hierarchy; keep copy short — emails are skimmed.`;
