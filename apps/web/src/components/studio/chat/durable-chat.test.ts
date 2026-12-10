@@ -302,7 +302,9 @@ describe("durable canvas chat mapping", () => {
   });
 
   it("defers tool persistence only while a continuation can still settle", async () => {
-    const { shouldDeferAssistantPersistence } = await import("./use-flock-chat");
+    const { shouldDeferAssistantPersistence, MAX_AUTO_CONTINUATIONS_PER_TURN } = await import(
+      "./use-flock-chat"
+    );
     const completedToolMessage = {
       id: "assistant-1",
       role: "assistant" as const,
@@ -331,9 +333,18 @@ describe("durable canvas chat mapping", () => {
         messages: [completedToolMessage],
         finishReason: "tool-calls",
         isMockEnabled: false,
-        autoContinuationCount: 1,
+        autoContinuationCount: MAX_AUTO_CONTINUATIONS_PER_TURN,
       }),
     ).toBe(false);
+  });
+
+  /*
+    The reported redesign turn ended after its second client-applied call.
+    A turn must be able to load a skill, edit, and still confirm.
+  */
+  it("allows several automatic continuations in one turn", async () => {
+    const { MAX_AUTO_CONTINUATIONS_PER_TURN } = await import("./use-flock-chat");
+    expect(MAX_AUTO_CONTINUATIONS_PER_TURN).toBeGreaterThanOrEqual(3);
   });
 
   it("settles a rejected client executor with one safe terminal error", async () => {

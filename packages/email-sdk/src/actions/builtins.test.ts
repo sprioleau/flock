@@ -98,6 +98,7 @@ describe("built-in editor actions", () => {
       "createDraft",
       "createPersona",
       "applyThemeToDraft",
+      "rebuildEmail",
     ]);
     for (const action of editorEmailActions) {
       expect(action.kind).toBe("editor");
@@ -138,7 +139,7 @@ describe("built-in editor actions", () => {
   + 10 editor actions
   + 1 analysis action (inspectRenderedEmail).
 */
-const BUILTIN_ACTION_COUNT = 27;
+const BUILTIN_ACTION_COUNT = 28;
 
 describe("emailActionRegistry", () => {
   it(`registers all ${BUILTIN_ACTION_COUNT} built-ins and looks them up by name`, () => {
@@ -195,6 +196,7 @@ describe("emailActionRegistry", () => {
         globals actually changed. The server could only repeat the reference.
       */
       applyThemeToDraft: "client",
+      rebuildEmail: "client",
     });
   });
 
@@ -214,6 +216,7 @@ describe("emailActionRegistry", () => {
       "redo",
       "createDraft",
       "applyThemeToDraft",
+      "rebuildEmail",
     ]);
     const dispatched = dispatchEditorAction({
       registry: emailActionRegistry,

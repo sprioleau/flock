@@ -15,6 +15,8 @@ import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import type { CreateDraftOutcome, CreatedDraftSummary } from "@/lib/create-draft-report";
 import { computeNextDraftName } from "./draft-naming";
+import type { PreviewImagePool } from "../add-blocks/preview-image-fill";
+import { fillOperationImages } from "../chat/agent-image-fill";
 
 /*
   The agent's createDraft executor — the DRAFT-CREATION half of agent/human
@@ -86,6 +88,11 @@ export interface AgentDraftsConvexClient {
 
 export interface CreateAgentDraftsInput {
   convexClient: AgentDraftsConvexClient;
+  /*
+    The user's images for the composed sections' photo and logo slots (see
+    chat/agent-image-fill). Absent keeps the templates' sample images.
+  */
+  imagePool?: PreviewImagePool;
   /*
     The canvas the new drafts join (the user's current canvas).
   */
@@ -241,6 +248,7 @@ export async function createAgentDrafts({
   sourceGlobals,
   defaultBrandThemeGlobals = null,
   brandCompositionTreatment = null,
+  imagePool,
 }: CreateAgentDraftsInput): Promise<CreateAgentDraftsResult> {
   /*
     THE FIX FOR THE REPORTED DEFECT, in one argument. The composer's carry-over
@@ -328,7 +336,10 @@ export async function createAgentDrafts({
         */
         const result = await convexClient.mutation(api.documents.applyOperations, {
           documentId,
-          ops: composed.ops,
+          ops:
+            imagePool === undefined
+              ? composed.ops
+              : fillOperationImages({ ops: composed.ops, pool: imagePool }).ops,
           context: {
             authorId,
             /*

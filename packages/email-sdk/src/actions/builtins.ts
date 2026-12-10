@@ -18,6 +18,11 @@ import {
   type Operation,
 } from "../operations/ops";
 import { resolveCreateDraftCommand } from "./compose-draft";
+import {
+  rebuildEmailInputSchema,
+  resolveRebuildEmailCommand,
+  type RebuildEmailCommand,
+} from "./rebuild-email";
 import { defineEmailAction, type ContentEmailAction } from "./define";
 import { inspectRenderedEmailAction } from "./inspect-rendered-email";
 import {
@@ -529,6 +534,25 @@ export const applyThemeToDraftAction = defineEmailAction({
 });
 
 /*
+  Redesign the email ON SCREEN as one call (see ./rebuild-email for the
+  reported turn this answers). Client-result for the reason createDraft is:
+  the browser composes against its own document, fills images from the
+  user's library, applies the batch, and only it can say what landed.
+*/
+export const rebuildEmailAction = defineEmailAction({
+  name: "rebuildEmail",
+  description:
+    "Redesign the email the user is on in ONE call: replaces all of its sections with a complete new email (header, several body sections, footer) built from catalog sections. Use it whenever the user asks to redesign, rebuild, revamp or start over on THIS email, or to make the whole draft look different. Write the copy from the current email's content (any copy you leave out is carried over from it); images are filled from the user's own photos automatically. The theme is kept, and the whole change undoes in one step. To make a new email BESIDE this one instead, use createDraft.",
+  kind: "editor",
+  schema: rebuildEmailInputSchema,
+  readOnly: false, /* replaces the current draft's sections */
+  resultSource: "client",
+  parallelSafe: false,
+  needsApproval: false,
+  run: (input): RebuildEmailCommand => resolveRebuildEmailCommand(input),
+});
+
+/*
   Every built-in editor action.
 */
 export const editorEmailActions = [
@@ -542,6 +566,7 @@ export const editorEmailActions = [
   createDraftAction,
   createPersonaAction,
   applyThemeToDraftAction,
+  rebuildEmailAction,
 ] as const;
 
 /*

@@ -127,6 +127,7 @@ const ACTIVITY_PHRASES: Readonly<Record<string, ActivityEntry>> = {
   addBlock: { present: "Adding", past: "Added" },
   addSection: { present: "Adding a section", past: "Added a section" },
   scaffoldSection: { present: "Building a section", past: "Built a section" },
+  rebuildEmail: { present: "Redesigning your email", past: "Redesigned your email" },
   restoreBlocks: { present: "Putting content back", past: "Put content back" },
   removeBlock: { present: "Removing", past: "Removed" },
   moveBlock: { present: "Moving", past: "Moved" },

@@ -73,7 +73,7 @@ export const MARKUP_CORE_TOOL_NAMES: readonly string[] = [
 */
 const SKILL_DESCRIPTION_OVERRIDES: Readonly<Record<string, string>> = {
   layout:
-    "Add a prebuilt section from the section catalog (hero, footer, testimonials, product…) or propose section variations to choose from.",
+    "Redesign the whole email in one call (rebuildEmail), add a prebuilt section from the section catalog (hero, footer, testimonials, product…) or propose section variations to choose from.",
   "brand-and-style": "Apply a theme to ANOTHER draft than the one being edited.",
 };
 

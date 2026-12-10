@@ -21,7 +21,9 @@ import {
   type ActionFailureKind,
   type ApplyThemeToDraftCommand,
   type Block,
+  type BrandCompositionTreatment,
   type CreateDraftCommand,
+  type RebuildEmailCommand,
   type GlobalStyles,
   type NamedTheme,
   type GenerateImageCommand,
@@ -80,6 +82,14 @@ import {
 import { requestUiSurfaceOpen } from "@/lib/ui-surfaces";
 import { scrollBlockIntoView } from "../add-blocks/scroll-block-into-view";
 import { createAgentDrafts } from "../drafts/create-agent-drafts";
+import {
+  buildAgentImagePool,
+  buildSectionImageFillOps,
+  EMPTY_AGENT_IMAGE_SOURCES,
+  type AgentImageSources,
+} from "./agent-image-fill";
+import { runRebuildEmail, type RebuildEmailStoreLike } from "./rebuild-email-executor";
+import { useAgentImageSources } from "./use-agent-image-sources";
 import { deriveBrandCompositionTreatment } from "../drafts/brand-composition-treatment";
 import { takeGenerationRequest } from "./pending-generation-request";
 import { readBrandKitGenerationIntent } from "./brand-kit-chat-intent";
@@ -195,11 +205,15 @@ function getHistoryStepDirection(toolName: string): HistoryStepDirection | null 
 */
 export function getClientResultExecutorKind(
   commandType: string,
-): "history" | "createDraft" | "applyThemeToDraft" | null {
+): "history" | "createDraft" | "applyThemeToDraft" | "rebuildEmail" | null {
   if (getHistoryStepDirection(commandType) !== null) {
     return "history";
   }
-  if (commandType === "createDraft" || commandType === "applyThemeToDraft") {
+  if (
+    commandType === "createDraft" ||
+    commandType === "applyThemeToDraft" ||
+    commandType === "rebuildEmail"
+  ) {
     return commandType;
   }
   return null;
@@ -231,8 +245,16 @@ function reportHistoryStep({
   Ceiling on automatic follow-up requests per user turn. The loop normally
   terminates when the model responds without tool calls; this cap bounds the
   worst case (a model that keeps emitting ops forever).
+
+  Was 1, which made every multi-step turn end after its SECOND client-applied
+  call. Every content tool is applied in the browser, so each one the model
+  emits in its own response costs a round trip: a reported "completely
+  redesign this email" turn removed the old sections, built one new one and
+  stopped there, with no header, no footer and no reply. Whole-email work now
+  has a one-call form (rebuildEmail); this headroom is for the turns that
+  still take a few steps (load a skill, edit, confirm).
 */
-const MAX_AUTO_CONTINUATIONS_PER_TURN = 1;
+export const MAX_AUTO_CONTINUATIONS_PER_TURN = 4;
 
 function hasPendingToolPart(message: FlockChatMessage): boolean {
   return message.parts.some(
@@ -413,6 +435,18 @@ interface FlockChatController {
   */
   getTurnBatchId: () => string;
   setTurnLifecycle: (lifecycle: ChatTurnLifecycle) => void;
+  /*
+    The user's images (library, brand kit, confirmed logo) and the brand's
+    composition treatment, injected by the hook (it owns the reactive
+    queries). Read when the agent builds sections, so their image slots get
+    the user's pictures instead of placeholders (see agent-image-fill).
+  */
+  setAgentCompositionContext: (context: AgentCompositionContext) => void;
+}
+
+interface AgentCompositionContext {
+  imageSources: AgentImageSources;
+  brandTreatment: BrandCompositionTreatment | null;
 }
 
 interface ChatTurnLifecycle {
@@ -536,6 +570,11 @@ function createFlockChatController({
   let applyTheme: (command: ApplyThemeToDraftCommand) => Promise<ApplyThemeOutcome> = async () => ({
     kind: "unreachable",
   });
+
+  let agentCompositionContext: AgentCompositionContext = {
+    imageSources: EMPTY_AGENT_IMAGE_SOURCES,
+    brandTreatment: null,
+  };
 
   /*
     Swap the chat's registry hold from the previous turn's doc to `documentId`.
@@ -768,6 +807,28 @@ function createFlockChatController({
       */
       const appliedOp = result.op;
       if (appliedOp.name === "addSection") {
+        /*
+          Catalog sections arrive with sample images (the model cannot name
+          an image address); put the user's own pictures in, in the same
+          agent batch so a revert takes them with the section.
+        */
+        const fillOps = buildSectionImageFillOps({
+          appliedOp,
+          pool: buildAgentImagePool({
+            draftDoc: useEditorStore.getState().doc,
+            sources: agentCompositionContext.imageSources,
+            shouldPreferUnusedImages: true,
+          }),
+        });
+        if (fillOps.length > 0) {
+          useEditorStore.getState().dispatchBatch(fillOps, {
+            caller: "tool",
+            author: "agent",
+            authorId: chat.id,
+            batchId: turnState.batchId,
+            threadId: chat.id,
+          } as never);
+        }
         scrollBlockIntoView(appliedOp.section.id);
       }
       void chat.addToolOutput({
@@ -1012,6 +1073,52 @@ function createFlockChatController({
       draft was already wearing the theme — the three facts the result is made
       of. It also never sees a colour on this path, which is the point.
     */
+    /*
+      rebuildEmail: compose the redesign against the turn's document, fill
+      its images and apply it as one batch, then report what landed. Runs
+      synchronously against the store, like an edit script.
+    */
+    if (executorKind === "rebuildEmail" && dispatched.command.type === "rebuildEmail") {
+      const command: RebuildEmailCommand = dispatched.command;
+      settleClientToolCall({
+        tool: "rebuildEmail",
+        toolCallId,
+        execute: () => {
+          const store = getIsTurnDocumentActive() ? useEditorStore : getTurnDocumentStore();
+          if (store === null) {
+            return {
+              isApplied: false,
+              sectionCount: 0,
+              filledImageCount: 0,
+              note: "Nothing was changed: the draft this turn was editing is no longer open.",
+            };
+          }
+          const report = runRebuildEmail({
+            store: store as unknown as RebuildEmailStoreLike,
+            command,
+            sources: agentCompositionContext.imageSources,
+            brandTreatment: agentCompositionContext.brandTreatment,
+            dispatchMeta: {
+              caller: "tool",
+              author: "agent",
+              authorId: chat.id,
+              batchId: turnState.batchId,
+              threadId: chat.id,
+            },
+          });
+          if (report.isApplied && getIsTurnDocumentActive()) {
+            const firstSectionId = useEditorStore.getState().doc[ROOT_BLOCK_ID]?.childrenIds[0];
+            if (typeof firstSectionId === "string") scrollBlockIntoView(firstSectionId);
+          }
+          return report;
+        },
+        toOutput: (report) => report,
+        addToolOutput: (output) => {
+          void Promise.resolve(chat.addToolOutput(output as never)).catch(() => {});
+        },
+      });
+      return;
+    }
     if (executorKind === "applyThemeToDraft" && dispatched.command.type === "applyThemeToDraft") {
       const command = dispatched.command;
       settleClientToolCall({
@@ -1345,6 +1452,9 @@ function createFlockChatController({
     },
     setApplyTheme: (nextApplyTheme) => {
       applyTheme = nextApplyTheme;
+    },
+    setAgentCompositionContext: (context) => {
+      agentCompositionContext = context;
     },
     getTurnBatchId: () => turnState.batchId,
     setTurnLifecycle: (nextLifecycle) => {
@@ -1735,6 +1845,7 @@ export function useFlockChat(): FlockChat {
   */
   const { brandKit, hasSavedKit } = useActiveBrandKit();
   const kitThemes: NamedTheme[] = readCanvasThemeCandidates(brandKit);
+  const agentImageSources = useAgentImageSources();
   useEffect(() => {
     if (controller === null) {
       return;
@@ -1780,13 +1891,28 @@ export function useFlockChat(): FlockChat {
         */
         hasIngestedSource: getHasIngestedSourceInTurn({ messages: controller.chat.messages }),
         authorId: controller.chat.id,
+        imagePool: buildAgentImagePool({ draftDoc: doc, sources: agentImageSources }),
       });
       if (outcome.failureNotice !== null) {
         useEditorStore.getState().showNotice(outcome.failureNotice);
       }
       return outcome;
     });
-  }, [controller, convexClient, kitThemes, brandKit, hasSavedKit]);
+  }, [controller, convexClient, kitThemes, brandKit, hasSavedKit, agentImageSources]);
+
+  /*
+    The user's images and brand treatment for sections the agent builds
+    (scaffoldSection, rebuildEmail, composed drafts).
+  */
+  useEffect(() => {
+    if (controller === null) {
+      return;
+    }
+    controller.setAgentCompositionContext({
+      imageSources: agentImageSources,
+      brandTreatment: hasSavedKit ? deriveBrandCompositionTreatment(brandKit) : null,
+    });
+  }, [controller, agentImageSources, brandKit, hasSavedKit]);
 
   /*
     The applyThemeToDraft executor. "Current" here means the draft the user is

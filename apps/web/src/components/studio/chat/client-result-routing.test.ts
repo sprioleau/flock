@@ -33,6 +33,7 @@ describe("client-result tool routing", () => {
       "redo",
       "createDraft",
       "applyThemeToDraft",
+      "rebuildEmail",
     ]);
   });
 
@@ -45,6 +46,7 @@ describe("client-result tool routing", () => {
 
   it("sends each one to its OWN executor, not merely to some executor", () => {
     expect(getClientResultExecutorKind("undo")).toBe("history");
+    expect(getClientResultExecutorKind("rebuildEmail")).toBe("rebuildEmail");
     expect(getClientResultExecutorKind("redo")).toBe("history");
     expect(getClientResultExecutorKind("createDraft")).toBe("createDraft");
     expect(getClientResultExecutorKind("applyThemeToDraft")).toBe("applyThemeToDraft");

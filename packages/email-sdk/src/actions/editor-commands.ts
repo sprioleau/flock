@@ -2,6 +2,7 @@ import { z } from "zod";
 import { imageBlockIdSchema } from "../schema/ids";
 import { createDraftCommandSchema } from "./compose-draft";
 import { applyThemeToDraftCommandSchema } from "./theme-target";
+import { rebuildEmailCommandSchema } from "./rebuild-email";
 
 /*
   Editor commands — the typed client-command channel (plan §3.4).
@@ -363,6 +364,7 @@ export const editorCommandSchema = z
     createDraftCommandSchema,
     createPersonaCommandSchema,
     applyThemeToDraftCommandSchema,
+    rebuildEmailCommandSchema,
   ])
   .describe("Any editor UI command, discriminated by its type field.");
 

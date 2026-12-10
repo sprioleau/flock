@@ -99,6 +99,14 @@ function toChipContent(command: EditorCommandDataPart["command"]): {
         icon: <PaletteIcon className="size-3" />,
         label: `Applied the “${command.theme}” theme`,
       };
+    /*
+      Unreachable for the same reason: rebuildEmail is client-result.
+    */
+    case "rebuildEmail":
+      return {
+        icon: <FilePlusIcon className="size-3" />,
+        label: "Redesigned the email",
+      };
   }
 }
 
