@@ -12,6 +12,12 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.10.4 (2026-12-10)
+
+Tool calls reach PostHog. Every 1.10 call still works.
+
+- `$mcp_tool_call` events are flushed once a streamed response has finished, not when the handler first returns. Before, a tool call's event was captured after the flush and stranded on the serverless instance, so only tool listings arrived.
+
 ## 1.10.3 (2026-12-10)
 
 PostHog MCP analytics. Every 1.10 call still works.

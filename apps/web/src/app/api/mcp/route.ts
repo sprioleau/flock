@@ -89,29 +89,40 @@ async function handle(request: Request): Promise<Response> {
     { onerror: (error) => console.error("[mcp] request error", error) },
   );
   const response = await handler.fetch(request);
-  flushMcpAnalytics(instrumented);
-  return response;
+  return flushMcpAnalyticsWhenSent(response, instrumented);
 }
 
 /*
   A serverless instance can be frozen once the response is done, so the MCP
-  analytics events this request captured are sent from Next's `after`, which
-  runs once the response (a streamed one included) has finished. `flush()`
-  never rejects. Outside a request scope (tests) `after` throws; flush
-  directly then.
+  analytics events this request captured have to be flushed before then. A
+  tool call's event is captured only when its handler finishes, which for a
+  streamed (SSE) response is after `handler.fetch` has returned, so the flush
+  waits for the body to finish (PostHog's documented pattern) and runs from
+  Next's `after`. `flush()` never rejects. Outside a request scope (tests)
+  `after` throws; the flush then runs unscheduled.
 */
-function flushMcpAnalytics(instrumented: McpAnalytics[]): void {
+function flushMcpAnalyticsWhenSent(response: Response, instrumented: McpAnalytics[]): Response {
   if (instrumented.length === 0) {
-    return;
+    return response;
   }
   const flush = async (): Promise<void> => {
     await Promise.all(instrumented.map((analytics) => analytics.flush()));
   };
-  try {
-    after(flush);
-  } catch {
-    void flush();
+  let sent: Promise<unknown> = Promise.resolve();
+  let served = response;
+  if (response.body !== null) {
+    const { readable, writable } = new TransformStream();
+    // The client may disconnect mid-stream; flush either way.
+    sent = response.body.pipeTo(writable).catch(() => undefined);
+    served = new Response(readable, response);
   }
+  const flushWhenSent = (): Promise<void> => sent.then(flush);
+  try {
+    after(flushWhenSent);
+  } catch {
+    void flushWhenSent();
+  }
+  return served;
 }
 
 export const POST = handle;
