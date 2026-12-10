@@ -6,7 +6,7 @@ import { useEditorStore } from "@/lib/editor-store";
 import { getIsFillRatioStale, resolveFillRowRatio } from "./image-fill-row";
 
 /*
-  Canvas half of "Fill row height" (see ./image-fill-row for the model).
+  Canvas half of "Fill column height" (see ./image-fill-row for the model).
 
   The canvas measures the row in its own DOM: the image's column against
   every other column of the same row, each as its content's height plus
@@ -74,7 +74,7 @@ function getRowColumns(imageElement: HTMLElement): { own: HTMLElement; siblings:
   Measure the fill ratio for the image rendered inside `container`, or
   null when it is not in a row with neighbours or has not loaded yet.
 */
-export function measureFillRow(container: HTMLElement): FillRowMeasurement | null {
+export function measureFillRow(container: HTMLElement, { reclaimedHeight = 0 }: { reclaimedHeight?: number } = {}): FillRowMeasurement | null {
   const image = container.querySelector("img");
   const columns = getRowColumns(container);
   if (image === null || columns === null || columns.siblings.length === 0) {
@@ -83,7 +83,7 @@ export function measureFillRow(container: HTMLElement): FillRowMeasurement | nul
   const siblingHeights = columns.siblings.map((column) => getColumnHeight(column));
   const ratio = resolveFillRowRatio({
     imageWidth: getFillWidth(image),
-    imageHeight: image.offsetHeight,
+    imageHeight: image.offsetHeight + reclaimedHeight,
     ownColumnHeight: getColumnHeight(columns.own),
     tallestSiblingHeight: Math.max(...siblingHeights),
   });
@@ -92,11 +92,15 @@ export function measureFillRow(container: HTMLElement): FillRowMeasurement | nul
 
 /*
   The panel toggle measures at the moment it is switched on, so turning
-  fill row on is one edit (and one undo step) with its ratio already set.
+  fill row on is one edit (and one undo step) with its ratio already set,
+  and the canvas shows the new crop on the very next paint.
+  `reclaimedHeight` is the space below the image that filling gives back
+  (a filling image drops the leaf's default bottom padding), measured
+  before the switch, so the image is cut for the taller box it will fill.
 */
-export function measureFillRowForBlock(blockId: string): number | null {
+export function measureFillRowForBlock(blockId: string, { reclaimedHeight = 0 }: { reclaimedHeight?: number } = {}): number | null {
   const shell = document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(blockId)}"]`);
-  return shell === null ? null : (measureFillRow(shell)?.ratio ?? null);
+  return shell === null ? null : (measureFillRow(shell, { reclaimedHeight })?.ratio ?? null);
 }
 
 /*
