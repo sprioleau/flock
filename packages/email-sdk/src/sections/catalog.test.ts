@@ -995,13 +995,23 @@ describe("neighbouring band sections", () => {
   space above and below.
 */
 describe("split layouts fill the row with their photo", () => {
-  it.each(["hero-split", "product"])("%s crops its photo to the row's height", async (templateId) => {
+  it.each(["hero-split"])("%s crops its photo to the row's height", async (templateId) => {
     const doc = scaffoldIntoEmptyDocument(getSectionTemplate(templateId)!);
     const image = Object.values(doc).find((block) => block.type === "image");
     expect(image?.type === "image" && image.properties.fillRow).toEqual({});
     const html = await renderToHTML(doc);
     expect(html).toContain("object-fit:cover");
     expect(html).toContain('class="flock-fill-row"');
+  });
+
+  /*
+    A product card's copy is short, so filling its row would crop the photo
+    wide and cut the product itself. A product is shown whole.
+  */
+  it("shows a product's photo whole", () => {
+    const doc = scaffoldIntoEmptyDocument(getSectionTemplate("product")!);
+    const image = Object.values(doc).find((block) => block.type === "image");
+    expect(image?.type === "image" && image.properties.fillRow).toBeUndefined();
   });
 });
 

@@ -99,7 +99,6 @@ export const productTemplate = defineSectionTemplate({
             kind: "image",
             src: resolveImageSrc({ src: params.imageSrc, width: 600, height: 600 }),
             alt: params.imageAlt,
-            isFillingRow: true,
           },
         ],
       },
