@@ -18,6 +18,14 @@ import { resolveFocalPoint } from "./focal-crop";
     portrait leaves a body below the curve, like an arched window.
   - pill: none. Fully rounded ends draw a stadium at any proportion, so a
     pill never distorts.
+  - leaf, leaf-mirrored, tab, drop, soft: none. Their corners are sized
+    relative to the image (see ./image-shape), so they read at any
+    proportion.
+
+  A shape turned a quarter (shapeRotation 90 or 270) turns its proportion
+  too: an arch on its side asks for the landscape 4:3, the nearest preset
+  the image proxy cuts (a true 5:4 would need a free ratio, which the
+  pipeline reserves for fill-row crops).
 
   Nothing is stored. A shaped image with no crop of its own gets its
   centred crop where it is shown: the renderer holds the proportion with
@@ -66,7 +74,28 @@ const SHAPE_CROP_ASPECTS: Record<ImageShape, ShapeCropAspect | null> = {
   "arch-top": { preset: "4:5", ratio: 4 / 5 },
   "arch-bottom": { preset: "4:5", ratio: 4 / 5 },
   pill: null,
+  leaf: null,
+  "leaf-mirrored": null,
+  tab: null,
+  drop: null,
+  soft: null,
 };
+
+const QUARTER_TURNED_ASPECTS: Partial<Record<ImageAspect, ShapeCropAspect>> = {
+  "4:5": { preset: "4:3", ratio: 4 / 3 },
+};
+
+/*
+  The proportion a shape asks for, turned with the shape.
+*/
+function getShapeAspect(properties: ImageBlock["properties"]): ShapeCropAspect | null {
+  const aspect = properties.shape === undefined ? null : SHAPE_CROP_ASPECTS[properties.shape];
+  const isQuarterTurned = properties.shapeRotation === 90 || properties.shapeRotation === 270;
+  if (aspect === null || !isQuarterTurned || aspect.preset === null) {
+    return aspect;
+  }
+  return QUARTER_TURNED_ASPECTS[aspect.preset] ?? aspect;
+}
 
 /*
   The crop record that still applies to an image, or null. A record whose
@@ -87,7 +116,7 @@ export function getShapeCropAspect(properties: ImageBlock["properties"]): ShapeC
   if (getActiveImageCrop(properties) !== null) {
     return null;
   }
-  const shapeAspect = properties.shape === undefined ? null : SHAPE_CROP_ASPECTS[properties.shape];
+  const shapeAspect = getShapeAspect(properties);
   if (shapeAspect !== null) {
     return shapeAspect;
   }

@@ -4,6 +4,7 @@ import {
   BORDER_STYLES,
   CODE_BLOCK_LANGUAGES,
   getActiveImageCrop,
+  getImageWidthHint,
   getShapeCropAspect,
   resolveBlockStyles,
   TEXT_LETTER_SPACING_RANGE,
@@ -27,7 +28,6 @@ import {
 } from "@flock/email-sdk";
 import {
   AlignField,
-  ImageShapeField,
   ColorField,
   DropdownField,
   NumberField,
@@ -43,6 +43,7 @@ import { HeadingFitField } from "./HeadingFitField";
 import { ImageSourceField } from "./ImageSourceField";
 import { ImageFillRowField } from "./ImageFillRowField";
 import { ImageFocalPointField } from "./ImageFocalPointField";
+import { ImageShapeField } from "./ImageShapeField";
 import { getCanFillRow } from "@/components/studio/image-fill-row";
 import { measureFillRowForBlock } from "@/components/studio/use-fill-row-measure";
 import { useEditorStore } from "@/lib/editor-store";
@@ -287,13 +288,21 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
       />
       <ImageShapeField
         label="Shape"
-        value={properties.shape}
+        properties={properties}
+        sizing={{
+          cornerRadius: resolved.borderRadius,
+          displayWidth: getImageWidthHint(properties, globals.contentWidth),
+        }}
         helpText={helpFor("shape")}
         /*
-          Circle crops a non-square image to its centered square in the same
-          edit, so it comes out round rather than oval.
+          Picking the circle crops a non-square image to its centered square
+          in the same edit, so it comes out round rather than oval.
         */
-        onCommit={(value) => (value === "circle" ? void applyCircleShape() : commit({ shape: value }))}
+        onCommit={(patch) =>
+          patch.shape === "circle" && properties.shape !== "circle"
+            ? void applyCircleShape()
+            : commit({ ...patch })
+        }
       />
       {/*
         Offered only in a multi-column row, or kept visible so an image

@@ -24,6 +24,7 @@ import { useFillRowMeasure, useImageRatio } from "./use-fill-row-measure";
 export interface ImageBlockCanvasSlotProps {
   block: ImageBlock;
   resolvedStyles: ResolvedImageStyles;
+  availableWidth?: number;
 }
 
 function StatusPill({ children }: { children: React.ReactNode }) {
@@ -34,7 +35,7 @@ function StatusPill({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function ImageBlockCanvasSlot({ block, resolvedStyles }: ImageBlockCanvasSlotProps) {
+export function ImageBlockCanvasSlot({ block, resolvedStyles, availableWidth }: ImageBlockCanvasSlotProps) {
   const documentId = useEditorStore((state) => state.documentId);
   const isSelected = useEditorStore((state) => state.selectedBlockId === block.id);
   const cropSession = useImageCropStore((state) =>
@@ -90,7 +91,12 @@ export function ImageBlockCanvasSlot({ block, resolvedStyles }: ImageBlockCanvas
           void startCrop();
         }}
       >
-        <ImageBlockView block={fillBlock} resolvedStyles={resolvedStyles} imageRatio={imageRatio} />
+        <ImageBlockView
+          block={fillBlock}
+          resolvedStyles={resolvedStyles}
+          imageRatio={imageRatio}
+          availableWidth={availableWidth}
+        />
       </div>
     );
   }
@@ -102,7 +108,7 @@ export function ImageBlockCanvasSlot({ block, resolvedStyles }: ImageBlockCanvas
 
   return (
     <div ref={setContainer} className="relative" data-image-preview-status={preview?.status ?? "preview"}>
-      <ImageBlockView block={displayBlock} resolvedStyles={resolvedStyles} />
+      <ImageBlockView block={displayBlock} resolvedStyles={resolvedStyles} availableWidth={availableWidth} />
       {preview?.status === "generating" ? (
         <div className="absolute inset-0 flex items-center justify-center bg-background/40">
           <StatusPill>

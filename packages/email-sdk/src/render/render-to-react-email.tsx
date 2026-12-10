@@ -73,6 +73,58 @@ export function previousSectionOf(siblings: readonly EmailTreeNode[], index: num
   return previous?.type === "section" && siblings[index]?.block.type === "section" ? previous : undefined;
 }
 
+/*
+  The width a child of `node` is laid out in. A section's children get its
+  content width inside its padding; a row's columns split the row's inner
+  width by their percentage (or equally); a column's leaves get the
+  column's inner width. Leaves have no children. Exported so the editor
+  canvas, which walks the same tree, sizes blocks exactly as the email does.
+*/
+export function resolveChildAvailableWidth({
+  node,
+  child,
+  globals,
+  previousSection,
+  availableWidth,
+  parentRow,
+}: {
+  node: EmailTreeNode;
+  child: EmailTreeNode;
+  globals: GlobalStyles | undefined;
+  previousSection?: SectionBlock;
+  availableWidth: number | undefined;
+  parentRow?: EmailTreeNode;
+}): number | undefined {
+  const { block } = node;
+  switch (block.type) {
+    case "section": {
+      const styles = resolveSectionStylesInFlow({ globals, section: block, previousSection });
+      return innerWidth(styles.contentWidth, styles);
+    }
+    case "row": {
+      if (availableWidth === undefined || child.block.type !== "column") {
+        return undefined;
+      }
+      const columnCount = node.children.filter((sibling) => sibling.block.type === "column").length;
+      const rowWidth = innerWidth(availableWidth, resolveBlockStyles(globals, block));
+      const share = child.block.properties.widthPercent ?? 100 / Math.max(columnCount, 1);
+      return (rowWidth * share) / 100;
+    }
+    case "column": {
+      if (availableWidth === undefined) {
+        return undefined;
+      }
+      const columnStyles =
+        parentRow === undefined
+          ? resolveBlockStyles(globals, block)
+          : resolveColumnStylesInRow({ globals, row: parentRow, column: block });
+      return innerWidth(availableWidth, columnStyles);
+    }
+    default:
+      return availableWidth;
+  }
+}
+
 function renderTreeNode({
   node,
   globals,
@@ -117,42 +169,13 @@ function renderTreeNode({
   }
   const mobileRoles =
     block.type === "row" && shouldStackRowOnMobile(node) ? mobileColumnRoles(node, trailingInsetOf) : undefined;
-  const columnCount = node.children.filter((child) => child.block.type === "column").length;
-  /*
-    The width each child is laid out in. A section's children get its content
-    width inside its padding; a row's columns split the row's inner width by
-    their percentage (or equally); a column's leaves get the column's inner
-    width. Leaves have no children.
-  */
-  function childAvailableWidth(child: EmailTreeNode): number | undefined {
-    switch (block.type) {
-      case "section": {
-        const styles = resolveSectionStylesInFlow({ globals, section: block, previousSection });
-        return innerWidth(styles.contentWidth, styles);
-      }
-      case "row": {
-        if (availableWidth === undefined || child.block.type !== "column") {
-          return undefined;
-        }
-        const rowWidth = innerWidth(availableWidth, resolveBlockStyles(globals, block));
-        const share = child.block.properties.widthPercent ?? 100 / Math.max(columnCount, 1);
-        return (rowWidth * share) / 100;
-      }
-      case "column":
-        return availableWidth === undefined || columnStyles === undefined
-          ? undefined
-          : innerWidth(availableWidth, columnStyles);
-      default:
-        return availableWidth;
-    }
-  }
   const children = node.children.map((child, index) =>
     renderTreeNode({
       node: child,
       globals: childGlobals,
       isBlockAnnotated,
       previousSection: previousSectionOf(node.children, index),
-      availableWidth: childAvailableWidth(child),
+      availableWidth: resolveChildAvailableWidth({ node, child, globals, previousSection, availableWidth, parentRow }),
       mobileRole: mobileRoles?.get(child.block.id),
       parentRow: block.type === "row" ? node : undefined,
     }),
@@ -210,7 +233,13 @@ function renderTreeNode({
       );
     case "image":
       return (
-        <ImageBlockView key={block.id} annotation={annotation} block={block} resolvedStyles={resolveBlockStyles(globals, block)} />
+        <ImageBlockView
+          key={block.id}
+          annotation={annotation}
+          block={block}
+          resolvedStyles={resolveBlockStyles(globals, block)}
+          availableWidth={availableWidth}
+        />
       );
     case "divider":
       return (

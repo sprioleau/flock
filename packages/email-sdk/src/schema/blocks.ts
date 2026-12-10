@@ -182,25 +182,94 @@ export const BORDER_STYLES = ["solid", "dashed", "dotted", "double", "none"] as 
 export type BorderStyle = (typeof BORDER_STYLES)[number];
 
 /*
-  One-click image shapes. Each is pure CSS border-radius on the <img>, so it
-  needs no image processing and degrades to a square image in Word-engine
-  Outlook, the same contract corner radius already keeps.
+  Image shapes. Every shape is CSS border-radius on the <img>, one radius per
+  corner, so it needs no image processing and degrades to a plain rectangle
+  in Word-engine Outlook, the same contract corner radius already keeps.
+  (Polygons such as a hexagon or diamond would need clip-path or a baked
+  transparent PNG; neither survives Gmail and Outlook, so they are not
+  offered.)
 
-  - "circle": 50% on every corner; a square image becomes a circle and any
-    other aspect ratio an ellipse.
-  - "pill": fully rounded ends.
-  - "arch-top" / "arch-bottom": a half-circle across the top (or bottom) edge;
-    the opposite corners keep the image's own corner radius.
+  A shape is a preset, optionally turned a quarter at a time and optionally
+  fine-tuned corner by corner:
+
+  - `shape` names the preset. The first four are the original one-click
+    cuts and render exactly as they always have:
+    - "circle": 50% on every corner; a square image becomes a circle and any
+      other aspect ratio an ellipse.
+    - "pill": fully rounded ends.
+    - "arch-top" / "arch-bottom": a half-circle across the top (or bottom)
+      edge; the opposite corners keep the image's own corner radius.
+    The rest are per-corner presets (see render/image-shape):
+    - "leaf": top-left and bottom-right rounded, the other two square.
+    - "leaf-mirrored": top-right and bottom-left rounded.
+    - "tab": one large rounded corner (top-left), the rest square.
+    - "drop": a teardrop, every corner fully round but the top-left.
+    - "soft": every corner gently rounded, relative to the image's size.
+  - `shapeRotation` turns the cut clockwise in quarter turns. It turns the
+    mask, never the photo: the corners move round, and a shape that needs a
+    proportion (an arch) swaps it (a portrait arch becomes a landscape one).
+  - `shapeCorners` replaces the preset's corners with the user's own (the
+    editor's sliders write it, and the preset then reads as "Custom"). The
+    preset still decides the proportion.
 */
-export const IMAGE_SHAPES = ["circle", "pill", "arch-top", "arch-bottom"] as const;
+export const IMAGE_SHAPES = [
+  "circle",
+  "pill",
+  "arch-top",
+  "arch-bottom",
+  "leaf",
+  "leaf-mirrored",
+  "tab",
+  "drop",
+  "soft",
+] as const;
 
 export type ImageShape = (typeof IMAGE_SHAPES)[number];
 
 export const imageShapeSchema = z
   .enum(IMAGE_SHAPES)
   .describe(
-    'Shape the image is cut to: "circle" (round; best on square images), "pill" (fully rounded ends), "arch-top" (half-circle top edge) or "arch-bottom" (half-circle bottom edge). Omit for a rectangle with the corner radius. On arches the other two corners keep the corner radius; circle and pill ignore it. Word-engine Outlook shows a plain rectangle.',
+    'Shape the image is cut to: "circle" (round; best on square images), "pill" (fully rounded ends), "arch-top" (half-circle top edge), "arch-bottom" (half-circle bottom edge), "leaf" (top-left and bottom-right corners rounded, the other two square), "leaf-mirrored" (top-right and bottom-left rounded), "tab" (one large rounded top-left corner), "drop" (teardrop: every corner fully round except a square top-left) or "soft" (all four corners gently rounded). Omit for a rectangle with the corner radius. Turn any shape with shapeRotation and fine-tune it with shapeCorners. On arches the other two corners keep the corner radius; every other shape ignores it. Circle and arches crop the image to the proportion they need (square, 4:5 portrait). Word-engine Outlook shows a plain rectangle.',
   );
+
+export const IMAGE_SHAPE_ROTATIONS = [0, 90, 180, 270] as const;
+
+export type ImageShapeRotation = (typeof IMAGE_SHAPE_ROTATIONS)[number];
+
+/*
+  A number (not a literal union) so every reader of the schema, the markup
+  layer's attribute parser included, sees it as numeric.
+*/
+export const imageShapeRotationSchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(270)
+  .multipleOf(90)
+  .describe(
+    'Turns the shape clockwise in quarter turns: 0, 90, 180 or 270. Only the cut turns, never the photo: "leaf" at 90 is "leaf-mirrored", "tab" at 90 rounds the top-right corner, "arch-top" at 90 puts the arch on the right edge of a landscape crop. Omit (or 0) for the shape as named. Has no effect on circle, pill and soft, which look the same every way round.',
+  );
+
+const shapeCornerRoundnessSchema = z.number().int().min(0).max(100);
+
+/*
+  Each value is how round that corner is, 0 (square) to 100 (fully round:
+  a radius of half the image's shorter side when its proportion is fixed,
+  otherwise half its width). Relative, so a shape keeps its look at any
+  image size.
+*/
+export const imageShapeCornersSchema = z
+  .strictObject({
+    topLeft: shapeCornerRoundnessSchema.describe("Top-left corner roundness, 0 (square) to 100 (fully round)."),
+    topRight: shapeCornerRoundnessSchema.describe("Top-right corner roundness, 0 to 100."),
+    bottomRight: shapeCornerRoundnessSchema.describe("Bottom-right corner roundness, 0 to 100."),
+    bottomLeft: shapeCornerRoundnessSchema.describe("Bottom-left corner roundness, 0 to 100."),
+  })
+  .describe(
+    "Custom roundness for each corner as shown (shapeRotation already applied), replacing the shape's own corners: 0 is square, 100 is fully round (a radius of half the image's shorter side when the shape or aspect fixes its proportion, otherwise half its width). Works with or without a shape; the shape still decides the crop proportion. Omit to use the shape's own corners.",
+  );
+
+export type ImageShapeCorners = z.infer<typeof imageShapeCornersSchema>;
 
 /*
   A fixed proportion (width:height) an image is shown at, as a centred
@@ -703,6 +772,8 @@ export const imageBlockSchema = z
             "Corner radius of the image in pixels. Overrides globals.imageBorderRadius for this image only. Word-engine Outlook squares rounded corners off (same limitation as button corners), so treat it as a progressive enhancement.",
           ),
         shape: imageShapeSchema.optional(),
+        shapeRotation: imageShapeRotationSchema.optional(),
+        shapeCorners: imageShapeCornersSchema.optional(),
         aspect: imageAspectSchema.optional(),
         focalPoint: imageFocalPointSchema.optional(),
         fillRow: imageFillRowSchema.optional(),

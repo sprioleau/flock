@@ -114,3 +114,24 @@ describe("shaped image markup", () => {
     expect(html).not.toContain("object-fit");
   });
 });
+
+describe("shaped crops for the new shapes and quarter turns", () => {
+  it("asks an arch on its side for the landscape 4:3", () => {
+    for (const shapeRotation of [90, 270] as const) {
+      expect(getShapeCropAspect(imageProperties({ shape: "arch-top", shapeRotation }))).toEqual({ preset: "4:3", ratio: 4 / 3 });
+      expect(getShapeCropAspect(imageProperties({ shape: "arch-bottom", shapeRotation }))).toEqual({ preset: "4:3", ratio: 4 / 3 });
+    }
+    expect(getShapeCropAspect(imageProperties({ shape: "arch-top", shapeRotation: 180 }))).toEqual({ preset: "4:5", ratio: 4 / 5 });
+  });
+
+  it("keeps a circle square however it is turned", () => {
+    expect(getShapeCropAspect(imageProperties({ shape: "circle", shapeRotation: 90 }))).toEqual({ preset: "1:1", ratio: 1 });
+  });
+
+  it("asks nothing of the per-corner presets, which read at any proportion, but honours an aspect", () => {
+    for (const shape of ["leaf", "leaf-mirrored", "tab", "drop", "soft"] as const) {
+      expect(getShapeCropAspect(imageProperties({ shape })), shape).toBeNull();
+      expect(getShapeCropAspect(imageProperties({ shape, aspect: "1:1" })), shape).toEqual({ preset: "1:1", ratio: 1 });
+    }
+  });
+});

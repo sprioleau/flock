@@ -7,6 +7,7 @@ import {
   LinkBlockView,
   previousSectionOf,
   resolveBlockStyles,
+  resolveChildAvailableWidth,
   resolveColumnStylesInRow,
   resolveSectionStylesInFlow,
   resolveSurfaceGlobals,
@@ -36,6 +37,11 @@ export interface CanvasNodeProps {
     the HTML renderer does.
   */
   parentRow?: EmailTreeNode;
+  /*
+    Width of the box this block sits in, worked out exactly as the HTML
+    renderer does, so an image's shape is sized the same on both.
+  */
+  availableWidth?: number;
 }
 
 /*
@@ -47,7 +53,7 @@ export interface CanvasNodeProps {
   the cell around the column's content (or around its drop zone when the
   column is empty).
 */
-export function CanvasNode({ node, globals, previousSection, parentRow }: CanvasNodeProps) {
+export function CanvasNode({ node, globals, previousSection, parentRow, availableWidth }: CanvasNodeProps) {
   const { block } = node;
   /*
     A band or inverse section recolors its subtree for its surface, exactly
@@ -61,6 +67,7 @@ export function CanvasNode({ node, globals, previousSection, parentRow }: Canvas
       globals={childGlobals}
       previousSection={previousSectionOf(node.children, index)}
       parentRow={block.type === "row" ? node : undefined}
+      availableWidth={resolveChildAvailableWidth({ node, child, globals, previousSection, availableWidth, parentRow })}
     />
   ));
 
@@ -131,7 +138,11 @@ export function CanvasNode({ node, globals, previousSection, parentRow }: Canvas
       */
       return (
         <BlockShell block={block}>
-          <ImageBlockCanvasSlot block={block} resolvedStyles={resolveBlockStyles(globals, block)} />
+          <ImageBlockCanvasSlot
+            block={block}
+            resolvedStyles={resolveBlockStyles(globals, block)}
+            availableWidth={availableWidth}
+          />
         </BlockShell>
       );
     case "divider":

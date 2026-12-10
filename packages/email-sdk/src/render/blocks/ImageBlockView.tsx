@@ -4,8 +4,9 @@ import { buildDividerImageUrl } from "../../dividers/divider-spec";
 import type { ImageBlock } from "../../schema/blocks";
 import { getFocalObjectPosition, resolveFocalPoint } from "../focal-crop";
 import { MOBILE_FILL_ROW_CLASS } from "../mobile";
+import { getIsOriginalShapeCut } from "../image-shape";
 import { getShapeCropAspect } from "../shape-crop";
-import type { ResolvedImageStyles } from "../styles";
+import { resolveImageShapeCss, type ResolvedImageStyles } from "../styles";
 import { blockPaddingStyle, type BlockAnnotation } from "./shared";
 
 export interface ImageBlockViewProps {
@@ -17,6 +18,13 @@ export interface ImageBlockViewProps {
     the window the proxy cuts; the HTML renderer leaves it out.
   */
   imageRatio?: number;
+  /*
+    Width in px of the box the block sits in (its column, or the section's
+    content), when the caller knows it. A shape's corners are sized from the
+    image's display width, which this pins down inside a narrow column; the
+    canvas and the HTML renderer both pass it, from the same layout math.
+  */
+  availableWidth?: number;
   /*
     Analysis-only stamp carrying this block's id onto the outermost element.
     Empty (and therefore absent from the HTML) on every ordinary render —
@@ -61,6 +69,10 @@ const ALIGN_MARGINS: Record<ResolvedImageStyles["align"], CSSProperties> = {
   renders exactly the markup it always has. A shape (circle, pill, arch) is
   the same declaration with a different value, resolved in styles.ts.
 
+  Every other shape (see ../image-shape) is four px radii sized from the
+  image's display width, which availableWidth pins down; the original
+  one-click cuts keep the markup they always had.
+
   A shape that needs fixed proportions (see ../shape-crop) also holds them
   with aspect-ratio and object-fit: cover, a centred crop wherever CSS can
   do it (the editor canvas, Apple Mail), positioned on the focal point
@@ -71,12 +83,47 @@ const ALIGN_MARGINS: Record<ResolvedImageStyles["align"], CSSProperties> = {
   spans its column's width, so its height meets the tallest neighbour, and
   carries the class the phone rule caps once its row stacks (../mobile).
 */
-export function ImageBlockView({ block, resolvedStyles, imageRatio, annotation = {} }: ImageBlockViewProps) {
+/*
+  The width the image shows at inside a box `availableWidth` wide: the box
+  less the block's padding, and no wider than the image's own width unless
+  it fills its row.
+*/
+function getImageDisplayWidth({
+  block,
+  resolvedStyles,
+  availableWidth,
+  isFillingRow,
+}: {
+  block: ImageBlock;
+  resolvedStyles: ResolvedImageStyles;
+  availableWidth: number;
+  isFillingRow: boolean;
+}): number {
+  const box = Math.max(1, availableWidth - resolvedStyles.paddingLeft - resolvedStyles.paddingRight);
+  const { width } = block.properties;
+  return isFillingRow || width === undefined ? box : Math.min(width, box);
+}
+
+export function ImageBlockView({
+  block,
+  resolvedStyles,
+  imageRatio,
+  availableWidth,
+  annotation = {},
+}: ImageBlockViewProps) {
   const { alt, width, href } = block.properties;
   const src = getImageRenderSrc(block);
   const hasBorder = resolvedStyles.borderWidth > 0 && resolvedStyles.borderStyle !== "none";
   const shapeAspect = getShapeCropAspect(block.properties);
   const isFillingRow = shapeAspect !== null && shapeAspect.preset === null;
+  const cornerRadiusCss =
+    availableWidth === undefined || getIsOriginalShapeCut(block.properties)
+      ? resolvedStyles.cornerRadiusCss
+      : resolveImageShapeCss({
+          properties: block.properties,
+          cornerRadius: resolvedStyles.borderRadius,
+          displayWidth: getImageDisplayWidth({ block, resolvedStyles, availableWidth, isFillingRow }),
+        });
   const image = (
     <Img
       src={src}
@@ -99,9 +146,7 @@ export function ImageBlockView({ block, resolvedStyles, imageRatio, annotation =
             }
           : {}),
         ...ALIGN_MARGINS[resolvedStyles.align],
-        ...(resolvedStyles.cornerRadiusCss !== undefined
-          ? { borderRadius: resolvedStyles.cornerRadiusCss }
-          : {}),
+        ...(cornerRadiusCss !== undefined ? { borderRadius: cornerRadiusCss } : {}),
         /*
           React Email's Img sets `border: none` in its own base style, so the
           shorthand (not the longhands) is what reliably overrides it.

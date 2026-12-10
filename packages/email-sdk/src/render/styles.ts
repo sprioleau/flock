@@ -23,6 +23,7 @@ import type {
 } from "../schema/blocks";
 import { isSafeBackgroundImageUrl } from "../schema/blocks";
 import type { EmailTreeNode } from "../store/tree";
+import { formatCornerRadiiCss, getIsOriginalShapeCut, resolveImageShapeRadiiPx } from "./image-shape";
 import { isGutterColumn } from "./mobile";
 import {
   DEFAULT_GLOBAL_STYLES,
@@ -562,16 +563,47 @@ export function resolveImageCornerRadiusCss({
   }
 }
 
+/*
+  The <img>'s border-radius for any shape (see ./image-shape). The original
+  one-click cuts keep their original markup; every other shape (a new
+  preset, a turned one, fine-tuned corners) is four px radii worked out from
+  the image's display width.
+*/
+export function resolveImageShapeCss({
+  properties,
+  cornerRadius,
+  displayWidth,
+}: {
+  properties: ImageBlock["properties"];
+  cornerRadius: number;
+  displayWidth: number;
+}): string | undefined {
+  if (getIsOriginalShapeCut(properties)) {
+    return resolveImageCornerRadiusCss({ shape: properties.shape, cornerRadius, widthHint: displayWidth });
+  }
+  const radii = resolveImageShapeRadiiPx({ properties, cornerRadius, displayWidth });
+  return radii === null ? undefined : formatCornerRadiiCss(radii);
+}
+
+/*
+  The width an image shows at when only the document's content width is
+  known: its own width, capped at the content width. The renderer refines it
+  with the width of the box the image sits in (ImageBlockView).
+*/
+export function getImageWidthHint(properties: ImageBlock["properties"], contentWidth: number): number {
+  return Math.min(properties.width ?? contentWidth, contentWidth);
+}
+
 function resolveImageStyles(globals: Required<GlobalStyles>, block: ImageBlock): ResolvedImageStyles {
   const { properties } = block;
   return {
     align: properties.align ?? "center",
     backgroundColor: properties.backgroundColor,
     borderRadius: properties.borderRadius ?? globals.imageBorderRadius,
-    cornerRadiusCss: resolveImageCornerRadiusCss({
-      shape: properties.shape,
+    cornerRadiusCss: resolveImageShapeCss({
+      properties,
       cornerRadius: properties.borderRadius ?? globals.imageBorderRadius,
-      widthHint: Math.min(properties.width ?? globals.contentWidth, globals.contentWidth),
+      displayWidth: getImageWidthHint(properties, globals.contentWidth),
     }),
     borderWidth: properties.borderWidth ?? 0,
     borderStyle: properties.borderStyle ?? DEFAULT_BORDER_STYLE,
