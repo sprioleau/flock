@@ -25,6 +25,7 @@ import {
   type PresenceData,
   type PresenceRosterEntry,
 } from "@/lib/presence";
+import { useSuggestionInboxStore } from "@/lib/suggestions/suggestion-inbox-store";
 import { cn } from "@/lib/utils";
 import { AgentAvatar, usePersonaAvatars, type AgentAvatarValue } from "@/components/studio/personas/AgentAvatar";
 import { AgentAvatarPentagon } from "./AgentAvatarPentagon";
@@ -393,6 +394,40 @@ function PersonaAvatar({
 const HOVER_CARD_RECENT_LIMIT = 3;
 
 /*
+  The hover card's recent list: this agent's newest findings, each with the
+  outcome the Agents panel shows for it. An open finding the controller
+  found outdated reads Outdated, not Pending, so the card never claims a
+  suggestion is waiting while the panel says the agent has nothing.
+*/
+export function buildHoverCardRecommendations<
+  Row extends {
+    findingId: string;
+    personaSlug: string;
+    status: "open" | "dismissed" | "applied";
+    isActionable: boolean;
+  },
+>({
+  rows,
+  slug,
+  outdatedIds,
+}: {
+  rows: readonly Row[];
+  slug: string;
+  outdatedIds: readonly string[];
+}): { row: Row; outcome: ReturnType<typeof getRecommendationOutcome> }[] {
+  return rows
+    .filter((row) => row.personaSlug === slug)
+    .slice(0, HOVER_CARD_RECENT_LIMIT)
+    .map((row) => ({
+      row,
+      outcome: getRecommendationOutcome({
+        ...row,
+        isOutdated: outdatedIds.includes(row.findingId),
+      }),
+    }));
+}
+
+/*
   Hover-card body — mounts only while the card is open, so its queries and
   the 1s countdown tick cost nothing the rest of the time. The next-check
   line derives from the local run clock (persona-run-clock.ts) + the
@@ -419,6 +454,12 @@ function PersonaHoverCard({
     api.personaFindings.listFindingsForDocument,
     documentId !== null ? { documentId } : "skip",
   );
+  /*
+    The controller's outdated verdict, so a finding a later edit made moot
+    reads Outdated here exactly as it does in the Agents panel (the row is
+    still "open" in Convex until the runner's next pass prunes it).
+  */
+  const outdatedIds = useSuggestionInboxStore((state) => state.outdatedIds);
 
   /*
     Local 1s tick so "Checks again in about Ns" counts down while visible.
@@ -436,9 +477,11 @@ function PersonaHoverCard({
     cooldownSeconds: personaRows?.[0]?.cooldownSeconds ?? null,
     nowMs,
   });
-  const recentRows = (findingRows ?? [])
-    .filter((row) => row.personaSlug === slug)
-    .slice(0, HOVER_CARD_RECENT_LIMIT);
+  const recentRows = buildHoverCardRecommendations({
+    rows: findingRows ?? [],
+    slug,
+    outdatedIds,
+  });
 
   return (
     <div className="flex flex-col gap-2">
@@ -453,7 +496,11 @@ function PersonaHoverCard({
         <p className="text-xs text-muted-foreground" data-testid="persona-next-check">
           {nextCheckLabel}
         </p>
-        <PersonaCheckNowButton documentId={documentId} personaSlugs={[slug]} />
+        <PersonaCheckNowButton
+          documentId={documentId}
+          personaSlugs={[slug]}
+          personaNames={[name]}
+        />
       </div>
       <div>
         <p className="type-caption font-medium text-foreground/80">Recent recommendations</p>
@@ -463,13 +510,13 @@ function PersonaHoverCard({
           <p className="mt-1 type-caption text-muted-foreground">Nothing suggested yet.</p>
         ) : (
           <ul className="mt-1 flex flex-col gap-1">
-            {recentRows.map((row) => {
-              const outcome = getRecommendationOutcome(row);
+            {recentRows.map(({ row, outcome }) => {
               return (
                 <li
                   key={row.findingId}
                   className="flex items-center gap-1.5"
                   data-testid="persona-hover-recommendation"
+                  data-outcome={outcome.label}
                 >
                   <span className="min-w-0 flex-1 truncate text-xs">{row.title}</span>
                   <span
@@ -477,6 +524,7 @@ function PersonaHoverCard({
                       "shrink-0 rounded-full border px-1.5 py-px type-badge",
                       outcome.className,
                     )}
+                    {...(outcome.description !== undefined ? { title: outcome.description } : {})}
                   >
                     {outcome.label}
                   </span>

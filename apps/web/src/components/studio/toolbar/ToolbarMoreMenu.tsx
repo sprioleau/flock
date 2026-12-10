@@ -42,7 +42,13 @@ export function ToolbarMoreMenu({
   isAgentsRowShown?: boolean;
   triggerRef: RefObject<HTMLButtonElement | null>;
 }) {
-  const pendingCount = useSuggestionInboxStore((state) => state.items.length);
+  /*
+    Cards plus the ones the cap holds back: the same count as the Agents
+    button badge and the panel's Suggestions tab.
+  */
+  const pendingCount = useSuggestionInboxStore(
+    (state) => state.items.length + state.waitingSlugs.length,
+  );
   const roster = useOptionalPresenceRoster();
   const onlineMembers = (roster ?? []).filter((entry) => entry.isOnline);
   const isPresenceShown = foldedItems.includes("presence") && onlineMembers.length > 0;

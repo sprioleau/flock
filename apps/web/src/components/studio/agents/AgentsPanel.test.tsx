@@ -145,12 +145,16 @@ const FINDING_ROWS = [
 
 const actions = { apply: vi.fn(), dismiss: vi.fn() };
 
-function publishInbox(items: InboxSuggestion[], waitingSlugs: string[] = []): void {
+function publishInbox(
+  items: InboxSuggestion[],
+  { waitingSlugs = [], outdatedIds = [] }: { waitingSlugs?: string[]; outdatedIds?: string[] } = {},
+): void {
   act(() => {
     useSuggestionInboxStore.getState().publish({
       documentId: "doc_1" as never,
       items,
       waitingSlugs,
+      outdatedIds,
       actions,
     });
   });
@@ -272,6 +276,7 @@ describe("Check now", () => {
     expect(requestPersonaSweep).toHaveBeenCalledWith({
       documentId: "doc_1",
       personaSlugs: ["builtin/tone", "builtin/qa"],
+      announcedNames: ["Tone Police", "QA Reviewer"],
     });
   });
 
@@ -281,6 +286,7 @@ describe("Check now", () => {
     expect(requestPersonaSweep).toHaveBeenCalledWith({
       documentId: "doc_1",
       personaSlugs: ["builtin/tone"],
+      announcedNames: ["Tone Police"],
     });
   });
 
@@ -338,13 +344,53 @@ describe("Earlier and the backlog", () => {
   });
 
   it("counts open findings the card cap is holding back", () => {
-    publishInbox(ITEMS, ["builtin/tone", "builtin/tone", "builtin/qa"]);
+    publishInbox(ITEMS, { waitingSlugs: ["builtin/tone", "builtin/tone", "builtin/qa"] });
     act(() => openAgentsPanel());
     expect(byTestId("agents-waiting-count")?.textContent).toContain("+3 more waiting");
     expect(byTestId("agents-tab-suggestions-count")?.textContent).toBe("5");
 
     act(() => useAgentsPanelStore.getState().setFilterSlug("builtin/qa"));
     expect(byTestId("agents-waiting-count")?.textContent).toContain("+1 more waiting");
+  });
+});
+
+describe("outdated suggestions", () => {
+  /*
+    The demo bug: applying Tone Police's rewrite changed the block Date
+    Checker's finding was about. The controller marks it outdated and stops
+    offering it; the panel must list it under Earlier as Outdated, not lose
+    it, and stop counting it as pending.
+  */
+  beforeEach(() => {
+    queryResults.value.set(getFunctionName(api.personaFindings.listFindingsForDocument), [
+      makeFindingRow({ findingId: "f_date", personaSlug: "builtin/qa", status: "open", title: "Conflicting sale end dates" }),
+      ...FINDING_ROWS,
+    ]);
+  });
+
+  it("moves an outdated finding to Earlier labelled Outdated and out of the counts", () => {
+    publishInbox([ITEMS[0]!], { outdatedIds: ["f_date"] });
+    act(() => openAgentsPanel({ slug: "builtin/qa" }));
+    expect(panel().textContent).toContain("QA Reviewer has nothing for you right now.");
+    expect(byTestId("agents-tab-suggestions-count")?.textContent).toBe("1");
+    expect(byTestId("agents-earlier-toggle")?.textContent).toContain("2");
+
+    click(byTestId("agents-earlier-toggle")!);
+    const rows = [...panel().querySelectorAll<HTMLElement>('[data-testid="recommendation-row"]')];
+    expect(rows.map((row) => row.dataset.findingStatus)).toEqual(["outdated", "dismissed"]);
+    const status = rows[0]!.querySelector<HTMLElement>('[data-testid="recommendation-status"]');
+    expect(status?.textContent).toBe("Outdated");
+    expect(status?.title).toContain("An edit changed this part of the email");
+    expect(panel().textContent).toContain("Conflicting sale end dates");
+  });
+
+  it("keeps an open finding that is not outdated out of Earlier", () => {
+    publishInbox(ITEMS);
+    act(() => openAgentsPanel({ slug: "builtin/qa" }));
+    click(byTestId("agents-earlier-toggle")!);
+    expect(panel().querySelector('[data-testid="agents-earlier-list"]')?.textContent).not.toContain(
+      "Conflicting sale end dates",
+    );
   });
 });
 

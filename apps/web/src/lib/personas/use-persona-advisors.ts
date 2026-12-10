@@ -14,7 +14,6 @@ import {
   persistDismissedPatternKey,
   readDismissedPatternKeys,
 } from "@/lib/suggestions/dismissals";
-import { serializeBlock } from "@/lib/suggestions/serialize-block";
 import type { PersonaSuggestion } from "@/lib/suggestions/types";
 import {
   getArePersonasPaused,
@@ -26,6 +25,7 @@ import {
   recordPersonaCheckedHash,
   recordPersonaRunStart,
 } from "./persona-run-clock";
+import { findStaleFindingIds, selectOutdatedFindingIds } from "./outdated-findings";
 import { useRevealedFindingIds } from "./use-finding-reveal";
 import { getReviewSkipReason, type ReviewableContent } from "./reviewable-content";
 import {
@@ -194,6 +194,11 @@ export interface PersonaAdvisorsController {
     of `cards` (shown as a count, never as cards).
   */
   waitingFindingSlugs: string[];
+  /*
+    Open findings this tab found OUTDATED (outdated-findings.ts): a later
+    edit changed their blocks, so they are no longer pending anywhere.
+  */
+  outdatedFindingIds: string[];
   applySuggestion: (suggestionId: string) => void;
   dismissSuggestion: (suggestionId: string) => void;
   revertApplied: (suggestionId: string) => void;
@@ -262,6 +267,12 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
   */
   const [hiddenFindingIds, setHiddenFindingIds] = useState<ReadonlySet<string>>(new Set());
   /*
+    The subset of hidden rows that were hidden BECAUSE they went stale (or
+    their ops failed a dry run at Apply): published as outdated so the
+    panel and hover card can say so instead of losing them.
+  */
+  const [staleFindingIds, setStaleFindingIds] = useState<ReadonlySet<string>>(new Set());
+  /*
     Dismissed patternKeys: session dismissals ∪ the per-document localStorage
     bookkeeping (the pre-persistence twin of the dismissed rows' patternKey
     skip in personaFindings.recordFindings). Loaded lazily on mount and
@@ -327,6 +338,7 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
   if (boundDocumentId !== documentId) {
     setBoundDocumentId(documentId);
     setHiddenFindingIds(new Set());
+    setStaleFindingIds(new Set());
     setDismissedPatternKeys(documentId !== null ? readDismissedPatternKeys(documentId) : new Set());
     setAppliedCards([]);
   }
@@ -689,7 +701,9 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
   /*
     -------------------------------------------------------------------------
     STALENESS: any drift between a finding's persisted targetSnapshots and
-    THIS tab's rendered doc hides it here, permanently ("dies quietly").
+    THIS tab's rendered doc hides it here, permanently, and marks it
+    OUTDATED (outdated-findings.ts) so the panel's Earlier list and the
+    hover card say what happened instead of it vanishing.
     Local-only — no mutation — so it can never race an apply in another tab;
     every tab converges to the same doc and reaches the same verdict, and
     the runner prunes the stale rows server-side on its next pass. Findings
@@ -702,20 +716,16 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
       return;
     }
     const checkStaleness = (doc: EmailDocument): void => {
-      const staleIds = findingRows
-        .filter(
-          (row) =>
-            !hiddenFindingIds.has(row.findingId) &&
-            !appliedFindingIdsRef.current.has(row.findingId) &&
-            Object.entries(row.targetSnapshots).some(
-              ([blockId, snapshot]) =>
-                serializeBlock(doc[blockId as keyof EmailDocument]) !== snapshot,
-            ),
-        )
-        .map((row) => row.findingId);
+      const staleIds = findStaleFindingIds({
+        rows: findingRows,
+        doc,
+        excludedIds: (findingId) =>
+          hiddenFindingIds.has(findingId) || appliedFindingIdsRef.current.has(findingId),
+      });
       if (staleIds.length > 0) {
         tracePersonas({ step: "stale", staleIds });
         setHiddenFindingIds((current) => new Set([...current, ...staleIds]));
+        setStaleFindingIds((current) => new Set([...current, ...staleIds]));
       }
     };
     const unsubscribe = useEditorStore.subscribe((state) =>
@@ -775,6 +785,12 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
     above it are applied or dismissed.
   */
   const waitingFindingSlugs = eligibleOpenRows.slice(visibleCount).map((row) => row.personaSlug);
+  const outdatedFindingIds = selectOutdatedFindingIds({
+    rows: findingRows ?? [],
+    staleIds: staleFindingIds,
+    appliedIds: appliedFindingIds,
+    dismissedPatternKeys,
+  });
 
   /*
     -------------------------------------------------------------------------
@@ -790,9 +806,11 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
     const store = useEditorStore.getState();
     if (!applyOperations(store.doc, suggestion.ops).isOk) {
       /*
-        Raced a concurrent edit — quietly drop (locally; the runner prunes).
+        Raced a concurrent edit: the ops no longer apply, so it is outdated
+        (locally; the runner prunes the row on its next pass).
       */
       setHiddenFindingIds((current) => new Set([...current, suggestionId]));
+      setStaleFindingIds((current) => new Set([...current, suggestionId]));
       return;
     }
     /*
@@ -907,6 +925,7 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
       })),
     ],
     waitingFindingSlugs,
+    outdatedFindingIds,
     applySuggestion,
     dismissSuggestion,
     revertApplied,

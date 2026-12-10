@@ -9,8 +9,8 @@ import { getRecommendationOutcome } from "../personas/recommendation-outcome";
 
 /*
   One past suggestion in the Agents panel's "Earlier" list: what the agent
-  said, about which blocks, when, and what happened to it (Applied or
-  Dismissed). Moved here from the old recommendations dialog; pending
+  said, about which blocks, when, and what happened to it (Applied,
+  Dismissed or Outdated). Moved here from the old recommendations dialog; pending
   suggestions are never rows, they are cards in "To review".
 */
 
@@ -42,8 +42,13 @@ export function RecommendationRow({
   row,
   avatar,
   isAgentShown = true,
+  isOutdated = false,
 }: {
   row: FindingHistoryRow;
+  /*
+    An open finding the controller found outdated (recommendation-outcome.ts).
+  */
+  isOutdated?: boolean;
   avatar: AgentAvatarValue | undefined;
   /*
     Off when the list is already filtered to this row's agent.
@@ -54,12 +59,12 @@ export function RecommendationRow({
     Recency is captured at row mount (section expand), purity over ticking.
   */
   const [mountedAtMs] = useState(() => Date.now());
-  const outcome = getRecommendationOutcome(row);
+  const outcome = getRecommendationOutcome({ ...row, isOutdated });
   return (
     <div
       className="flex items-start gap-2.5 rounded-lg border px-3 py-2.5"
       data-testid="recommendation-row"
-      data-finding-status={row.status}
+      data-finding-status={isOutdated && row.status === "open" ? "outdated" : row.status}
     >
       {isAgentShown && (
         <AgentAvatar
@@ -76,6 +81,7 @@ export function RecommendationRow({
           <span
             className={cn("shrink-0 rounded-full border px-1.5 py-px text-xs", outcome.className)}
             data-testid="recommendation-status"
+            {...(outcome.description !== undefined ? { title: outcome.description } : {})}
           >
             {outcome.label}
           </span>

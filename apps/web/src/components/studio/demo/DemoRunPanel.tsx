@@ -43,6 +43,7 @@ import {
 import { useDemoCommentFlow } from "@/lib/demo/use-demo-comment-flow";
 import { useDemoRun } from "@/lib/demo/use-demo-run";
 import { useEditorStore } from "@/lib/editor-store";
+import { useSuggestionInboxStore } from "@/lib/suggestions/suggestion-inbox-store";
 import { requestUiSurfaceAttention } from "@/lib/ui-surfaces";
 import { cn } from "@/lib/utils";
 import {
@@ -689,6 +690,10 @@ export function DemoRecommendationsStep({
     control and step 2's own Next go quiet on the same beat.
   */
   const hasUndecidedRecommendations = recommendations.some((row) => row.status === "open");
+  /*
+    Same Outdated label as the Agents panel and the hover card.
+  */
+  const outdatedIds = useSuggestionInboxStore((state) => state.outdatedIds);
   const demoAvatars = personaAvatars;
   return (
     <>
@@ -699,7 +704,10 @@ export function DemoRecommendationsStep({
       ) : (
         <div className="flex flex-col gap-1.5" data-testid="demo-recommendation-list">
           {recommendations.map((row) => {
-            const outcome = getRecommendationOutcome(row);
+            const outcome = getRecommendationOutcome({
+              ...row,
+              isOutdated: outdatedIds.includes(row.findingId),
+            });
             return (
               <div
                 key={row.findingId}

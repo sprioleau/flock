@@ -28,6 +28,7 @@ import { useUiSurfaceAttentionRequest, useUiSurfaceOpenRequest } from "@/lib/ui-
 import { type AgentAvatarValue, usePersonaAvatars } from "../personas/AgentAvatar";
 import { PersonaCheckNowButton } from "../personas/PersonaCheckNowButton";
 import { PersonaPickerDialog, type PersonaPickerMode } from "../personas/PersonaPickerDialog";
+import { selectEarlierFindingRows } from "../personas/recommendation-outcome";
 import { extractPersonaSlugFromPresenceUserId } from "../presence/persona-cursor-helpers";
 import { AgentFilterRow, type AgentFilterOption } from "./AgentFilterRow";
 import { AgentsRosterTab } from "./AgentsRosterTab";
@@ -61,6 +62,7 @@ export function AgentsPanel() {
   const roster = useOptionalPresenceRoster();
   const items = useSuggestionInboxStore((state) => state.items);
   const waitingSlugs = useSuggestionInboxStore((state) => state.waitingSlugs);
+  const outdatedIds = useSuggestionInboxStore((state) => state.outdatedIds);
 
   const [picker, setPicker] = useState<{
     isOpen: boolean;
@@ -151,9 +153,13 @@ export function AgentsPanel() {
   const matchesFilter = (slug: string): boolean => filterSlug === null || slug === filterSlug;
   const visibleItems = items.filter((item) => matchesFilter(item.personaSlug));
   const waitingCount = waitingSlugs.filter(matchesFilter).length;
-  const earlierRows = findingRows?.filter(
-    (row) => row.status !== "open" && matchesFilter(row.personaSlug),
-  );
+  const outdatedIdSet = new Set(outdatedIds);
+  const earlierRows =
+    findingRows === undefined
+      ? undefined
+      : selectEarlierFindingRows({ rows: findingRows, outdatedIds: outdatedIdSet }).filter((row) =>
+          matchesFilter(row.personaSlug),
+        );
   const visibleFailures = [...runFailures.values()].filter((failure) =>
     matchesFilter(failure.personaSlug),
   );
@@ -219,7 +225,11 @@ export function AgentsPanel() {
                     Paused
                   </button>
                 )}
-                <PersonaCheckNowButton documentId={documentId} personaSlugs={checkNowSlugs} />
+                <PersonaCheckNowButton
+                  documentId={documentId}
+                  personaSlugs={checkNowSlugs}
+                  personaNames={checkNowSlugs.map((slug) => personaNames.get(slug) ?? slug)}
+                />
               </>
             }
           >
@@ -270,10 +280,12 @@ export function AgentsPanel() {
                 items={visibleItems}
                 waitingCount={waitingCount}
                 earlierRows={earlierRows}
+                outdatedIds={outdatedIdSet}
                 failures={visibleFailures}
                 personaNames={personaNames}
                 avatars={avatars}
                 checkNowSlugs={checkNowSlugs}
+                checkNowNames={checkNowSlugs.map((slug) => personaNames.get(slug) ?? slug)}
               />
             ) : (
               <AgentsRosterTab

@@ -64,6 +64,7 @@ vi.mock("@/lib/presence", () => ({
 import { useAgentsPanelStore } from "../agents/agents-panel-store";
 import {
   DisplayNameRow,
+  buildHoverCardRecommendations,
   openAgentSuggestionsFromFacepile,
   splitFacepileMembers,
 } from "./PresenceFacepile";
@@ -311,5 +312,26 @@ describe("clicking an agent in the facepile", () => {
       tab: "suggestions",
       filterSlug: "builtin/tone-police",
     });
+  });
+});
+
+describe("the agent hover card's recent recommendations", () => {
+  const rows = [
+    { findingId: "f_date", personaSlug: "builtin/date", status: "open" as const, isActionable: true, title: "Conflicting sale end dates" },
+    { findingId: "f_tone", personaSlug: "builtin/tone", status: "open" as const, isActionable: true, title: "Calm the tone" },
+    { findingId: "f_old", personaSlug: "builtin/date", status: "applied" as const, isActionable: true, title: "Fix the year" },
+  ];
+
+  it("labels a finding another edit made moot Outdated, matching the Agents panel", () => {
+    const recent = buildHoverCardRecommendations({ rows, slug: "builtin/date", outdatedIds: ["f_date"] });
+    expect(recent.map(({ row, outcome }) => [row.title, outcome.label])).toEqual([
+      ["Conflicting sale end dates", "Outdated"],
+      ["Fix the year", "Applied"],
+    ]);
+  });
+
+  it("still says Pending for an open finding that is not outdated", () => {
+    const recent = buildHoverCardRecommendations({ rows, slug: "builtin/date", outdatedIds: [] });
+    expect(recent[0]!.outcome.label).toBe("Pending");
   });
 });

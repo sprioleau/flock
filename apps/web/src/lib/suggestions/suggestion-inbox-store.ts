@@ -97,6 +97,13 @@ interface SuggestionInboxState {
   */
   waitingSlugs: string[];
   /*
+    Open findings the controller found OUTDATED: a later edit changed the
+    blocks they are about, so their ops no longer apply. They are not
+    pending anywhere (no card, no pin, no count); the Agents panel lists
+    them under Earlier and the facepile hover card labels them Outdated.
+  */
+  outdatedIds: string[];
+  /*
     Arrivals whose hand-off has not finished. The badge shows
     items.length minus these, so it ticks up as each one lands.
   */
@@ -119,6 +126,7 @@ interface SuggestionInboxState {
     documentId: Id<"documents"> | null;
     items: InboxSuggestion[];
     waitingSlugs?: string[];
+    outdatedIds?: string[];
     actions: SuggestionInboxActions;
   }) => void;
   completeArrival: (suggestionId: string) => void;
@@ -274,19 +282,22 @@ export const useSuggestionInboxStore = create<SuggestionInboxState>()((set) => (
   documentId: null,
   items: [],
   waitingSlugs: [],
+  outdatedIds: [],
   arrivals: [],
   flights: [],
   depositCount: 0,
   openedAtMs: null,
   announcement: "",
   actions: NO_ACTIONS,
-  publish: ({ documentId, items, waitingSlugs = [], actions }) =>
+  publish: ({ documentId, items, waitingSlugs = [], outdatedIds = [], actions }) =>
     set((state) => {
       /*
         Kept as the same array while unchanged, for the same reason as items.
       */
       const nextWaitingSlugs =
         state.waitingSlugs.join("|") === waitingSlugs.join("|") ? state.waitingSlugs : waitingSlugs;
+      const nextOutdatedIds =
+        state.outdatedIds.join("|") === outdatedIds.join("|") ? state.outdatedIds : outdatedIds;
       if (
         state.documentId === documentId &&
         state.openedAtMs !== null &&
@@ -296,13 +307,16 @@ export const useSuggestionInboxStore = create<SuggestionInboxState>()((set) => (
           Keep the existing arrays so selectors stay referentially stable
           across ChatPanel's frequent re-renders; refresh only the actions.
         */
-        return state.actions === actions && state.waitingSlugs === nextWaitingSlugs
+        return state.actions === actions &&
+          state.waitingSlugs === nextWaitingSlugs &&
+          state.outdatedIds === nextOutdatedIds
           ? state
-          : { actions, waitingSlugs: nextWaitingSlugs };
+          : { actions, waitingSlugs: nextWaitingSlugs, outdatedIds: nextOutdatedIds };
       }
       return {
         ...reduceInboxPublish({ state, documentId, items, nowMs: Date.now() }),
         waitingSlugs: nextWaitingSlugs,
+        outdatedIds: nextOutdatedIds,
         actions,
       };
     }),
@@ -345,6 +359,7 @@ export const useSuggestionInboxStore = create<SuggestionInboxState>()((set) => (
       documentId: null,
       items: [],
       waitingSlugs: [],
+      outdatedIds: [],
       arrivals: [],
       flights: [],
       depositCount: 0,
@@ -488,6 +503,7 @@ export function usePublishSuggestionInbox(personaAdvisors: PersonaAdvisorsContro
   }));
   const itemsKey = JSON.stringify(items);
   const waitingKey = JSON.stringify(personaAdvisors.waitingFindingSlugs);
+  const outdatedKey = JSON.stringify(personaAdvisors.outdatedFindingIds);
 
   const actionsRef = useRef<SuggestionInboxActions>({
     apply: (suggestionId) => controllerRef.current.applySuggestion(suggestionId),
@@ -499,9 +515,10 @@ export function usePublishSuggestionInbox(personaAdvisors: PersonaAdvisorsContro
       documentId,
       items: JSON.parse(itemsKey) as InboxSuggestion[],
       waitingSlugs: JSON.parse(waitingKey) as string[],
+      outdatedIds: JSON.parse(outdatedKey) as string[],
       actions: actionsRef.current,
     });
-  }, [documentId, itemsKey, waitingKey]);
+  }, [documentId, itemsKey, waitingKey, outdatedKey]);
 
   useEffect(
     () => () => {

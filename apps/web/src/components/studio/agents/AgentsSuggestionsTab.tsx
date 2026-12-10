@@ -18,9 +18,13 @@ import { RecommendationRow, type FindingHistoryRow } from "./RecommendationRow";
   The Suggestions tab: agents whose last check failed, then "To review"
   (the pending cards, the same card the canvas pins show, with Apply as the
   primary action), then a count of suggestions the list's cap is holding
-  back, then a collapsed "Earlier" list of what was applied or dismissed.
+  back, then a collapsed "Earlier" list of what was applied, dismissed or
+  went outdated (a later edit changed its blocks, so its fix no longer
+  applies).
   Every list here is already narrowed to the panel's agent filter.
 */
+const EMPTY_IDS: ReadonlySet<string> = new Set();
+
 export function AgentsSuggestionsTab({
   documentId,
   filterSlug,
@@ -28,10 +32,12 @@ export function AgentsSuggestionsTab({
   items,
   waitingCount,
   earlierRows,
+  outdatedIds = EMPTY_IDS,
   failures,
   personaNames,
   avatars,
   checkNowSlugs,
+  checkNowNames,
 }: {
   documentId: Id<"documents"> | null;
   filterSlug: string | null;
@@ -45,10 +51,15 @@ export function AgentsSuggestionsTab({
     Applied and dismissed findings, newest first. Undefined while loading.
   */
   earlierRows: readonly FindingHistoryRow[] | undefined;
+  /*
+    Open findings the controller found outdated; their Earlier rows say so.
+  */
+  outdatedIds?: ReadonlySet<string>;
   failures: readonly PersonaRunFailureRow[];
   personaNames: ReadonlyMap<string, string>;
   avatars: ReadonlyMap<string, AgentAvatarValue>;
   checkNowSlugs: readonly string[];
+  checkNowNames?: readonly string[];
 }) {
   const [isEarlierOpen, setIsEarlierOpen] = useState(false);
   const isAgentShown = filterSlug === null;
@@ -84,7 +95,13 @@ export function AgentsSuggestionsTab({
               ? "Your agents leave suggestions here as they read your edits."
               : `${filterName} has nothing for you right now.`
           }
-          action={<PersonaCheckNowButton documentId={documentId} personaSlugs={checkNowSlugs} />}
+          action={
+            <PersonaCheckNowButton
+              documentId={documentId}
+              personaSlugs={checkNowSlugs}
+              {...(checkNowNames !== undefined ? { personaNames: checkNowNames } : {})}
+            />
+          }
           className="py-8"
         />
       ) : (
@@ -149,6 +166,7 @@ export function AgentsSuggestionsTab({
                 <RecommendationRow
                   key={row.findingId}
                   row={row}
+                  isOutdated={outdatedIds.has(row.findingId)}
                   avatar={avatars.get(row.personaSlug)}
                   isAgentShown={isAgentShown}
                 />
