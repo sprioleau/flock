@@ -21,6 +21,12 @@ Routers tidy wiring instead of gathering lists. Inputs are unchanged; one old ro
 - Saved flows open with their Routers moved onto rows in their saved order; a wire that took the old list now takes one wire per row where its input accepts several, else the first row.
 - `edit_flow`: new `pasteNodes` action adds copies of nodes (with fresh ids) and the wires between them in one change, the same thing the canvas does on paste and duplicate.
 
+## 1.10.4 (2026-12-10)
+
+Tool calls reach PostHog. Every 1.10 call still works.
+
+- `$mcp_tool_call` events are flushed once a streamed response has finished, not when the handler first returns. Before, a tool call's event was captured after the flush and stranded on the serverless instance, so only tool listings arrived.
+
 ## 1.10.3 (2026-12-10)
 
 PostHog MCP analytics. Every 1.10 call still works.
