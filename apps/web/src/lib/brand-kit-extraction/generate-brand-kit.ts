@@ -37,6 +37,8 @@ import { z } from "zod";
 import { createTraceId, logRecord } from "@/lib/observability/log";
 import { modelTelemetryFor } from "@/lib/observability/model-telemetry";
 import {
+  BRAND_LOGO_VARIANT_KINDS,
+  BRAND_LOGO_VARIANT_SOURCES,
   BRAND_VOICE_DESCRIPTOR_OPTIONS,
   MAX_VOICE_DESCRIPTORS,
   MAX_BRAND_SOURCE_SCREENSHOT_BYTES,
@@ -60,10 +62,10 @@ import {
   type ButtonShape,
   type SemanticVariation,
 } from "./expand-variations";
-import { extractSiteIdentity } from "./extract-site-identity";
+import { extractSiteIdentity, MAX_LOGO_VARIANTS } from "./extract-site-identity";
 import type { BrandSignals } from "./harvest";
 import { normalizeWebsiteUrl } from "./url-guard";
-import { pickFirstRenderableImageUrl } from "./verify-image-url";
+import { keepRenderableLogoVariants, pickFirstRenderableImageUrl } from "./verify-image-url";
 import {
   assembleEmailDesignMarkdown,
   type EmailDesignSections,
@@ -484,6 +486,17 @@ export const brandKitSchema = z.object({
   name: z.string().min(1),
   fonts: z.object({ heading: z.string().min(1), body: z.string().min(1) }),
   logoUrl: z.string().optional(),
+  logoVariants: z
+    .array(
+      z.object({
+        url: z.string().min(1),
+        kind: z.enum(BRAND_LOGO_VARIANT_KINDS),
+        background: z.enum(["light", "dark"]).optional(),
+        source: z.enum(BRAND_LOGO_VARIANT_SOURCES).optional(),
+      }),
+    )
+    .max(MAX_LOGO_VARIANTS)
+    .optional(),
   faviconUrl: z.string().optional(),
   socialImageUrl: z.string().optional(),
   socialLinks: z
@@ -946,10 +959,16 @@ export async function generateBrandKit({
   const modelLogoUrl = harvestedCandidateUrls.has(modelOutput.logoUrl)
     ? modelOutput.logoUrl
     : null;
-  const [logoUrl, faviconUrl, socialImageUrl] = await Promise.all([
-    pickFirstRenderableImageUrl({
-      candidateUrls: [identity.logoUrl, modelLogoUrl],
-    }),
+  const logoUrlPromise = pickFirstRenderableImageUrl({
+    candidateUrls: [identity.logoUrl, modelLogoUrl],
+  });
+  const [logoUrl, logoVariants, faviconUrl, socialImageUrl] = await Promise.all([
+    logoUrlPromise,
+    /*
+      Every other logo variant on the site (inverse, mark, footer…) goes
+      through the same render check; the primary is the verified logoUrl.
+    */
+    keepRenderableLogoVariants({ logoUrl: logoUrlPromise, variants: identity.logoVariants }),
     pickFirstRenderableImageUrl({ candidateUrls: [identity.faviconUrl] }),
     pickFirstRenderableImageUrl({ candidateUrls: [identity.socialImageUrl] }),
   ]);
@@ -1048,6 +1067,10 @@ export async function generateBrandKit({
     name: identity.siteName ?? modelOutput.brandName,
     fonts,
     ...(logoUrl === null ? {} : { logoUrl }),
+    /*
+      Only worth storing when there is more than the primary alone.
+    */
+    ...(logoVariants.length > 1 ? { logoVariants } : {}),
     ...(faviconUrl === null ? {} : { faviconUrl }),
     ...(socialImageUrl === null ? {} : { socialImageUrl }),
     ...(identity.socialLinks.length > 0

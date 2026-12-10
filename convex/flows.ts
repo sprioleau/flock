@@ -6,6 +6,7 @@ import {
   FLOW_ACTIONS,
   isFlowActionName,
   normalizeLegacyFlowGraph,
+  normalizeLegacyFlowGraphForWrite,
   type FlowEdge,
   type FlowGraph,
   type FlowNode,
@@ -144,7 +145,7 @@ async function assertFlowOwner({
   return flow;
 }
 
-async function loadGraph({ ctx, flowId }: { ctx: QueryCtx; flowId: Id<"flows"> }): Promise<FlowGraph> {
+async function loadStoredGraph({ ctx, flowId }: { ctx: QueryCtx; flowId: Id<"flows"> }): Promise<FlowGraph> {
   const nodeRows = await ctx.db
     .query("flowNodes")
     .withIndex("by_flowId_nodeId", (q) => q.eq("flowId", flowId))
@@ -155,11 +156,15 @@ async function loadGraph({ ctx, flowId }: { ctx: QueryCtx; flowId: Id<"flows"> }
     .take(MAX_EDGES_PER_FLOW + 1);
   const nodes = [...nodeRows].sort((left, right) => left._creationTime - right._creationTime).map(toFlowNode);
   const edges = [...edgeRows].sort((left, right) => left._creationTime - right._creationTime).map(toFlowEdge);
-  /*
-    Flows saved before the Text and Prompt split open as the nodes they
-    behaved like; see normalizeLegacyFlowGraph.
-  */
-  return normalizeLegacyFlowGraph({ nodes, edges });
+  return { nodes, edges };
+}
+
+/*
+  Flows saved before the Text and Prompt split open as the nodes they
+  behaved like, and old Routers open on rows; see normalizeLegacyFlowGraph.
+*/
+async function loadGraph({ ctx, flowId }: { ctx: QueryCtx; flowId: Id<"flows"> }): Promise<FlowGraph> {
+  return normalizeLegacyFlowGraph(await loadStoredGraph({ ctx, flowId }));
 }
 
 async function findNodeRow({
@@ -327,7 +332,11 @@ export const dispatch = mutation({
     if (isFlowActionName(args.name) && FLOW_ACTIONS[args.name].isRun === true) {
       return { isOk: false as const, code: "refused", message: "Runs go through the run endpoint." };
     }
-    const graph = await loadGraph({ ctx, flowId: args.flowId });
+    /*
+      An old Router is stored on rows before the first change to its flow,
+      so the change's wire ids match what is stored.
+    */
+    const { graph, patch: migrationPatch } = normalizeLegacyFlowGraphForWrite(await loadStoredGraph({ ctx, flowId: args.flowId }));
     const result = dispatchFlowAction({ graph, name: args.name, input: args.input, caller: { kind: "human" } });
     if (!result.isOk) {
       return { isOk: false as const, code: result.code, message: result.message };
@@ -335,6 +344,7 @@ export const dispatch = mutation({
     if (result.graph.nodes.length > MAX_NODES_PER_FLOW || result.graph.edges.length > MAX_EDGES_PER_FLOW) {
       return { isOk: false as const, code: "refused", message: "This flow has reached its size limit." };
     }
+    await writePatch({ ctx, flowId: args.flowId, patch: migrationPatch });
     await writePatch({ ctx, flowId: args.flowId, patch: result.patch });
     await ctx.db.patch(args.flowId, { updatedAtMs: Date.now() });
     return { isOk: true as const };

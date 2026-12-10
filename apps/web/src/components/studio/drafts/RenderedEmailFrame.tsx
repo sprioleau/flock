@@ -5,6 +5,7 @@ import { Loader2Icon } from "lucide-react";
 import type { EmailDocument } from "@flock/email-sdk";
 import { requestEmailRender } from "../html-preview-client";
 import type { DarkModeBehavior } from "@/lib/email-dark-mode/clients";
+import { CANVAS_HEADROOM_BOTTOM_CSS, CANVAS_HEADROOM_TOP_CSS } from "@/lib/email-preview/canvas-headroom";
 import {
   applyDarkModeSimulation,
   disableAuthoredDarkStyles,
@@ -91,6 +92,12 @@ export function RenderedEmailFrame({
         ? enableAuthoredDarkStyles(state.html)
         : disableAuthoredDarkStyles(state.html);
 
+  /*
+    The colour the email's own page shows in this frame (recoloured too in
+    dark mode), painted into the room above and below it.
+  */
+  const [pageColor, setPageColor] = useState<string | undefined>(undefined);
+
   const measure = useCallback(() => {
     const document = iframeRef.current?.contentDocument;
     if (document?.documentElement) {
@@ -106,6 +113,11 @@ export function RenderedEmailFrame({
     if (darkModeBehavior !== null) {
       applyDarkModeSimulation(document, darkModeBehavior);
     }
+    const view = document.defaultView;
+    const bodyColor = view && document.body ? view.getComputedStyle(document.body).backgroundColor : "";
+    const rootColor = view ? view.getComputedStyle(document.documentElement).backgroundColor : "";
+    const isTransparent = (color: string) => color === "" || color === "rgba(0, 0, 0, 0)" || color === "transparent";
+    setPageColor(!isTransparent(bodyColor) ? bodyColor : !isTransparent(rootColor) ? rootColor : undefined);
     measure();
     /*
       Images land after the load event in some engines; re-measure as each
@@ -136,22 +148,36 @@ export function RenderedEmailFrame({
     );
   }
   return (
-    <iframe
-      /*
-        The key remounts the iframe when the behavior changes: recolouring is
-        one way, so switching clients must start from the original render.
-      */
-      key={darkModeBehavior ?? "light"}
-      ref={iframeRef}
-      title={title}
-      sandbox="allow-same-origin"
-      scrolling="no"
-      srcDoc={html}
-      onLoad={handleLoad}
-      className="pointer-events-none block border-0"
-      style={{ width: widthPx, height: heightPx }}
-      data-testid="rendered-email-frame"
-      data-dark-mode={darkModeBehavior ?? "off"}
-    />
+    /*
+      The editor leaves room above and below the email for block tags and
+      toolbars. The export has none, so the preview adds the same room here,
+      in the email's page colour, so switching views never shifts the email.
+    */
+    <div
+      style={{
+        paddingTop: CANVAS_HEADROOM_TOP_CSS,
+        paddingBottom: CANVAS_HEADROOM_BOTTOM_CSS,
+        backgroundColor: pageColor,
+      }}
+      data-testid="rendered-email-frame-room"
+    >
+      <iframe
+        /*
+          The key remounts the iframe when the behavior changes: recolouring is
+          one way, so switching clients must start from the original render.
+        */
+        key={darkModeBehavior ?? "light"}
+        ref={iframeRef}
+        title={title}
+        sandbox="allow-same-origin"
+        scrolling="no"
+        srcDoc={html}
+        onLoad={handleLoad}
+        className="pointer-events-none block border-0"
+        style={{ width: widthPx, height: heightPx }}
+        data-testid="rendered-email-frame"
+        data-dark-mode={darkModeBehavior ?? "off"}
+      />
+    </div>
   );
 }

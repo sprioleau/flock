@@ -68,42 +68,6 @@ describe("validateConnection", () => {
   });
 });
 
-describe("Router", () => {
-  it("takes the type of its first wire and then refuses other types", () => {
-    const empty: FlowGraph = {
-      nodes: [imageNode({ id: "photo", url: "u" }), textNode({ id: "copy" }), routerNode({ id: "r" })],
-      edges: [],
-    };
-    expect(
-      validateConnection({ graph: empty, connection: { source: "photo", sourceHandle: "image", target: "r", targetHandle: "items" } }),
-    ).toEqual({ isValid: true, portType: "image" });
-
-    const typed: FlowGraph = { ...empty, edges: [edge({ source: "photo", target: "r", type: "image", targetHandle: "items" })] };
-    expect(
-      validateConnection({ graph: typed, connection: { source: "copy", sourceHandle: "text", target: "r", targetHandle: "items" } }),
-    ).toMatchObject({ isValid: false, reason: "type_mismatch" });
-  });
-
-  it("never gathers a brand", () => {
-    const graph: FlowGraph = { nodes: [brandNode, routerNode({ id: "r" })], edges: [] };
-    expect(
-      validateConnection({ graph, connection: { source: "brand", sourceHandle: "brand", target: "r", targetHandle: "items" } }),
-    ).toMatchObject({ isValid: false, reason: "type_mismatch" });
-  });
-
-  it("joins its wires' items in its saved order", () => {
-    const router = routerNode({ id: "r", order: ["side-r"] });
-    const graph: FlowGraph = {
-      nodes: [imageNode({ id: "front", url: "front.png" }), imageNode({ id: "side", url: "side.png" }), router],
-      edges: [
-        edge({ source: "front", target: "r", type: "image", targetHandle: "items" }),
-        edge({ source: "side", target: "r", type: "image", targetHandle: "items" }),
-      ],
-    };
-    expect(getNodeOutputItems({ graph, node: router })?.map((item) => item.value)).toEqual(["side.png", "front.png"]);
-  });
-});
-
 describe("topologicalOrder", () => {
   it("puts every node after the nodes that feed it", () => {
     const graph: FlowGraph = {
@@ -182,7 +146,7 @@ describe("planRun", () => {
   it("runs what feeds a Router even though the Router itself never runs", () => {
     const routed: FlowGraph = {
       nodes: [promptNode({ id: "a", instruction: "One" }), promptNode({ id: "b", instruction: "Two" }), routerNode({ id: "r" })],
-      edges: [edge({ source: "a", target: "r", targetHandle: "items" }), edge({ source: "b", target: "r", targetHandle: "items" })],
+      edges: [edge({ source: "a", target: "r", targetHandle: "in-1" }), edge({ source: "b", target: "r", targetHandle: "in-2" })],
     };
     expect(planRun({ graph: routed, nodeId: "r" })).toEqual(["a", "b"]);
   });

@@ -3,16 +3,17 @@
 import { XIcon } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";
 import {
-  estimateItemCount,
+  estimateEdgeItemCount,
   findNode,
   findVariableNames,
   FLOW_NODE_SPECS,
   getIncomingEdges,
-  getNodeOutputItems,
+  getEdgeItems,
   getSwitchedOffPositions,
   getWireMode,
   isWireModeChangeable,
   MAX_VARIABLE_VALUES,
+  resolveEdgeOrigin,
   type FlowEdge,
   type FlowItem,
   type FlowNode,
@@ -122,7 +123,13 @@ function VariableRow({ name, values, onChange }: { name: string; values: string[
   );
 }
 
-function sourceLabel(node: FlowNode | undefined): string {
+/*
+  The kind of node a wire's items come from, looked up through any Router
+  on the way, since a Router only passes them along.
+*/
+function sourceLabel({ graph, edge }: { graph: ReturnType<typeof useFlowEditor>["graph"]; edge: FlowEdge }): string {
+  const origin = resolveEdgeOrigin({ graph, edge });
+  const node = origin === undefined ? undefined : findNode({ graph, nodeId: origin.source });
   return node === undefined ? "Input" : FLOW_NODE_SPECS[node.kind].label;
 }
 
@@ -131,9 +138,8 @@ function sourceLabel(node: FlowNode | undefined): string {
   run, or numbered when it hasn't yet.
 */
 function wireItemLabels({ graph, edge }: { graph: ReturnType<typeof useFlowEditor>["graph"]; edge: FlowEdge }): string[] {
-  const source = findNode({ graph, nodeId: edge.source });
-  const count = estimateItemCount({ graph, nodeId: edge.source });
-  const items: FlowItem[] = source === undefined ? [] : (getNodeOutputItems({ graph, node: source }) ?? []);
+  const count = estimateEdgeItemCount({ graph, edge });
+  const items: FlowItem[] = getEdgeItems({ graph, edge }) ?? [];
   return Array.from({ length: Math.max(count, items.length) }, (_unused, index) => {
     const item = items[index];
     if (item === undefined) {
@@ -155,7 +161,7 @@ export function WireListControls({ node, isCompact = false }: { node: FlowNode; 
   }
   const wires: FlowWireSettings = node.data.wires ?? {};
   const listEdges = getIncomingEdges({ graph, nodeId: node.id }).filter(
-    (edge) => edge.portType !== "brand" && estimateItemCount({ graph, nodeId: edge.source }) > 1,
+    (edge) => edge.portType !== "brand" && estimateEdgeItemCount({ graph, edge }) > 1,
   );
   if (listEdges.length === 0) {
     return null;
@@ -172,12 +178,12 @@ export function WireListControls({ node, isCompact = false }: { node: FlowNode; 
         const off = new Set(getSwitchedOffPositions({ node, edgeId: edge.id }));
         const onCount = labels.filter((_label, index) => !off.has(index)).length;
         const mode = getWireMode({ graph, node, edge });
-        const source = findNode({ graph, nodeId: edge.source });
+        const fromLabel = sourceLabel({ graph, edge });
         return (
-          <section key={edge.id} className="flex flex-col gap-1.5" aria-label={`Items from ${sourceLabel(source)}`}>
+          <section key={edge.id} className="flex flex-col gap-1.5" aria-label={`Items from ${fromLabel}`}>
             <div className="flex items-center gap-2 text-xs">
               <span className="font-medium" style={{ color: PORT_COLOR_VARIABLE[edge.portType] }}>
-                Use items from {sourceLabel(source)}
+                Use items from {fromLabel}
               </span>
               <Badge variant="outline" className="ml-auto tabular-nums">
                 {onCount} of {labels.length} on

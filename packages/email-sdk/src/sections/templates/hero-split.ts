@@ -98,6 +98,13 @@ export const heroSplitTemplate = defineSectionTemplate({
               headingNode({ level: 1, content: params.headline }),
               paragraphNode(params.body),
             ]),
+            /*
+              Side-by-side copy reads as one left-aligned column with its
+              left-aligned button. Without this a theme that centres
+              headings (the starter theme does) centred the headline over
+              a left-aligned paragraph and button.
+            */
+            textAlign: "left",
           },
           ...ctaLeaves,
         ],

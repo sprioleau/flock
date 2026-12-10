@@ -1,17 +1,17 @@
 "use client";
 
 import { api } from "@convex/_generated/api";
-import type { Node, NodeProps } from "@xyflow/react";
+import { useUpdateNodeInternals, type Node, type NodeProps } from "@xyflow/react";
 import { useQuery } from "convex/react";
-import { ArrowDownIcon, ArrowUpIcon, ArrowUpRightIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { ArrowUpRightIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
-  estimateItemCount,
-  findNode,
+  describeEdgeSource,
+  estimateEdgeItemCount,
   FLOW_NODE_SPECS,
   getNodeOutputItems,
-  getRouterInputEdges,
+  getRouterSlots,
   isRunnableNode,
   MAX_LIST_COUNT,
   MAX_VARIATIONS,
@@ -29,9 +29,10 @@ import { fileNameFromUrl } from "@/lib/flows/image-library";
 import { useFlowEditor } from "./flow-editor-context";
 import { ImageLibraryPicker } from "./ImageLibraryPicker";
 import { ImageItems, TextItems, VariableEditor, WireListControls } from "./FlowListParts";
-import { FlowNodeCard } from "./FlowNodeCard";
+import { FlowNodeCard, PORT_COLOR_VARIABLE } from "./FlowNodeCard";
 import { FlowTextField } from "./FlowTextField";
 import { toSecureImageUrl } from "@/lib/flows/image-url";
+import { FLOW_TOOLTIP_DELAY_MS } from "./flow-tooltip";
 
 /*
   React Flow node types for Flows. Each one reads its FlowNode from `data`
@@ -249,80 +250,78 @@ export function GeneratedImage({
 }
 
 /*
-  A Router lists its wires in the order it joins them, with how many items
-  each brings.
+  A Router is for tidying wires. Its rows are the card's ports: each wire
+  in on the left comes straight back out on the right of the same row, in
+  its own color, and the empty row at the bottom takes the next wire.
 */
-function RouterFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
+function RouterFlowNode({ id, data, selected }: NodeProps<FlowCanvasNode>) {
   const node = data.flowNode;
+  const { graph } = useFlowEditor();
+  const updateNodeInternals = useUpdateNodeInternals();
+  const slots = getRouterSlots({ graph, nodeId: node.id });
+  const handleKey = slots.map((slot) => `${slot.slot}:${slot.type ?? ""}`).join(",");
+  /*
+    React Flow measures handles once, so tell it when rows come and go or
+    a new row would not take a wire.
+  */
+  useEffect(() => {
+    updateNodeInternals(id);
+  }, [id, handleKey, updateNodeInternals]);
+  const isEmpty = slots.every((slot) => slot.type === null);
   return (
     <FlowNodeCard node={node} isSelected={selected} isRunnable={false}>
-      <RouterWires node={node} />
+      {isEmpty && (
+        <p className="rounded-md border border-dashed px-3 py-2 text-center text-xs text-muted-foreground">
+          Wire anything in. Each wire comes back out on its own row.
+        </p>
+      )}
     </FlowNodeCard>
   );
 }
 
-export function RouterWires({ node, isEditable = false }: { node: FlowNode; isEditable?: boolean }) {
-  const { graph, updateNodeData } = useFlowEditor();
-  const edges = getRouterInputEdges({ graph, nodeId: node.id });
-  if (edges.length === 0) {
+/*
+  The properties panel's view of a Router: each row with what it carries
+  and how many items.
+*/
+export function RouterRows({ node }: { node: FlowNode }) {
+  const { graph } = useFlowEditor();
+  const slots = getRouterSlots({ graph, nodeId: node.id }).filter((slot) => slot.type !== null);
+  if (slots.length === 0) {
     return (
       <p className="rounded-md border border-dashed px-3 py-3 text-center text-xs text-muted-foreground">
-        Wire text or images in. The first wire sets the type.
+        Wire anything in. Each wire comes back out on its own row, so you can gather wires here and send them on
+        tidily.
       </p>
     );
   }
-  const total = estimateItemCount({ graph, nodeId: node.id });
-
-  function move(index: number, offset: number) {
-    const order = edges.map((edge) => edge.id);
-    const [moved] = order.splice(index, 1);
-    order.splice(index + offset, 0, moved as string);
-    void updateNodeData({ nodeId: node.id, patch: { order } });
-  }
-
   return (
-    <div className="flex flex-col gap-1.5">
+    <section className="flex flex-col gap-1.5" aria-label="Rows">
+      <span className="text-xs text-muted-foreground">Rows</span>
       <ol className="flex flex-col divide-y rounded-md border text-xs">
-        {edges.map((edge, index) => {
-          const source = findNode({ graph, nodeId: edge.source });
-          const count = estimateItemCount({ graph, nodeId: edge.source });
+        {slots.map((slot, index) => {
+          const type = slot.type ?? "text";
+          const count = slot.inputEdge === undefined ? 0 : estimateEdgeItemCount({ graph, edge: slot.inputEdge });
+          const sendsTo = slot.outputEdges.length;
           return (
-            <li key={edge.id} className="flex items-center gap-2 px-2.5 py-1.5">
+            <li key={slot.slot} className="flex items-center gap-2 px-2.5 py-1.5" data-testid={`flow-router-row-${slot.slot}`}>
               <span className="w-4 shrink-0 font-mono text-muted-foreground">{index + 1}</span>
-              <span className="min-w-0 flex-1 truncate">{source === undefined ? "Input" : describeSource(source)}</span>
-              <span className="shrink-0 text-muted-foreground tabular-nums">
-                {count} item{count === 1 ? "" : "s"}
+              <span
+                className="size-2 shrink-0 rounded-full border-2"
+                style={{ borderColor: PORT_COLOR_VARIABLE[type] }}
+                aria-hidden="true"
+              />
+              <span className="min-w-0 flex-1 truncate">
+                {slot.inputEdge === undefined ? "Nothing wired in" : describeEdgeSource({ graph, edge: slot.inputEdge })}
               </span>
-              {isEditable && (
-                <span className="flex shrink-0 gap-0.5">
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label="Move up"
-                    disabled={index === 0}
-                    onClick={() => move(index, -1)}
-                  >
-                    <ArrowUpIcon />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label="Move down"
-                    disabled={index === edges.length - 1}
-                    onClick={() => move(index, 1)}
-                  >
-                    <ArrowDownIcon />
-                  </Button>
-                </span>
-              )}
+              <span className="shrink-0 text-muted-foreground tabular-nums">
+                {count} item{count === 1 ? "" : "s"} · {sendsTo === 0 ? "not sent on" : `to ${sendsTo}`}
+              </span>
             </li>
           );
         })}
       </ol>
-      <p className="text-xs text-muted-foreground">
-        Sends one list of {total} item{total === 1 ? "" : "s"}, top to bottom. No model, no credits.
-      </p>
-    </div>
+      <p className="text-xs text-muted-foreground">Each row passes through as it is. No model, no credits.</p>
+    </section>
   );
 }
 
@@ -410,7 +409,7 @@ export function ImageSourceEditor({ node }: { node: FlowNode }) {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={imageUrl} alt={title} className="max-h-60 w-full object-contain" draggable={false} />
           </button>
-          <IconButtonTooltip label="Remove image" className="absolute top-1.5 right-1.5">
+          <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label="Remove image" className="absolute top-1.5 right-1.5">
             <Button
               variant="secondary"
               size="icon-xs"

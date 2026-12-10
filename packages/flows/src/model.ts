@@ -20,8 +20,8 @@ export type FlowPortType = (typeof FLOW_PORT_TYPES)[number];
   Text holds copy you type and is free. Prompt writes copy with a model.
   Image brings a picture in and is free. Generate image makes one with a
   model. Resize and crop and Compose edit an image without a model, for
-  free. Router gathers several like-typed wires into one list. Output names
-  a finished result. Note and Group are for the reader: no ports, never run.
+  free. Router tidies wiring: whatever comes in on a row goes straight back
+  out on the same row. Output names a finished result. Note and Group are for the reader: no ports, never run.
 */
 export const FLOW_NODE_KINDS = [
   "text",
@@ -69,12 +69,28 @@ export type FlowNodeSpec = {
 };
 
 /*
-  Router and Output ports take the type of whatever is wired to them first;
-  the spec's "text" type is only a placeholder. See getNodePorts.
+  Output's one input takes the type of whatever is wired to it; the spec's
+  "text" type is only a placeholder. See getNodePorts.
 */
-export const ROUTER_PORT_ID = "items";
+export const OUTPUT_PORT_ID = "items";
 
-export const ADAPTIVE_PORT_KINDS: readonly FlowNodeKind[] = ["router", "output"];
+export const ADAPTIVE_PORT_KINDS: readonly FlowNodeKind[] = ["output"];
+
+/*
+  Router ports are made per row. Row n has the input "in-n" and, once
+  something is wired into it, the output "out-n". A row keeps its number
+  for life, so taking a wire out of an upper row never moves the wires
+  leaving the rows below it; the card simply closes the gap. The next free
+  row is always one past the highest row in use. See getRouterSlots.
+*/
+export const ROUTER_INPUT_PREFIX = "in-";
+export const ROUTER_OUTPUT_PREFIX = "out-";
+
+/*
+  The single port every Router had before rows: many wires in, one list
+  out. Only read when migrating old flows; see migrateLegacyRouters.
+*/
+export const LEGACY_ROUTER_PORT_ID = "items";
 
 /*
   Nodes that make something when Run reaches them. Only Prompt and
@@ -140,9 +156,14 @@ export const FLOW_NODE_SPECS: Record<FlowNodeKind, FlowNodeSpec> = {
     kind: "router",
     label: "Router",
     group: "helpers",
-    description: "Gathers several wires of one type into one list, in wire order. No model, no credits.",
-    inputs: [{ id: ROUTER_PORT_ID, type: "text", label: "In", isMulti: true }],
-    outputs: [{ id: ROUTER_PORT_ID, type: "text", label: "List", isMulti: true }],
+    description:
+      "Tidies wiring: each wire in comes straight back out on its own row, in the same order. No model, no credits.",
+    /*
+      Placeholders only: a Router's real rows come from its wires. See
+      getRouterSlots.
+    */
+    inputs: [{ id: `${ROUTER_INPUT_PREFIX}1`, type: "text", label: "Wire in", isMulti: false }],
+    outputs: [],
   },
   resize: {
     kind: "resize",
@@ -169,7 +190,7 @@ export const FLOW_NODE_SPECS: Record<FlowNodeKind, FlowNodeSpec> = {
     label: "Output",
     group: "finish",
     description: "Names a finished result so it's easy to find, copy or download.",
-    inputs: [{ id: ROUTER_PORT_ID, type: "text", label: "In", isMulti: false }],
+    inputs: [{ id: OUTPUT_PORT_ID, type: "text", label: "In", isMulti: false }],
     outputs: [],
   },
   note: {
@@ -203,8 +224,7 @@ export const MAX_ITEMS_PER_LIST = 64;
   How a receiving node treats a list arriving on one wire:
   - each: one run per item (the default for lists from Prompt, Text with
     variables and Generate image)
-  - together: every item in a single run (the default for a Router, whose
-    whole point is gathering)
+  - together: every item in a single run
   A single input such as Generate image's Prompt always runs once per item.
 */
 export const LIST_MODES = ["each", "together"] as const;
@@ -333,8 +353,9 @@ export const groupNodeDataSchema = z.object({
 
 export const routerNodeDataSchema = z.object({
   /*
-    Edge ids top to bottom. Wires missing from it follow in the order they
-    were made.
+    Old Routers kept their wires' order here (edge ids top to bottom). Rows
+    replaced it, so it is only read when migrating an old flow and new
+    Routers never write it.
   */
   order: z.array(z.string().max(100)).max(200).optional(),
 });

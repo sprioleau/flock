@@ -29,11 +29,12 @@ import {
   GeneratedImage,
   ImageSourceEditor,
   ListCountField,
-  RouterWires,
+  RouterRows,
   RunDebugPanel,
   VariationsField,
 } from "./FlowNodes";
 import { FlowTextField } from "./FlowTextField";
+import { FLOW_TOOLTIP_DELAY_MS } from "./flow-tooltip";
 
 /*
   The right-hand properties panel for the selected node. Room to read and
@@ -69,7 +70,7 @@ export function FlowPropertiesPanel({ node, onClose }: { node: FlowNode; onClose
             Run to here
           </Button>
         )}
-        <IconButtonTooltip label="Delete node" side="bottom">
+        <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label="Delete node" side="bottom">
           <Button
             variant="ghost"
             size="icon-sm"
@@ -83,7 +84,7 @@ export function FlowPropertiesPanel({ node, onClose }: { node: FlowNode; onClose
             <Trash2Icon />
           </Button>
         </IconButtonTooltip>
-        <IconButtonTooltip label="Close panel" side="bottom">
+        <IconButtonTooltip delay={FLOW_TOOLTIP_DELAY_MS} label="Close panel" side="bottom">
           <Button variant="ghost" size="icon-sm" aria-label="Close properties" onClick={onClose}>
             <XIcon />
           </Button>
@@ -104,7 +105,7 @@ export function FlowPropertiesPanel({ node, onClose }: { node: FlowNode; onClose
           </>
         )}
         {node.kind === "brand" && <BrandSummary />}
-        {node.kind === "router" && <RouterWires node={node} isEditable />}
+        {node.kind === "router" && <RouterRows node={node} />}
         {node.kind === "resize" && (
           <>
             <ResizeSettings node={node} />

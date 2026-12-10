@@ -21,17 +21,13 @@ describe("Resize and crop", () => {
   it("runs once per image on a list and costs nothing", () => {
     const graph: FlowGraph = {
       nodes: [
-        imageNode({ id: "a", url: "a.png" }),
-        imageNode({ id: "b", url: "b.png" }),
-        imageNode({ id: "c", url: "c.png" }),
+        generateNode({ id: "g", variations: 3, output: ["a.png", "b.png", "c.png"] }),
         routerNode({ id: "list" }),
         resizeNode({ id: "r" }),
       ],
       edges: [
-        edge({ source: "a", target: "list", type: "image", sourceHandle: "image", targetHandle: "items" }),
-        edge({ source: "b", target: "list", type: "image", sourceHandle: "image", targetHandle: "items" }),
-        edge({ source: "c", target: "list", type: "image", sourceHandle: "image", targetHandle: "items" }),
-        edge({ source: "list", target: "r", type: "image", sourceHandle: "items", targetHandle: "image" }),
+        edge({ source: "g", target: "list", type: "image", targetHandle: "in-1" }),
+        edge({ source: "list", target: "r", type: "image", sourceHandle: "out-1", targetHandle: "image" }),
       ],
     };
     const plan = resolveNodeRuns({ graph, nodeId: "r" });

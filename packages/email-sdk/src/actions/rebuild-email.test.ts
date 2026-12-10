@@ -111,3 +111,44 @@ describe("rebuildEmail", () => {
     expect(getSectionTemplate("hero")).toBeDefined();
   });
 });
+
+/*
+  Reported on the first live redesign: the header's "View in browser" link
+  became the new hero's body copy (a dead, unlinked line), and the split
+  hero centred its headline over a left-aligned paragraph and button.
+*/
+describe("redesign polish", () => {
+  it("never carries email chrome over as body copy", async () => {
+    const { deriveDraftContentClues, isUtilityCopy } = await import("./compose-draft");
+    expect(isUtilityCopy({ type: "paragraph" }, "View in browser")).toBe(true);
+    expect(isUtilityCopy({ type: "paragraph" }, "Unsubscribe")).toBe(true);
+    expect(
+      isUtilityCopy(
+        { type: "paragraph", content: [{ type: "text", text: "Read more", marks: [{ type: "link" }] }] },
+        "Read more",
+      ),
+    ).toBe(true);
+    expect(isUtilityCopy({ type: "paragraph" }, "Made from trees.")).toBe(false);
+    const clues = deriveDraftContentClues(createStarterDocument());
+    expect(clues.body ?? "").not.toMatch(/view in browser/i);
+    const { isBodyCopy } = await import("./compose-draft");
+    expect(isBodyCopy("INTRODUCING FLOCK")).toBe(false);
+    expect(isBodyCopy("Describe the email you want and Flock builds it.")).toBe(true);
+  });
+
+  it("left-aligns the split hero's and product card's copy", () => {
+    const paramsByTemplate: Record<string, Record<string, unknown>> = {
+      "hero-split": { headline: "Headline", body: "Body" },
+      product: { name: "Shoe", description: "Light", price: "$98" },
+    };
+    for (const [templateId, params] of Object.entries(paramsByTemplate)) {
+      const template = getSectionTemplate(templateId)!;
+      const built = template.build({
+        params: template.paramsSchema.parse(params),
+        random: createSeededRandom(5),
+      });
+      const text = built.children.find((block) => block.type === "text");
+      expect(text?.properties).toMatchObject({ textAlign: "left" });
+    }
+  });
+});
