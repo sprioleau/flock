@@ -14,7 +14,8 @@ import type { PersonaAdvisorsController } from "@/lib/personas/use-persona-advis
   "C: Pins plus inbox", 8 Dec 2026):
 
   - a pin on the canvas edge beside the block each suggestion is about, and
-  - one Suggestions inbox in the editor toolbar.
+  - the Agents side panel (components/studio/agents), opened from the
+    toolbar's Agents button, which also carries the pending count.
 
   Same bridge shape as suggestion-surface-store: this store decides nothing.
   It republishes what the controller already decided (staleness, dismissals,
@@ -54,6 +55,11 @@ export interface InboxSuggestion {
   */
   canApply: boolean;
   /*
+    Op-less advice may carry a runner-authored prompt: the card then offers
+    "Ask in chat", which hands it to the chat composer.
+  */
+  suggestedPrompt?: string;
+  /*
     Server-stamped creation time; decides arrival versus backlog.
   */
   createdAtMs: number;
@@ -86,6 +92,11 @@ interface SuggestionInboxState {
   documentId: Id<"documents"> | null;
   items: InboxSuggestion[];
   /*
+    One persona slug per open suggestion the controller's cap is holding
+    back. The Agents panel shows these as a count ("2 more waiting").
+  */
+  waitingSlugs: string[];
+  /*
     Arrivals whose hand-off has not finished. The badge shows
     items.length minus these, so it ticks up as each one lands.
   */
@@ -107,6 +118,7 @@ interface SuggestionInboxState {
   publish: (input: {
     documentId: Id<"documents"> | null;
     items: InboxSuggestion[];
+    waitingSlugs?: string[];
     actions: SuggestionInboxActions;
   }) => void;
   completeArrival: (suggestionId: string) => void;
@@ -251,6 +263,7 @@ function areInboxItemsEquivalent(a: InboxSuggestion[], b: InboxSuggestion[]): bo
       item.description === other.description &&
       item.personaColor === other.personaColor &&
       item.canApply === other.canApply &&
+      item.suggestedPrompt === other.suggestedPrompt &&
       item.createdAtMs === other.createdAtMs &&
       item.targetBlockIds.join("|") === other.targetBlockIds.join("|")
     );
@@ -260,14 +273,20 @@ function areInboxItemsEquivalent(a: InboxSuggestion[], b: InboxSuggestion[]): bo
 export const useSuggestionInboxStore = create<SuggestionInboxState>()((set) => ({
   documentId: null,
   items: [],
+  waitingSlugs: [],
   arrivals: [],
   flights: [],
   depositCount: 0,
   openedAtMs: null,
   announcement: "",
   actions: NO_ACTIONS,
-  publish: ({ documentId, items, actions }) =>
+  publish: ({ documentId, items, waitingSlugs = [], actions }) =>
     set((state) => {
+      /*
+        Kept as the same array while unchanged, for the same reason as items.
+      */
+      const nextWaitingSlugs =
+        state.waitingSlugs.join("|") === waitingSlugs.join("|") ? state.waitingSlugs : waitingSlugs;
       if (
         state.documentId === documentId &&
         state.openedAtMs !== null &&
@@ -277,9 +296,15 @@ export const useSuggestionInboxStore = create<SuggestionInboxState>()((set) => (
           Keep the existing arrays so selectors stay referentially stable
           across ChatPanel's frequent re-renders; refresh only the actions.
         */
-        return state.actions === actions ? state : { actions };
+        return state.actions === actions && state.waitingSlugs === nextWaitingSlugs
+          ? state
+          : { actions, waitingSlugs: nextWaitingSlugs };
       }
-      return { ...reduceInboxPublish({ state, documentId, items, nowMs: Date.now() }), actions };
+      return {
+        ...reduceInboxPublish({ state, documentId, items, nowMs: Date.now() }),
+        waitingSlugs: nextWaitingSlugs,
+        actions,
+      };
     }),
   completeArrival: (suggestionId) =>
     set((state) =>
@@ -319,6 +344,7 @@ export const useSuggestionInboxStore = create<SuggestionInboxState>()((set) => (
     set({
       documentId: null,
       items: [],
+      waitingSlugs: [],
       arrivals: [],
       flights: [],
       depositCount: 0,
@@ -452,12 +478,16 @@ export function usePublishSuggestionInbox(personaAdvisors: PersonaAdvisorsContro
     description: suggestion.description,
     targetBlockIds: [...suggestion.targetBlockIds],
     canApply: suggestion.ops.length > 0,
+    ...(suggestion.suggestedPrompt !== undefined
+      ? { suggestedPrompt: suggestion.suggestedPrompt }
+      : {}),
     /*
       Unknown means backlog: never animate what cannot be dated.
     */
     createdAtMs: createdAtMsById.get(suggestion.id) ?? 0,
   }));
   const itemsKey = JSON.stringify(items);
+  const waitingKey = JSON.stringify(personaAdvisors.waitingFindingSlugs);
 
   const actionsRef = useRef<SuggestionInboxActions>({
     apply: (suggestionId) => controllerRef.current.applySuggestion(suggestionId),
@@ -468,9 +498,10 @@ export function usePublishSuggestionInbox(personaAdvisors: PersonaAdvisorsContro
     useSuggestionInboxStore.getState().publish({
       documentId,
       items: JSON.parse(itemsKey) as InboxSuggestion[],
+      waitingSlugs: JSON.parse(waitingKey) as string[],
       actions: actionsRef.current,
     });
-  }, [documentId, itemsKey]);
+  }, [documentId, itemsKey, waitingKey]);
 
   useEffect(
     () => () => {

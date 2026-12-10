@@ -20,7 +20,8 @@ import {
 } from "./support/agent-cursor-sampler";
 
 /*
-  Agent suggestions as pins on the canvas edge plus one toolbar inbox.
+  Agent suggestions as pins on the canvas edge plus the Agents side panel,
+  opened from the toolbar's Agents button (which carries the count).
 
   Findings are staged straight into Convex with the same mutation the persona
   runner uses (personaFindings.recordFindings), so no model is called and the
@@ -90,7 +91,7 @@ async function openStudioWithTwoSuggestions(page: Page): Promise<string> {
   const documentId = await openDemoDocument(page);
   await leaveDemoNarration(page);
   await expect(getCanvasRoot(page, documentId)).toBeVisible();
-  await expect(getInboxButton(page)).toHaveAccessibleName("Suggestions inbox, empty");
+  await expect(getInboxButton(page)).toHaveAccessibleName("Agents, nothing pending");
   await stageFinding({
     documentId,
     agent: TONE_AGENT,
@@ -108,11 +109,19 @@ async function openStudioWithTwoSuggestions(page: Page): Promise<string> {
   return documentId;
 }
 
+/*
+  The toolbar's Agents button: it carries the pending count, is where the
+  agents' cursors hand suggestions in and opens the Agents side panel.
+*/
 function getInboxButton(page: Page) {
-  return page.getByRole("button", { name: /^Suggestions inbox/ });
+  return page.getByRole("button", { name: /^Agents(?: \(paused\))?, / });
 }
 
-test.describe("suggestions inbox", () => {
+function getAgentsPanel(page: Page) {
+  return page.getByTestId("agents-panel");
+}
+
+test.describe("suggestions in the Agents panel", () => {
   test("pins each suggestion beside its block and counts it in the inbox", async ({ page }) => {
     const documentId = await openStudioWithTwoSuggestions(page);
 
@@ -124,7 +133,7 @@ test.describe("suggestions inbox", () => {
     /*
       The badge counts a suggestion once its hand-off lands.
     */
-    await expect(getInboxButton(page)).toHaveAccessibleName("Suggestions inbox, 2 pending");
+    await expect(getInboxButton(page)).toHaveAccessibleName("Agents, 2 pending");
 
     /*
       Never covering content: the pin sits in the gutter left of the email.
@@ -145,11 +154,12 @@ test.describe("suggestions inbox", () => {
 
   test("Show me selects the suggestion's block", async ({ page }) => {
     const documentId = await openStudioWithTwoSuggestions(page);
-    await expect(getInboxButton(page)).toHaveAccessibleName("Suggestions inbox, 2 pending");
+    await expect(getInboxButton(page)).toHaveAccessibleName("Agents, 2 pending");
 
     await getInboxButton(page).click();
-    await page
-      .getByRole("region", { name: "QA Reviewer suggestions" })
+    await getAgentsPanel(page)
+      .getByTestId("suggestion-inbox-card")
+      .filter({ hasText: "QA Reviewer" })
       .getByRole("button", { name: "Show me" })
       .click();
 
@@ -157,23 +167,58 @@ test.describe("suggestions inbox", () => {
       "data-selected",
       "true",
     );
+    /*
+      The panel stays open beside the highlighted block.
+    */
+    await expect(getAgentsPanel(page)).toBeVisible();
+  });
+
+  test("Apply in the panel applies the change and keeps the panel open", async ({ page }) => {
+    await openStudioWithTwoSuggestions(page);
+    await expect(getInboxButton(page)).toHaveAccessibleName("Agents, 2 pending");
+
+    await getInboxButton(page).click();
+    await getAgentsPanel(page)
+      .getByTestId("suggestion-inbox-card")
+      .filter({ hasText: "Make the button say what you get" })
+      .getByRole("button", { name: "Apply" })
+      .click();
+
+    await expect
+      .poll(async () => (await readBlockProperties(page, { blockId: "btn_prim" }))?.label)
+      .toBe(APPLIED_LABEL);
+    await expect(getInboxButton(page)).toHaveAccessibleName("Agents, 1 pending");
+    await expect(getAgentsPanel(page)).toBeVisible();
+    await getAgentsPanel(page).getByTestId("agents-earlier-toggle").click();
+    await expect(
+      getAgentsPanel(page).getByTestId("recommendation-row").filter({ hasText: "Applied" }),
+    ).toHaveCount(1);
+  });
+
+  test("a pin's See all opens the panel with every suggestion", async ({ page }) => {
+    await openStudioWithTwoSuggestions(page);
+    await expect(getInboxButton(page)).toHaveAccessibleName("Agents, 2 pending");
+
+    await page.getByRole("button", { name: /^Suggestion from Tone Police/ }).click();
+    await page.getByTestId("suggestion-pin-see-all").click();
+    await expect(getAgentsPanel(page).getByTestId("suggestion-inbox-card")).toHaveCount(2);
   });
 
   test("Dismiss removes the suggestion from the inbox and the canvas", async ({ page }) => {
     await openStudioWithTwoSuggestions(page);
-    await expect(getInboxButton(page)).toHaveAccessibleName("Suggestions inbox, 2 pending");
+    await expect(getInboxButton(page)).toHaveAccessibleName("Agents, 2 pending");
 
     await getInboxButton(page).click();
     await page.getByRole("button", { name: "Dismiss QA Reviewer suggestion" }).click();
 
-    await expect(getInboxButton(page)).toHaveAccessibleName("Suggestions inbox, 1 pending");
+    await expect(getInboxButton(page)).toHaveAccessibleName("Agents, 1 pending");
     await expect(page.getByRole("button", { name: /^Suggestion from QA Reviewer/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^Suggestion from Tone Police/ })).toBeVisible();
   });
 
   test("Apply from a pin applies the change and clears it from both places", async ({ page }) => {
     await openStudioWithTwoSuggestions(page);
-    await expect(getInboxButton(page)).toHaveAccessibleName("Suggestions inbox, 2 pending");
+    await expect(getInboxButton(page)).toHaveAccessibleName("Agents, 2 pending");
 
     await page.getByRole("button", { name: /^Suggestion from Tone Police/ }).click();
     await page.getByRole("button", { name: "Apply" }).click();
@@ -181,12 +226,13 @@ test.describe("suggestions inbox", () => {
     await expect
       .poll(async () => (await readBlockProperties(page, { blockId: "btn_prim" }))?.label)
       .toBe(APPLIED_LABEL);
-    await expect(getInboxButton(page)).toHaveAccessibleName("Suggestions inbox, 1 pending");
+    await expect(getInboxButton(page)).toHaveAccessibleName("Agents, 1 pending");
     await expect(page.getByRole("button", { name: /^Suggestion from Tone Police/ })).toHaveCount(0);
 
     await getInboxButton(page).click();
+    await expect(getAgentsPanel(page)).toBeVisible();
     await expect(
-      page.getByTestId("suggestion-inbox-popover").getByText("Make the button say what you get"),
+      getAgentsPanel(page).getByText("Make the button say what you get"),
     ).toHaveCount(0);
   });
 });
@@ -217,7 +263,7 @@ async function openStudioWithOnlineAgents(page: Page): Promise<string> {
   const documentId = await openDemoDocument(page);
   await leaveDemoNarration(page);
   await expect(getCanvasRoot(page, documentId)).toBeVisible();
-  await expect(getInboxButton(page)).toHaveAccessibleName("Suggestions inbox, empty");
+  await expect(getInboxButton(page)).toHaveAccessibleName("Agents, nothing pending");
   await bringAgentOnline({ documentId, agent: TONE_AGENT });
   await bringAgentOnline({ documentId, agent: QA_AGENT });
   return documentId;
@@ -274,7 +320,7 @@ test.describe("suggestion hand-off", () => {
       title: "Make the button say what you get",
       ops: [],
     });
-    const samples = await sampleHandoff(page, "Suggestions inbox, 1 pending");
+    const samples = await sampleHandoff(page, "Agents, 1 pending");
 
     /*
       The agent was on the canvas before it handed anything in.
@@ -291,7 +337,7 @@ test.describe("suggestion hand-off", () => {
         (tip) => sample.inbox !== null && isTipOnInbox({ tip, inbox: sample.inbox }),
       ),
     );
-    expect(samples[firstOnInbox]!.inboxLabel).toBe("Suggestions inbox, empty");
+    expect(samples[firstOnInbox]!.inboxLabel).toBe("Agents, nothing pending");
 
     /*
       Back at its work spot, well clear of the inbox.
@@ -342,7 +388,7 @@ test.describe("suggestion hand-off", () => {
       title: "Soften the second button",
       ops: [],
     });
-    const samples = await sampleHandoff(page, "Suggestions inbox, 3 pending");
+    const samples = await sampleHandoff(page, "Agents, 3 pending");
 
     expect(getMaxPointersPerAgent(samples)).toBe(1);
     expect(hasReachedInbox(samples, TONE_AGENT.color)).toBe(true);
@@ -361,7 +407,7 @@ test.describe("suggestion hand-off", () => {
       title: "Make the button say what you get",
       ops: [],
     });
-    const samples = await sampleHandoff(page, "Suggestions inbox, 1 pending");
+    const samples = await sampleHandoff(page, "Agents, 1 pending");
 
     expect(getTips(samples, TONE_AGENT.color).length).toBeGreaterThan(0);
     expect(getMaxPointersPerAgent(samples)).toBe(1);
@@ -385,7 +431,7 @@ test.describe("suggestion hand-off", () => {
       title: "Make the button say what you get",
       ops: [],
     });
-    const samples = await sampleHandoff(page, "Suggestions inbox, 1 pending");
+    const samples = await sampleHandoff(page, "Agents, 1 pending");
 
     /*
       The agent is presenting its finding, just out of sight.

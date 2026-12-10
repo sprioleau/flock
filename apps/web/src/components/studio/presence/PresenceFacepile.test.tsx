@@ -61,7 +61,12 @@ vi.mock("@/lib/presence", () => ({
   useOptionalPresenceRoster: () => null,
 }));
 
-import { DisplayNameRow, splitFacepileMembers } from "./PresenceFacepile";
+import { useAgentsPanelStore } from "../agents/agents-panel-store";
+import {
+  DisplayNameRow,
+  openAgentSuggestionsFromFacepile,
+  splitFacepileMembers,
+} from "./PresenceFacepile";
 
 interface ElementWithProps extends ReactElement {
   props: Record<string, unknown>;
@@ -290,5 +295,21 @@ describe("splitFacepileMembers", () => {
   it("always keeps you visible, even at the tightest cap", () => {
     expect(splitFacepileMembers({ members, maxVisibleAvatars: 1 }).visibleMembers).toEqual(["you"]);
     expect(splitFacepileMembers({ members, maxVisibleAvatars: 0 }).hiddenMembers).toHaveLength(4);
+  });
+});
+
+/*
+  An agent's avatar no longer opens a dialog of its own: it opens the Agents
+  side panel on Suggestions, filtered to that agent.
+*/
+describe("clicking an agent in the facepile", () => {
+  it("opens the Agents panel on Suggestions filtered to that agent", () => {
+    useAgentsPanelStore.setState({ isOpen: false, tab: "agents", filterSlug: null });
+    openAgentSuggestionsFromFacepile("builtin/tone-police");
+    expect(useAgentsPanelStore.getState()).toMatchObject({
+      isOpen: true,
+      tab: "suggestions",
+      filterSlug: "builtin/tone-police",
+    });
   });
 });

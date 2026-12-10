@@ -46,9 +46,9 @@ import { cn } from "@/lib/utils";
 import { PERSONA_COLOR_PALETTE } from "@/lib/personas/persona-colors";
 
 /*
-  Multi-agent canvas — the persona picker: a dialog (opened from the
-  settings FAB's "Agents" entry) listing every registry persona with an
-  enable toggle. Enablement is browser-session-scoped localStorage
+  Multi-agent canvas — the agent settings dialog (opened from the Agents
+  side panel's roster: a row opens that agent, "Create agent" opens the
+  blank form) listing every registry persona with an enable toggle. Enablement is browser-session-scoped localStorage
   (enabled-personas.ts); enabled personas join the open document's facepile
   and review settled edits (use-persona-advisors.ts).
 
@@ -73,15 +73,32 @@ import { PERSONA_COLOR_PALETTE } from "@/lib/personas/persona-colors";
   them).
 */
 
+/*
+  What the dialog shows when it opens: an agent's definition (view), the
+  same agent's form (edit) or a blank form for a new agent (create).
+*/
+export type PersonaPickerMode = "view" | "edit" | "create";
+
 export interface PersonaPickerDialogProps {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
+  /*
+    The agent selected on open (the Agents panel row that was clicked);
+    null or unknown selects the first agent.
+  */
+  initialSlug?: string | null;
+  initialMode?: PersonaPickerMode;
 }
 
 export const PERSONA_DETAIL_SCROLL_REGION_CLASS_NAME =
   "min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6";
 
-export function PersonaPickerDialog({ isOpen, onOpenChange }: PersonaPickerDialogProps) {
+export function PersonaPickerDialog({
+  isOpen,
+  onOpenChange,
+  initialSlug = null,
+  initialMode = "view",
+}: PersonaPickerDialogProps) {
   /*
     Anonymous session id (localStorage). Read only while the dialog is open
     — opening is a user gesture, so this never runs during SSR/hydration
@@ -95,9 +112,25 @@ export function PersonaPickerDialog({ isOpen, onOpenChange }: PersonaPickerDialo
   );
   const seedBuiltInPersonas = useMutation(api.personas.seedBuiltInPersonas);
   const enabledSlugs = useEnabledPersonaSlugs();
-  const [isCreateFormOpen, setIsCreateFormOpen] = useState(false);
-  const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
-  const [editingPersonaSlug, setEditingPersonaSlug] = useState<string | null>(null);
+  const [isCreateFormOpen, setIsCreateFormOpen] = useState(initialMode === "create");
+  const [selectedSlug, setSelectedSlug] = useState<string | null>(initialSlug);
+  const [editingPersonaSlug, setEditingPersonaSlug] = useState<string | null>(
+    initialMode === "edit" ? initialSlug : null,
+  );
+  /*
+    Re-seeded from the entry point each time the dialog OPENS (render-time
+    adjustment on the isOpen edge), so a second row click lands on that row
+    rather than wherever the last visit left off.
+  */
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) {
+      setIsCreateFormOpen(initialMode === "create");
+      setSelectedSlug(initialSlug);
+      setEditingPersonaSlug(initialMode === "edit" ? initialSlug : null);
+    }
+  }
   const selectedPersona =
     personas?.find((persona) => persona.slug === selectedSlug) ?? personas?.[0] ?? null;
 
@@ -120,7 +153,7 @@ export function PersonaPickerDialog({ isOpen, onOpenChange }: PersonaPickerDialo
         data-testid="persona-picker"
       >
         <DialogHeader className="px-6 pt-6 pb-5">
-          <DialogTitle>Agents</DialogTitle>
+          <DialogTitle>Agent settings</DialogTitle>
           <DialogDescription>
             Advisory teammates that review your edits and leave suggestions. Enabled agents join
             the document&apos;s facepile while you work.
@@ -185,7 +218,9 @@ export function PersonaPickerDialog({ isOpen, onOpenChange }: PersonaPickerDialo
           </aside>
           <section className="flex min-h-0 min-w-0 flex-col overflow-hidden" data-testid="persona-detail">
             <div className="shrink-0 border-b px-4 pt-4 pb-4 sm:px-6" data-testid="persona-detail-summary">
-              <p className="text-xs font-medium text-muted-foreground">Agent settings</p>
+              <p className="text-xs font-medium text-muted-foreground">
+                {isCreateFormOpen ? "New agent" : "Selected agent"}
+              </p>
               <p className="mt-1 text-sm text-muted-foreground">
                 {isCreateFormOpen
                   ? "Create a teammate with a focused job and clear review guidelines."
@@ -263,7 +298,7 @@ export function PersonaPickerDialog({ isOpen, onOpenChange }: PersonaPickerDialo
   functional; presence just goes idle. Persisted per browser beside the
   enablement list.
 */
-function PersonasPausedToggle() {
+export function PersonasPausedToggle() {
   const arePersonasPaused = useArePersonasPaused();
   return (
     <div
@@ -1228,7 +1263,7 @@ function PersonaCreateForm({ sessionId, onClose }: PersonaCreateFormProps) {
 /*
   A small switch (no shadcn switch in this repo — a minimal, accessible one).
 */
-function PersonaToggle({
+export function PersonaToggle({
   slug,
   name,
   isEnabled,

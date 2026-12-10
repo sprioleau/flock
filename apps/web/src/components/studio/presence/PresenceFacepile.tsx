@@ -6,7 +6,7 @@ import { useQuery } from "convex/react";
 import { CheckIcon, PencilIcon, SparklesIcon } from "lucide-react";
 import { api } from "@convex/_generated/api";
 import { PersonaCheckNowButton } from "@/components/studio/personas/PersonaCheckNowButton";
-import { PersonaRecommendationsDialog } from "@/components/studio/personas/PersonaRecommendationsDialog";
+import { openAgentsPanel } from "@/components/studio/agents/agents-panel-store";
 import { getRecommendationOutcome } from "@/components/studio/personas/recommendation-outcome";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,8 +41,8 @@ import { extractPersonaSlugFromPresenceUserId } from "./persona-cursor-helpers";
   Interactions: hovering a PERSONA avatar opens a hover card with its
   user-facing next-check line ("Checks again in about 30 seconds",
   "Checking now…", "Paused", "Waiting for changes") and its recent
-  recommendations; CLICKING it opens the recommendations-history modal
-  pre-filtered to that persona. Humans keep the name tooltip; clicking YOUR
+  recommendations; CLICKING it opens the Agents side panel on Suggestions,
+  filtered to that persona (the +N chip's agent rows do the same). Humans keep the name tooltip; clicking YOUR
   OWN avatar still opens the nickname editor.
 
   Renders nothing when no document/presence room is open.
@@ -57,11 +57,6 @@ export function PresenceFacepile({
   maxVisibleAvatars?: number;
 } = {}) {
   const roster = useOptionalPresenceRoster();
-  /*
-    The recommendations modal opened from a persona avatar (pre-filtered).
-  */
-  const [recommendationsSlug, setRecommendationsSlug] = useState<string | null>(null);
-  const [isRecommendationsOpen, setIsRecommendationsOpen] = useState(false);
   const personaSlugs = (roster ?? [])
     .filter((entry) => entry.isOnline && isPersonaEntry(entry))
     .map((entry) => extractPersonaSlugFromPresenceUserId(entry.userId))
@@ -78,10 +73,7 @@ export function PresenceFacepile({
     members: onlineMembers,
     maxVisibleAvatars,
   });
-  const openRecommendationsForSlug = (slug: string): void => {
-    setRecommendationsSlug(slug);
-    setIsRecommendationsOpen(true);
-  };
+  const openRecommendationsForSlug = openAgentSuggestionsFromFacepile;
   return (
     <TooltipProvider>
       {/*
@@ -113,16 +105,19 @@ export function PresenceFacepile({
           />
         )}
       </div>
-      <PersonaRecommendationsDialog
-        isOpen={isRecommendationsOpen}
-        onOpenChange={setIsRecommendationsOpen}
-        initialPersonaSlug={recommendationsSlug}
-      />
     </TooltipProvider>
   );
 }
 
 const DEFAULT_MAX_VISIBLE_AVATARS = 4;
+
+/*
+  A persona avatar (or its row under the +N chip) was clicked: the Agents
+  panel opens on Suggestions, filtered to that agent.
+*/
+export function openAgentSuggestionsFromFacepile(slug: string): void {
+  openAgentsPanel({ tab: "suggestions", slug });
+}
 
 /*
   Which members get a whole avatar and which collapse into the +N chip.
@@ -151,7 +146,7 @@ export function splitFacepileMembers<TMember>({
 /*
   The +N chip: same footprint as an avatar. Hover or click lists who it
   stands for; an advisory persona in that list still opens its
-  recommendations, as its avatar would.
+  suggestions in the Agents panel, as its avatar would.
 */
 function OverflowChip({
   hiddenMembers,
@@ -211,7 +206,7 @@ function OverflowChip({
                       <button
                         type="button"
                         className="flex w-full items-center gap-2 rounded-sm px-1.5 py-1 text-left text-xs hover:bg-accent"
-                        aria-label={`${getPresenceMemberLabel(entry)}, view recommendations`}
+                        aria-label={`${getPresenceMemberLabel(entry)}, see its suggestions`}
                         onClick={() => {
                           setIsOpen(false);
                           onOpenRecommendations(slug);
@@ -327,8 +322,8 @@ function MemberAvatar({ entry }: { entry: PresenceRosterEntry }) {
 
 /*
   An advisory persona: pentagon avatar; HOVER opens the status hover card
-  (next check + recent recommendations), CLICK opens the recommendations
-  modal pre-filtered to this persona.
+  (next check + recent recommendations), CLICK opens the Agents panel's
+  Suggestions filtered to this persona.
 */
 function PersonaAvatar({
   entry,
@@ -354,7 +349,7 @@ function PersonaAvatar({
           setIsHoverCardOpen(false);
           onOpenRecommendations(slug);
         }}
-        aria-label={`${getPresenceMemberLabel(entry)} — view recommendations`}
+        aria-label={`${getPresenceMemberLabel(entry)} — see its suggestions`}
         data-testid="presence-avatar"
         data-presence-user={entry.userId}
       >
@@ -491,7 +486,7 @@ function PersonaHoverCard({
           </ul>
         )}
       </div>
-      <p className="type-caption text-muted-foreground">Click the avatar for full history.</p>
+      <p className="type-caption text-muted-foreground">Click to see its suggestions</p>
     </div>
   );
 }

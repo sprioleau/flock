@@ -78,12 +78,9 @@ await page.waitForTimeout(500);
 /*
   Agent editor: open the picker the way a visitor does.
 */
-await page.getByTestId("agent-collaborators-button").click();
-await page.waitForTimeout(800);
-const manageItem = page.getByRole("menuitem", { name: /manage|agents|settings/i }).first();
-if (await manageItem.isVisible().catch(() => false)) {
-  await manageItem.click();
-}
+await page.getByTestId("suggestion-inbox-button").click();
+await page.getByTestId("agents-tab-agents").click();
+await page.getByTestId("agents-roster-tab").getByRole("button", { name: /settings$/ }).first().click();
 const picker = page.getByTestId("persona-picker");
 await picker.waitFor({ timeout: 10_000 });
 await page.waitForTimeout(1000);

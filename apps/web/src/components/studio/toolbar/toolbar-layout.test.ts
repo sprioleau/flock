@@ -32,11 +32,19 @@ describe("planToolbarLayout", () => {
     expect(planToolbarLayout(560).foldedItems).toEqual(["brand", "history", "presence"]);
   });
 
-  it("folds Agents and goes compact only at the narrowest width", () => {
+  it("goes compact only at the narrowest width, and never folds the Agents button", () => {
     const layout = planToolbarLayout(384);
     expect(layout.isCompact).toBe(true);
-    expect(layout.foldedItems).toEqual(["brand", "agents", "history", "presence"]);
+    expect(layout.foldedItems).toEqual(["brand", "history", "presence"]);
+    expect(layout.foldedItems).not.toContain("agents");
     expect(planToolbarLayout(560).isCompact).toBe(false);
+  });
+
+  it("drops the Agents word only when the toolbar turns compact", () => {
+    expect(planToolbarLayout(1112).isAgentsLabelShown).toBe(true);
+    expect(planToolbarLayout(560).isAgentsLabelShown).toBe(true);
+    expect(planToolbarLayout(384).isAgentsLabelShown).toBe(false);
+    expect(planToolbarLayout(null).isAgentsLabelShown).toBe(true);
   });
 
   it("shows fewer whole avatars as the toolbar narrows, never fewer than two", () => {

@@ -189,6 +189,11 @@ export interface PersonaCard {
 
 export interface PersonaAdvisorsController {
   cards: PersonaCard[];
+  /*
+    One persona slug per open finding the MAX_VISIBLE_FINDINGS cap kept out
+    of `cards` (shown as a count, never as cards).
+  */
+  waitingFindingSlugs: string[];
   applySuggestion: (suggestionId: string) => void;
   dismissSuggestion: (suggestionId: string) => void;
   revertApplied: (suggestionId: string) => void;
@@ -755,15 +760,21 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
     render): by the re-render after an apply, the card is in appliedCards.
   */
   const appliedFindingIds = new Set(appliedCards.map((card) => card.findingId));
-  const visibleOpenRows = (findingRows ?? [])
-    .filter(
-      (row) =>
-        revealedFindingIds.has(row.findingId) &&
-        !hiddenFindingIds.has(row.findingId) &&
-        !appliedFindingIds.has(row.findingId) &&
-        !dismissedPatternKeys.has(row.patternKey),
-    )
-    .slice(0, Math.max(0, MAX_VISIBLE_FINDINGS - appliedCards.length));
+  const eligibleOpenRows = (findingRows ?? []).filter(
+    (row) =>
+      revealedFindingIds.has(row.findingId) &&
+      !hiddenFindingIds.has(row.findingId) &&
+      !appliedFindingIds.has(row.findingId) &&
+      !dismissedPatternKeys.has(row.patternKey),
+  );
+  const visibleCount = Math.max(0, MAX_VISIBLE_FINDINGS - appliedCards.length);
+  const visibleOpenRows = eligibleOpenRows.slice(0, visibleCount);
+  /*
+    What the cap held back. The Agents panel counts these as "waiting" so a
+    long backlog never silently disappears; each one moves up as the ones
+    above it are applied or dismissed.
+  */
+  const waitingFindingSlugs = eligibleOpenRows.slice(visibleCount).map((row) => row.personaSlug);
 
   /*
     -------------------------------------------------------------------------
@@ -895,6 +906,7 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
         appliedState: null,
       })),
     ],
+    waitingFindingSlugs,
     applySuggestion,
     dismissSuggestion,
     revertApplied,

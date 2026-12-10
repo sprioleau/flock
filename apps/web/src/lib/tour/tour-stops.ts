@@ -19,8 +19,8 @@ import type { UiPanel } from "@flock/email-sdk";
     user INTO the surface.
 
   That is not a stylistic preference, it is what makes the tour work at all.
-  Four of the surfaces this tour is about (brand kit, library, the persona
-  picker, the recommendations dialog) are Base UI `Dialog`s, and @base-ui/react
+  Several of the surfaces this tour is about (brand kit, library, the agent
+  settings dialog) are Base UI `Dialog`s, and @base-ui/react
   defaults `modal` to `true` — "focus is trapped, document page scroll is
   locked, and pointer interactions on outside elements are disabled"
   (node_modules/@base-ui/react/dialog/root/DialogRoot.d.ts). A tour card lives
@@ -189,9 +189,12 @@ export const TOUR_STOPS: readonly TourStop[] = [
   {
     id: "agents",
     title: "Put a reviewer on the draft",
-    body: "Switch on an agent and it reads every edit you make, then leaves findings in the chat panel. They only ever advise — nothing changes until you apply it.",
-    anchorTestId: "agent-collaborators-button",
-    fallbackAnchorTestId: "toolbar-more-trigger",
+    body: "Switch on an agent and it reads every edit you make, then leaves suggestions in this panel. They only ever advise — nothing changes until you apply it.",
+    /*
+      The Agents button (it keeps the old inbox's test id). It never folds
+      into More, so there is no fallback anchor.
+    */
+    anchorTestId: "suggestion-inbox-button",
     side: "bottom",
     align: "end",
     surface: "agents",

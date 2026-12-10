@@ -16,22 +16,30 @@
     4. the people here fold into More
     5. Brand folds into More
     6. the toolbar turns compact: the previous and next draft arrows step
-       aside so the draft name keeps its room, and Agents folds into More
+       aside so the draft name keeps its room, and the Agents button drops
+       its word (the More menu then also lists Agents)
+
+  The Agents button itself NEVER folds: it carries the pending count and
+  it is where the agents' cursors fly to hand in a suggestion.
 
   Driven by the TOOLBAR's width (measured), not the viewport, because the
   chat panel and the right rail take a variable share of the window.
 */
 
-export type ToolbarOverflowItem = "brand" | "agents" | "presence" | "history";
+export type ToolbarOverflowItem = "brand" | "presence" | "history";
 
 export interface ToolbarLayout {
   isBrandSuffixShown: boolean;
   isBrandLabelShown: boolean;
+  /*
+    The Agents button's word beside its bot icon.
+  */
+  isAgentsLabelShown: boolean;
   isCompact: boolean;
   maxVisibleAvatars: number;
   /*
-    In More-menu order (Brand, Agents, History, people), whatever order they
-    folded in.
+    In More-menu order (Brand, History, people), whatever order they folded
+    in.
   */
   foldedItems: ToolbarOverflowItem[];
 }
@@ -46,10 +54,9 @@ const FOLD_BELOW_PX: Record<ToolbarOverflowItem, number> = {
   history: 720,
   presence: 680,
   brand: 600,
-  agents: COMPACT_BELOW_PX,
 };
 
-const MORE_MENU_ORDER: ToolbarOverflowItem[] = ["brand", "agents", "history", "presence"];
+const MORE_MENU_ORDER: ToolbarOverflowItem[] = ["brand", "history", "presence"];
 
 const BRAND_SUFFIX_MIN_PX = 880;
 const BRAND_LABEL_MIN_PX = 720;
@@ -75,6 +82,7 @@ export function planToolbarLayout(widthPx: number | null): ToolbarLayout {
   return {
     isBrandSuffixShown: width >= BRAND_SUFFIX_MIN_PX,
     isBrandLabelShown: width >= BRAND_LABEL_MIN_PX,
+    isAgentsLabelShown: width >= COMPACT_BELOW_PX,
     isCompact: width < COMPACT_BELOW_PX,
     maxVisibleAvatars: step?.maxVisibleAvatars ?? 2,
     foldedItems: MORE_MENU_ORDER.filter((item) => width < FOLD_BELOW_PX[item]),
