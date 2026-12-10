@@ -12,6 +12,12 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.10.3 (2026-12-10)
+
+PostHog MCP analytics. Every 1.10 call still works.
+
+- The server is instrumented with `@posthog/mcp` when a PostHog project token is configured: each tool call is sent to PostHog as `$mcp_tool_call` under the caller's Flock user id. PostHog also adds an optional `context` input to every tool so agents can say why they call it; tools ignore it.
+
 ## 1.10.2 (2026-12-10)
 
 Split layouts fill their row with the photo. Every 1.10 call still works.
