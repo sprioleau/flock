@@ -12,6 +12,13 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.12.0 (2026-12-10)
+
+Image blocks get more shapes, quarter turns and per-corner control. New optional inputs only; existing shapes render exactly as before.
+
+- `edit_email`, `get_edit_schema`: image `shape` adds `leaf`, `leaf-mirrored`, `tab`, `drop` and `soft`.
+- New optional image properties `shapeRotation` (0, 90, 180 or 270, clockwise; turns the mask, never the photo) and `shapeCorners` (`topLeft`, `topRight`, `bottomRight`, `bottomLeft`, each 0 to 100).
+
 ## 1.11.0 (2026-12-10)
 
 Routers tidy wiring instead of gathering lists. Inputs are unchanged; one old router call no longer works.
