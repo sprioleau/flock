@@ -201,6 +201,30 @@ const sourceImageValidator = v.object({
 });
 
 /*
+  One scraped logo variant (see the schema comment on `logoVariants`).
+*/
+const logoVariantValidator = v.object({
+  url: v.string(),
+  kind: v.union(
+    v.literal("primary"),
+    v.literal("inverse"),
+    v.literal("mark"),
+    v.literal("wordmark"),
+    v.literal("footer"),
+  ),
+  background: v.optional(v.union(v.literal("light"), v.literal("dark"))),
+  source: v.optional(
+    v.union(
+      v.literal("og-logo"),
+      v.literal("json-ld"),
+      v.literal("header"),
+      v.literal("footer"),
+      v.literal("icon"),
+    ),
+  ),
+});
+
+/*
   Save-args wire shape — mirrors the frontend scrape/save `BrandKit` shape.
 */
 export const brandKitValidator = v.object({
@@ -209,6 +233,7 @@ export const brandKitValidator = v.object({
   sourceImages: v.optional(v.array(sourceImageValidator)),
   fonts: v.object({ heading: v.string(), body: v.string() }),
   logoUrl: v.optional(v.string()),
+  logoVariants: v.optional(v.array(logoVariantValidator)),
   faviconUrl: v.optional(v.string()),
   socialImageUrl: v.optional(v.string()),
   socialLinks: v.optional(v.array(v.object({ platform: v.string(), url: v.string() }))),
@@ -244,6 +269,7 @@ export const activeBrandKitValidator = v.object({
   sourceImages: v.optional(v.array(sourceImageValidator)),
   fonts: v.object({ heading: v.string(), body: v.string() }),
   logoUrl: v.optional(v.string()),
+  logoVariants: v.optional(v.array(logoVariantValidator)),
   faviconUrl: v.optional(v.string()),
   socialImageUrl: v.optional(v.string()),
   socialLinks: v.optional(v.array(storedSocialLinkValidator)),
@@ -320,6 +346,7 @@ export function projectBrandKitRow(row: Doc<"brandKits">): ActiveBrandKitPayload
     ...(row.sourceImages !== undefined ? { sourceImages: row.sourceImages } : {}),
     fonts: row.fonts,
     ...(row.logoUrl !== undefined ? { logoUrl: row.logoUrl } : {}),
+    ...(row.logoVariants !== undefined ? { logoVariants: row.logoVariants } : {}),
     ...(row.faviconUrl !== undefined ? { faviconUrl: row.faviconUrl } : {}),
     ...(row.socialImageUrl !== undefined ? { socialImageUrl: row.socialImageUrl } : {}),
     ...(row.socialLinks !== undefined ? { socialLinks: row.socialLinks } : {}),
@@ -642,6 +669,10 @@ export const saveBrandKit = mutation({
       sourceUrl: args.brandKit.sourceUrl,
       sourceImages: args.brandKit.sourceImages,
       faviconUrl: args.brandKit.faviconUrl,
+      /*
+        Scan evidence, replaced wholesale; `undefined` removes the field.
+      */
+      logoVariants: args.brandKit.logoVariants,
       fonts: args.brandKit.fonts,
       variations: args.brandKit.variations,
       /*

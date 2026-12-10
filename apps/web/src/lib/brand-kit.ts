@@ -327,6 +327,61 @@ export interface BrandSourceImage {
 }
 
 /*
+  One logo variant the brand scan found on the site (header wordmark, white
+  footer version, square mark, site icon…). Kit METADATA, never a document
+  asset: like an unconfirmed `logoUrl`, a variant is a suggestion, so nothing
+  that writes a document may read it (owner decision 4).
+
+  - `kind`: "primary" is the kit's `logoUrl` as scraped; "inverse" is meant
+    for the opposite background to the primary; "mark" is a square symbol or
+    site icon; "footer" is a footer logo that is not inverse; "wordmark" is
+    any other full logo.
+  - `background`: the background the variant is meant to sit on, when the
+    page says so (fill colors, a dark band, "white" in the file name). Absent
+    when unknown.
+  - `source`: where on the page it was found.
+*/
+export const BRAND_LOGO_VARIANT_KINDS = ["primary", "inverse", "mark", "wordmark", "footer"] as const;
+export type BrandLogoVariantKind = (typeof BRAND_LOGO_VARIANT_KINDS)[number];
+export const BRAND_LOGO_VARIANT_SOURCES = ["og-logo", "json-ld", "header", "footer", "icon"] as const;
+export type BrandLogoVariantSource = (typeof BRAND_LOGO_VARIANT_SOURCES)[number];
+
+export interface BrandLogoVariant {
+  url: string;
+  kind: BrandLogoVariantKind;
+  background?: "light" | "dark";
+  source?: BrandLogoVariantSource;
+}
+
+const BRAND_LOGO_VARIANT_LABELS: Record<BrandLogoVariantKind, string> = {
+  primary: "Logo",
+  inverse: "Inverse logo",
+  mark: "Mark",
+  wordmark: "Wordmark",
+  footer: "Footer logo",
+};
+
+/*
+  A short human label for a logo variant ("Inverse logo", "Mark", …).
+*/
+export function getBrandLogoVariantLabel(variant: BrandLogoVariant): string {
+  return BRAND_LOGO_VARIANT_LABELS[variant.kind];
+}
+
+/*
+  The variants worth showing NEXT TO the kit's Logo card: everything but the
+  primary, which the Logo card already shows (and which, once confirmed, has
+  a different, durable URL).
+*/
+export function listExtraBrandLogoVariants(
+  kit: Pick<BrandKit, "logoUrl" | "logoVariants">,
+): BrandLogoVariant[] {
+  return (kit.logoVariants ?? []).filter(
+    (variant) => variant.kind !== "primary" && variant.url !== kit.logoUrl,
+  );
+}
+
+/*
   The browser-rendered source preview returned by generation. This is
   TRANSIENT by design: buildSaveBrandKitPayload deliberately excludes it, so
   a bounded screenshot can render immediately without putting a multi-megabyte
@@ -378,6 +433,11 @@ export interface BrandKit {
     — gate all document-writing reads through getConfirmedBrandAssetUrl.
   */
   logoUrl?: string;
+  /*
+    Every distinct logo variant the scan found, primary first (at most
+    MAX_LOGO_VARIANTS). Suggestions only — see BrandLogoVariant.
+  */
+  logoVariants?: BrandLogoVariant[];
   /*
     The site's explicit favicon, shown as identity evidence in the chat card.
   */
@@ -470,6 +530,7 @@ export type SaveBrandKitPayload = Pick<BrandKit, "name" | "fonts" | "variations"
       | "sourceUrl"
       | "sourceImages"
       | "logoUrl"
+      | "logoVariants"
       | "faviconUrl"
       | "socialImageUrl"
       | "socialLinks"
@@ -513,6 +574,7 @@ export function buildSaveBrandKitPayload(kit: BrandKit): SaveBrandKitPayload {
     ...(kit.sourceImages !== undefined ? { sourceImages: kit.sourceImages } : {}),
     fonts: kit.fonts,
     ...(kit.logoUrl !== undefined ? { logoUrl: kit.logoUrl } : {}),
+    ...(kit.logoVariants !== undefined ? { logoVariants: kit.logoVariants } : {}),
     ...(kit.faviconUrl !== undefined ? { faviconUrl: kit.faviconUrl } : {}),
     ...(kit.socialImageUrl !== undefined ? { socialImageUrl: kit.socialImageUrl } : {}),
     ...(kit.socialLinks !== undefined ? { socialLinks: kit.socialLinks } : {}),

@@ -40,11 +40,14 @@ import {
 import {
   BRAND_COLOR_CATEGORY_LABELS,
   buildSaveBrandKitPayload,
+  getBrandLogoVariantLabel,
+  listExtraBrandLogoVariants,
   sortBrandColorsForDisplay,
   type BrandColor,
   type BrandKit,
   type BrandKitAssetKind,
   type BrandKitFonts,
+  type BrandLogoVariant,
   type ThemeVariation,
 } from "@/lib/brand-kit";
 import { confirmBrandAsset } from "@/lib/brand-asset-confirm";
@@ -1470,6 +1473,10 @@ function BrandKitSummary({
               />
             )}
           </div>
+          <BrandLogoVariantsRow
+            variants={listExtraBrandLogoVariants(brandKit)}
+            onEnlarge={setEnlargedAsset}
+          />
         </div>
       )}
       {brandKit.colors !== undefined && brandKit.colors.length > 0 && (
@@ -1562,6 +1569,54 @@ function describeAssetSource({ url, isConfirmed }: { url: string; isConfirmed: b
   also [Confirm & save] / [Remove]. Clicking the square opens the card's
   lightbox. Unconfirmed suggestions never leave this UI (owner decision 4).
 */
+/*
+  The other logo variants the scan found (inverse, mark, footer…), as a small
+  row of thumbnails under the Logo card. Evidence only: they are not
+  confirmable and never enter a document — the Logo card above is the one
+  logo the kit uses. A variant made for dark backgrounds sits on a dark tile
+  so a white logo is visible.
+*/
+function BrandLogoVariantsRow({
+  variants,
+  onEnlarge,
+}: {
+  variants: BrandLogoVariant[];
+  onEnlarge: (asset: { url: string; label: string }) => void;
+}) {
+  if (variants.length === 0) {
+    return null;
+  }
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="brand-kit-logo-variants">
+      <span className="text-xs text-muted-foreground">Other logo versions from the site</span>
+      <ul className="flex flex-wrap gap-2">
+        {variants.map((variant) => {
+          const label = getBrandLogoVariantLabel(variant);
+          return (
+            <li key={variant.url} className="flex w-16 flex-col items-center gap-1">
+              <button
+                type="button"
+                onClick={() => onEnlarge({ url: variant.url, label })}
+                aria-label={`View ${label.toLowerCase()} larger`}
+                title={label}
+                className={`flex size-16 cursor-zoom-in items-center justify-center overflow-hidden rounded-md border p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  variant.background === "dark" ? "bg-neutral-900" : "bg-muted"
+                }`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={variant.url} alt="" className="size-full object-contain" />
+              </button>
+              <span className="w-full truncate text-center type-caption text-muted-foreground">
+                {label}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function BrandAssetCard({
   kind,
   label,
