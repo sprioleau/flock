@@ -33,6 +33,7 @@ import {
   RunDebugPanel,
   VariationsField,
 } from "./FlowNodes";
+import { GeneratedImageHistory } from "./FlowRunHistory";
 import { FlowTextField } from "./FlowTextField";
 import { FLOW_TOOLTIP_DELAY_MS } from "./flow-tooltip";
 
@@ -102,6 +103,7 @@ export function FlowPropertiesPanel({ node, onClose }: { node: FlowNode; onClose
             <VariationsField node={node} />
             <WireListControls node={node} />
             <GeneratedImage node={node} isLarge />
+            <GeneratedImageHistory node={node} />
           </>
         )}
         {node.kind === "brand" && <BrandSummary />}

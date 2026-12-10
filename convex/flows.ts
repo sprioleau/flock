@@ -15,6 +15,7 @@ import {
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { resolveOwnerId, resolveOwnerIdOrNull } from "./authIdentity";
+import { toRunImageHistory } from "./model/flowRunHistory";
 
 /*
   Flows persistence. This file stores graphs; it does not decide anything
@@ -455,6 +456,60 @@ export const getLatestRun = query({
       createdAtMs: row.createdAtMs,
       ...(row.errorMessage === undefined ? {} : { errorMessage: row.errorMessage }),
     };
+  },
+});
+
+/*
+  A Generate image node's earlier pictures, newest first, for the history
+  row on the card and the History section of the properties panel. Owner
+  only (findOwnedFlow); a caller who doesn't own the flow gets an empty list,
+  the same answer as a node that never ran, so it cannot probe for flows.
+
+  Capped at the last MAX_HISTORY_RUNS run rows rather than paginated: the
+  card shows three thumbnails and the panel a grid, and sixty runs of up to
+  a few variations each is already more than anyone scrolls through. Failed
+  rows count toward the cap (the index can't filter on status) and are
+  dropped by toRunImageHistory.
+*/
+const MAX_HISTORY_RUNS = 60;
+
+export const listNodeRunImages = query({
+  args: {
+    flowId: v.id("flows"),
+    nodeId: v.string(),
+    /*
+      Pre-auth fallback key only; a verified identity always wins.
+    */
+    sessionId: v.optional(v.string()),
+  },
+  returns: v.array(
+    v.object({
+      runId: v.string(),
+      createdAtMs: v.number(),
+      isMockRun: v.boolean(),
+      images: v.array(v.object({ url: v.string(), label: v.optional(v.string()) })),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const flow = await findOwnedFlow({ ctx, flowId: args.flowId, claimedSessionId: args.sessionId });
+    if (flow === null) {
+      return [];
+    }
+    const rows = await ctx.db
+      .query("flowRuns")
+      .withIndex("by_flowId_nodeId", (q) => q.eq("flowId", args.flowId).eq("nodeId", args.nodeId))
+      .order("desc")
+      .take(MAX_HISTORY_RUNS);
+    return toRunImageHistory(
+      rows.map((row) => ({
+        id: row._id,
+        status: row.status,
+        createdAtMs: row.createdAtMs,
+        isMockRun: row.isMockRun,
+        ...(row.outputImageUrl === undefined ? {} : { outputImageUrl: row.outputImageUrl }),
+        ...(row.outputItems === undefined ? {} : { outputItems: row.outputItems }),
+      })),
+    );
   },
 });
 

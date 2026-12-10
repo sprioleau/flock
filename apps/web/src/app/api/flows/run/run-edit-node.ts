@@ -36,15 +36,30 @@ export async function runEditNode({
   const { flowId, nodeId, runs } = context;
   const { convex } = services;
 
-  let logo: Buffer | null = null;
+  /*
+    The logo is the image wired into Compose's Logo input when there is
+    one, otherwise the wired Brand's logo. Each distinct logo is read once.
+  */
+  const wantsLogo = context.kind === "compose" && (context.data.logoCorner ?? "top-left") !== "none";
+  let brandLogo: Buffer | null = null;
   let brandColors: { hex: string; category: string }[] = [];
   if (context.kind === "compose" && runs.some((run) => run.hasBrand)) {
     const brand = await services.readBrand();
     brandColors = brand?.generation.colors ?? [];
     const logoUrl = brand?.generation.assets.find((asset) => asset.kind === "logo")?.url;
-    if (logoUrl !== undefined && (context.data.logoCorner ?? "top-left") !== "none") {
-      logo = await fetchSourceImage({ url: logoUrl }).catch(() => null);
+    if (logoUrl !== undefined && wantsLogo) {
+      brandLogo = await fetchSourceImage({ url: logoUrl }).catch(() => null);
     }
+  }
+  const wiredLogos = new Map<string, Promise<Buffer | null>>();
+  function readWiredLogo(url: string): Promise<Buffer | null> {
+    const cached = wiredLogos.get(url);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const read = fetchSourceImage({ url }).catch(() => null);
+    wiredLogos.set(url, read);
+    return read;
   }
 
   const runRecord = {
@@ -53,7 +68,7 @@ export async function runEditNode({
     resolvedPrompt:
       context.kind === "resize"
         ? `Resize and crop to ${context.data.preset ?? "hero"}, keeping the ${context.data.focus ?? "center"}.`
-        : `Compose: logo ${context.data.logoCorner ?? "top-left"}, text ${context.data.textPosition ?? "bottom"} in ${context.data.textColor ?? "white"}.`,
+        : `Compose: logo ${context.data.logoCorner ?? "top-left"} at ${context.data.logoSize ?? "auto"}% wide, text ${context.data.textPosition ?? "bottom"} in ${context.data.textColor ?? "white"}.`,
     modelId: context.kind,
     isMockRun: false,
     creditCost: 0,
@@ -73,7 +88,13 @@ export async function runEditNode({
           ? await resizeImage({ image: source, preset: context.data.preset, focus: context.data.focus })
           : await composeImage({
               image: source,
-              logo: run.hasBrand ? logo : null,
+              logo: !wantsLogo
+                ? null
+                : run.logoUrls?.[0] !== undefined
+                  ? await readWiredLogo(run.logoUrls[0])
+                  : run.hasBrand
+                    ? brandLogo
+                    : null,
               text: run.texts.join(" ").trim() || null,
               data: context.data,
               textColor: resolveTextColor({ textColor: context.data.textColor, brandColors }),

@@ -80,20 +80,41 @@ export function placeLogo({
   canvas,
   logo,
   corner,
+  size,
+  offsetX,
+  offsetY,
 }: {
   canvas: { width: number; height: number };
   logo: { width: number; height: number };
   corner: Exclude<NonNullable<ComposeNodeData["logoCorner"]>, "none">;
+  /*
+    Percent of the image's width. Left out, the logo keeps its old fit: at
+    most a fifth of the width and an eighth of the height, never enlarged.
+  */
+  size?: number;
+  /*
+    Percents of the shorter side, in from the corner. Left out, both are
+    the standard margin.
+  */
+  offsetX?: number;
+  offsetY?: number;
 }): { left: number; top: number; width: number; height: number } {
-  const margin = composeMargin(canvas);
-  const scale = Math.min((canvas.width * 0.2) / logo.width, (canvas.height * 0.125) / logo.height, 1);
-  const width = Math.max(1, Math.round(logo.width * scale));
-  const height = Math.max(1, Math.round(logo.height * scale));
+  const shorter = Math.min(canvas.width, canvas.height);
+  const marginX = offsetX === undefined ? composeMargin(canvas) : Math.round((shorter * offsetX) / 100);
+  const marginY = offsetY === undefined ? composeMargin(canvas) : Math.round((shorter * offsetY) / 100);
+  const scale =
+    size === undefined
+      ? Math.min((canvas.width * 0.2) / logo.width, (canvas.height * 0.125) / logo.height, 1)
+      : Math.min((canvas.width * size) / 100 / logo.width, (canvas.height * 0.6) / logo.height);
+  const width = Math.max(1, Math.min(canvas.width, Math.round(logo.width * scale)));
+  const height = Math.max(1, Math.min(canvas.height, Math.round(logo.height * scale)));
   const isRight = corner === "top-right" || corner === "bottom-right";
   const isBottom = corner === "bottom-left" || corner === "bottom-right";
+  const left = isRight ? canvas.width - marginX - width : marginX;
+  const top = isBottom ? canvas.height - marginY - height : marginY;
   return {
-    left: isRight ? canvas.width - margin - width : margin,
-    top: isBottom ? canvas.height - margin - height : margin,
+    left: Math.max(0, Math.min(canvas.width - width, left)),
+    top: Math.max(0, Math.min(canvas.height - height, top)),
     width,
     height,
   };
@@ -196,9 +217,16 @@ export async function composeImage({
   if (logo !== null && corner !== "none") {
     const logoMeta = await sharp(logo).metadata();
     if (logoMeta.width !== undefined && logoMeta.height !== undefined) {
-      const place = placeLogo({ canvas: { width, height }, logo: { width: logoMeta.width, height: logoMeta.height }, corner });
+      const place = placeLogo({
+        canvas: { width, height },
+        logo: { width: logoMeta.width, height: logoMeta.height },
+        corner,
+        size: data.logoSize,
+        offsetX: data.logoOffsetX,
+        offsetY: data.logoOffsetY,
+      });
       layers.push({
-        input: await sharp(logo).resize({ width: place.width, height: place.height, fit: "inside" }).png().toBuffer(),
+        input: await sharp(logo).rotate().resize({ width: place.width, height: place.height, fit: "inside" }).png().toBuffer(),
         left: place.left,
         top: place.top,
       });

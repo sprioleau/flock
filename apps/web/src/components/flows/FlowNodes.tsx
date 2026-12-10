@@ -30,6 +30,7 @@ import { useFlowEditor } from "./flow-editor-context";
 import { ImageLibraryPicker } from "./ImageLibraryPicker";
 import { ImageItems, TextItems, VariableEditor, WireListControls } from "./FlowListParts";
 import { FlowNodeCard, PORT_COLOR_VARIABLE } from "./FlowNodeCard";
+import { GeneratedImageHistoryRow } from "./FlowRunHistory";
 import { FlowTextField } from "./FlowTextField";
 import { toSecureImageUrl } from "@/lib/flows/image-url";
 import { FLOW_TOOLTIP_DELAY_MS } from "./flow-tooltip";
@@ -100,7 +101,7 @@ export function ListCountField({ node }: { node: FlowNode }) {
         <SelectTrigger size="sm" className="w-36" aria-label="How many pieces of copy each run writes">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent alignItemWithTrigger={false}>
           {options.map((count) => (
             <SelectItem key={count} value={count}>
               {count === 1 ? "One piece" : `A list of ${count}`}
@@ -137,7 +138,7 @@ export function VariationsField({ node }: { node: FlowNode }) {
         <SelectTrigger size="sm" className="w-36" aria-label="Images made per prompt">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent alignItemWithTrigger={false}>
           {options.map((count) => (
             <SelectItem key={count} value={count}>
               {count === 1 ? "1 image" : `${count} images`}
@@ -211,6 +212,7 @@ function GenerateFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
     <FlowNodeCard node={node} isSelected={selected} isRunnable={isRunnableNode({ graph, nodeId: node.id })}>
       <WireListControls node={node} isCompact />
       <GeneratedImage node={node} />
+      <GeneratedImageHistoryRow node={node} />
       {isDebugEnabled && <RunDebugPanel flowId={flowId} nodeId={node.id} />}
     </FlowNodeCard>
   );
