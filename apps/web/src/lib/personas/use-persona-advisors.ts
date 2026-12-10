@@ -27,6 +27,7 @@ import {
   recordPersonaRunStart,
 } from "./persona-run-clock";
 import { useRevealedFindingIds } from "./use-finding-reveal";
+import { getReviewSkipReason, type ReviewableContent } from "./reviewable-content";
 import {
   computeWatchScopeHash,
   getPersonaStaggerMs,
@@ -285,12 +286,17 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
     lastEvaluatedVersion: number;
     lastRunAtMsBySlug: Map<string, number>;
     lastRunKey: string | null;
+    /*
+      What the last completed pass reviewed (reviewable-content.ts).
+    */
+    lastReviewedContent: ReviewableContent | null;
     isRunInFlight: boolean;
   }>({
     documentId: null,
     lastEvaluatedVersion: 0,
     lastRunAtMsBySlug: new Map(),
     lastRunKey: null,
+    lastReviewedContent: null,
     isRunInFlight: false,
   });
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -446,6 +452,22 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
         matches the route: styling-only edits must count as outline changes.
       */
       const doc = useEditorStore.getState().doc;
+
+      /*
+        NOTHING TO REVIEW (reviewable-content.ts): no request at all when the
+        email holds only placeholders and sample copy (right after Clear
+        content, say), or when every change since the last pass was a
+        placeholder edit. Nothing is stamped, so the first real edit runs.
+      */
+      const contentVerdict = getReviewSkipReason({
+        doc: doc as EmailDocument,
+        previous: runner.lastReviewedContent,
+      });
+      if (contentVerdict.reason !== null) {
+        tracePersonas({ step: `skip-${contentVerdict.reason}` });
+        return;
+      }
+
       const outline = generateDocumentOutline({ doc, options: { depth: "full" } });
 
       /*
@@ -492,6 +514,7 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
       runner.isRunInFlight = true;
       const runDocumentId = documentId;
       function stampCompletedCheck(): void {
+        runner.lastReviewedContent = contentVerdict.content;
         /*
           The run-clock twin feeds the facepile popover's "checks again in
           about Ns" (localStorage, shared across this browser's tabs, zero
@@ -573,6 +596,7 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
           lastEvaluatedVersion: newest?.version ?? 0,
           lastRunAtMsBySlug: new Map(),
           lastRunKey: null,
+          lastReviewedContent: null,
           isRunInFlight: false,
         };
         tracePersonas({ step: "baseline", version: newest?.version ?? 0 });

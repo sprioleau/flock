@@ -233,7 +233,7 @@ const SCENARIOS = [
     storage: "many.json",
     local: { "flock:tour-progress": TOUR_DISMISSED },
     setup: async (page) => {
-      await page.getByTestId("user-button-trigger").or(page.getByRole("button", { name: /account|save your work/i })).first().click({ timeout: 15_000 });
+      await page.getByTestId("account-menu-trigger").or(page.getByRole("button", { name: /account|save your work/i })).first().click({ timeout: 15_000 });
     },
   }),
   studio("studio-claim-popover", async (page) => {

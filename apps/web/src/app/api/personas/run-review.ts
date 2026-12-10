@@ -17,6 +17,7 @@ import {
   type ModelTelemetryContext,
 } from "@/lib/observability/model-telemetry";
 import { stableStringify } from "@/lib/suggestions/serialize-block";
+import { getReviewSkipReason, type ReviewableContent } from "@/lib/personas/reviewable-content";
 import { MOCK_MODEL_ID } from "../chat/constants";
 import { selectSeededFinding } from "./demo-findings";
 import { runnerOutputSchema, type RunnerOutputFinding } from "./finding-schema";
@@ -195,6 +196,11 @@ interface DocumentRunState {
     Outline + enabled-set fingerprint of the last completed run.
   */
   lastRunKey: string | null;
+  /*
+    What the last completed editor-triggered run reviewed (reviewable-content.ts),
+    so an ambient run whose only changes since are placeholder edits skips.
+  */
+  lastReviewedContent: ReviewableContent | null;
   isRunInFlight: boolean;
 }
 
@@ -203,7 +209,7 @@ const runStateByDocument = new Map<string, DocumentRunState>();
 function getRunState(documentId: string): DocumentRunState {
   let state = runStateByDocument.get(documentId);
   if (state === undefined) {
-    state = { lastRunStartedAtMs: 0, lastRunKey: null, isRunInFlight: false };
+    state = { lastRunStartedAtMs: 0, lastRunKey: null, lastReviewedContent: null, isRunInFlight: false };
     runStateByDocument.set(documentId, state);
   }
   return state;
@@ -352,6 +358,7 @@ export async function runPersonaReview({
   triggerSummary,
   isManualSweep,
   isMockRequestedByClient,
+  isSkippedWhenNothingToReview = false,
   services,
 }: {
   documentKey: string;
@@ -359,6 +366,15 @@ export async function runPersonaReview({
   triggerSummary: string | undefined;
   isManualSweep: boolean;
   isMockRequestedByClient: boolean;
+  /*
+    The editor's agents (POST /api/personas) pass true: a document with no
+    real content (only placeholders and sample copy, e.g. right after Clear
+    content) is skipped as "no-real-content", and an AMBIENT run whose only
+    changes since the last pass are placeholder edits is skipped as
+    "placeholder-only-change". Optional and off by default, so the MCP
+    review_email tool, which shares this function, behaves as before.
+  */
+  isSkippedWhenNothingToReview?: boolean;
   services: PersonaReviewServices;
 }): Promise<PersonaReviewResult> {
   const convex = services.convex;
@@ -385,6 +401,23 @@ export async function runPersonaReview({
     return { kind: "failed", status: 404, message: "That document does not exist." };
   }
   const isDemoDocument = document.isDemo === true;
+
+  /*
+    NOTHING TO REVIEW (lib/personas/reviewable-content.ts). Decided before the
+    credit charge, so a "Check now" on an empty draft costs nothing, and
+    before any presence write, so no avatar starts "reading" placeholders.
+  */
+  let reviewedContent: ReviewableContent | null = null;
+  if (isSkippedWhenNothingToReview) {
+    const verdict = getReviewSkipReason({
+      doc: document.doc as EmailDocument,
+      previous: isManualSweep ? null : getRunState(documentKey).lastReviewedContent,
+    });
+    if (verdict.reason !== null) {
+      return { kind: "skipped", reason: verdict.reason };
+    }
+    reviewedContent = verdict.content;
+  }
 
   const isMockRun =
     selectIsMockForced({
@@ -686,6 +719,9 @@ export async function runPersonaReview({
     logFindingOutcomes({ outcomes: normalized.outcomes, traceId });
 
     runState.lastRunKey = runKey;
+    if (reviewedContent !== null) {
+      runState.lastReviewedContent = reviewedContent;
+    }
 
     /*
       Success: any earlier failure note for these agents on this email is

@@ -4,6 +4,7 @@ import {
   ChevronsUpDownIcon,
   CloudUploadIcon,
   CoinsIcon,
+  LogInIcon,
   LogOutIcon,
   MonitorIcon,
   MoonIcon,
@@ -11,6 +12,7 @@ import {
   SunIcon,
   UserRoundIcon,
 } from "lucide-react";
+import Link from "next/link";
 import { useTheme } from "next-themes";
 import { useRef, useState } from "react";
 import { AccountPopover } from "@/components/auth/AccountPopover";
@@ -29,6 +31,8 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { formatAllowanceMenuDetail } from "@/lib/auth/allowance-copy";
+import { LOGIN_PATH } from "@/lib/auth/config";
 import { SAVE_WORK_TITLE } from "@/lib/auth/magic-link-copy";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useFlockAuth } from "@/lib/auth/use-flock-auth";
@@ -42,7 +46,8 @@ import { SettingsDialog, type SettingsSection } from "./SettingsDialog";
 
   The row shows the name collaborators see and, under it, either the email
   you signed in with or that this work only lives in this browser. Clicking
-  it opens the account menu (Profile, Settings, Theme, Sign out), the pattern
+  it opens the account menu (Profile, Settings, Credits with today's
+  count and reset time, Theme, Sign out), the pattern
   most work apps use. A guest also gets a plain "Save your work" card above
   it, because that is the one thing they should do next, and an amber dot on
   their avatar (the same mark as the save card in the editor). Both the card
@@ -65,11 +70,20 @@ export function AccountArea() {
 
   const isGuest = auth.isEnabled && auth.isUnclaimed;
   const isSignedIn = auth.identity !== null && auth.identity !== undefined && !auth.identity.isAnonymous;
+  /*
+    Auth is on and the server answered "nobody": no guest identity yet and no
+    account. The one useful thing to offer is the sign-in page.
+  */
+  const isSignedOut = auth.isEnabled && auth.identity === null;
+  const creditsDetail =
+    auth.credits !== null && auth.credits !== undefined ? formatAllowanceMenuDetail(auth.credits) : null;
   const subtitle = isSignedIn
     ? auth.identity?.email
     : isGuest
       ? "Not saved yet"
-      : "Saved in this browser";
+      : isSignedOut
+        ? "Not signed in"
+        : "Saved in this browser";
 
   return (
     <div className="flex flex-col gap-2">
@@ -140,11 +154,16 @@ export function AccountArea() {
               Settings
             </DropdownMenuItem>
             {auth.credits !== null && auth.credits !== undefined && (
-              <DropdownMenuItem onClick={() => setSettingsSection("credits")}>
+              <DropdownMenuItem onClick={() => setSettingsSection("credits")} data-testid="account-menu-credits">
                 <CoinsIcon />
                 Credits
-                <span className="ml-auto text-xs text-muted-foreground">
-                  {auth.credits.remaining} left today
+                {/*
+                  The reset time sits under the count: it used to live only
+                  in the studio header's account menu, which is gone.
+                */}
+                <span className="ml-auto flex flex-col items-end text-xs leading-tight text-muted-foreground">
+                  <span>{creditsDetail?.remaining}</span>
+                  <span className="text-[11px]">{creditsDetail?.resets}</span>
                 </span>
               </DropdownMenuItem>
             )}
@@ -162,7 +181,13 @@ export function AccountArea() {
               </DropdownMenuSubContent>
             </DropdownMenuSub>
           </DropdownMenuGroup>
-          {(isSignedIn || isGuest) && <DropdownMenuSeparator />}
+          {(isSignedIn || isGuest || isSignedOut) && <DropdownMenuSeparator />}
+          {isSignedOut && (
+            <DropdownMenuItem render={<Link href={LOGIN_PATH} />} data-testid="account-menu-sign-in">
+              <LogInIcon />
+              Sign in
+            </DropdownMenuItem>
+          )}
           {isSignedIn && (
             /*
               Only for a claimed account: signing out of a guest identity

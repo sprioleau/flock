@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { chargeCreditForRequest as ChargeCreditForRequest } from "@/lib/auth/credits";
 import { MOCK_MODEL_HEADER } from "@/lib/chat-contract";
+import {
+  applyOperations,
+  buildClearContentOperations,
+  createDemoDocument,
+  createStarterDocument,
+  type EmailDocument,
+} from "@flock/email-sdk";
 
 /*
   POST /api/personas — the ONE property worth pinning at the HTTP boundary:
@@ -53,7 +60,10 @@ beforeEach(() => {
   convexQueryMock.mockResolvedValue({
     documentId: DOCUMENT_KEY,
     isDemo: false,
-    doc: {},
+    /*
+      A real email: the route skips a document with nothing to review.
+    */
+    doc: createDemoDocument(),
   });
 });
 
@@ -81,5 +91,48 @@ describe("POST /api/personas — manual sweep credit charge", () => {
       The charge was real, so refusing it stops the sweep.
     */
     expect(response.status).toBe(429);
+  });
+});
+
+function clearedStarterDocument(): EmailDocument {
+  const starter = createStarterDocument();
+  const result = applyOperations(starter, buildClearContentOperations(starter));
+  if (!result.isOk) {
+    throw new Error("clear failed");
+  }
+  return result.doc;
+}
+
+function personasRequest(body: Record<string, unknown>): Request {
+  return new Request("http://localhost/api/personas", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ documentId: DOCUMENT_KEY, personaSlugs: ["builtin/tone-police"], ...body }),
+  });
+}
+
+describe("POST /api/personas — nothing to review", () => {
+  beforeEach(() => {
+    convexQueryMock.mockResolvedValue({
+      documentId: DOCUMENT_KEY,
+      isDemo: false,
+      doc: clearedStarterDocument(),
+    });
+  });
+
+  it("skips an ambient pass on a cleared draft without reading personas or writing anything", async () => {
+    const response = await POST(personasRequest({ triggerSummary: "cleared" }));
+    expect(await response.json()).toEqual({ isOk: true, findings: [], skippedReason: "no-real-content" });
+    /*
+      Only the document read: no persona lookup, no presence writes.
+    */
+    expect(convexQueryMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers a manual Check now on a cleared draft with a no-op and charges no credit", async () => {
+    const response = await POST(personasRequest({ isManualSweep: true }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ isOk: true, skippedReason: "no-real-content" });
+    expect(chargeCreditForRequestMock).not.toHaveBeenCalled();
   });
 });
