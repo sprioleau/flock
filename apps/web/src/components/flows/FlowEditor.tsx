@@ -79,6 +79,12 @@ const ALIGN_THRESHOLD_PX = 8;
 */
 const PASTE_OFFSET = 40;
 
+/*
+  How far outside an input's dot a picked-up wire can be let go and still
+  land on it, in screen pixels.
+*/
+const DROP_SLACK_PX = 12;
+
 function isTypingTarget(target: EventTarget | null): boolean {
   const element = target as HTMLElement | null;
   return (
@@ -251,6 +257,11 @@ function FlowCanvas({
   }, [nodes]);
   const [alignmentGuides, setAlignmentGuides] = useState<AlignmentGuide[]>([]);
   const isShiftDownRef = useRef(false);
+  /*
+    Shift on empty canvas draws a selection box; Shift on a node must stay
+    free for Shift-drag alignment, so the box key is off while over a node.
+  */
+  const [isPointerOverNode, setIsPointerOverNode] = useState(false);
   /*
     Wires hidden for a moment: those of nodes being duplicated by drag, and
     a wire picked up off an input.
@@ -871,8 +882,25 @@ function FlowCanvas({
         return;
       }
       const point = "changedTouches" in event ? event.changedTouches[0] : event;
-      const element = point === undefined ? null : document.elementFromPoint(point.clientX, point.clientY);
-      const handle = element?.closest<HTMLElement>(".react-flow__handle.target") ?? null;
+      /*
+        While a wire is dragged React Flow turns pointer events off on the
+        other inputs, so the drop target is found by position: the input
+        whose box (plus a little slack) holds the pointer, nearest first.
+      */
+      const handle =
+        point === undefined
+          ? null
+          : ([...document.querySelectorAll<HTMLElement>(".react-flow__handle.target")]
+              .map((element) => {
+                const box = element.getBoundingClientRect();
+                const distance = Math.hypot(
+                  point.clientX - (box.left + box.width / 2),
+                  point.clientY - (box.top + box.height / 2),
+                );
+                return { element, distance, reach: Math.max(box.width, box.height) / 2 + DROP_SLACK_PX };
+              })
+              .filter((candidate) => candidate.distance <= candidate.reach)
+              .sort((left, right) => left.distance - right.distance)[0]?.element ?? null);
       const targetNodeId = handle?.dataset.nodeid;
       const targetHandleId = handle?.dataset.handleid;
       if (handle === null || targetNodeId === undefined || targetHandleId === undefined) {
@@ -954,7 +982,12 @@ function FlowCanvas({
         <div
           className="relative min-w-0 flex-1"
           onPointerMove={(event) => {
-            const isOverCanvas = (event.target as HTMLElement | null)?.closest(".react-flow__pane, .react-flow__node") != null;
+            const target = event.target as HTMLElement | null;
+            const isOverCanvas = target?.closest(".react-flow__pane, .react-flow__node") != null;
+            const isOverNode = target?.closest(".react-flow__node") != null;
+            if (isOverNode !== isPointerOverNode) {
+              setIsPointerOverNode(isOverNode);
+            }
             pointerRef.current = isOverCanvas ? reactFlow.screenToFlowPosition({ x: event.clientX, y: event.clientY }) : null;
           }}
           onPointerLeave={() => {
@@ -1079,6 +1112,7 @@ function FlowCanvas({
               },
             }).isValid
           }
+          selectionKeyCode={isPointerOverNode ? null : "Shift"}
           snapToGrid={isSnapEnabled}
           snapGrid={[FLOW_GRID_SIZE, FLOW_GRID_SIZE]}
           nodesDraggable={!isLocked}
