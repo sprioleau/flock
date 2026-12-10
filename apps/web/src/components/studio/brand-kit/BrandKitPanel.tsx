@@ -1344,7 +1344,15 @@ function BrandKitSummary({
   /*
     ONE lightbox per card, pointed at whichever asset square was clicked.
   */
-  const [enlargedAsset, setEnlargedAsset] = useState<{ url: string; label: string } | null>(null);
+  const [enlargedAsset, setEnlargedAsset] = useState<{
+    url: string;
+    label: string;
+    /*
+      Set when the asset may be transparent: the lightbox opens on the same
+      checkerboard with a Light / Dark switcher.
+    */
+    transparencyTone?: "light" | "dark";
+  } | null>(null);
   const hasAnyAsset = brandKit.logoUrl !== undefined || brandKit.socialImageUrl !== undefined;
   /*
     Source references are additive to the kit contract. This intersection
@@ -1367,6 +1375,7 @@ function BrandKitSummary({
         }}
         imageUrl={enlargedAsset?.url ?? null}
         title={enlargedAsset?.label ?? ""}
+        transparencyTone={enlargedAsset?.transparencyTone}
       />
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex min-w-0 items-center gap-2">
@@ -1471,7 +1480,7 @@ function BrandKitSummary({
                   setEnlargedAsset(
                     brandKit.logoUrl === undefined
                       ? null
-                      : { url: brandKit.logoUrl, label: "Logo" },
+                      : { url: brandKit.logoUrl, label: "Logo", transparencyTone: "light" },
                   )
                 }
               />
@@ -1489,7 +1498,13 @@ function BrandKitSummary({
                   setEnlargedAsset(
                     brandKit.socialImageUrl === undefined
                       ? null
-                      : { url: brandKit.socialImageUrl, label: "Social card" },
+                      : {
+                          url: brandKit.socialImageUrl,
+                          label: "Social card",
+                          transparencyTone: isTransparencyPlausible({ url: brandKit.socialImageUrl })
+                            ? "light"
+                            : undefined,
+                        },
                   )
                 }
               />
@@ -1595,7 +1610,7 @@ function BrandLogoVariantsRow({
   onEnlarge,
 }: {
   variants: BrandLogoVariant[];
-  onEnlarge: (asset: { url: string; label: string }) => void;
+  onEnlarge: (asset: { url: string; label: string; transparencyTone?: "light" | "dark" }) => void;
 }) {
   if (variants.length === 0) {
     return null;
@@ -1610,7 +1625,13 @@ function BrandLogoVariantsRow({
             <li key={variant.url} className="flex w-16 flex-col items-center gap-1">
               <button
                 type="button"
-                onClick={() => onEnlarge({ url: variant.url, label })}
+                onClick={() =>
+                  onEnlarge({
+                    url: variant.url,
+                    label,
+                    transparencyTone: variant.background === "dark" ? "dark" : "light",
+                  })
+                }
                 aria-label={`View ${label.toLowerCase()} larger`}
                 title={label}
                 className="flex size-16 cursor-zoom-in overflow-hidden rounded-md border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
