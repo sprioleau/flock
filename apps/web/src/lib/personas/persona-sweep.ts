@@ -1,8 +1,13 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import type { EmailDocument } from "@flock/email-sdk";
+import type { Id } from "@convex/_generated/dataModel";
+import { toast } from "@/components/ui/toast";
 import { MOCK_MODEL_HEADER } from "@/lib/chat-contract";
+import { peekEditorStore } from "@/lib/editor-store";
 import { recordPersonaRunStart } from "./persona-run-clock";
+import { NOTHING_TO_REVIEW_MESSAGE, analyzeReviewableContent } from "./reviewable-content";
 
 /*
   Manual persona sweep — "Check now" (owner ask, 2026-07-31): the human can
@@ -103,6 +108,17 @@ export async function requestPersonaSweep({
   if (isSweepInFlight || personaSlugs.length === 0) {
     return { isOk: false };
   }
+  /*
+    NOTHING TO REVIEW YET (reviewable-content.ts): an email of placeholders
+    and sample copy gets a friendly no-op instead of a run. Checked here on
+    the draft's live store so the answer is instant, and again by the route
+    (the authority) for a draft this tab has no store for.
+  */
+  const liveDoc = readLiveDocument(documentId);
+  if (liveDoc !== null && !analyzeReviewableContent(liveDoc).hasRealContent) {
+    toast.info(NOTHING_TO_REVIEW_MESSAGE);
+    return { isOk: true, skippedReason: "no-real-content" };
+  }
   isSweepInFlight = true;
   notifyListeners();
   try {
@@ -127,6 +143,9 @@ export async function requestPersonaSweep({
       console.warn("[personas] manual sweep failed:", payload.message);
       return { isOk: false };
     }
+    if (payload.skippedReason === "no-real-content") {
+      toast.info(NOTHING_TO_REVIEW_MESSAGE);
+    }
     if (payload.skippedReason === undefined) {
       for (const slug of personaSlugs) {
         recordPersonaRunStart({ documentId, slug, atMs: nowMs });
@@ -140,6 +159,17 @@ export async function requestPersonaSweep({
     isSweepInFlight = false;
     notifyListeners();
   }
+}
+
+/*
+  The draft's document as this tab has it, when its editor store is live.
+*/
+function readLiveDocument(documentId: string): EmailDocument | null {
+  const state = peekEditorStore(documentId as Id<"documents">)?.getState();
+  if (state === undefined || !state.isDocumentReady || state.documentId !== documentId) {
+    return null;
+  }
+  return state.doc as EmailDocument;
 }
 
 /*

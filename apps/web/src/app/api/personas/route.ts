@@ -119,6 +119,7 @@ export async function POST(request: Request) {
     triggerSummary,
     isManualSweep: parsedBody.data.isManualSweep === true,
     isMockRequestedByClient: request.headers.get(MOCK_MODEL_HEADER) === "1",
+    isSkippedWhenNothingToReview: true,
     services: {
       convex: new ConvexHttpClient(convexUrl),
       chargeCredit: ({ isMockRun }) => chargeCreditForRequest({ request, isMockRun }),
