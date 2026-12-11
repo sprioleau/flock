@@ -40,6 +40,7 @@ import { EMAIL_SAFE_FONT_OPTIONS } from "../text-editor/email-safe-fonts";
 import { BrandLogoPromptRow } from "./BrandLogoPromptRow";
 import { BrandSocialFillRow } from "./BrandSocialFillRow";
 import { GenerateImageField } from "./GenerateImageField";
+import { RemoveBackgroundField } from "./RemoveBackgroundField";
 import { FontSizeField } from "./FontSizeField";
 import { HeadingFitField } from "./HeadingFitField";
 import { ImageSourceField } from "./ImageSourceField";
@@ -59,10 +60,10 @@ import { useCommitBlockProperties, useResolvedGlobals } from "./usePanelDispatch
 import { PanelSectionHeading } from "@/components/studio/PanelSectionHeading";
 import { ImageCropField } from "@/components/studio/image-crop/ImageCropField";
 import { useState } from "react";
-import { LayoutDashboardIcon, SparklesIcon } from "lucide-react";
+import { EraserIcon, LayoutDashboardIcon, SparklesIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { requestToolbarSurfaceOpen } from "@/lib/ui-surfaces";
-import { useImagePreviewStore } from "@/lib/image-preview-store";
+import { getActiveImageRunTool, useImagePreviewStore, type ImageRunTool } from "@/lib/image-preview-store";
 import { useImageCropActions } from "@/components/studio/image-crop/use-image-crop-actions";
 
 /*
@@ -241,14 +242,21 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
   const availableWidth = getImageAvailableWidth(doc, block.id) ?? globals.contentWidth;
   const widthSlider = getImageWidthSliderState({ width: properties.width, availableWidth });
   /*
-    Generate with AI folds into a button in the tools row and opens on
-    demand; it stays open while a run is going or its results wait.
+    Generate with AI and Remove background fold into buttons in the tools
+    row and open on demand, one at a time; a tool stays open while its run
+    is going or its results wait.
   */
-  const [generateOpenFor, setGenerateOpenFor] = useState<string | null>(null);
-  const hasGenerationInFlight = useImagePreviewStore(
-    (state) => state.previewsByBlockId[block.id] !== undefined || state.resultsByBlockId[block.id] !== undefined,
-  );
-  const isGenerateOpen = generateOpenFor === block.id || hasGenerationInFlight;
+  const [openTool, setOpenTool] = useState<{ blockId: string; tool: ImageRunTool } | null>(null);
+  const activeRunTool = useImagePreviewStore((state) => getActiveImageRunTool(state, block.id));
+  const shownTool: ImageRunTool | null = activeRunTool ?? (openTool?.blockId === block.id ? openTool.tool : null);
+  const isGenerateOpen = shownTool === "generate";
+  const isRemoveBackgroundOpen = shownTool === "remove-background";
+  function toggleTool(tool: ImageRunTool) {
+    if (activeRunTool !== null) {
+      return;
+    }
+    setOpenTool(shownTool === tool ? null : { blockId: block.id, tool });
+  }
 
   return (
     <div className="space-y-4 p-4">
@@ -272,7 +280,10 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
       */}
       {/*
         Picture tools in one row: Crop, a grid studio seeded with this
-        image, and Generate with AI (which unfolds below when asked for).
+        image, and Generate with AI. Remove background gets its own line
+        under them: a fourth button squeezed Generate's label against its
+        edges at the panel's default width. Generate and Remove background
+        unfold their cards below when asked for.
       */}
       <ImageCropField
         block={block}
@@ -298,12 +309,27 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
               aria-expanded={isGenerateOpen}
               data-testid="image-panel-generate"
               title="Generate an image with AI"
-              onClick={() => setGenerateOpenFor(isGenerateOpen ? null : block.id)}
+              onClick={() => toggleTool("generate")}
             >
               <SparklesIcon />
               Generate
             </Button>
           </>
+        }
+        belowActions={
+          <Button
+            type="button"
+            variant={isRemoveBackgroundOpen ? "secondary" : "outline"}
+            size="sm"
+            className="w-full"
+            aria-expanded={isRemoveBackgroundOpen}
+            data-testid="image-panel-remove-background"
+            title="Cut the subject out of its background"
+            onClick={() => toggleTool("remove-background")}
+          >
+            <EraserIcon />
+            Remove background
+          </Button>
         }
       />
       {isGenerateOpen ? (
@@ -311,7 +337,16 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
           key={block.id}
           blockId={block.id}
           currentSrc={properties.src}
-          onClose={() => setGenerateOpenFor(null)}
+          onClose={() => setOpenTool(null)}
+        />
+      ) : null}
+      {isRemoveBackgroundOpen ? (
+        <RemoveBackgroundField
+          key={block.id}
+          blockId={block.id}
+          currentSrc={properties.src}
+          currentAlt={properties.alt}
+          onClose={() => setOpenTool(null)}
         />
       ) : null}
       <TextField

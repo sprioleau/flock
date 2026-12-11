@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
 import {
   IMAGE_GENERATION_CREDIT_COST,
   MAX_IMAGES_PER_GENERATION,
@@ -74,6 +75,7 @@ export function GenerateImageField({ blockId, currentSrc, onClose }: GenerateIma
   */
   const [isCurrentImageIncluded, setIsCurrentImageIncluded] = useState(true);
   const [pickedReferenceUrls, setPickedReferenceUrls] = useState<string[]>([]);
+  const [isTransparent, setIsTransparent] = useState(false);
   const preview = useImagePreviewStore((state) => state.previewsByBlockId[blockId]);
   const results = useImagePreviewStore((state) => state.resultsByBlockId[blockId]);
 
@@ -237,6 +239,27 @@ export function GenerateImageField({ blockId, currentSrc, onClose }: GenerateIma
         </div>
       </div>
 
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor={`${fieldId}-transparent`} className="text-xs font-medium text-muted-foreground">
+            Transparent background
+          </Label>
+          <Switch
+            id={`${fieldId}-transparent`}
+            size="sm"
+            checked={isTransparent}
+            disabled={isGenerating}
+            onCheckedChange={(checked) => setIsTransparent(checked)}
+          />
+        </div>
+        {isTransparent ? (
+          <p className="text-[11px] leading-4 text-muted-foreground" data-testid="transparent-background-note">
+            Best effort. The subject is drawn on a solid color that is then removed, so glass, hair and soft
+            shadows may not cut out cleanly.
+          </p>
+        ) : null}
+      </div>
+
       <div className="space-y-1">
         <Button
           type="button"
@@ -250,6 +273,7 @@ export function GenerateImageField({ blockId, currentSrc, onClose }: GenerateIma
               count: imageCount,
               referenceImageUrls,
               documentId,
+              ...(isTransparent ? { background: "transparent" as const } : {}),
             })
           }
         >
@@ -285,16 +309,21 @@ export function GenerateImageField({ blockId, currentSrc, onClose }: GenerateIma
   The run's images, previewed on the canvas until one is applied. Only
   Apply stores anything.
 */
-function GeneratedImageChoices({
+export function GeneratedImageChoices({
   blockId,
   results,
   isApplying,
   onApply,
+  imageFit = "object-cover",
 }: {
   blockId: BlockId;
   results: GeneratedImageResults;
   isApplying: boolean;
   onApply: () => void;
+  /*
+    A cutout is shown whole (contain) so its edges can be checked.
+  */
+  imageFit?: "object-cover" | "object-contain";
 }) {
   const labelId = useId();
   const isSingle = results.images.length === 1;
@@ -315,13 +344,13 @@ function GeneratedImageChoices({
                 disabled={isApplying}
                 onClick={() => previewGeneratedImage({ blockId, index })}
                 className={cn(
-                  "relative block w-full overflow-hidden rounded-md border-2 border-border hover:border-foreground/40",
+                  "transparency-checkerboard relative block w-full overflow-hidden rounded-md border-2 border-border hover:border-foreground/40",
                   isSingle ? "aspect-[2/1]" : "aspect-[4/3]",
                   isSelected && "border-primary hover:border-primary",
                 )}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- in-memory preview, never stored */}
-                <img src={image.dataUri} alt="" className="size-full object-cover" />
+                <img src={image.dataUri} alt="" className={cn("size-full", imageFit)} />
                 {isSelected && !isSingle ? (
                   <span className="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-primary text-primary-foreground">
                     <Check className="size-2.5" />

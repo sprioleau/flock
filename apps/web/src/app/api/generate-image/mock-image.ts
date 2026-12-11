@@ -149,3 +149,40 @@ export function createMockImagePng({ prompt, aspectRatio = "4:3" }: CreateMockIm
   ]);
   return { base64: png.toString("base64"), mimeType: "image/png" };
 }
+
+/*
+  The mock for a transparent-background run: a mug-shaped subject in the
+  prompt's color, painted on the key color the way the real model paints
+  it (slightly off the asked-for hex, saved as JPEG), so the keyer runs on
+  the same kind of input in tests and mock dev runs.
+*/
+export async function createMockCutoutSource({
+  prompt,
+  aspectRatio = "4:3",
+  backdropKey,
+}: CreateMockImageInput & { backdropKey: "green" | "magenta" }): Promise<{ base64: string; mimeType: "image/jpeg" }> {
+  const { default: sharp } = await import("sharp");
+  const width = MOCK_IMAGE_WIDTH;
+  const height = resolveMockImageHeight(aspectRatio);
+  const promptDigest = createHash("sha256").update(prompt).digest();
+  /*
+    The subject's hue stays within 90 degrees of the key's opposite, so it
+    is never close enough to the key to be removed with the backdrop.
+  */
+  const keyHue = backdropKey === "green" ? 120 : 312;
+  const subjectHue = (keyHue + 90 + (promptDigest[0]! * 180) / 256) % 360;
+  const body = hueToRgb(subjectHue);
+  const fill = `rgb(${body.red},${body.green},${body.blue})`;
+  const backdrop = backdropKey === "green" ? "#0de20f" : "#f11ac0";
+  const size = Math.min(width, height) * 0.6;
+  const left = (width - size) / 2;
+  const top = (height - size) / 2;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
+    <rect width="100%" height="100%" fill="${backdrop}"/>
+    <circle cx="${left + size * 0.82}" cy="${top + size * 0.45}" r="${size * 0.2}" fill="none" stroke="${fill}" stroke-width="${size * 0.07}"/>
+    <rect x="${left + size * 0.1}" y="${top + size * 0.1}" width="${size * 0.65}" height="${size * 0.8}" rx="${size * 0.08}" fill="${fill}"/>
+    <rect x="${left + size * 0.18}" y="${top + size * 0.2}" width="${size * 0.12}" height="${size * 0.55}" rx="${size * 0.05}" fill="#ffffff" fill-opacity="0.35"/>
+  </svg>`;
+  const jpeg = await sharp(Buffer.from(svg)).jpeg({ quality: 88 }).toBuffer();
+  return { base64: jpeg.toString("base64"), mimeType: "image/jpeg" };
+}

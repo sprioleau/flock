@@ -27,8 +27,19 @@ import { useImageCropActions } from "./use-image-crop-actions";
 /*
   `extraActions` sit beside Crop in the closed row (the image panel puts its
   other picture tools there: Grid and Generate), so the row stays one line.
+  `belowActions` is a full-width line under that row, for a tool whose label
+  would not fit beside the others (Remove background). Both hide while a crop
+  is open.
 */
-export function ImageCropField({ block, extraActions }: { block: ImageBlock; extraActions?: ReactNode }) {
+export function ImageCropField({
+  block,
+  extraActions,
+  belowActions,
+}: {
+  block: ImageBlock;
+  extraActions?: ReactNode;
+  belowActions?: ReactNode;
+}) {
   const documentId = useEditorStore((state) => state.documentId);
   const target = { documentId, blockId: block.id };
   const session = useImageCropStore((state) => (getIsSessionFor(state.session, target) ? state.session : null));
@@ -69,6 +80,7 @@ export function ImageCropField({ block, extraActions }: { block: ImageBlock; ext
             </Button>
           ) : null}
         </div>
+        {belowActions}
         {errorMessage !== null ? (
           <p role="alert" className="text-xs text-destructive">
             {errorMessage}

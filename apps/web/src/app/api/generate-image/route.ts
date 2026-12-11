@@ -46,7 +46,7 @@ export async function POST(request: Request) {
       message: parsedBody.error.issues.map((issue) => issue.message).join("; "),
     });
   }
-  const { prompt, count = 1, referenceImageUrls = [], aspectRatio, documentId } = parsedBody.data;
+  const { prompt, count = 1, referenceImageUrls = [], aspectRatio, documentId, background } = parsedBody.data;
 
   const isMockForced = request.headers.get(MOCK_MODEL_HEADER) === "1";
   const isMockRun = isImageGenerationMocked({ isMockForced });
@@ -67,6 +67,7 @@ export async function POST(request: Request) {
     referenceImageUrls,
     isMockForced,
     brandGenerationContext: brandContext?.generation ?? null,
+    ...(background === undefined ? {} : { background }),
     ...(aspectRatio === undefined ? {} : { aspectRatio }),
   });
   if (!outcome.isOk) {
