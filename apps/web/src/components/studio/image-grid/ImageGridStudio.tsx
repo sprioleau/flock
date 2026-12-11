@@ -16,6 +16,8 @@ import {
   createInitialGridState,
   GRID_EMAIL_WIDTH,
   GridStudioView,
+  GRID_STUDIO_DIALOG_CLASS,
+  GRID_STUDIO_HEADER_CLASS,
   type GridExportTarget,
   type GridStudioAsset,
   type GridStudioState,
@@ -200,10 +202,10 @@ export function ImageGridStudio() {
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogContent
         size="workspace"
-        className="h-[min(88vh,44rem)] grid-rows-[auto_minmax(0,1fr)] sm:max-w-[min(76rem,calc(100%-4rem))]"
+        className={GRID_STUDIO_DIALOG_CLASS}
         data-testid="image-grid-dialog"
       >
-        <DialogHeader>
+        <DialogHeader className={GRID_STUDIO_HEADER_CLASS}>
           <DialogTitle>Image grid</DialogTitle>
           <DialogDescription className="sr-only">
             Arrange photos in a grid, then add it to the email or save it as one image.

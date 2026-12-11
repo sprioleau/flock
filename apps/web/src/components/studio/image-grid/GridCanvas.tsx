@@ -266,7 +266,8 @@ export function GridCanvas({
             draggable={cell.image !== null && !isDragging}
             onClick={(event) => {
               event.stopPropagation();
-              onSelect(isSelected ? null : address);
+              // An empty tile stays selected so a second click still asks for a photo.
+              onSelect(isSelected && cell.image !== null ? null : address);
             }}
             onDragStart={(event) => {
               event.dataTransfer.setData(GRID_DRAG_MIME, JSON.stringify(address));

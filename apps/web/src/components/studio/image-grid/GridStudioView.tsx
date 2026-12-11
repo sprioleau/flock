@@ -7,6 +7,7 @@ import {
   FlipHorizontal2Icon,
   FlipVertical2Icon,
   ImageDownIcon,
+  ImagesIcon,
   LayoutPanelTopIcon,
   PlusIcon,
   Loader2,
@@ -24,6 +25,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { PanelSectionHeading } from "@/components/studio/PanelSectionHeading";
@@ -66,6 +68,14 @@ import { ASSET_DRAG_MIME, GridCanvas } from "./GridCanvas";
   The grid is laid out at the email's content width; everything in pixels
   (lines, padding, corners) is in these email pixels.
 */
+/*
+  The studio fills a workspace dialog edge to edge: the header gets a divider
+  and the body's panels run to the dialog's edges, like Flock's editor.
+*/
+export const GRID_STUDIO_DIALOG_CLASS =
+  "h-[min(90vh,52rem)] max-h-[90vh] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:max-w-[min(80rem,calc(100%-3rem))]";
+export const GRID_STUDIO_HEADER_CLASS = "border-b px-(--dialog-inset) py-3.5";
+
 export const GRID_EMAIL_WIDTH = 600;
 
 export interface GridStudioAsset {
@@ -230,11 +240,13 @@ function Swatch({
   color,
   label,
   isSelected,
+  isCompact = false,
   onSelect,
 }: {
   color: string | null;
   label: string;
   isSelected: boolean;
+  isCompact?: boolean;
   onSelect: () => void;
 }) {
   return (
@@ -245,7 +257,8 @@ function Swatch({
         aria-pressed={isSelected}
         onClick={onSelect}
         className={cn(
-          "size-8 shrink-0 cursor-pointer rounded-md border border-input outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "shrink-0 cursor-pointer rounded-md border border-input outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          isCompact ? "size-6" : "size-8",
           isSelected && "ring-2 ring-primary ring-offset-2 ring-offset-background",
         )}
         style={{ background: color ?? CHECKERBOARD }}
@@ -260,6 +273,7 @@ function SwatchRow({
   value,
   allowTransparent,
   customFallback,
+  isCompact = false,
   onChange,
   onCommit,
 }: {
@@ -268,23 +282,25 @@ function SwatchRow({
   value: string | null;
   allowTransparent: boolean;
   customFallback: string;
+  isCompact?: boolean;
   onChange: (value: string | null) => void;
   onCommit: () => void;
 }) {
   const normalized = colors.map((color) => color.toLowerCase());
   const isCustom = value !== null && !normalized.includes(value.toLowerCase());
   return (
-    <div className="space-y-1.5" role="group" aria-label={label}>
-      <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      <div className="flex flex-wrap items-center gap-1.5">
+    <div className={cn(!isCompact && "space-y-1.5")} role="group" aria-label={label}>
+      <p className={cn("text-xs font-medium text-muted-foreground", isCompact && "sr-only")}>{label}</p>
+      <div className={cn("flex flex-wrap items-center", isCompact ? "gap-1" : "gap-1.5")}>
         {allowTransparent && (
-          <Swatch color={null} label="Transparent" isSelected={value === null} onSelect={() => { onChange(null); onCommit(); }} />
+          <Swatch color={null} label="Transparent" isCompact={isCompact} isSelected={value === null} onSelect={() => { onChange(null); onCommit(); }} />
         )}
         {colors.map((color) => (
           <Swatch
             key={color}
             color={color}
             label={color}
+            isCompact={isCompact}
             isSelected={value !== null && value.toLowerCase() === color.toLowerCase()}
             onSelect={() => {
               onChange(color);
@@ -296,6 +312,7 @@ function SwatchRow({
           <span
             className={cn(
               "relative inline-flex rounded-md",
+              isCompact && "[&_button]:size-6",
               isCustom && "ring-2 ring-primary ring-offset-2 ring-offset-background",
             )}
           >
@@ -355,9 +372,10 @@ export function GridStudioView({
   const { grid, style, aspect } = state;
   const [selected, setSelected] = useState<GridCellAddress | null>(null);
   const [previewColor, setPreviewColor] = useState<string>(draftColors[0] ?? "#ffffff");
-  const uploadInputRef = useRef<HTMLInputElement>(null);
+  const [isLibraryOpen, setIsLibraryOpen] = useState(false);
   const width = GRID_EMAIL_WIDTH;
   const height = Math.round(width / getGridAspectRatio(aspect));
+  const { stageRef, width: surfaceWidth } = useFittedWidth({ aspect: getGridAspectRatio(aspect), maxWidth: 900 });
   const activePreset = matchGridPreset(grid);
   const usedUrls = new Set(listGridImages(grid).flatMap((image) => (image === null ? [] : [image.url])));
 
@@ -422,151 +440,68 @@ export function GridStudioView({
     return unused === undefined ? null : { url: unused.url, alt: unused.alt || unused.name, assetId: unused.id };
   };
 
+  const placeImage = (asset: GridStudioAsset) => placeAsset(asset);
+
   return (
     <div
-      className="grid min-h-0 grid-cols-[13.5rem_minmax(0,1fr)_16rem] gap-0 overflow-hidden"
+      className="grid min-h-0 grid-cols-[minmax(0,1fr)_17.5rem] overflow-hidden rounded-b-xl"
       onKeyDown={handleKeyDown}
       data-testid="image-grid-studio"
     >
-      {/* Left: layouts, then the library */}
-      <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto border-r pt-1 pr-4 pb-6 pl-1 [mask-image:linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)]">
-        <section className="space-y-2" aria-label="Layouts">
-          <div className="flex items-center justify-between">
-            <PanelSectionHeading>Layouts</PanelSectionHeading>
-            <IconButtonTooltip label="Surprise me: a random layout" delay={150}>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label="Random layout"
-                data-testid="image-grid-randomize"
-                onClick={() => {
-                  setGrid(randomizeLayout({ grid, images: layoutImages() }).grid);
-                  setSelected(null);
-                }}
-              >
-                <DicesIcon />
-              </Button>
-            </IconButtonTooltip>
-          </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {GRID_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                aria-pressed={activePreset?.id === preset.id}
-                data-testid={`image-grid-preset-${preset.id}`}
-                onClick={() => {
-                  setGrid(buildGridFromPreset(preset, layoutImages()));
-                  setSelected(null);
-                }}
-                className={cn(
-                  "flex flex-col gap-1.5 rounded-md border bg-background p-1.5 text-left text-[11px] text-muted-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
-                  activePreset?.id === preset.id && "border-primary text-foreground ring-1 ring-primary",
-                )}
-              >
-                <PresetThumbnail preset={preset} />
-                {preset.name}
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <section className="flex min-h-0 flex-1 flex-col gap-2" aria-label="Library">
-          <div className="flex items-center justify-between">
-            <PanelSectionHeading>Library</PanelSectionHeading>
-            {onUploadFiles !== undefined && (
-              <>
-                <input
-                  ref={uploadInputRef}
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  className="hidden"
-                  tabIndex={-1}
-                  aria-label="Choose images to upload"
-                  onChange={(event) => {
-                    const files = Array.from(event.target.files ?? []);
-                    event.target.value = "";
-                    if (files.length > 0) {
-                      onUploadFiles(files);
-                    }
-                  }}
-                />
-                <IconButtonTooltip label="Upload images" delay={150}>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label="Upload images"
-                    disabled={isUploading}
-                    onClick={() => uploadInputRef.current?.click()}
-                  >
-                    {isUploading ? <Loader2 className="animate-spin" /> : <Upload />}
-                  </Button>
-                </IconButtonTooltip>
-              </>
-            )}
-          </div>
-          {isLoadingAssets ? (
-            <div className="grid grid-cols-3 gap-1.5">
-              {Array.from({ length: 9 }, (_, index) => (
-                <span key={index} className="aspect-square animate-pulse rounded-md bg-muted" />
-              ))}
-            </div>
-          ) : assets.length === 0 ? (
-            <p className="text-xs text-muted-foreground">Upload photos to start.</p>
-          ) : (
-            <div className="grid grid-cols-3 gap-1.5" data-testid="image-grid-library">
-              {assets.map((asset) => {
-                const isUsed = usedUrls.has(asset.url);
-                return (
-                  <IconButtonTooltip key={asset.id} label={asset.name} delay={400}>
-                    <button
-                      type="button"
-                      draggable
-                      aria-label={`Use ${asset.name}`}
-                      data-testid="image-grid-library-item"
-                      onDragStart={(event) => {
-                        const image: GridImage = { url: asset.url, alt: asset.alt || asset.name, assetId: asset.id };
-                        event.dataTransfer.setData(ASSET_DRAG_MIME, JSON.stringify(image));
-                        event.dataTransfer.effectAllowed = "copy";
-                      }}
-                      onClick={() => placeAsset(asset)}
-                      className={cn(
-                        "relative aspect-square w-full overflow-hidden rounded-md border bg-muted outline-none transition-[opacity,box-shadow] hover:ring-2 hover:ring-primary/60 focus-visible:ring-2 focus-visible:ring-ring",
-                        isUsed && "opacity-45",
-                      )}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element -- library images at any origin */}
-                      <img src={asset.url} alt="" draggable={false} className="size-full object-cover" />
-                    </button>
-                  </IconButtonTooltip>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      </aside>
-
-      {/* Middle: the grid on the preview color */}
+      {/* Working area: the editor's canvas background, the grid fitted to it */}
       <div
-        className="relative flex min-h-0 flex-col items-center justify-center gap-3 overflow-hidden px-6"
+        ref={stageRef}
+        className="canvas-dotted-background relative flex min-h-0 items-center justify-center overflow-hidden bg-neutral-200/70 px-10 pt-16 pb-10 dark:bg-black/40"
         onClick={() => setSelected(null)}
       >
-        <div className="absolute top-0 right-6 flex items-center gap-0.5">
+        <div
+          className="absolute top-3 left-3 z-10 flex items-center gap-0.5 rounded-lg bg-background p-1 shadow-sm ring-1 ring-foreground/10"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <LibraryPopover
+            isOpen={isLibraryOpen}
+            onOpenChange={setIsLibraryOpen}
+            assets={assets}
+            usedUrls={usedUrls}
+            isLoading={isLoadingAssets}
+            isUploading={isUploading}
+            onUploadFiles={onUploadFiles}
+            onPick={placeImage}
+          />
+          <span aria-hidden className="mx-1 h-4 w-px bg-border" />
           <IconButtonTooltip label="Undo" delay={150}>
-            <Button variant="ghost" size="icon-xs" aria-label="Undo" disabled={!history.canUndo} onClick={(event) => { event.stopPropagation(); history.undo(); }}>
+            <Button variant="ghost" size="icon-sm" aria-label="Undo" disabled={!history.canUndo} onClick={history.undo}>
               <Undo2Icon />
             </Button>
           </IconButtonTooltip>
           <IconButtonTooltip label="Redo" delay={150}>
-            <Button variant="ghost" size="icon-xs" aria-label="Redo" disabled={!history.canRedo} onClick={(event) => { event.stopPropagation(); history.redo(); }}>
+            <Button variant="ghost" size="icon-sm" aria-label="Redo" disabled={!history.canRedo} onClick={history.redo}>
               <Redo2Icon />
             </Button>
           </IconButtonTooltip>
         </div>
+
         <div
-          className="w-full max-w-[600px] rounded-sm p-[4.5%] shadow-sm ring-1 ring-border transition-colors"
-          style={{ backgroundColor: previewColor }}
+          className="absolute top-3 right-3 z-10 flex items-center gap-2 rounded-lg bg-background py-2 pr-2 pl-3 shadow-sm ring-1 ring-foreground/10"
+          onClick={(event) => event.stopPropagation()}
+          data-testid="image-grid-preview-colors"
+        >
+          <span className="text-xs text-muted-foreground">Preview on</span>
+          <SwatchRow
+            label="Section color"
+            colors={draftColors}
+            value={previewColor}
+            allowTransparent={false}
+            customFallback={previewColor}
+            isCompact
+            onChange={(color) => setPreviewColor(color ?? "#ffffff")}
+            onCommit={() => {}}
+          />
+        </div>
+
+        <div
+          className="shrink-0 rounded-sm shadow-md ring-1 ring-foreground/10 transition-colors"
+          style={{ backgroundColor: previewColor, width: surfaceWidth, padding: surfaceWidth * SURFACE_PADDING }}
           data-testid="image-grid-preview-surface"
         >
           <GridCanvas
@@ -576,7 +511,12 @@ export function GridStudioView({
             height={height}
             backgroundColor={previewColor}
             selected={selected}
-            onSelect={setSelected}
+            onSelect={(address) => {
+              setSelected(address);
+              if (address !== null && getCell(grid, address)?.image == null) {
+                setIsLibraryOpen(true);
+              }
+            }}
             onGridChange={(next) => setGrid(next, { isGesture: true })}
             onGestureEnd={history.endGesture}
             onSwap={(from, to) => setGrid(swapCellImages({ grid, from, to }))}
@@ -597,9 +537,51 @@ export function GridStudioView({
         </div>
       </div>
 
-      {/* Right: properties, Export at the foot */}
-      <aside className="flex min-h-0 flex-col border-l">
-        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pt-1 pr-2.5 pb-4 pl-4">
+      {/* Properties: layouts first, Export pinned at the foot */}
+      <aside className="flex min-h-0 flex-col border-l bg-background">
+        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-4">
+          <section className="space-y-2" aria-label="Layouts">
+            <div className="flex items-center justify-between">
+              <PanelSectionHeading>Layout</PanelSectionHeading>
+              <IconButtonTooltip label="Random layout" delay={150}>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Random layout"
+                  data-testid="image-grid-randomize"
+                  onClick={() => {
+                    setGrid(randomizeLayout({ grid, images: layoutImages() }).grid);
+                    setSelected(null);
+                  }}
+                >
+                  <DicesIcon />
+                </Button>
+              </IconButtonTooltip>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {GRID_PRESETS.map((preset) => (
+                <IconButtonTooltip key={preset.id} label={preset.name} delay={300}>
+                  <button
+                    type="button"
+                    aria-label={preset.name}
+                    aria-pressed={activePreset?.id === preset.id}
+                    data-testid={`image-grid-preset-${preset.id}`}
+                    onClick={() => {
+                      setGrid(buildGridFromPreset(preset, layoutImages()));
+                      setSelected(null);
+                    }}
+                    className={cn(
+                      "block w-full rounded-md border bg-background p-1.5 outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+                      activePreset?.id === preset.id && "border-primary ring-1 ring-primary",
+                    )}
+                  >
+                    <PresetThumbnail preset={preset} />
+                  </button>
+                </IconButtonTooltip>
+              ))}
+            </div>
+          </section>
+
           <section className="space-y-2" aria-label="Arrange">
             <PanelSectionHeading>Arrange</PanelSectionHeading>
             <div className="flex items-center gap-1">
@@ -679,26 +661,154 @@ export function GridStudioView({
             />
           </section>
 
-          <section className="space-y-2" aria-label="Preview">
-            <PanelSectionHeading>Preview on</PanelSectionHeading>
-            <SwatchRow
-              label="Section color"
-              colors={draftColors}
-              value={previewColor}
-              allowTransparent={false}
-              customFallback={previewColor}
-              onChange={(color) => setPreviewColor(color ?? "#ffffff")}
-              onCommit={() => {}}
-            />
-          </section>
         </div>
 
-        <div className="mr-2.5 ml-4 border-t pt-4">
+        <div className="border-t bg-muted/50 px-4 py-3">
           <ExportMenu exportingTarget={exportingTarget} onExport={(target) => onExport(target, state)} />
         </div>
       </aside>
     </div>
   );
+}
+
+/*
+  The photo library, opened from the canvas toolbar or by clicking an empty
+  tile. Non-modal so photos can be dragged out of it onto the grid; Base UI
+  moves focus into it on open and back to the trigger on close.
+*/
+function LibraryPopover({
+  isOpen,
+  onOpenChange,
+  assets,
+  usedUrls,
+  isLoading,
+  isUploading,
+  onUploadFiles,
+  onPick,
+}: {
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+  assets: readonly GridStudioAsset[];
+  usedUrls: ReadonlySet<string>;
+  isLoading: boolean;
+  isUploading: boolean;
+  onUploadFiles?: (files: File[]) => void;
+  onPick: (asset: GridStudioAsset) => void;
+}) {
+  const uploadInputRef = useRef<HTMLInputElement>(null);
+  const uploadButton =
+    onUploadFiles === undefined ? null : (
+      <>
+        <input
+          ref={uploadInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          tabIndex={-1}
+          aria-label="Choose images to upload"
+          onChange={(event) => {
+            const files = Array.from(event.target.files ?? []);
+            event.target.value = "";
+            if (files.length > 0) {
+              onUploadFiles(files);
+            }
+          }}
+        />
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={isUploading}
+          onClick={() => uploadInputRef.current?.click()}
+          data-testid="image-grid-upload"
+        >
+          {isUploading ? <Loader2 className="animate-spin" /> : <Upload />}
+          Upload
+        </Button>
+      </>
+    );
+  return (
+    <Popover open={isOpen} onOpenChange={onOpenChange}>
+      <PopoverTrigger
+        render={<Button variant="ghost" size="sm" data-testid="image-grid-photos-trigger" aria-pressed={isOpen} />}
+      >
+        <ImagesIcon />
+        Photos
+      </PopoverTrigger>
+      <PopoverContent align="start" sideOffset={8} className="flex w-80 flex-col gap-3" data-testid="image-grid-library-popover">
+        <div className="flex items-center justify-between">
+          <PanelSectionHeading>Library</PanelSectionHeading>
+          {uploadButton}
+        </div>
+        {isLoading ? (
+          <div className="grid grid-cols-4 gap-1.5">
+            {Array.from({ length: 8 }, (_, index) => (
+              <span key={index} className="aspect-square animate-pulse rounded-md bg-muted" />
+            ))}
+          </div>
+        ) : assets.length === 0 ? (
+          <div className="flex flex-col items-center gap-1 rounded-md border border-dashed px-4 py-8 text-center">
+            <ImagesIcon className="size-5 text-muted-foreground" />
+            <p className="text-xs text-muted-foreground">Upload photos to fill the grid.</p>
+          </div>
+        ) : (
+          <div className="-m-1 grid max-h-80 grid-cols-4 gap-1.5 overflow-y-auto p-1" data-testid="image-grid-library">
+            {assets.map((asset) => (
+              <IconButtonTooltip key={asset.id} label={asset.name} delay={400}>
+                <button
+                  type="button"
+                  draggable
+                  aria-label={`Use ${asset.name}`}
+                  data-testid="image-grid-library-item"
+                  onDragStart={(event) => {
+                    const image: GridImage = { url: asset.url, alt: asset.alt || asset.name, assetId: asset.id };
+                    event.dataTransfer.setData(ASSET_DRAG_MIME, JSON.stringify(image));
+                    event.dataTransfer.effectAllowed = "copy";
+                  }}
+                  onClick={() => onPick(asset)}
+                  className={cn(
+                    "relative aspect-square w-full overflow-hidden rounded-md border bg-muted outline-none transition-[opacity,box-shadow] hover:ring-2 hover:ring-primary/60 focus-visible:ring-2 focus-visible:ring-ring",
+                    usedUrls.has(asset.url) && "opacity-45",
+                  )}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- library images at any origin */}
+                  <img src={asset.url} alt="" draggable={false} className="size-full object-cover" />
+                </button>
+              </IconButtonTooltip>
+            ))}
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/*
+  The largest preview that fits the working area: the surface is the grid
+  plus a SURFACE_PADDING margin of section color on each side.
+*/
+const SURFACE_PADDING = 0.045;
+function useFittedWidth({ aspect, maxWidth }: { aspect: number; maxWidth: number }) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<{ width: number; height: number } | null>(null);
+  useEffect(() => {
+    const element = stageRef.current;
+    if (element === null) {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      const styles = getComputedStyle(element);
+      setBox({
+        width: element.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight),
+        height: element.clientHeight - parseFloat(styles.paddingTop) - parseFloat(styles.paddingBottom),
+      });
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const heightPerWidth = SURFACE_PADDING * 2 + (1 - SURFACE_PADDING * 2) / aspect;
+  const width = box === null ? 480 : Math.max(240, Math.min(maxWidth, box.width, box.height / heightPerWidth));
+  return { stageRef, width: Math.floor(width) };
 }
 
 function ArrangeButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
