@@ -335,9 +335,38 @@ export const resizeNodeDataSchema = z.object({
   wires: wireSettingsSchema.optional(),
 });
 
-export const LOGO_CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right", "none"] as const;
+/*
+  The nine places a logo or headline can sit, like the crop origin in the
+  email editor's image panel.
+*/
+export const COMPOSE_ANCHORS = [
+  "top-left",
+  "top-center",
+  "top-right",
+  "middle-left",
+  "center",
+  "middle-right",
+  "bottom-left",
+  "bottom-center",
+  "bottom-right",
+] as const;
+export type ComposeAnchor = (typeof COMPOSE_ANCHORS)[number];
+
+export const LOGO_CORNERS = [...COMPOSE_ANCHORS, "none"] as const;
 export const TEXT_POSITIONS = ["top", "center", "bottom"] as const;
 export const TEXT_COLORS = ["white", "black", "brand"] as const;
+export const TEXT_ALIGNS = ["left", "center", "right"] as const;
+export const TEXT_FONTS = ["sans", "serif", "display"] as const;
+export const TEXT_WEIGHTS = ["regular", "bold"] as const;
+/*
+  What sits between the picture and the headline: a gradient from the
+  headline's side, an even tint over the whole picture, or nothing.
+*/
+export const COMPOSE_OVERLAYS = ["gradient", "tint", "none"] as const;
+/*
+  "auto" is dark behind light text and light behind dark text.
+*/
+export const COMPOSE_OVERLAY_COLORS = ["auto", "black", "white", "brand"] as const;
 
 /*
   Logo size is a percent of the image's width; offsets are percents of the
@@ -345,14 +374,41 @@ export const TEXT_COLORS = ["white", "black", "brand"] as const;
 */
 export const COMPOSE_LOGO_SIZE = { min: 5, max: 60, default: 20 } as const;
 export const COMPOSE_LOGO_OFFSET = { min: 0, max: 45, default: 6 } as const;
+/*
+  Headline size is a percent of the image's width, its box a percent of
+  the width inside the margins, and line height a multiple of the size.
+*/
+export const COMPOSE_TEXT_SIZE = { min: 2, max: 20, default: 5.5 } as const;
+export const COMPOSE_TEXT_WIDTH = { min: 20, max: 100, default: 100 } as const;
+export const COMPOSE_LINE_HEIGHT = { min: 0.8, max: 2, default: 1.2 } as const;
+export const COMPOSE_OVERLAY_STRENGTH = { min: 0, max: 100, default: 60 } as const;
 
 export const composeNodeDataSchema = z.object({
   logoCorner: z.enum(LOGO_CORNERS).optional(),
   logoSize: z.number().min(COMPOSE_LOGO_SIZE.min).max(COMPOSE_LOGO_SIZE.max).optional(),
   logoOffsetX: z.number().min(COMPOSE_LOGO_OFFSET.min).max(COMPOSE_LOGO_OFFSET.max).optional(),
   logoOffsetY: z.number().min(COMPOSE_LOGO_OFFSET.min).max(COMPOSE_LOGO_OFFSET.max).optional(),
+  /*
+    Older flows set only textPosition (top, center or bottom); textAnchor
+    takes over once set.
+  */
   textPosition: z.enum(TEXT_POSITIONS).optional(),
+  textAnchor: z.enum(COMPOSE_ANCHORS).optional(),
+  textAlign: z.enum(TEXT_ALIGNS).optional(),
+  /*
+    Percents of the shorter side, in from the anchor's edges, like the logo.
+  */
+  textOffsetX: z.number().min(COMPOSE_LOGO_OFFSET.min).max(COMPOSE_LOGO_OFFSET.max).optional(),
+  textOffsetY: z.number().min(COMPOSE_LOGO_OFFSET.min).max(COMPOSE_LOGO_OFFSET.max).optional(),
+  textSize: z.number().min(COMPOSE_TEXT_SIZE.min).max(COMPOSE_TEXT_SIZE.max).optional(),
+  textWidth: z.number().min(COMPOSE_TEXT_WIDTH.min).max(COMPOSE_TEXT_WIDTH.max).optional(),
+  lineHeight: z.number().min(COMPOSE_LINE_HEIGHT.min).max(COMPOSE_LINE_HEIGHT.max).optional(),
+  textFont: z.enum(TEXT_FONTS).optional(),
+  textWeight: z.enum(TEXT_WEIGHTS).optional(),
   textColor: z.enum(TEXT_COLORS).optional(),
+  overlay: z.enum(COMPOSE_OVERLAYS).optional(),
+  overlayColor: z.enum(COMPOSE_OVERLAY_COLORS).optional(),
+  overlayStrength: z.number().min(COMPOSE_OVERLAY_STRENGTH.min).max(COMPOSE_OVERLAY_STRENGTH.max).optional(),
   wires: wireSettingsSchema.optional(),
 });
 

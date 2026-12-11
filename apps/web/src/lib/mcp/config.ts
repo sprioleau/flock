@@ -35,4 +35,4 @@ export const MCP_SERVER_NAME = "flock";
   Every change to the tool surface also updates mcp-tool-manifest.json (the
   route test fails until it matches) and gets a CHANGELOG.md entry.
 */
-export const MCP_SERVER_VERSION = "1.16.0";
+export const MCP_SERVER_VERSION = "1.17.0";

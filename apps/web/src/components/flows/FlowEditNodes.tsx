@@ -13,7 +13,8 @@ import {
   RESIZE_FOCUS,
   RESIZE_PRESETS,
   TEXT_COLORS,
-  TEXT_POSITIONS,
+  COMPOSE_ANCHORS,
+  resolveTextAnchor,
   type FlowNode,
 } from "@flock/flows";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import { InlineRename } from "@/components/rename/InlineRename";
 import { cn } from "@/lib/utils";
+import { ANCHOR_LABELS, ComposeLivePreview, getComposeSources, setLiveComposeSettings } from "./ComposePreview";
 import { useFlowEditor } from "./flow-editor-context";
 import { ImageItems, TextItems, WireListControls } from "./FlowListParts";
 import { FlowNodeCard } from "./FlowNodeCard";
@@ -111,19 +113,7 @@ export function ResizeSettings({ node }: { node: FlowNode }) {
   );
 }
 
-const CORNER_LABELS: Record<(typeof LOGO_CORNERS)[number], string> = {
-  "top-left": "Top left",
-  "top-right": "Top right",
-  "bottom-left": "Bottom left",
-  "bottom-right": "Bottom right",
-  none: "No logo",
-};
-
-const TEXT_POSITION_LABELS: Record<(typeof TEXT_POSITIONS)[number], string> = {
-  top: "Top",
-  center: "Middle",
-  bottom: "Bottom",
-};
+const CORNER_LABELS: Record<(typeof LOGO_CORNERS)[number], string> = { ...ANCHOR_LABELS, none: "No logo" };
 
 const TEXT_COLOR_LABELS: Record<(typeof TEXT_COLORS)[number], string> = {
   white: "White",
@@ -141,6 +131,7 @@ function SliderField({
   min,
   max,
   unit,
+  onLive,
   onCommit,
 }: {
   label: string;
@@ -148,6 +139,7 @@ function SliderField({
   min: number;
   max: number;
   unit: string;
+  onLive?: (value: number | null) => void;
   onCommit: (value: number) => void;
 }) {
   const [dragValue, setDragValue] = useState<number | null>(null);
@@ -162,13 +154,18 @@ function SliderField({
         max={max}
         step={1}
         value={shown}
-        onValueChange={(next) => setDragValue(Array.isArray(next) ? (next[0] ?? value) : next)}
+        onValueChange={(next) => {
+          const dragged = Array.isArray(next) ? (next[0] ?? value) : next;
+          setDragValue(dragged);
+          onLive?.(dragged);
+        }}
         onValueCommitted={(next) => {
           setDragValue(null);
           const committed = Array.isArray(next) ? (next[0] ?? value) : next;
           if (committed !== value) {
             onCommit(committed);
           }
+          onLive?.(null);
         }}
       />
       <span className="w-9 shrink-0 text-right tabular-nums text-foreground">
@@ -201,6 +198,7 @@ export function ComposeSettings({ node }: { node: FlowNode }) {
             min={COMPOSE_LOGO_SIZE.min}
             max={COMPOSE_LOGO_SIZE.max}
             value={node.data.logoSize ?? COMPOSE_LOGO_SIZE.default}
+            onLive={(live) => setLiveComposeSettings(node.id, live === null ? null : { logoSize: live })}
             onCommit={(logoSize) => void updateNodeData({ nodeId: node.id, patch: { logoSize } })}
           />
           <SliderField
@@ -209,6 +207,7 @@ export function ComposeSettings({ node }: { node: FlowNode }) {
             min={COMPOSE_LOGO_OFFSET.min}
             max={COMPOSE_LOGO_OFFSET.max}
             value={node.data.logoOffsetX ?? COMPOSE_LOGO_OFFSET.default}
+            onLive={(live) => setLiveComposeSettings(node.id, live === null ? null : { logoOffsetX: live })}
             onCommit={(logoOffsetX) => void updateNodeData({ nodeId: node.id, patch: { logoOffsetX } })}
           />
           <SliderField
@@ -217,6 +216,7 @@ export function ComposeSettings({ node }: { node: FlowNode }) {
             min={COMPOSE_LOGO_OFFSET.min}
             max={COMPOSE_LOGO_OFFSET.max}
             value={node.data.logoOffsetY ?? COMPOSE_LOGO_OFFSET.default}
+            onLive={(live) => setLiveComposeSettings(node.id, live === null ? null : { logoOffsetY: live })}
             onCommit={(logoOffsetY) => void updateNodeData({ nodeId: node.id, patch: { logoOffsetY } })}
           />
         </>
@@ -224,9 +224,9 @@ export function ComposeSettings({ node }: { node: FlowNode }) {
       <OptionField
         label="Text"
         ariaLabel="Text position"
-        value={node.data.textPosition ?? "bottom"}
-        options={TEXT_POSITIONS.map((position) => ({ value: position, label: TEXT_POSITION_LABELS[position] }))}
-        onChange={(textPosition) => void updateNodeData({ nodeId: node.id, patch: { textPosition } })}
+        value={resolveTextAnchor(node.data)}
+        options={COMPOSE_ANCHORS.map((anchor) => ({ value: anchor, label: ANCHOR_LABELS[anchor] }))}
+        onChange={(textAnchor) => void updateNodeData({ nodeId: node.id, patch: { textAnchor } })}
       />
       <OptionField
         label="Text color"
@@ -258,10 +258,19 @@ function ComposeFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
     <FlowNodeCard node={node} isSelected={selected} isRunnable={isRunnableNode({ graph, nodeId: node.id })}>
       <ComposeSettings node={node} />
       <WireListControls node={node} isCompact />
-      <GeneratedImage
-        node={node}
-        emptyHint="Wire an image in. Add Brand for the logo and Text for a line of copy."
-      />
+      {/*
+        Once an image is wired the live preview stands in for the result:
+        it looks the same, so the card shows one picture. The side panel
+        keeps the last applied image too.
+      */}
+      {getComposeSources({ graph, nodeId: node.id }).imageUrl === null ? (
+        <GeneratedImage
+          node={node}
+          emptyHint="Wire an image in. Add a Logo image or Brand for the logo and Headline for a line of copy."
+        />
+      ) : (
+        <ComposeLivePreview node={node} />
+      )}
       {isDebugEnabled && <RunDebugPanel flowId={flowId} nodeId={node.id} />}
     </FlowNodeCard>
   );

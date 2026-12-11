@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { ComposeLivePreview } from "./ComposePreview";
 import { ComposeSettings, OutputNameField, OutputResult, ResizeSettings } from "./FlowEditNodes";
 import { useFlowEditor } from "./flow-editor-context";
 import { TextItems, VariableEditor, WireListControls } from "./FlowListParts";
@@ -118,10 +119,12 @@ export function FlowPropertiesPanel({ node, onClose }: { node: FlowNode; onClose
           <>
             <ComposeSettings node={node} />
             <WireListControls node={node} />
+            <ComposeLivePreview node={node} />
+            <p className="text-xs font-medium text-muted-foreground">Last applied</p>
             <GeneratedImage
               node={node}
               isLarge
-              emptyHint="Wire an image in. Add Brand for the logo and Text for a line of copy."
+              emptyHint="Wire an image in. Add a Logo image or Brand for the logo and Headline for a line of copy."
             />
           </>
         )}
