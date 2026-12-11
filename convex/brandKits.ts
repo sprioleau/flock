@@ -27,6 +27,7 @@ import {
 import { buildDefaultBrandKit } from "../apps/web/src/lib/brand-kit-default";
 import { planThemeVariationDeletion } from "../apps/web/src/lib/brand-theme-lifecycle";
 import { validateBrandAssetUrl } from "../apps/web/src/lib/brand-asset-url";
+import { buildLogoBlockUpdates } from "../apps/web/src/lib/brand-logo-blocks";
 import {
   composeThemeGlobals,
   resolveDraftThemeLink,
@@ -2152,8 +2153,8 @@ const applyBrandResultValidator = v.object({
     gets ONE batch (`brand:<kitId>:r<revision>:<documentId>`) so
     history.revertBatch unwinds one draft's restyle without touching another.
   - Ops per draft: one applyTheme with the preserve-variation target's
-    complete globals, plus updateBlockProperties re-sourcing every
-    role:"logo" image to the kit's logo (getBrandAssetUrlForDocuments — in
+    complete globals, plus updateBlockProperties re-sourcing every logo
+    image (isLogoSlot: marked, or alt-texted "<Brand> logo") to the kit's logo (getBrandAssetUrlForDocuments — in
     use as soon as the scan saved it; no usable logo means no logo ops).
   - `author: "user"`, `authorId` = the confirming session: a deliberate human
     act that belongs in that human's undo stack. The `brand:` batch prefix is
@@ -2279,19 +2280,20 @@ export const applyBrandToDocuments = mutation({
         } as Operation);
       }
       if (brandLogoUrl !== null) {
-        const desiredAlt = `${kitRow.name} logo`;
-        for (const block of Object.values(state.doc)) {
-          if (
-            block.type === "image" &&
-            block.properties.role === "logo" &&
-            (block.properties.src !== brandLogoUrl || block.properties.alt !== desiredAlt)
-          ) {
-            ops.push({
-              name: "updateBlockProperties",
-              blockId: block.id,
-              properties: { src: brandLogoUrl, alt: desiredAlt },
-            } as Operation);
-          }
+        /*
+          The same rule and the same update the logo panel uses
+          (lib/brand-logo-blocks.ts): every logo slot, marked or alt-texted
+          "<Brand> logo", takes the kit's logo and the role marker.
+        */
+        for (const update of buildLogoBlockUpdates({
+          doc: state.doc,
+          logo: { src: brandLogoUrl, alt: `${kitRow.name} logo` },
+        })) {
+          ops.push({
+            name: "updateBlockProperties",
+            blockId: update.blockId,
+            properties: update.properties,
+          } as Operation);
         }
       }
       if (ops.length === 0) {

@@ -1,4 +1,5 @@
 import { ROOT_BLOCK_ID, type Block, type EmailDocument, type ImageBlock, type Operation } from "@flock/email-sdk";
+import { isLogoSlot } from "@/lib/brand-logo-blocks";
 import {
   isSampleImageSrc,
   type LibraryImageSource,
@@ -124,14 +125,11 @@ export function buildAgentImagePool({
 }
 
 /*
-  Is this image the email's logo? Marked role "logo", or alt-texted
-  "<Brand> logo" the way every header template and the starter email write
-  it without the marker. Shared with Clear content (clear-content-client),
-  so a clear and an agent fill agree on which image is the logo.
+  Is this image the email's logo? One rule for the whole app, kept in
+  lib/brand-logo-blocks.ts so brand propagation uses it too. Re-exported here
+  for the existing callers.
 */
-export function isLogoSlot(image: ImageBlock): boolean {
-  return image.properties.role === "logo" || /\blogo$/i.test(image.properties.alt.trim());
-}
+export { isLogoSlot };
 
 /*
   The draft's photos (bottom-up, most recently added first) and logos. A
