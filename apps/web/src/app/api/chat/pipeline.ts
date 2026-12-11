@@ -45,6 +45,11 @@ import {
   LOAD_SKILL_TOOL_NAME,
   routeSkills,
 } from "./skills";
+import {
+  getSkillsUsedSinceLastUserMessage,
+  resolveSkillRoute,
+  startClefSkillRoute,
+} from "@/lib/clef/chat-skill-route";
 import type { ChargeImageCredits } from "./generate-image-command";
 import { buildChatTools } from "./tools";
 import { EDIT_TOOL_NAME, READ_BLOCK_TOOL_NAME } from "@flock/markup";
@@ -374,6 +379,14 @@ async function runStreamingPipeline(
   };
 
   /*
+    Clef skill routing starts FIRST, before the setup batch below, so its
+    round trip overlaps work the turn does anyway (lib/clef/chat-skill-route).
+  */
+  const pendingClefRoute = isUsingMarkup
+    ? startClefSkillRoute({ messages, isMockRun: isUsingMockModel })
+    : null;
+
+  /*
     Sanitized FIRST and once: `resolveGenerationBrief` identifies the part it
     expands by identity, so it has to see the very array being converted.
   */
@@ -526,8 +539,28 @@ async function runStreamingPipeline(
     : isUsingSkills
       ? getSkillsLoadedByToolCalls(convertedMessages)
       : [];
+  /*
+    Markup: Clef picks the skills, with the regex as the fallback when Clef
+    is unconfigured, slow or failing. Skills whose tools this turn already
+    called stay on, so a continuation request never loses a tool mid-turn.
+  */
   const routedSkillNames = isUsingMarkup
-    ? routeMarkupSkills(convertedMessages)
+    ? [
+        ...new Set([
+          ...(
+            await resolveSkillRoute({
+              pending: pendingClefRoute,
+              regexSkillNames: routeMarkupSkills(convertedMessages),
+              telemetry: {
+                traceId,
+                distinctId: telemetryContext.sessionHash ?? null,
+                conversationId: threadId ?? null,
+              },
+            })
+          ).skillNames,
+          ...getSkillsUsedSinceLastUserMessage(convertedMessages),
+        ]),
+      ]
     : isUsingSkills
       ? routeSkills(convertedMessages)
       : [];
