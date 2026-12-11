@@ -154,7 +154,13 @@ export function AccountArea() {
             <>
               <DropdownMenuGroup>
                 <DropdownMenuItem
-                  onClick={() => setIsSaveOpen(true)}
+                  /*
+                    The save popover hangs off the guest card, which a
+                    collapsed sidebar (the editor's default) does not render,
+                    so there the same form opens in Settings instead. Before,
+                    this item did nothing at all in the editor.
+                  */
+                  onClick={() => (isCollapsed ? setSettingsSection("account") : setIsSaveOpen(true))}
                   className="font-medium text-primary focus:text-primary"
                   data-testid="account-menu-save-work"
                 >
