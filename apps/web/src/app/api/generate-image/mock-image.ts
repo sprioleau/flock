@@ -165,7 +165,13 @@ export async function createMockCutoutSource({
   const width = MOCK_IMAGE_WIDTH;
   const height = resolveMockImageHeight(aspectRatio);
   const promptDigest = createHash("sha256").update(prompt).digest();
-  const body = hueToRgb((promptDigest[0]! * 360) / 256);
+  /*
+    The subject's hue stays within 90 degrees of the key's opposite, so it
+    is never close enough to the key to be removed with the backdrop.
+  */
+  const keyHue = backdropKey === "green" ? 120 : 312;
+  const subjectHue = (keyHue + 90 + (promptDigest[0]! * 180) / 256) % 360;
+  const body = hueToRgb(subjectHue);
   const fill = `rgb(${body.red},${body.green},${body.blue})`;
   const backdrop = backdropKey === "green" ? "#0de20f" : "#f11ac0";
   const size = Math.min(width, height) * 0.6;
