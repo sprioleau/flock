@@ -373,6 +373,7 @@ export function GridStudioView({
   const [selected, setSelected] = useState<GridCellAddress | null>(null);
   const [previewColor, setPreviewColor] = useState<string>(draftColors[0] ?? "#ffffff");
   const [isLibraryOpen, setIsLibraryOpen] = useState(false);
+  const toolbarRef = useRef<HTMLDivElement>(null);
   const width = GRID_EMAIL_WIDTH;
   const height = Math.round(width / getGridAspectRatio(aspect));
   const { stageRef, width: surfaceWidth } = useFittedWidth({ aspect: getGridAspectRatio(aspect), maxWidth: 900 });
@@ -455,6 +456,7 @@ export function GridStudioView({
         onClick={() => setSelected(null)}
       >
         <div
+          ref={toolbarRef}
           className="absolute top-3 left-3 z-10 flex items-center gap-0.5 rounded-lg bg-background p-1 shadow-sm ring-1 ring-foreground/10"
           onClick={(event) => event.stopPropagation()}
         >
@@ -467,6 +469,7 @@ export function GridStudioView({
             isUploading={isUploading}
             onUploadFiles={onUploadFiles}
             onPick={placeImage}
+            anchorRef={toolbarRef}
           />
           <span aria-hidden className="mx-1 h-4 w-px bg-border" />
           <IconButtonTooltip label="Undo" delay={150}>
@@ -685,7 +688,13 @@ function LibraryPopover({
   isUploading,
   onUploadFiles,
   onPick,
+  anchorRef,
 }: {
+  /*
+    The whole canvas toolbar, so the popover lines up with its left edge
+    rather than the Photos button inside it.
+  */
+  anchorRef: React.RefObject<HTMLDivElement | null>;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   assets: readonly GridStudioAsset[];
@@ -735,7 +744,7 @@ function LibraryPopover({
         <ImagesIcon />
         Photos
       </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={8} className="flex w-80 flex-col gap-3" data-testid="image-grid-library-popover">
+      <PopoverContent anchor={anchorRef} align="start" sideOffset={6} className="flex w-80 flex-col gap-3" data-testid="image-grid-library-popover">
         <div className="flex items-center justify-between">
           <PanelSectionHeading>Library</PanelSectionHeading>
           {uploadButton}
