@@ -15,6 +15,11 @@ import {
   type RemoveBackgroundMethod,
   type RemoveBackgroundResponseBody,
 } from "@/app/api/remove-background/contract";
+import {
+  ANIMATE_IMAGES_API_PATH,
+  type AnimateImagesErrorResponseBody,
+  type AnimateImagesResponseBody,
+} from "@/app/api/animate-images/contract";
 import { useEditorStore } from "@/lib/editor-store";
 import { useImagePreviewStore } from "@/lib/image-preview-store";
 import { getOrCreateSessionId } from "@/lib/session";
@@ -275,4 +280,59 @@ export async function runRemoveBackgroundFlow({
   });
   useImagePreviewStore.getState().clearPreview(blockId);
   return { status: "done", method: body.method };
+}
+
+export interface AnimateImagesFlowInput {
+  blockId: BlockId;
+  frameUrls: readonly string[];
+  frameMs: number;
+  shouldLoop: boolean;
+  alt: string;
+}
+
+/*
+  The image panel's Animate: the frames become one GIF on the server, which
+  previews on the canvas and is saved only on Apply. Resolves to the GIF's
+  size in bytes, or null when it failed (the error is in the store).
+*/
+export async function runAnimateImagesFlow({
+  blockId,
+  frameUrls,
+  frameMs,
+  shouldLoop,
+  alt,
+}: AnimateImagesFlowInput): Promise<number | null> {
+  const prompt = `Animation of ${frameUrls.length} images`;
+  const store = useImagePreviewStore.getState();
+  store.clearResults(blockId);
+  store.beginGenerating(blockId, { prompt, count: 1, tool: "animate" });
+  let body: AnimateImagesResponseBody;
+  try {
+    const response = await fetch(ANIMATE_IMAGES_API_PATH, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ frameUrls, frameMs, shouldLoop, alt }),
+    });
+    const json = (await response.json()) as AnimateImagesResponseBody | AnimateImagesErrorResponseBody;
+    if (!response.ok || "error" in json) {
+      const message = "error" in json && json.message.length > 0 ? json.message : "The animation couldn't be made.";
+      useImagePreviewStore.getState().markError(blockId, message);
+      return null;
+    }
+    body = json;
+  } catch {
+    useImagePreviewStore
+      .getState()
+      .markError(blockId, "The image service couldn't be reached. Check your connection and try again.");
+    return null;
+  }
+  useImagePreviewStore.getState().setResults(blockId, {
+    prompt,
+    images: [{ ...body.image, dataUri: toDataUri(body.image.base64, body.image.mimeType) }],
+    selectedIndex: 0,
+    failedCount: 0,
+    tool: "animate",
+  });
+  useImagePreviewStore.getState().clearPreview(blockId);
+  return body.bytes;
 }

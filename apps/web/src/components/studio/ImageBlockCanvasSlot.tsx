@@ -115,6 +115,8 @@ export function ImageBlockCanvasSlot({ block, resolvedStyles, availableWidth }: 
             <Loader2 className="size-4 animate-spin text-muted-foreground" />
             {preview.tool === "remove-background"
               ? "Removing background…"
+              : preview.tool === "animate"
+                ? "Making the animation…"
               : preview.count > 1
                 ? `Generating ${preview.count} images…`
                 : "Generating image…"}

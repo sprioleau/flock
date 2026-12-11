@@ -41,6 +41,7 @@ import { BrandLogoPromptRow } from "./BrandLogoPromptRow";
 import { BrandSocialFillRow } from "./BrandSocialFillRow";
 import { GenerateImageField } from "./GenerateImageField";
 import { RemoveBackgroundField } from "./RemoveBackgroundField";
+import { AnimateImagesField } from "./AnimateImagesField";
 import { FontSizeField } from "./FontSizeField";
 import { HeadingFitField } from "./HeadingFitField";
 import { ImageSourceField } from "./ImageSourceField";
@@ -60,7 +61,7 @@ import { useCommitBlockProperties, useResolvedGlobals } from "./usePanelDispatch
 import { PanelSectionHeading } from "@/components/studio/PanelSectionHeading";
 import { ImageCropField } from "@/components/studio/image-crop/ImageCropField";
 import { useState } from "react";
-import { EraserIcon, LayoutDashboardIcon, SparklesIcon } from "lucide-react";
+import { EraserIcon, FilmIcon, LayoutDashboardIcon, SparklesIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { requestToolbarSurfaceOpen } from "@/lib/ui-surfaces";
 import { getActiveImageRunTool, useImagePreviewStore, type ImageRunTool } from "@/lib/image-preview-store";
@@ -251,6 +252,7 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
   const shownTool: ImageRunTool | null = activeRunTool ?? (openTool?.blockId === block.id ? openTool.tool : null);
   const isGenerateOpen = shownTool === "generate";
   const isRemoveBackgroundOpen = shownTool === "remove-background";
+  const isAnimateOpen = shownTool === "animate";
   function toggleTool(tool: ImageRunTool) {
     if (activeRunTool !== null) {
       return;
@@ -317,19 +319,34 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
           </>
         }
         belowActions={
-          <Button
-            type="button"
-            variant={isRemoveBackgroundOpen ? "secondary" : "outline"}
-            size="sm"
-            className="w-full"
-            aria-expanded={isRemoveBackgroundOpen}
-            data-testid="image-panel-remove-background"
-            title="Cut the subject out of its background"
-            onClick={() => toggleTool("remove-background")}
-          >
-            <EraserIcon />
-            Remove background
-          </Button>
+          <>
+            <Button
+              type="button"
+              variant={isRemoveBackgroundOpen ? "secondary" : "outline"}
+              size="sm"
+              className="w-full"
+              aria-expanded={isRemoveBackgroundOpen}
+              data-testid="image-panel-remove-background"
+              title="Cut the subject out of its background"
+              onClick={() => toggleTool("remove-background")}
+            >
+              <EraserIcon />
+              Remove background
+            </Button>
+            <Button
+              type="button"
+              variant={isAnimateOpen ? "secondary" : "outline"}
+              size="sm"
+              className="w-full"
+              aria-expanded={isAnimateOpen}
+              data-testid="image-panel-animate"
+              title="Play several images in turn as an animated GIF"
+              onClick={() => toggleTool("animate")}
+            >
+              <FilmIcon />
+              Animate
+            </Button>
+          </>
         }
       />
       {isGenerateOpen ? (
@@ -337,6 +354,15 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
           key={block.id}
           blockId={block.id}
           currentSrc={properties.src}
+          onClose={() => setOpenTool(null)}
+        />
+      ) : null}
+      {isAnimateOpen ? (
+        <AnimateImagesField
+          key={block.id}
+          blockId={block.id}
+          currentSrc={properties.src}
+          currentAlt={properties.alt}
           onClose={() => setOpenTool(null)}
         />
       ) : null}

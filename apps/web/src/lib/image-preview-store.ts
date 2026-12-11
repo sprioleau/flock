@@ -29,7 +29,7 @@ export interface GeneratedImageChoice {
   Which panel tool started the run: the image panel opens that tool's field
   while its run is in flight or its results wait. Left out means Generate.
 */
-export type ImageRunTool = "generate" | "remove-background";
+export type ImageRunTool = "generate" | "remove-background" | "animate";
 
 export type ImagePreview = { tool?: ImageRunTool } & (
   | { status: "generating"; prompt: string; count: number }

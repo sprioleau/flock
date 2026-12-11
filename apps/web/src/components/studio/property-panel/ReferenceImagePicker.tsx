@@ -25,6 +25,12 @@ export interface ReferenceImagePickerProps {
   isDisabled: boolean;
   onToggle: (url: string) => void;
   onUploaded: (url: string) => void;
+  /*
+    The trigger's accessible name and tooltip. Defaults to the Generate
+    field's reference wording.
+  */
+  triggerLabel?: string;
+  triggerTitle?: string;
 }
 
 /*
@@ -41,6 +47,8 @@ export function ReferenceImagePicker({
   isDisabled,
   onToggle,
   onUploaded,
+  triggerLabel = "Add a reference image",
+  triggerTitle = "Add a reference image from your content studio",
 }: ReferenceImagePickerProps) {
   const sessionId = useEditorStore((state) => state.authorId);
   const [isOpen, setIsOpen] = useState(false);
@@ -68,8 +76,8 @@ export function ReferenceImagePicker({
         render={
           <button
             type="button"
-            aria-label="Add a reference image"
-            title="Add a reference image from your content studio"
+            aria-label={triggerLabel}
+            title={triggerTitle}
             disabled={isDisabled || !canAddMore}
             className="flex size-12 items-center justify-center rounded-md border border-dashed text-muted-foreground hover:border-foreground/40 hover:text-foreground disabled:opacity-50"
           >
