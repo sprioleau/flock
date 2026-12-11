@@ -300,7 +300,7 @@ function SwatchRow({
             )}
           >
             <ColorPickerPopover
-              color={isCustom ? value! : customFallback}
+              color={value ?? customFallback}
               ariaLabel={`${label}: pick your own color`}
               onPick={(color) => onChange(color)}
               onGestureEnd={onCommit}
