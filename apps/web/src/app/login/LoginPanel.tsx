@@ -7,6 +7,7 @@ import { MagicLinkForm } from "@/components/auth/MagicLinkForm";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/auth-client";
 import { STUDIO_PATH } from "@/lib/auth/config";
+import { SAVE_WORK_RETURNING } from "@/lib/auth/magic-link-copy";
 
 /*
   The front door's two ways in.
@@ -52,7 +53,7 @@ export function LoginPanel() {
     <div className="flex w-full flex-col gap-5">
       <MagicLinkForm
         idPrefix="login"
-        helper="Saved your work before? Use the same email to get back to it."
+        helper={SAVE_WORK_RETURNING}
         sentDescription="Open it on any device and your emails, brand kit and images will be waiting."
       />
 

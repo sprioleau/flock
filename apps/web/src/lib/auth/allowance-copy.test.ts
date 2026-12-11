@@ -29,6 +29,13 @@ describe("allowance copy", () => {
     );
   });
 
+  it("drops the save promise where sign in is turned off", () => {
+    const resetTime = formatAllowanceResetTime(resetsAtMs);
+    expect(formatAllowanceCaption({ resetsAtMs, isClaimedTier: false }, { canSaveWork: false })).toBe(
+      `Resets at ${resetTime}.`,
+    );
+  });
+
   it("counts one request in the singular", () => {
     expect(formatAllowanceTitle({ remaining: 1 })).toBe("1 AI request left today");
     expect(formatAllowanceTitle({ remaining: 25 })).toBe("25 AI requests left today");

@@ -36,11 +36,16 @@ export function formatAllowanceMenuDetail(credits: Pick<CreditBalance, "remainin
   };
 }
 
+/*
+  `canSaveWork` is false where sign in is turned off (preview deploys): there
+  the promise that saving raises the allowance points at nothing.
+*/
 export function formatAllowanceCaption(
   credits: Pick<CreditBalance, "resetsAtMs" | "isClaimedTier">,
+  { canSaveWork = true }: { canSaveWork?: boolean } = {},
 ): string {
   const resetTime = formatAllowanceResetTime(credits.resetsAtMs);
-  return credits.isClaimedTier
+  return credits.isClaimedTier || !canSaveWork
     ? `Resets at ${resetTime}.`
     : `Resets at ${resetTime}. Saving your work raises it.`;
 }

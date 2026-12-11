@@ -7,7 +7,23 @@
   reads its labels from here so they cannot drift apart again.
 */
 export const SAVE_WORK_TITLE = "Save your work";
-export const SAVE_WORK_SUBTITLE = "We email you a link, no password.";
+export const SAVE_WORK_SUBTITLE = "Just your email, no password. Come back to your work from any device.";
+/*
+  The second line under "Save your work" in the account menu. There is no
+  separate "Sign in": for someone who already has an account the same email
+  link signs them in and brings this browser's work along, so one action
+  covers both, worded as the small step it is rather than "create an account".
+*/
+export const SAVE_WORK_MENU_DETAIL = "Just your email, no password";
+/*
+  The quiet line for returning people, wherever the form appears.
+*/
+export const SAVE_WORK_RETURNING = "Saved work before? Use the same email and it all comes together.";
+/*
+  What happens to a guest's work if they never add an email.
+*/
+export const GUEST_RETENTION_NOTE =
+  "Only this browser can open your work, and it's deleted 7 days after your last edit.";
 export const SAVE_WORK_SUBMIT = "Email me a link";
 export const SAVE_WORK_SENDING = "Sending…";
 export const SAVE_WORK_EMPTY_EMAIL = "Enter your email";

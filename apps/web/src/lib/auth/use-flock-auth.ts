@@ -99,9 +99,16 @@ export function useFlockAuth(): {
     decides what it can attribute and answers null when it cannot
     (convex/authCredits.ts); asking is always safe and never throws.
   */
+  /*
+    Not gated on `isEnabled` either. It used to be, and on a deployment with
+    the roll-out flag off (every Vercel preview built without it) the query
+    never ran, so `credits` stayed undefined forever and Settings showed
+    "Checking your balance…" with nothing behind it. The server is the one
+    place that knows whether this caller has an allowance.
+  */
   const credits = useQuery(
     api.authCredits.getBalance,
-    isEnabled && claimedSessionId.length > 0 ? { sessionId: claimedSessionId } : "skip",
+    claimedSessionId.length > 0 ? { sessionId: claimedSessionId } : "skip",
   );
   const { request: magicLinkRequest, send: sendMagicLink, reset: resetMagicLinkRequest } =
     useMagicLinkRequest();
