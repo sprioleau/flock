@@ -7,7 +7,7 @@ import { api } from "@convex/_generated/api";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { useEditorStore } from "@/lib/editor-store";
-import type { GridImage } from "@/lib/image-grid/grid-model";
+import { isGridImageAssetName, type GridImage } from "@/lib/image-grid/grid-model";
 import { isRealImageSrc } from "../property-panel/GenerateImageField";
 import { useToolbarSurfaceOpenRequest } from "@/lib/ui-surfaces";
 import { coverCrop, getGridAspectRatio } from "@/lib/image-grid/grid-geometry";
@@ -232,7 +232,7 @@ export function ImageGridStudio() {
               [
                 ...(seedImage === null ? [] : [seedImage]),
                 ...assets
-                  .filter((asset) => asset.url !== seedImage?.url)
+                  .filter((asset) => asset.url !== seedImage?.url && !isGridImageAssetName(asset.name))
                   .map((asset) => ({ url: asset.url, alt: asset.alt || asset.name, assetId: asset.id })),
               ].slice(0, 4),
             )}

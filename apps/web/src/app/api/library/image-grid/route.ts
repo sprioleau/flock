@@ -4,6 +4,7 @@ import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { fetchAuthMutation } from "@/lib/auth/auth-server";
 import { fetchRemoteImage } from "@/lib/remote-image-fetch";
+import { GRID_IMAGE_ASSET_PREFIX } from "@/lib/image-grid/grid-model";
 import { gridStyleSchema, imageGridSchema, normalizeGrid } from "@/lib/image-grid/grid-schema";
 import { renderGridPng, type GridPhotoSource } from "@/lib/image-grid/render-grid-png";
 
@@ -85,7 +86,7 @@ export async function POST(request: Request) {
       sessionId,
       storageId,
       kind: "generated",
-      name: `Image grid, ${photoCount} ${photoCount === 1 ? "photo" : "photos"}`,
+      name: `${GRID_IMAGE_ASSET_PREFIX}, ${photoCount} ${photoCount === 1 ? "photo" : "photos"}`,
       prompt: `Image grid of ${photoCount} photos`,
       alt: alts.join("; ").slice(0, 500),
     });

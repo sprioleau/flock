@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  GRID_IMAGE_ASSET_PREFIX,
+  isGridImageAssetName,
   buildGridFromPreset,
   canMergeCell,
   canSplitCell,
@@ -233,5 +235,13 @@ describe("randomize", () => {
     const images = rememberGridImages({ grid: swapCellImages({ grid: pair, from: { trackIndex: 0, cellIndex: 0 }, to: { trackIndex: 1, cellIndex: 0 } }), remembered });
     const leadThree = buildGridFromPreset(findPresetById("lead-three")!, images);
     expect(listGridImages(leadThree).map((image) => image?.alt)).toEqual(["b", "a", "c", "d"]);
+  });
+});
+
+describe("isGridImageAssetName", () => {
+  it("spots grids saved as images, not other photos", () => {
+    expect(isGridImageAssetName(`${GRID_IMAGE_ASSET_PREFIX}, 4 photos`)).toBe(true);
+    expect(isGridImageAssetName("Image grid ideas.jpg")).toBe(false);
+    expect(isGridImageAssetName("Ocean")).toBe(false);
   });
 });

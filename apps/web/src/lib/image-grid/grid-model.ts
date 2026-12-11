@@ -588,3 +588,13 @@ export function rememberGridImages({
 export function countCells(grid: ImageGrid): number {
   return grid.tracks.reduce((total, track) => total + track.cells.length, 0);
 }
+
+/*
+  Grids saved as images are named with this prefix, so the studio can leave
+  them out when it fills a new grid with recent photos.
+*/
+export const GRID_IMAGE_ASSET_PREFIX = "Image grid";
+
+export function isGridImageAssetName(name: string): boolean {
+  return name.startsWith(`${GRID_IMAGE_ASSET_PREFIX},`);
+}
