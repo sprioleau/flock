@@ -32,7 +32,7 @@ import {
   useUiSurfaceOpenRequest,
 } from "@/lib/ui-surfaces";
 import { toast } from "@/components/ui/toast";
-import { DraftBrandPill } from "../brand-kit/DraftBrandPill";
+import { BrandUpdateIndicator } from "../brand-kit/BrandUpdateIndicator";
 import { getBrandKitListLabel } from "../brand-kit/brand-kit-list";
 import { useActiveBrandKit, useSyncActiveKitForCanvas } from "../brand-kit/useActiveBrandKit";
 import { useThemeOverrideExplanation } from "../toolbar/useThemeOverrideExplanation";
@@ -170,63 +170,71 @@ export function ThemeMenu({
         gone (item 32: every header control shows what it does).
       */}
       {!isTriggerHidden && (
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={
-                        overrideExplanation === null
-                          ? "Brand and theme"
-                          : `Brand and theme. ${overrideExplanation}`
-                      }
-                      disabled={!isDocumentReady}
-                    />
-                  }
-                  data-testid="theme-menu-trigger"
-                >
-                  <ThemeSwatch globals={currentGlobals} />
-                  {isLabelShown && <span>Brand</span>}
-                  {/*
-                    Truncates with an ellipsis if it ever meets a tighter
-                    header than the toolbar planned for, so the trigger
-                    never clips mid-word.
-                  */}
-                  {isLabelShown && isSuffixShown && (
-                    <span className="max-w-28 truncate text-muted-foreground">
-                      · {hasSavedKit ? (activeVariation?.name ?? "Custom") : "No brand"}
-                    </span>
-                  )}
-                  {/*
-                    §14.5a override status: this draft still follows a theme
-                    but has local changes. Inside the trigger so it reads as
-                    part of Brand, worded by the trigger's label and tooltip.
-                  */}
+        /*
+          `relative` so the canvas's brand update dot can sit on the
+          trigger's corner as a badge. It is a sibling, not a child: the dot
+          is its own button and buttons don't nest.
+        */
+        <span className="relative inline-flex">
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label={
+                          overrideExplanation === null
+                            ? "Brand and theme"
+                            : `Brand and theme. ${overrideExplanation}`
+                        }
+                        disabled={!isDocumentReady}
+                      />
+                    }
+                    data-testid="theme-menu-trigger"
+                  >
+                    <ThemeSwatch globals={currentGlobals} />
+                    {isLabelShown && <span>Brand</span>}
+                    {/*
+                      Truncates with an ellipsis if it ever meets a tighter
+                      header than the toolbar planned for, so the trigger
+                      never clips mid-word.
+                    */}
+                    {isLabelShown && isSuffixShown && (
+                      <span className="max-w-28 truncate text-muted-foreground">
+                        · {hasSavedKit ? (activeVariation?.name ?? "Custom") : "No brand"}
+                      </span>
+                    )}
+                    {/*
+                      §14.5a override status: this draft still follows a theme
+                      but has local changes. Inside the trigger so it reads as
+                      part of Brand, worded by the trigger's label and tooltip.
+                    */}
+                    {overrideExplanation !== null && (
+                      <span
+                        className="size-1.5 shrink-0 rounded-full bg-primary"
+                        data-testid="theme-override-status-dot"
+                        aria-hidden
+                      />
+                    )}
+                    <ChevronDownIcon className="text-muted-foreground" />
+                  </DropdownMenuTrigger>
+                }
+              />
+              <TooltipContent side="bottom" className="max-w-64">
+                <span className="flex flex-col gap-0.5">
+                  <span>Brand and theme</span>
                   {overrideExplanation !== null && (
-                    <span
-                      className="size-1.5 shrink-0 rounded-full bg-primary"
-                      data-testid="theme-override-status-dot"
-                      aria-hidden
-                    />
+                    <span className="opacity-80">{overrideExplanation}</span>
                   )}
-                  <ChevronDownIcon className="text-muted-foreground" />
-                </DropdownMenuTrigger>
-              }
-            />
-            <TooltipContent side="bottom" className="max-w-64">
-              <span className="flex flex-col gap-0.5">
-                <span>Brand and theme</span>
-                {overrideExplanation !== null && (
-                  <span className="opacity-80">{overrideExplanation}</span>
-                )}
-              </span>
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+                </span>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+          <BrandUpdateIndicator placement="corner" />
+        </span>
       )}
         {/*
           Roomier than the menu defaults on purpose (owner feedback: "let
@@ -329,12 +337,6 @@ export function ThemeMenu({
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      {/*
-        Stage M: the ACTIVE draft's non-blocking "Updated brand available"
-        pill lives beside the theme control (the sibling-frame pills mount
-        in the frame headers). Renders null while the draft is current.
-      */}
-      {documentId !== null && <DraftBrandPill documentId={documentId} />}
     </>
   );
 }
