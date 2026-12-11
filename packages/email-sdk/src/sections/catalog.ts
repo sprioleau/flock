@@ -1,5 +1,6 @@
 import { articleTemplate } from "./templates/article";
 import { codeSampleTemplate } from "./templates/code-sample";
+import { comparisonTemplate } from "./templates/comparison";
 import { ctaTemplate } from "./templates/cta";
 import { featureColumnsTemplate } from "./templates/feature-columns";
 import { featureListTemplate } from "./templates/feature-list";
@@ -15,8 +16,10 @@ import { heroSplitTemplate } from "./templates/hero-split";
 import { imageGalleryTemplate } from "./templates/image-gallery";
 import { imageMosaicTemplate } from "./templates/image-mosaic";
 import { letterTemplate } from "./templates/letter";
+import { offerTemplate } from "./templates/offer";
 import { pricingTemplate } from "./templates/pricing";
 import { productTemplate } from "./templates/product";
+import { productGridTemplate } from "./templates/product-grid";
 import { quoteBandTemplate } from "./templates/quote-band";
 import { statsTemplate } from "./templates/stats";
 import { testimonialTemplate } from "./templates/testimonial";
@@ -29,7 +32,9 @@ import type { SectionTemplate } from "./types";
   (react.email/components, MIT; structural/visual reference only — every
   builder emits our own theme-native blocks). The 2026-12-09 type-led set
   (hero-overlay, headline-product, letter, quote-band) adds the display type
-  scale, type on photos and shaped imagery.
+  scale, type on photos and shaped imagery. The 2026-12-11 commerce set
+  (offer, product-grid, comparison) adds a shoppable grid, a side-by-side
+  comparison and a coded offer.
 
   Listed in typical email composition order (header → hero → content →
   social proof → footer), variations grouped beside their base template; the
@@ -50,8 +55,11 @@ export const SECTION_TEMPLATES: readonly SectionTemplate[] = [
   imageGalleryTemplate,
   imageMosaicTemplate,
   ctaTemplate,
+  offerTemplate,
   productTemplate,
+  productGridTemplate,
   pricingTemplate,
+  comparisonTemplate,
   codeSampleTemplate,
   testimonialTemplate,
   testimonialColumnsTemplate,
