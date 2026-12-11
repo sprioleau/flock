@@ -7,6 +7,8 @@ import { api } from "@convex/_generated/api";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { useEditorStore } from "@/lib/editor-store";
+import type { GridImage } from "@/lib/image-grid/grid-model";
+import { isRealImageSrc } from "../property-panel/GenerateImageField";
 import { useToolbarSurfaceOpenRequest } from "@/lib/ui-surfaces";
 import { coverCrop, getGridAspectRatio } from "@/lib/image-grid/grid-geometry";
 import { buildGridSectionOp, measureGridCells, resolveGridInsertIndex, type GridBlockCell } from "@/lib/image-grid/grid-blocks";
@@ -110,7 +112,19 @@ export function ImageGridStudio() {
   const { uploadImageAsset, isUploading } = useUploadImageAsset();
   const libraryAssets = useQuery(api.assets.listForSession, sessionId === null || !isOpen ? "skip" : { sessionId });
 
+  /*
+    Opened from an image block's panel, the grid starts with that photo.
+  */
+  const [seedImage, setSeedImage] = useState<GridImage | null>(null);
+
   useToolbarSurfaceOpenRequest("image-grid", () => {
+    const { doc, selectedBlockId } = useEditorStore.getState();
+    const block = selectedBlockId === null ? undefined : doc[selectedBlockId];
+    setSeedImage(
+      block?.type === "image" && isRealImageSrc(block.properties.src)
+        ? { url: block.properties.src, alt: block.properties.alt ?? "" }
+        : null,
+    );
     setOpenCount((count) => count + 1);
     setIsOpen(true);
   });
@@ -215,7 +229,12 @@ export function ImageGridStudio() {
           <GridStudioView
             key={openCount}
             initialState={createInitialGridState(
-              assets.slice(0, 4).map((asset) => ({ url: asset.url, alt: asset.alt || asset.name, assetId: asset.id })),
+              [
+                ...(seedImage === null ? [] : [seedImage]),
+                ...assets
+                  .filter((asset) => asset.url !== seedImage?.url)
+                  .map((asset) => ({ url: asset.url, alt: asset.alt || asset.name, assetId: asset.id })),
+              ].slice(0, 4),
             )}
             assets={assets}
             draftColors={draftColors}

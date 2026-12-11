@@ -56,9 +56,13 @@ export interface GenerateImageFieldProps {
     The block's current src, offered as a reference image.
   */
   currentSrc?: string;
+  /*
+    Folds the field back to its button in the image panel's tools row.
+  */
+  onClose?: () => void;
 }
 
-export function GenerateImageField({ blockId, currentSrc }: GenerateImageFieldProps) {
+export function GenerateImageField({ blockId, currentSrc, onClose }: GenerateImageFieldProps) {
   const fieldId = useId();
   const convexClient = useConvex();
   const documentId = useEditorStore((state) => state.documentId);
@@ -110,15 +114,30 @@ export function GenerateImageField({ blockId, currentSrc }: GenerateImageFieldPr
   return (
     <div className="space-y-4 rounded-lg border bg-muted/30 p-3" data-slot="panel-field">
       <div className="space-y-1.5">
-        <Label
-          htmlFor={`${fieldId}-prompt`}
-          title="Describe the image you want. Alt text is derived from the prompt."
-          className="text-xs text-muted-foreground"
-        >
-          <Sparkles className="size-3.5" />
-          Generate with AI
-        </Label>
+        <div className="flex items-center justify-between">
+          <Label
+            htmlFor={`${fieldId}-prompt`}
+            title="Describe the image you want. Alt text is derived from the prompt."
+            className="text-xs text-muted-foreground"
+          >
+            <Sparkles className="size-3.5" />
+            Generate with AI
+          </Label>
+          {onClose !== undefined && !isGenerating && results === undefined ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="-my-1 -mr-1 text-muted-foreground"
+              aria-label="Close Generate with AI"
+              onClick={onClose}
+            >
+              <X />
+            </Button>
+          ) : null}
+        </div>
         <Textarea
+          autoFocus={onClose !== undefined}
           id={`${fieldId}-prompt`}
           value={prompt}
           placeholder="Describe the image to generate…"

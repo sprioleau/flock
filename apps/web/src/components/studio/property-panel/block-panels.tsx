@@ -58,6 +58,11 @@ import { getBlockPropertyHelp, type DescribableBlockType } from "./schema-help";
 import { useCommitBlockProperties, useResolvedGlobals } from "./usePanelDispatch";
 import { PanelSectionHeading } from "@/components/studio/PanelSectionHeading";
 import { ImageCropField } from "@/components/studio/image-crop/ImageCropField";
+import { useState } from "react";
+import { LayoutDashboardIcon, SparklesIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { requestToolbarSurfaceOpen } from "@/lib/ui-surfaces";
+import { useImagePreviewStore } from "@/lib/image-preview-store";
 import { useImageCropActions } from "@/components/studio/image-crop/use-image-crop-actions";
 
 /*
@@ -235,6 +240,15 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
   */
   const availableWidth = getImageAvailableWidth(doc, block.id) ?? globals.contentWidth;
   const widthSlider = getImageWidthSliderState({ width: properties.width, availableWidth });
+  /*
+    Generate with AI folds into a button in the tools row and opens on
+    demand; it stays open while a run is going or its results wait.
+  */
+  const [generateOpenFor, setGenerateOpenFor] = useState<string | null>(null);
+  const hasGenerationInFlight = useImagePreviewStore(
+    (state) => state.previewsByBlockId[block.id] !== undefined || state.resultsByBlockId[block.id] !== undefined,
+  );
+  const isGenerateOpen = generateOpenFor === block.id || hasGenerationInFlight;
 
   return (
     <div className="space-y-4 p-4">
@@ -256,8 +270,50 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
         Crop sits right under the source: it acts on the picture itself,
         and its controls must be in view while the handles are on canvas.
       */}
-      <ImageCropField block={block} />
-      <GenerateImageField key={block.id} blockId={block.id} currentSrc={properties.src} />
+      {/*
+        Picture tools in one row: Crop, a grid studio seeded with this
+        image, and Generate with AI (which unfolds below when asked for).
+      */}
+      <ImageCropField
+        block={block}
+        extraActions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-w-0 flex-1"
+              data-testid="image-panel-grid"
+              title="Arrange this and other photos in a grid"
+              onClick={() => requestToolbarSurfaceOpen("image-grid")}
+            >
+              <LayoutDashboardIcon />
+              Grid
+            </Button>
+            <Button
+              type="button"
+              variant={isGenerateOpen ? "secondary" : "outline"}
+              size="sm"
+              className="min-w-0 flex-1"
+              aria-expanded={isGenerateOpen}
+              data-testid="image-panel-generate"
+              title="Generate an image with AI"
+              onClick={() => setGenerateOpenFor(isGenerateOpen ? null : block.id)}
+            >
+              <SparklesIcon />
+              Generate
+            </Button>
+          </>
+        }
+      />
+      {isGenerateOpen ? (
+        <GenerateImageField
+          key={block.id}
+          blockId={block.id}
+          currentSrc={properties.src}
+          onClose={() => setGenerateOpenFor(null)}
+        />
+      ) : null}
       <TextField
         label="Alt text"
         value={properties.alt}

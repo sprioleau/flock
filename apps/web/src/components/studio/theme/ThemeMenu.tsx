@@ -2,7 +2,7 @@
 
 import { useState, type RefObject } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { ChevronDownIcon, ImagesIcon, LayoutDashboardIcon, PaletteIcon, UploadIcon } from "lucide-react";
+import { ChevronDownIcon, ImagesIcon, PaletteIcon, UploadIcon } from "lucide-react";
 import { resolveGlobalStyles, ROOT_BLOCK_ID, type GlobalStyles } from "@flock/email-sdk";
 import { api } from "@convex/_generated/api";
 import { Button } from "@/components/ui/button";
@@ -317,14 +317,6 @@ export function ThemeMenu({
             >
               <ImagesIcon />
               Asset library
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className="gap-3 px-2 py-2"
-              onClick={() => requestToolbarSurfaceOpen("image-grid")}
-              data-testid="brand-menu-image-grid"
-            >
-              <LayoutDashboardIcon />
-              Image grid
             </DropdownMenuItem>
             <DropdownMenuItem
               className="gap-3 px-2 py-2"
