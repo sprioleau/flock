@@ -1,0 +1,70 @@
+[
+  {
+    "label": "before",
+    "slug": "a-phones",
+    "text": "How does it look on phones?",
+    "totalMs": 13140,
+    "requests": 1,
+    "firstTokenMs": 6067,
+    "serverTotalMs": 10613,
+    "calledLoadSkill": true,
+    "toolNames": [
+      "loadSkill",
+      "showPreview"
+    ],
+    "loadedSkills": [
+      [
+        "review-and-send"
+      ]
+    ],
+    "routes": [],
+    "failures": []
+  },
+  {
+    "label": "before",
+    "slug": "b-hero-photo",
+    "text": "Swap the hero photo for something warmer, maybe people outdoors",
+    "totalMs": 11631,
+    "requests": 1,
+    "firstTokenMs": 2245,
+    "serverTotalMs": 10650,
+    "calledLoadSkill": false,
+    "toolNames": [
+      "generateImage"
+    ],
+    "loadedSkills": [
+      [
+        "review-and-send",
+        "layout",
+        "images"
+      ]
+    ],
+    "routes": [],
+    "failures": []
+  },
+  {
+    "label": "before",
+    "slug": "c-wave-divider",
+    "text": "Add a wave divider under the hero",
+    "totalMs": 6061,
+    "requests": 2,
+    "firstTokenMs": 2034,
+    "serverTotalMs": 3790,
+    "calledLoadSkill": false,
+    "toolNames": [
+      "addSectionDivider"
+    ],
+    "loadedSkills": [
+      [
+        "review-and-send",
+        "layout"
+      ],
+      [
+        "review-and-send",
+        "layout"
+      ]
+    ],
+    "routes": [],
+    "failures": []
+  }
+]

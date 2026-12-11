@@ -1,0 +1,78 @@
+[
+  {
+    "label": "after",
+    "slug": "a-phones",
+    "text": "How does it look on phones?",
+    "totalMs": 7058,
+    "requests": 1,
+    "firstTokenMs": 3234,
+    "serverTotalMs": 4514,
+    "calledLoadSkill": false,
+    "toolNames": [
+      "showPreview"
+    ],
+    "loadedSkills": [
+      [
+        "review-and-send"
+      ]
+    ],
+    "routes": [],
+    "failures": []
+  },
+  {
+    "label": "after",
+    "slug": "b-hero-photo",
+    "text": "Swap the hero photo for something warmer, maybe people outdoors",
+    "totalMs": 9303,
+    "requests": 1,
+    "firstTokenMs": 1991,
+    "serverTotalMs": 8417,
+    "calledLoadSkill": false,
+    "toolNames": [
+      "generateImage"
+    ],
+    "loadedSkills": [
+      [
+        "images",
+        "review-and-send"
+      ]
+    ],
+    "routes": [],
+    "failures": []
+  },
+  {
+    "label": "after",
+    "slug": "c-wave-divider",
+    "text": "Add a wave divider under the hero",
+    "totalMs": 7312,
+    "requests": 2,
+    "firstTokenMs": 2139,
+    "serverTotalMs": 5188,
+    "calledLoadSkill": false,
+    "toolNames": [
+      "addSectionDivider"
+    ],
+    "loadedSkills": [
+      [
+        "layout"
+      ],
+      [
+        "layout"
+      ]
+    ],
+    "routes": [
+      {
+        "source": "clef",
+        "skills": [
+          "layout"
+        ],
+        "regex": [
+          "layout"
+        ],
+        "clef_latency_ms": 942,
+        "waited_ms": 0
+      }
+    ],
+    "failures": []
+  }
+]

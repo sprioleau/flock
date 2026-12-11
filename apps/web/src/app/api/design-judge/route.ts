@@ -85,14 +85,14 @@ export const DESIGN_JUDGE_MODEL_ID = "gemini-3.5-flash-lite";
   The model call's own ceiling. The client gives the whole request 25s, and
   the render and screenshot come out of the same budget.
 */
-const MODEL_TIMEOUT_MS = 18_000;
+export const MODEL_TIMEOUT_MS = 18_000;
 
 /*
   How much of each text block the outline shows. Enough to recognise a
   repeated headline or a "View in browser" line; the words themselves are
   in the screenshot.
 */
-const OUTLINE_MAX_TEXT_CHARS = 140;
+export const OUTLINE_MAX_TEXT_CHARS = 140;
 
 /*
   At most one judge per browser session in this window, per server

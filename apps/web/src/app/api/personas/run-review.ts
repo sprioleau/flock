@@ -101,7 +101,7 @@ export function selectIsFreeReview({ isDemoDocument }: { isDemoDocument: boolean
   would cap the whole deployment at 20 chat turns to buy that. Shared and
   large beats isolated and tiny.
 */
-const PERSONA_MODEL_ID = "gemini-3.5-flash-lite";
+export const PERSONA_MODEL_ID = "gemini-3.5-flash-lite";
 
 /*
   Hard timeout on the one analysis call.
@@ -113,7 +113,7 @@ const GENERATION_TIMEOUT_MS = 45_000;
   (the generator's own default is 60). See the outline call for why the
   copy-rewrite capability makes the default too narrow to be honest.
 */
-const PERSONA_OUTLINE_MAX_TEXT_CHARS = 400;
+export const PERSONA_OUTLINE_MAX_TEXT_CHARS = 400;
 
 /*
   Server backstop between runs per document (client cooldowns are the real gate).
@@ -165,7 +165,7 @@ const MOCK_THINKING_BEAT_MS = 1_400;
   told not to edit. All a reviewer needs is how to read the outline, which
   is the first paragraph below.
 */
-const PERSONA_CONDUCT_STATIC = `## Advisory persona review
+export const PERSONA_CONDUCT_STATIC = `## Advisory persona review
 
 The email is shown as an outline: one line per block, indented under its parent, each starting with the block's id (a type prefix and 4 characters, e.g. btn_x9k3 for a button, txt_e5f6 for text) followed by its visible content and its set properties as key=value. A text block lists its paragraphs and headings separated by " | ".
 
