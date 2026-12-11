@@ -28,8 +28,9 @@ pnpm-debug.log*
 # convex
 .convex/
 
-#docs
-docs/
+#docs (git-ignored except the shared design ideas list)
+docs/*
+!docs/design-ideas.md
 # spike code (contains reference doc structures)
 apps/web/src/app/spike/
 apps/web/src/app/api/spike/

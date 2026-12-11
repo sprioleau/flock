@@ -21,6 +21,8 @@ Project documentation is currently git-ignored and stored in `/Users/temiloluwap
 
 The consolidated running ledger is `/Users/temiloluwaprioleau/dev/flock/docs/feature-backlog.md`. For every “what's next?”, “pending work”, or similar planning request, read the ledger and the detailed source proposal(s), resurface the relevant unbuilt ideas, and update the ledger when a feature's status changes. Keep the ledger's statuses evidence-based and preserve source documents as the detailed record.
 
+Unbuilt design and product ideas live in `docs/design-ideas.md`, the one file in `docs/` that is committed, so cloud sessions and sessions on the Mac write to the same list. When a session parks an idea for later, add it there (grouped by area, with who raised it and its status). When an idea ships, move it to its Shipped section with the PR number.
+
 # Communication
 
 Respond to the owner in a straight-to-the-point manner. Include enough context to support decisions about direction, but omit highly detailed explanations unless the owner explicitly asks for them.
