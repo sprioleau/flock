@@ -227,7 +227,7 @@ function ComposeCanvas({
             }}
           >
             <span
-              className="block break-words"
+              className="block shrink-0 break-words"
               data-testid="compose-preview-headline"
               style={{
                 width: `${percentOfWidth(layout.boxWidth)}cqw`,

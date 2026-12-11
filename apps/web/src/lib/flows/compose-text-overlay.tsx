@@ -77,8 +77,10 @@ export async function renderComposeTextOverlay({
               width: "100%",
               height: "100%",
               display: "flex",
-              backgroundImage: layout.overlay.startsWith("linear-gradient") ? layout.overlay : undefined,
-              backgroundColor: layout.overlay.startsWith("linear-gradient") ? undefined : layout.overlay,
+              // next/og throws on an undefined style value, so only the one that applies is set.
+              ...(layout.overlay.startsWith("linear-gradient")
+                ? { backgroundImage: layout.overlay }
+                : { backgroundColor: layout.overlay }),
             }}
           />
         )}
@@ -100,6 +102,8 @@ export async function renderComposeTextOverlay({
             style={{
               display: "flex",
               width: layout.boxWidth,
+              flexShrink: 0,
+              wordBreak: "break-word",
               justifyContent: layout.align === "left" ? "flex-start" : layout.align === "right" ? "flex-end" : "center",
               textAlign: layout.align,
               color: layout.color,
