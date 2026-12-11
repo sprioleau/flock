@@ -5,6 +5,7 @@ import type { Id } from "@convex/_generated/dataModel";
 vi.mock("convex/react", () => ({
   useConvex: () => ({ mutation: vi.fn() }),
   useQuery: () => undefined,
+  useMutation: () => vi.fn(),
 }));
 
 vi.mock("@/lib/editor-store", () => ({

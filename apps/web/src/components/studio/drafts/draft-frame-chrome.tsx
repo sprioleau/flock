@@ -7,7 +7,7 @@ import { RenameSavedCheck } from "@/components/rename/RenameSavedCheck";
 import { useOptimisticRename } from "@/components/rename/use-optimistic-rename";
 import { cn } from "@/lib/utils";
 import { useConvex } from "convex/react";
-import { DraftBrandPill } from "../brand-kit/DraftBrandPill";
+import { BrandUpdateIndicator } from "../brand-kit/BrandUpdateIndicator";
 import { useDraftGroupCanvasBridge } from "./draft-group-canvas-bridge";
 import { renameDraft } from "./rename-draft";
 import type { DraftListEntry } from "./use-canvas-drafts";
@@ -292,7 +292,7 @@ export function DraftFrameLabel({
           {displayName}
         </button>
         <RenameSavedCheck status={renameStatus} />
-        <DraftBrandPill documentId={draft._id} />
+        <BrandUpdateIndicator documentId={draft._id} />
         {nameAccessory}
         {actions !== undefined || headerControls !== undefined ? (
           <div className="ml-auto flex shrink-0 items-center gap-1">

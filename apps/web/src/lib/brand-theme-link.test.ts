@@ -197,6 +197,27 @@ describe("resolveDraftThemeLink — migration: every existing row shape keeps it
   });
 });
 
+describe("resolveDraftThemeLink — kit changes that leave the themes alone", () => {
+  it("a matching payload at an OLDER revision is `outdated`, so a new logo re-arms the draft", () => {
+    /*
+      A logo swap bumps the kit's revision without touching any theme. The
+      draft still matches its theme exactly, but it has the old logo, so it
+      must be offered the update.
+    */
+    const link = resolve({ globals: CLASSIC.globals, brand: pointer({ revision: 1 }), revision: 2 });
+    expect(link).toMatchObject({
+      state: "outdated",
+      parentVariationId: CLASSIC.id,
+      overriddenGlobalKeys: [],
+    });
+  });
+
+  it("a matching payload whose pointer names a DIFFERENT kit is `outdated` (the logo may differ)", () => {
+    const link = resolve({ globals: CLASSIC.globals, brand: pointer({ kitId: OTHER_KIT_ID }) });
+    expect(link.state).toBe("outdated");
+  });
+});
+
 describe("resolveDraftThemeLink — a theme edit, measured against the stored baseline", () => {
   const EDITED_CLASSIC: ThemeVariation = {
     ...CLASSIC,
