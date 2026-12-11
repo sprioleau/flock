@@ -74,7 +74,7 @@ import { ASSET_DRAG_MIME, GridCanvas } from "./GridCanvas";
 */
 export const GRID_STUDIO_DIALOG_CLASS =
   "h-[min(90vh,52rem)] max-h-[90vh] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:max-w-[min(80rem,calc(100%-3rem))]";
-export const GRID_STUDIO_HEADER_CLASS = "border-b px-(--dialog-inset) py-3.5";
+export const GRID_STUDIO_HEADER_CLASS = "border-b px-(--dialog-inset) py-3";
 
 export const GRID_EMAIL_WIDTH = 600;
 
@@ -539,7 +539,7 @@ export function GridStudioView({
 
       {/* Properties: layouts first, Export pinned at the foot */}
       <aside className="flex min-h-0 flex-col border-l bg-background">
-        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-4">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-3.5 pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-1.25rem),transparent)]">
           <section className="space-y-2" aria-label="Layouts">
             <div className="flex items-center justify-between">
               <PanelSectionHeading>Layout</PanelSectionHeading>
@@ -663,7 +663,7 @@ export function GridStudioView({
 
         </div>
 
-        <div className="border-t bg-muted/50 px-4 py-3">
+        <div className="border-t bg-muted/50 px-4 py-2.5">
           <ExportMenu exportingTarget={exportingTarget} onExport={(target) => onExport(target, state)} />
         </div>
       </aside>
