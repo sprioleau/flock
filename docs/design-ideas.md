@@ -27,6 +27,7 @@ The thesis: images make or break marketing emails, so Flock should give people a
 | Multi-shot product storytelling | Sections built for 5 or more shots of one product, as strong brand emails do. | agent | unbuilt |
 | Consistent-character shoots into email | One subject in 5 poses with the product composited in, dropped into an email. | owner | partial. Recipes exist in `packages/flows/src/recipes.ts`; no handoff to email |
 | Remove background node | Model transparency first, green-key cutout as fallback, judged on zoomed edge crops. | agent | unbuilt |
+| Semantic image search | Embed every library image so the agent picks imagery by meaning instead of file name. | owner | unbuilt. Parked by the owner until they share the Convex docs |
 
 ## Flows
 
@@ -61,6 +62,10 @@ The thesis: images make or break marketing emails, so Flock should give people a
 | Conditional sections | Sections only some recipients see, set by a rule. | agent | unbuilt |
 | Locked coded campaign mode | Hand-written HTML imports as a locked campaign. | agent | partial. HTML import exists |
 | Pre-send checks set to off, warn or block | Team-level rules that gate sending. | agent | partial. Compatibility QA exists in `packages/email-sdk/src/qa/` |
+| Right-to-left emails | Layout and text direction support for right-to-left languages. | agent | unbuilt |
+| Section patterns from great emails | More pre-built sections modelled on strong brand emails: annotated product shot, peek carousel row, circle cut-out menu list and framed story card. | owner | partial. Shapes, mosaic, bands and type on photos shipped |
+| Group-level intent for draft groups | A draft group carries a theme or audience label that new drafts in it default to, never overwriting content without an explicit action. | agent | unbuilt. Groups and regions shipped |
+| Themes as editable entities | Named custom themes, shuffle with contrast by construction and palette edits that repaint existing blocks through color tokens. | owner | partial. Fonts, voice labels and logo prompts shipped |
 
 ## Section templates (Email Love parity)
 
@@ -113,6 +118,11 @@ From the parity study against Email Love's open-source component library (`email
 | Model failover | Retry with a second provider on quota or overload errors. | owner + agent | unbuilt |
 | Fast routing for skills and review gates | A fast classifier picks chat skills and gates the design judge. | owner | unbuilt |
 | Agents tab in Settings | Connected agents and MCP access in Settings. | agent | unbuilt |
+| Email from a reference image | Hand the agent a screenshot or design and get a matching editable email. | owner | unbuilt |
+| Suggested next prompts | Short 3 to 5 word follow-ups from the main agent that expand into a full prompt when picked. | owner | partial. Persona suggestions hand off a prompt; the main chat offers none |
+| Bring your own Claude subscription | Optionally run Flock's agent on the person's own Claude account instead of the default models. | owner | unbuilt |
+| Cloudflare text models | Free Workers AI text models through the AI SDK for more testing headroom, as one link in a fallback chain. | owner | partial. An OpenRouter fallback exists |
+| Agent dashboard and marketplace | A URL-addressable home for personal, official and community agents with install and use flows. | owner | unbuilt |
 
 ## Growth, docs and distribution
 
@@ -124,6 +134,8 @@ From the parity study against Email Love's open-source component library (`email
 | Vertical presets and public showcase | Presets the agent reads plus a public gallery. | owner + agent | unbuilt |
 | Starter credits for new visitors | 5 credits buy one 3-credit image; decide a better starting amount. | agent | unbuilt |
 | Pick your own cursor color | Collaborators choose their cursor color in Profile. | agent | partial |
+| Launch video and how-to video | A launch video and a recorded how-to demo with a large cursor, captions and zooms. | owner | partial. Uncommitted work only, nothing on main |
+| Homepage as a shared live room | Visitors land in one shared studio room and watch humans and agents collaborate, with login still reachable. | owner | partial. First visits open a demo-brand canvas, not a shared room |
 
 ## Sending and channels
 
