@@ -94,7 +94,7 @@ describe("composeImage", () => {
       logo,
       text: null,
       data: { logoCorner: "top-right" },
-      textColor: "#ffffff",
+      brandColors: [],
       renderTextOverlay: async () => {
         overlayCalls += 1;
         return image;

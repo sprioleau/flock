@@ -12,6 +12,14 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.16.0 (2026-12-11)
+
+Compose gets full headline and logo placement controls. Every 1.15 call still works.
+
+- Compose data takes optional `textAnchor` and `logoCorner` from 9 points: top-left, top-center, top-right, middle-left, center, middle-right, bottom-left, bottom-center and bottom-right. `logoCorner` also takes `none`. `textPosition` still works and maps to top-center, center or bottom-center.
+- Compose data takes optional `textAlign` (left, center or right), `textSize` (2 to 20, percent of width), `textWidth` (20 to 100, percent of width, so the headline wraps), `lineHeight` (0.8 to 2), `textOffsetX` and `textOffsetY` (0 to 45), `textFont` (sans, serif or display) and `textWeight` (regular or bold).
+- Compose data takes optional `overlay` (gradient, tint or none), `overlayColor` (auto, black, white or brand) and `overlayStrength` (0 to 100) to keep the headline readable.
+
 ## 1.15.0 (2026-12-10)
 
 Compose takes a logo image and places it precisely. Every 1.14 call still works.
