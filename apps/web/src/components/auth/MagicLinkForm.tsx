@@ -213,10 +213,13 @@ export function MagicLinkFormView(props: MagicLinkFormViewProps) {
           aria-describedby={errorMessage === null ? undefined : errorId}
         />
         {/*
-          The slot is always there, empty or not, so an error never pushes
-          the button down.
+          The live region is always mounted so a screen reader announces the
+          error when it lands, but it takes no height while empty. Reserving
+          a line for it left an odd empty band between the field and the
+          button on every surface; the button moving down one line when an
+          error does appear is the better trade.
         */}
-        <p id={errorId} role="alert" className="min-h-5 text-sm leading-5 text-destructive">
+        <p id={errorId} role="alert" className="text-sm leading-5 text-destructive empty:-mt-1">
           {errorMessage}
         </p>
       </div>

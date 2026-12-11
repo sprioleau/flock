@@ -22,7 +22,7 @@ function renderForm(request: MagicLinkRequestState, resendInSeconds = 0): string
 }
 
 describe("MagicLinkForm", () => {
-  it("keeps the error slot in the layout before anything has gone wrong", () => {
+  it("keeps the error live region mounted before anything has gone wrong", () => {
     const idle = renderForm({ status: "idle" });
     const failed = renderForm({ status: "failed", message: SAVE_WORK_EMPTY_EMAIL });
     expect(idle).toContain('id="test-email-error"');
