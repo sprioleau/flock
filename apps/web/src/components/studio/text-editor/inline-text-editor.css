@@ -229,6 +229,14 @@
   margin: 2px 0 0;
 }
 
+/* The color popover holds the tabs, both swatch rows and the basics grid:
+ * at the default 260px cap the basics scrolled out of sight behind the
+ * brand chips. Tall enough to show everything with "All brand colors"
+ * closed; it still scrolls once that list is open. */
+[data-inline-text-editor] .flock-span-popover.flock-color-popover {
+  max-height: 420px;
+}
+
 [data-inline-text-editor] .flock-color-tab[data-active] {
   font-weight: 600;
 }

@@ -365,6 +365,7 @@ export function ColorControl() {
     <SpanControlShell
       name="Color"
       label="Color and highlight"
+      popoverClassName="flock-color-popover"
       isActive={color !== undefined || highlightColor !== undefined}
       trigger={
         <span className="flock-span-trigger-label">
