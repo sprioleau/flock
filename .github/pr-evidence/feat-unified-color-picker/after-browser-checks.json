@@ -42,7 +42,7 @@
   {
     "name": "Drag repaints live (canvas changed mid-drag)",
     "ok": true,
-    "detail": "rgb(119, 107, 179) | rgb(79, 63, 157) | rgb(45, 27, 135)"
+    "detail": "rgb(119, 108, 179) | rgb(79, 63, 157) | rgb(45, 27, 135)"
   },
   {
     "name": "Drag changed the field",
@@ -87,6 +87,6 @@
   {
     "name": "Brand kit drag saves the new hex",
     "ok": true,
-    "detail": "#f97362 -> #6b4743, after reload #6b4743"
+    "detail": "#f97362 -> #6a4642, after reload #6a4642"
   }
 ]

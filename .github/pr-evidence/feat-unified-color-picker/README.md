@@ -5,7 +5,7 @@ Captured in headless Chromium against local dev servers (main and this branch) o
 | File | What it shows |
 | --- | --- |
 | `before-section-inner-background-popover.png` / `-dark` | Main: the Section Inner background popover. Picker, hex/RGB (RGB values clipped at 240px wide), then a bare "Brand colors" row of unlabeled chips. |
-| `after-section-inner-background-popover.png` / `-dark` | Branch: same field. Picker first, then "In this email" (8 colors the draft uses, current one ringed) and "Brand" (3 named core colors) with "All brand colors (7)". RGB no longer clipped. |
+| `after-section-inner-background-popover.png` / `-dark` | Branch: same field. Picker first, then "In this email" (8 colors the draft uses, current one ringed); the picker square and hue bar span the full popover width and "Brand" (3 named core colors) with "All brand colors (7)". RGB no longer clipped. |
 | `before-section-inner-background-full.png` / `after-section-inner-background-full.png` | The same popovers in context with the canvas and property panel. |
 | `after-column-background-transparent.png` / `-dark` | Branch: a Column Background after picking Transparent. Field reads Transparent, swatch is a checkerboard and the checkerboard chip leads "In this email". |
 | `before-text-bubble-color-popover.png` / `-dark` | Main: the text bubble menu color popover. Text tab is only the 10 basics. |
@@ -13,7 +13,7 @@ Captured in headless Chromium against local dev servers (main and this branch) o
 | `before-brand-kit-color-rows.png` / `-dark` | Main: brand page color rows with the native color input. |
 | `after-brand-kit-color-rows.png` / `-dark` | Branch: the same rows; the well is now Flock's picker trigger. |
 | `after-brand-kit-color-popover.png` / `-dark` | Branch: the brand kit well opens the picker alone (no email or brand rows). |
-| `after-demo-color-picker.mp4` | 56 s walkthrough of every check below. |
+| `after-demo-color-picker.mp4` | 60 s walkthrough of every check below. |
 | `after-browser-checks.json` | Raw results of the scripted browser checks (18 of 18 pass). |
 
 ## Browser checks (branch)
