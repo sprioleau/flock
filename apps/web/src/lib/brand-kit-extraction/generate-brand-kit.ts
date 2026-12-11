@@ -204,7 +204,7 @@ const modelBrandColorSchema = z.object({
   category: z
     .enum(["primary", "secondary", "accent"])
     .describe(
-      "primary = the brand's main colors; secondary = supporting neutrals/tints; accent = vivid colors used sparingly for emphasis.",
+      "primary = the signature color a customer would name the brand by (Target's red, Starbucks' green), at most two; secondary = supporting neutrals and tints, listing the main surface color (usually its white or cream) FIRST; accent = vivid colors used sparingly for emphasis, the most recognizable first. Never give two entries that look nearly the same.",
     ),
 });
 
@@ -404,7 +404,7 @@ export const brandKitModelOutputSchema = z.object({
     .min(1)
     .max(MAX_MODEL_BRAND_COLORS)
     .describe(
-      `The brand's palette, named and categorized. Return only the colors that genuinely belong to the brand (up to ${MAX_MODEL_BRAND_COLORS}); STOP EARLY rather than padding — a one-color brand should return one primary, not near-identical filler. A palette-rich brand may legitimately have a dozen.`,
+      `The brand's palette, named and categorized. Return only the colors that genuinely belong to the brand (up to ${MAX_MODEL_BRAND_COLORS}); STOP EARLY rather than padding — a one-color brand should return one primary, not near-identical filler. Prefer fewer, clearly different colors: most brands need four or fewer.`,
     ),
   toneOfVoice: modelToneOfVoiceSchema,
   emailDesign: emailDesignSectionsSchema,

@@ -12,6 +12,7 @@ import {
   deriveColorNameFromVariable,
   describeHexColor,
   getBrandColorsValidationErrors,
+  getAllBrandKitSwatches,
   getBrandKitPalette,
   getToneOfVoiceValidationErrors,
   resolveBrandColorName,
@@ -114,7 +115,7 @@ describe("getBrandKitPalette read rule (authored beats derived)", () => {
     ]);
   });
 
-  it("keeps near-duplicate colors a human deliberately curated", () => {
+  it("merges look-alike tints into the stronger entry", () => {
     const kit = {
       ...MOCK_BRAND_KIT,
       colors: [
@@ -123,24 +124,50 @@ describe("getBrandKitPalette read rule (authored beats derived)", () => {
       ],
     };
     /*
-      The derived path would merge these (RGB distance < 36); the authored
-      path must not — a human who curated two close tints meant to.
+      The owner: colors that are very close to each other are not wanted in
+      the picker. The full palette still lists both (getAllBrandKitSwatches).
     */
-    expect(getBrandKitPalette(kit).map(({ label }) => label)).toEqual(["Indigo", "Indigo Deep"]);
+    expect(getBrandKitPalette(kit).map(({ label }) => label)).toEqual(["Indigo"]);
+    expect(getAllBrandKitSwatches(kit).map(({ label }) => label)).toEqual(["Indigo", "Indigo Deep"]);
   });
 
-  it("still caps the picker row", () => {
+  it("keeps only the core: two primaries, the lead accent and the lead secondary", () => {
     const kit = {
       ...MOCK_BRAND_KIT,
-      colors: Array.from({ length: 10 }, (_, index) =>
-        buildColor({
-          hex: `#${index}${index}00${index}${index}`,
-          name: `Color ${index}`,
-          orderIndex: index,
-        }),
+      colors: [
+        buildColor({ hex: "#006241", name: "Green", category: "primary", orderIndex: 0 }),
+        buildColor({ hex: "#1e3932", name: "House Green", category: "primary", orderIndex: 1 }),
+        buildColor({ hex: "#00754a", name: "Accent Green", category: "primary", orderIndex: 2 }),
+        buildColor({ hex: "#ffffff", name: "White", category: "secondary", orderIndex: 0 }),
+        buildColor({ hex: "#f2f0eb", name: "Warm Neutral", category: "secondary", orderIndex: 1 }),
+        buildColor({ hex: "#c8102e", name: "Holiday Red", category: "accent", orderIndex: 0 }),
+        buildColor({ hex: "#cba258", name: "Gold", category: "accent", orderIndex: 1 }),
+      ],
+    };
+    expect(getBrandKitPalette(kit).map(({ label }) => label)).toEqual([
+      "Green",
+      "House Green",
+      "Holiday Red",
+      "White",
+    ]);
+    expect(getAllBrandKitSwatches(kit)).toHaveLength(7);
+  });
+
+  it("caps the picker row at four", () => {
+    const kit = {
+      ...MOCK_BRAND_KIT,
+      colors: (["primary", "primary", "accent", "accent", "secondary", "secondary"] as const).map(
+        (category, index) =>
+          buildColor({
+            hex: ["#ff0000", "#00ff00", "#0000ff", "#ffff00", "#00ffff", "#ff00ff"][index]!,
+            name: `Color ${index}`,
+            category,
+            orderIndex: index,
+          }),
       ),
     };
     expect(getBrandKitPalette(kit)).toHaveLength(MAX_BRAND_PALETTE_SWATCHES);
+    expect(MAX_BRAND_PALETTE_SWATCHES).toBe(4);
   });
 
   it("falls through to the derivation for legacy and mock kits", () => {

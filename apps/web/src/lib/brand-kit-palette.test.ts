@@ -20,7 +20,7 @@ function buildKit(variations: Array<{ name: string; overrides: Record<string, st
   };
 }
 
-describe("getBrandKitPalette (item 24: prominence-ranked, max 6)", () => {
+describe("getBrandKitPalette (item 24: prominence-ranked, max 4)", () => {
   it("pins the signature accent (first variation's button background) first", () => {
     const kit = buildKit([
       { name: "Midnight", overrides: { buttonBackgroundColor: "#123456" } },
@@ -52,7 +52,7 @@ describe("getBrandKitPalette (item 24: prominence-ranked, max 6)", () => {
     }));
     const palette = getBrandKitPalette(buildKit(variations));
     expect(palette.length).toBeLessThanOrEqual(MAX_BRAND_PALETTE_SWATCHES);
-    expect(MAX_BRAND_PALETTE_SWATCHES).toBe(6);
+    expect(MAX_BRAND_PALETTE_SWATCHES).toBe(4);
   });
 
   it("frequency across variations outranks a single low-weight appearance", () => {

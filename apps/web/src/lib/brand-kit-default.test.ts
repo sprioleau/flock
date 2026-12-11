@@ -61,7 +61,6 @@ describe("the default Flock brand kit", () => {
     expect(getBrandKitPalette(kit)).toEqual([
       { color: "#000000", label: "Black" },
       { color: "#3a3a3c", label: "Charcoal" },
-      { color: "#ffffff", label: "White" },
     ]);
   });
 

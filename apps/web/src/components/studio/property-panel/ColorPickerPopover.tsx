@@ -7,20 +7,21 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { BrandColorSwatches } from "./BrandColorSwatches";
+import { cn } from "@/lib/utils";
+import { CHECKERBOARD_BACKGROUND, ColorSwatchSections } from "./ColorSwatchSections";
 import { useLiveDraft } from "./useLiveDraft";
 
 /*
-  The color-picker popover behind every ColorField swatch (item 24, owner
-  rework of the per-field swatch rows): saturation/brightness area + hue
-  slider (react-colorful), an eyedropper (native EyeDropper API,
-  feature-detected), hex + R/G/B inputs, and the brand-kit palette at the
-  bottom.
+  Flock's one color picker, behind every color swatch (the unified picker,
+  option B): saturation/brightness area + hue slider (react-colorful), an
+  eyedropper (native EyeDropper API, feature-detected), hex + R/G/B inputs,
+  then the swatch sections: "In this email" (with a transparent chip where
+  the field allows it) and the brand's core colors (ColorSwatchSections).
 
   Commit semantics mirror the panel's live-draft philosophy exactly:
   `onPick` fires continuously (dragging the picker repaints the canvas in
   real time — never debounced) and `onGestureEnd` marks undo-gesture
-  boundaries (pointer release, eyedropper pick, brand-swatch click, popover
+  boundaries (pointer release, eyedropper pick, swatch click, popover
   close), so one drag = one undo step via the store's coalescing.
 */
 
@@ -75,9 +76,39 @@ export interface ColorPickerPopoverProps {
     Undo-gesture boundary (the field's endCoalescing).
   */
   onGestureEnd: () => void;
+  /*
+    True when the field is transparent now: the trigger shows a checkerboard
+    and the transparent chip is ringed.
+  */
+  isTransparent?: boolean;
+  /*
+    Given only where transparent is a real value for the field (an unset
+    row, column, text or image background shows what is behind it). Adds the
+    transparent chip.
+  */
+  onPickTransparent?: () => void;
+  /*
+    False where the email and brand rows make no sense (editing the brand
+    kit's own colors): the popover is the picker alone.
+  */
+  showSwatches?: boolean;
+  triggerClassName?: string;
+  isDisabled?: boolean;
+  testId?: string;
 }
 
-export function ColorPickerPopover({ color, ariaLabel, onPick, onGestureEnd }: ColorPickerPopoverProps) {
+export function ColorPickerPopover({
+  color,
+  ariaLabel,
+  onPick,
+  onGestureEnd,
+  isTransparent = false,
+  onPickTransparent,
+  showSwatches = true,
+  triggerClassName,
+  isDisabled = false,
+  testId = "color-picker-trigger",
+}: ColorPickerPopoverProps) {
   const [isOpen, setIsOpen] = useState(false);
   const eyeDropperConstructor = getEyeDropperConstructor();
 
@@ -142,15 +173,22 @@ export function ColorPickerPopover({ color, ariaLabel, onPick, onGestureEnd }: C
       <PopoverTrigger
         aria-label={ariaLabel}
         title="Pick a color"
-        className="size-8 shrink-0 cursor-pointer rounded-md border border-input focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        style={{ backgroundColor: color }}
-        data-testid="color-picker-trigger"
+        className={cn(
+          "size-8 shrink-0 cursor-pointer rounded-md border border-input focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+          triggerClassName,
+        )}
+        style={{ background: isTransparent ? CHECKERBOARD_BACKGROUND : color }}
+        disabled={isDisabled}
+        data-testid={testId}
       />
-      <PopoverContent className="flex w-60 flex-col gap-2.5" data-testid="color-picker-popover">
+      <PopoverContent className="flex w-72 flex-col gap-2.5" data-testid="color-picker-popover">
         {/*
           Pointer release on the picker area = the drag gesture's end.
+          The sizes are marked important: react-colorful injects an
+          unlayered 200px rule that beats Tailwind's layered utilities, so
+          without it the square never fills the popover's width.
         */}
-        <div onPointerUp={onGestureEnd} className="[&_.react-colorful]:h-44 [&_.react-colorful]:w-full">
+        <div onPointerUp={onGestureEnd} className="[&_.react-colorful]:h-44! [&_.react-colorful]:w-full!">
           <HexColorPicker color={color} onChange={onPick} />
         </div>
         <div className="flex items-center gap-1.5">
@@ -200,16 +238,22 @@ export function ColorPickerPopover({ color, ariaLabel, onPick, onGestureEnd }: C
             </label>
           ))}
         </div>
-        {/*
-          The brand palette lives HERE now (owner rework) — not under every
-          field. A pick is one complete gesture.
-        */}
-        <BrandColorSwatches
-          onPick={(brandColor) => {
-            onPick(brandColor);
-            onGestureEnd();
-          }}
-        />
+        {showSwatches && (
+          <div className="border-t pt-2.5">
+            <ColorSwatchSections
+              currentColor={isTransparent ? null : color}
+              allowTransparent={onPickTransparent !== undefined}
+              onPick={(swatchColor) => {
+                if (swatchColor === null) {
+                  onPickTransparent?.();
+                } else {
+                  onPick(swatchColor);
+                }
+                onGestureEnd(); /* a swatch pick is one complete gesture */
+              }}
+            />
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );
