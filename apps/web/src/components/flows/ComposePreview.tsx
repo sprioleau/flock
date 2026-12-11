@@ -237,6 +237,9 @@ function ComposeCanvas({
                 lineHeight: layout.lineHeight,
                 fontWeight: layout.weight,
                 fontFamily: COMPOSE_PREVIEW_FONTS[layout.font],
+                // The server renderer (next/og) sets type without kerning, so the
+                // preview does too: otherwise lines can wrap at different words.
+                fontKerning: "none",
               }}
             >
               {headline}
