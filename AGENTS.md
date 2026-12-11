@@ -15,6 +15,15 @@ Every pull request records what changed so the history reads on its own later:
 - Upload the images and recordings to GitHub as part of the PR (committed under `.github/pr-evidence/<branch>/`, since `docs/` is git-ignored, or attached to the PR description) so they stay with the PR.
 - If evidence has to live outside the PR branch, add it to the existing `pr-assets` branch (one folder per PR) and link it with `https://github.com/sprioleau/flock/blob/pr-assets/<folder>/<file>?raw=true`. Never create a new branch just for screenshots or demos. Vercel deploys every branch, and a branch with no app code fails its preview build. `pr-assets` and `pr-evidence` carry a `vercel.json` with `"git": { "deploymentEnabled": false }` so pushes to them never deploy: keep that file in place, and copy it (at the repo root and at `apps/web/`) into any other evidence-only branch before its first push.
 
+## Writing the PR description so evidence renders
+
+A description whose images show as text is a failed PR description. Every Flock PR description must show its screenshots inline and play its demo video.
+
+- **Images:** commit them under `.github/pr-evidence/<branch>/` and embed with a pinned commit SHA: `<img src="https://github.com/sprioleau/flock/blob/<sha>/.github/pr-evidence/<branch>/<file>.png?raw=true" width="360">` (or `![caption](same URL)`). Put before and after side by side in a table, with a caption saying what each shows.
+- **Demo video:** GitHub plays a video inline only when it is an upload at `https://github.com/user-attachments/assets/...`. Drag or paste the `.mp4` into the PR description editor in a signed-in browser, wait for the upload link and keep it on its own line. A link to the `.mp4` in the repo does not play: keep it only as a "full quality" fallback, with a `.gif` of the same demo as an inline preview.
+- **Write the body from a path that keeps HTML intact:** `gh pr edit <n> --body-file <file>` on the owner's machine, or the GitHub web editor. Cloud Claude sessions' GitHub API writes have escaped `<img>` into `&lt;img`, dropped the `!` from Markdown images and wrapped URLs in backticks, which leaves every image as text. Do not write a description with images through that path.
+- **Verify before reporting the PR:** read the rendered body (`gh api repos/sprioleau/flock/pulls/<n> -H "Accept: application/vnd.github.html+json" --jq .body_html`) and confirm it has one `<img` per screenshot and a `<video` for the demo, then look at the PR page itself. If anything shows as text, fix it before telling the owner the PR is ready.
+
 # Project memory
 
 Project documentation is currently git-ignored and stored in `/Users/temiloluwaprioleau/dev/flock/docs`. Use that directory for decisions, feature ideas, and other project knowledge that should persist beyond a session, except for next-agent handoffs, which stay in the desktop handoff directory documented above. When the owner asks what to build next, inspect the project docs and resurface relevant unbuilt ideas captured by previous session agents.
