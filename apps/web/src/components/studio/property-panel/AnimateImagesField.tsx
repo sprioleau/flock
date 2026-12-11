@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { useConvex } from "convex/react";
 import type { BlockId } from "@flock/email-sdk";
-import { ChevronLeft, ChevronRight, Film, Loader2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Film, Loader2, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
@@ -125,9 +125,9 @@ export function AnimateImagesField({ blockId, currentSrc, currentAlt, onClose }:
             </p>
             <ol className="flex flex-wrap gap-1.5" aria-labelledby={`${fieldId}-frames`}>
               {frames.map((url, index) => (
-                <li key={url} className="group/frame relative size-14" data-testid="animate-frame">
+                <li key={url} className="group/frame relative size-12" data-testid="animate-frame">
                   {/* eslint-disable-next-line @next/next/no-img-element -- user image from storage */}
-                  <img src={url} alt={`Frame ${index + 1}`} className="size-14 rounded-md border object-cover" />
+                  <img src={url} alt={`Frame ${index + 1}`} className="size-12 rounded-md border object-cover" />
                   <span className="absolute top-0.5 left-0.5 flex size-4 items-center justify-center rounded-sm bg-background/90 text-[10px] font-medium tabular-nums leading-none">
                     {index + 1}
                   </span>
@@ -170,23 +170,25 @@ export function AnimateImagesField({ blockId, currentSrc, currentAlt, onClose }:
                     title="Add the current image as a frame"
                     disabled={isRunning}
                     onClick={() => addFrame(currentSrc)}
-                    className="relative flex size-14 items-center justify-center overflow-hidden rounded-md border border-dashed hover:border-foreground/40"
+                    className="relative flex size-12 items-center justify-center overflow-hidden rounded-md border border-dashed hover:border-foreground/40"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element -- the block's own image */}
                     <img src={currentSrc} alt="" className="absolute inset-0 size-full object-cover opacity-40" />
-                    <span className="relative rounded-sm bg-background/90 px-1 text-[10px] font-medium leading-4">
-                      + Current
+                    <span className="relative flex flex-col items-center gap-0.5 rounded-sm bg-background/90 px-1 py-0.5 text-[10px] font-medium leading-3">
+                      <Plus className="size-3" />
+                      Current
                     </span>
                   </button>
                 </li>
               ) : null}
-              <li className="[&_button]:size-14">
+              <li>
                 <ReferenceImagePicker
                   selectedUrls={frames}
                   canAddMore={hasRoom}
                   isDisabled={isRunning}
                   triggerLabel="Add a frame"
                   triggerTitle="Add a frame from your content studio or upload one"
+                  purpose="frame"
                   onToggle={toggleFrame}
                   onUploaded={addFrame}
                 />
@@ -273,7 +275,6 @@ export function AnimateImagesField({ blockId, currentSrc, currentAlt, onClose }:
             blockId={blockId}
             results={results}
             isApplying={preview?.status === "applying"}
-            imageFit="object-contain"
             onApply={() => void applyGeneratedImage({ blockId, convexClient })}
           />
         </>
