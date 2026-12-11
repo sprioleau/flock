@@ -280,7 +280,10 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
       */}
       {/*
         Picture tools in one row: Crop, a grid studio seeded with this
-        image, and Generate with AI (which unfolds below when asked for).
+        image, and Generate with AI. Remove background gets its own line
+        under them: a fourth button squeezed Generate's label against its
+        edges at the panel's default width. Generate and Remove background
+        unfold their cards below when asked for.
       */}
       <ImageCropField
         block={block}
@@ -311,19 +314,22 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
               <SparklesIcon />
               Generate
             </Button>
-            <Button
-              type="button"
-              variant={isRemoveBackgroundOpen ? "secondary" : "outline"}
-              size="icon-sm"
-              aria-expanded={isRemoveBackgroundOpen}
-              aria-label="Remove background"
-              data-testid="image-panel-remove-background"
-              title="Remove background"
-              onClick={() => toggleTool("remove-background")}
-            >
-              <EraserIcon />
-            </Button>
           </>
+        }
+        belowActions={
+          <Button
+            type="button"
+            variant={isRemoveBackgroundOpen ? "secondary" : "outline"}
+            size="sm"
+            className="w-full"
+            aria-expanded={isRemoveBackgroundOpen}
+            data-testid="image-panel-remove-background"
+            title="Cut the subject out of its background"
+            onClick={() => toggleTool("remove-background")}
+          >
+            <EraserIcon />
+            Remove background
+          </Button>
         }
       />
       {isGenerateOpen ? (
