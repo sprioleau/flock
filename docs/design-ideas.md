@@ -62,6 +62,28 @@ The thesis: images make or break marketing emails, so Flock should give people a
 | Locked coded campaign mode | Hand-written HTML imports as a locked campaign. | agent | partial. HTML import exists |
 | Pre-send checks set to off, warn or block | Team-level rules that gate sending. | agent | partial. Compatibility QA exists in `packages/email-sdk/src/qa/` |
 
+## Section templates (Email Love parity)
+
+From the parity study against Email Love's open-source component library (`email-love/email-love-sdk`, 42 curated components). Ranked by value. The full study is the doc "Flock vs Email Love: component parity gaps".
+
+| Idea | What it is | Who | Status |
+| --- | --- | --- | --- |
+| Product grid template | 2-up and 3-up grid of 2 to 6 products: square image, name, price and a small button each, optional star rating. Stacks to one column on phones. | owner + agent | unbuilt. `product` shows one item; `image-gallery` has no name or price |
+| Comparison template | Two options side by side over 2 to 6 rows, each cell a check, a cross or a short value, with optional pictures, prices, a highlighted column and a "full comparison" link. Stays side by side on phones. | owner | unbuilt. `pricing` shows one plan |
+| Offer with code template | Eyebrow, big offer line, discount code in a bordered box, small-print terms and a button. Spend-more-save-more tier tiles as a variant. | agent | unbuilt. `cta` has no code box or terms |
+| Picture cards template | 2 to 6 image-led cards, each a picture, title, line and link. | agent | unbuilt. `image-gallery` has no titles; `feature-columns` has no images |
+| Trust line template | One line of proof: star rating with review count, guarantee, certification and up to 4 badge images. | agent | unbuilt |
+| Bundle or offer items template | What a bundle includes, each item with its value, struck-through prices kept. | agent | unbuilt |
+| Steps template | 2 to 4 numbered steps, each a picture and a short line. | agent | unbuilt. `feature-list` has no numbers or pictures |
+| People template | 2 to 6 portraits with name and role. | agent | unbuilt |
+| Icons in feature lists | An icon slot per row in `feature-list` and per tile in `feature-columns`. | agent | unbuilt |
+| Announcement bar template | Slim color band above the header with one line and a link. | agent | unbuilt |
+| Phone controls per row | Stack on phone, reverse on phone and column widths per row. Per block: show on phone or desktop only, phone padding, font size and full-width buttons. | agent | partial. Rows with running text stack automatically at 480px (`packages/email-sdk/src/render/mobile.ts`) |
+| Optional parts | A switch per part (heading, price, link) that turns it on or off after drafting, with a default per template. Lets one template cover more variants. | agent | partial. Params can be left out at compose time only |
+| Field limits shown to agents | A max length per template field (heading 60, button 25) in the schema so drafts fit before fitting kicks in. | agent | partial. Headline fitting steps sizes down |
+| Rich column content | Table, accordion and carousel blocks inside a column. | agent | unbuilt |
+| Two-step template choice | Planner picks a category, then a template, so the catalog can grow without choice overload. A decision model could make the first pick. | owner + agent | unbuilt |
+
 ## Dark mode and rendering
 
 | Idea | What it is | Who | Status |
