@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { MagicLinkForm } from "@/components/auth/MagicLinkForm";
 import { formatAllowanceCaption, formatAllowanceTitle } from "@/lib/auth/allowance-copy";
+import { SAVE_WORK_TITLE } from "@/lib/auth/magic-link-copy";
 import { useFlockAuth } from "@/lib/auth/use-flock-auth";
 import { initialsFor } from "@/lib/initials";
 import { saveDisplayName, type Profile } from "@/lib/profile";
@@ -77,7 +78,7 @@ export function SettingsDialog({
           <div className="min-w-0 flex-1 p-6">
             {section === "profile" && <ProfileSection profile={profile} />}
             {section === "appearance" && <AppearanceSection />}
-            {section === "credits" && <CreditsSection />}
+            {section === "credits" && <CreditsSection onSaveWork={() => onSectionChange("account")} />}
             {section === "account" && <AccountSection />}
           </div>
         </div>
@@ -173,8 +174,8 @@ function AppearanceSection() {
   );
 }
 
-function CreditsSection() {
-  const { credits } = useFlockAuth();
+function CreditsSection({ onSaveWork }: { onSaveWork: () => void }) {
+  const { credits, isEnabled, isUnclaimed } = useFlockAuth();
   return (
     <div className="flex flex-col gap-5">
       <SectionHeading
@@ -184,7 +185,23 @@ function CreditsSection() {
       {credits === undefined ? (
         <p className="text-sm text-muted-foreground">Checking your balance…</p>
       ) : credits === null ? (
-        <p className="text-sm text-muted-foreground">Sign in to see your daily allowance.</p>
+        /*
+          The server could not attribute an allowance to this browser. With
+          sign in available that is fixed by saving the work; without it there
+          is nothing to offer, so say so instead of pointing at a dead end.
+        */
+        <div className="flex flex-col items-start gap-3 rounded-lg border p-4">
+          <p className="text-sm text-muted-foreground">
+            {isEnabled
+              ? "Save your work to see your daily allowance."
+              : "Your allowance isn't tracked on this site."}
+          </p>
+          {isEnabled && (
+            <Button size="sm" onClick={onSaveWork}>
+              {SAVE_WORK_TITLE}
+            </Button>
+          )}
+        </div>
       ) : (
         <div className="flex flex-col gap-2 rounded-lg border p-4">
           <div className="flex items-baseline justify-between">
@@ -198,6 +215,11 @@ function CreditsSection() {
             />
           </div>
           <p className="text-xs text-muted-foreground">{formatAllowanceCaption(credits)}</p>
+          {isUnclaimed && !credits.isClaimedTier && (
+            <Button size="sm" variant="outline" className="mt-1 self-start" onClick={onSaveWork}>
+              {SAVE_WORK_TITLE} for a bigger allowance
+            </Button>
+          )}
         </div>
       )}
     </div>
@@ -211,6 +233,9 @@ function AccountSection() {
     return (
       <div className="flex flex-col gap-5">
         <SectionHeading title="Account" description="Your work is saved in this browser." />
+        <p className="text-sm text-muted-foreground">
+          Signing in isn&apos;t turned on for this site, so there is no account to save it to here.
+        </p>
       </div>
     );
   }
@@ -241,12 +266,15 @@ function AccountSection() {
   }
 
   return (
-    <div className="max-w-sm">
+    <div className="flex max-w-sm flex-col gap-4">
       <MagicLinkForm
         idPrefix="settings"
         helper="Right now your emails, flows, brand and images live in this browser only."
         sentDescription="Open it and everything you've made comes with you."
       />
+      <p className="text-xs text-muted-foreground">
+        Already have an account? Use the same email to sign in. What you made here joins it.
+      </p>
     </div>
   );
 }

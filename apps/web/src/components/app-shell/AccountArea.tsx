@@ -144,6 +144,31 @@ export function AccountArea() {
             </DropdownMenuLabel>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
+          {isGuest && (
+            /*
+              The one thing a guest should do next leads the menu, above
+              Profile and Settings, so it is the first thing under the avatar.
+              "Sign in" is for someone who already has an account: the same
+              email link signs them in and brings this browser's work along.
+            */
+            <>
+              <DropdownMenuGroup>
+                <DropdownMenuItem
+                  onClick={() => setIsSaveOpen(true)}
+                  className="font-medium text-primary focus:text-primary"
+                  data-testid="account-menu-save-work"
+                >
+                  <CloudUploadIcon className="text-primary" />
+                  {SAVE_WORK_TITLE}
+                </DropdownMenuItem>
+                <DropdownMenuItem render={<Link href={LOGIN_PATH} />} data-testid="account-menu-sign-in">
+                  <LogInIcon />
+                  Sign in
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+            </>
+          )}
           <DropdownMenuGroup>
             <DropdownMenuItem onClick={() => setSettingsSection("profile")}>
               <UserRoundIcon />
@@ -153,7 +178,7 @@ export function AccountArea() {
               <SettingsIcon />
               Settings
             </DropdownMenuItem>
-            {auth.credits !== null && auth.credits !== undefined && (
+            {(auth.isEnabled || (auth.credits !== null && auth.credits !== undefined)) && (
               <DropdownMenuItem onClick={() => setSettingsSection("credits")} data-testid="account-menu-credits">
                 <CoinsIcon />
                 Credits
@@ -181,7 +206,7 @@ export function AccountArea() {
               </DropdownMenuSubContent>
             </DropdownMenuSub>
           </DropdownMenuGroup>
-          {(isSignedIn || isGuest || isSignedOut) && <DropdownMenuSeparator />}
+          {(isSignedIn || isSignedOut) && <DropdownMenuSeparator />}
           {isSignedOut && (
             <DropdownMenuItem render={<Link href={LOGIN_PATH} />} data-testid="account-menu-sign-in">
               <LogInIcon />
@@ -196,12 +221,6 @@ export function AccountArea() {
             <DropdownMenuItem onClick={() => void auth.signOut()}>
               <LogOutIcon />
               Sign out
-            </DropdownMenuItem>
-          )}
-          {isGuest && (
-            <DropdownMenuItem onClick={() => setIsSaveOpen(true)}>
-              <CloudUploadIcon />
-              {SAVE_WORK_TITLE}
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>
