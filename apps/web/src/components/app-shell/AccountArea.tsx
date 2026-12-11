@@ -2,7 +2,7 @@
 
 import {
   ChevronsUpDownIcon,
-  CloudUploadIcon,
+  BookmarkIcon,
   CoinsIcon,
   LogInIcon,
   LogOutIcon,
@@ -33,7 +33,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { formatAllowanceMenuDetail } from "@/lib/auth/allowance-copy";
 import { LOGIN_PATH } from "@/lib/auth/config";
-import { SAVE_WORK_TITLE } from "@/lib/auth/magic-link-copy";
+import {
+  GUEST_RETENTION_NOTE,
+  SAVE_WORK_MENU_DETAIL,
+  SAVE_WORK_RETURNING,
+  SAVE_WORK_TITLE,
+} from "@/lib/auth/magic-link-copy";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useFlockAuth } from "@/lib/auth/use-flock-auth";
 import { useProfile } from "@/lib/profile";
@@ -90,8 +95,7 @@ export function AccountArea() {
       {isGuest && !isCollapsed && (
         <div ref={saveAnchorRef} className="flex flex-col gap-3 rounded-[1.25rem] border bg-muted/40 p-3">
           <p className="text-xs text-muted-foreground">
-            Your work lives in this browser and is deleted 7 days after your last edit. Add an
-            email to keep it for good.
+            {GUEST_RETENTION_NOTE} Add your email to keep it.
           </p>
           <AccountPopover
             open={isSaveOpen}
@@ -103,6 +107,7 @@ export function AccountArea() {
             trigger={{ render: <Button size="lg" />, children: SAVE_WORK_TITLE }}
             form={{
               idPrefix: "account-area",
+              helper: SAVE_WORK_RETURNING,
               sentDescription: "Open it and everything you've made comes with you, on every device.",
             }}
           />
@@ -148,8 +153,8 @@ export function AccountArea() {
             /*
               The one thing a guest should do next leads the menu, above
               Profile and Settings, so it is the first thing under the avatar.
-              "Sign in" is for someone who already has an account: the same
-              email link signs them in and brings this browser's work along.
+              It is also how someone with an account signs in: the same email
+              link does both, so there is one item, not two.
             */
             <>
               <DropdownMenuGroup>
@@ -161,15 +166,14 @@ export function AccountArea() {
                     this item did nothing at all in the editor.
                   */
                   onClick={() => (isCollapsed ? setSettingsSection("account") : setIsSaveOpen(true))}
-                  className="font-medium text-primary focus:text-primary"
+                  className="items-start py-2 text-primary focus:text-primary"
                   data-testid="account-menu-save-work"
                 >
-                  <CloudUploadIcon className="text-primary" />
-                  {SAVE_WORK_TITLE}
-                </DropdownMenuItem>
-                <DropdownMenuItem render={<Link href={LOGIN_PATH} />} data-testid="account-menu-sign-in">
-                  <LogInIcon />
-                  Sign in
+                  <BookmarkIcon className="mt-0.5 text-primary" />
+                  <span className="flex flex-col gap-0.5">
+                    <span className="font-medium">{SAVE_WORK_TITLE}</span>
+                    <span className="text-xs text-muted-foreground">{SAVE_WORK_MENU_DETAIL}</span>
+                  </span>
                 </DropdownMenuItem>
               </DropdownMenuGroup>
               <DropdownMenuSeparator />

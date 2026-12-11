@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { MagicLinkForm } from "@/components/auth/MagicLinkForm";
 import { formatAllowanceCaption, formatAllowanceTitle } from "@/lib/auth/allowance-copy";
-import { SAVE_WORK_TITLE } from "@/lib/auth/magic-link-copy";
+import { SAVE_WORK_RETURNING, SAVE_WORK_TITLE } from "@/lib/auth/magic-link-copy";
 import { useFlockAuth } from "@/lib/auth/use-flock-auth";
 import { initialsFor } from "@/lib/initials";
 import { saveDisplayName, type Profile } from "@/lib/profile";
@@ -266,15 +266,12 @@ function AccountSection() {
   }
 
   return (
-    <div className="flex max-w-sm flex-col gap-4">
+    <div className="max-w-sm">
       <MagicLinkForm
         idPrefix="settings"
-        helper="Right now your emails, flows, brand and images live in this browser only."
+        helper={SAVE_WORK_RETURNING}
         sentDescription="Open it and everything you've made comes with you."
       />
-      <p className="text-xs text-muted-foreground">
-        Already have an account? Use the same email to sign in. What you made here joins it.
-      </p>
     </div>
   );
 }

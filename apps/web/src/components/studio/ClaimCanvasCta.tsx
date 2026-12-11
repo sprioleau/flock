@@ -11,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { SAVE_WORK_TITLE } from "@/lib/auth/magic-link-copy";
+import { GUEST_RETENTION_NOTE, SAVE_WORK_RETURNING, SAVE_WORK_TITLE } from "@/lib/auth/magic-link-copy";
 import { useFlockAuth } from "@/lib/auth/use-flock-auth";
 import { CanvasPill, CanvasPillText, CanvasPillTile } from "./canvas-pill/CanvasPill";
 import { useEditorStore } from "@/lib/editor-store";
@@ -132,8 +132,7 @@ export function ClaimCanvasCta({ lastEditedAtMs }: { lastEditedAtMs?: number }) 
         form={{
           idPrefix: "claim-canvas",
           returnTo: currentReturnTo(),
-          helper:
-            "This email only lives in this browser and is deleted 7 days after your last edit. Already have an account? Use the same email and it joins the rest of your work.",
+          helper: `${GUEST_RETENTION_NOTE} ${SAVE_WORK_RETURNING}`,
           sentDescription: "Open it and you'll land back here, saved to your account.",
         }}
       />
