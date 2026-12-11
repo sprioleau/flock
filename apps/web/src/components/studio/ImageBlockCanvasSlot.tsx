@@ -113,7 +113,11 @@ export function ImageBlockCanvasSlot({ block, resolvedStyles, availableWidth }: 
         <div className="absolute inset-0 flex items-center justify-center bg-background/40">
           <StatusPill>
             <Loader2 className="size-4 animate-spin text-muted-foreground" />
-            {preview.count > 1 ? `Generating ${preview.count} images…` : "Generating image…"}
+            {preview.tool === "remove-background"
+              ? "Removing background…"
+              : preview.count > 1
+                ? `Generating ${preview.count} images…`
+                : "Generating image…"}
           </StatusPill>
         </div>
       ) : null}

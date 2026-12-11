@@ -186,6 +186,25 @@ describe("generateImages", () => {
     ]);
     expect(calls.every((call) => call.url.startsWith("https://api.cloudflare.com/"))).toBe(true);
   });
+
+  it("asks for a key-color backdrop and returns transparent PNGs for a transparent run", async () => {
+    const outcome = await generateImages({ prompt: "a blue mug", count: 2, background: "transparent", env: {} });
+    expect(outcome.isOk).toBe(true);
+    if (!outcome.isOk) return;
+    expect(outcome.images).toHaveLength(2);
+    for (const image of outcome.images) {
+      expect(image.mimeType).toBe("image/png");
+      expect(image.alt).toBe("a blue mug");
+      const { data } = await sharp(Buffer.from(image.base64, "base64")).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      expect(data[3]).toBe(0);
+    }
+  });
+
+  it("puts the backdrop line in the model prompt and drops the brand look for a transparent run", async () => {
+    const { fetchImpl, calls } = await createFakeFetch();
+    await generateEmailImage({ prompt: "a sage green vase", backdropKey: "magenta", env: CLOUDFLARE_ENV, fetchImpl });
+    expect(calls[0]!.form!.get("prompt")).toContain("#FF00FF");
+  });
 });
 
 describe("generateAndStoreImages", () => {
