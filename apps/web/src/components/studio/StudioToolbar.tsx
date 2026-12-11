@@ -7,6 +7,7 @@ import { useDebugMode, useDebugModeControls } from "@/lib/debug/debug-mode";
 import { HistoryPanel } from "./history/HistoryPanel";
 import { OpInspector } from "./inspector/OpInspector";
 import { LibraryPanel } from "./library/LibraryPanel";
+import { ImageGridStudio } from "./image-grid/ImageGridStudio";
 import { AgentsButton } from "./agents/AgentsButton";
 import { AgentsPanel } from "./agents/AgentsPanel";
 import { PresenceFacepile } from "./presence/PresenceFacepile";
@@ -89,6 +90,7 @@ export function StudioToolbar({
         />
         <BrandKitPanel isTriggerHidden />
         <LibraryPanel isTriggerHidden />
+        <ImageGridStudio />
         <HtmlEmailImportDialog isTriggerHidden />
       </div>
 

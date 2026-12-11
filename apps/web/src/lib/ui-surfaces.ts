@@ -233,9 +233,10 @@ export function useUiSurfaceAttentionRequest(
   The toolbar's Brand menu opens several dialogs whose own triggers no longer
   sit in the header. Most are UiPanel names (channel 1). HTML import is not,
   and adding it to UiPanel would widen the model-facing schema for a purely
-  human menu item, so it gets this app-only channel instead.
+  human menu item, so it gets this app-only channel instead. The image grid
+  studio is the same kind of human-only surface.
 */
-export type ToolbarOnlySurface = "html-import";
+export type ToolbarOnlySurface = "html-import" | "image-grid";
 
 const toolbarOnlyOpenChannel = createUiIntentChannel<ToolbarOnlySurface>();
 
