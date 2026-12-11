@@ -184,8 +184,11 @@ export function ColorPickerPopover({
       <PopoverContent className="flex w-72 flex-col gap-2.5" data-testid="color-picker-popover">
         {/*
           Pointer release on the picker area = the drag gesture's end.
+          The sizes are marked important: react-colorful injects an
+          unlayered 200px rule that beats Tailwind's layered utilities, so
+          without it the square never fills the popover's width.
         */}
-        <div onPointerUp={onGestureEnd} className="[&_.react-colorful]:h-44 [&_.react-colorful]:w-full">
+        <div onPointerUp={onGestureEnd} className="[&_.react-colorful]:h-44! [&_.react-colorful]:w-full!">
           <HexColorPicker color={color} onChange={onPick} />
         </div>
         <div className="flex items-center gap-1.5">
