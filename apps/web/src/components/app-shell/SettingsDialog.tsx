@@ -214,7 +214,7 @@ function CreditsSection({ onSaveWork }: { onSaveWork: () => void }) {
               style={{ width: `${credits.limit === 0 ? 0 : Math.round((credits.remaining / credits.limit) * 100)}%` }}
             />
           </div>
-          <p className="text-xs text-muted-foreground">{formatAllowanceCaption(credits)}</p>
+          <p className="text-xs text-muted-foreground">{formatAllowanceCaption(credits, { canSaveWork: isEnabled })}</p>
           {isUnclaimed && !credits.isClaimedTier && (
             <Button size="sm" variant="outline" className="mt-1 self-start" onClick={onSaveWork}>
               {SAVE_WORK_TITLE} for a bigger allowance
@@ -232,10 +232,10 @@ function AccountSection() {
   if (!isEnabled) {
     return (
       <div className="flex flex-col gap-5">
-        <SectionHeading title="Account" description="Your work is saved in this browser." />
-        <p className="text-sm text-muted-foreground">
-          Signing in isn&apos;t turned on for this site, so there is no account to save it to here.
-        </p>
+        <SectionHeading
+          title="Account"
+          description="Your work is saved in this browser. Signing in isn't turned on for this site, so there is no account to save it to here."
+        />
       </div>
     );
   }
