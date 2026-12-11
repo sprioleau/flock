@@ -24,7 +24,7 @@ import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import { InlineRename } from "@/components/rename/InlineRename";
 import { cn } from "@/lib/utils";
-import { ComposeLivePreview, setLiveComposeSettings } from "./ComposePreview";
+import { ComposeLivePreview, getComposeSources, setLiveComposeSettings } from "./ComposePreview";
 import { useFlowEditor } from "./flow-editor-context";
 import { ImageItems, TextItems, WireListControls } from "./FlowListParts";
 import { FlowNodeCard } from "./FlowNodeCard";
@@ -269,11 +269,19 @@ function ComposeFlowNode({ data, selected }: NodeProps<FlowCanvasNode>) {
     <FlowNodeCard node={node} isSelected={selected} isRunnable={isRunnableNode({ graph, nodeId: node.id })}>
       <ComposeSettings node={node} />
       <WireListControls node={node} isCompact />
-      <ComposeLivePreview node={node} />
-      <GeneratedImage
-        node={node}
-        emptyHint="Wire an image in. Add Brand for the logo and Text for a line of copy."
-      />
+      {/*
+        Once an image is wired the live preview stands in for the result:
+        it looks the same, so the card shows one picture. The side panel
+        keeps the last applied image too.
+      */}
+      {getComposeSources({ graph, nodeId: node.id }).imageUrl === null ? (
+        <GeneratedImage
+          node={node}
+          emptyHint="Wire an image in. Add a Logo image or Brand for the logo and Headline for a line of copy."
+        />
+      ) : (
+        <ComposeLivePreview node={node} />
+      )}
       {isDebugEnabled && <RunDebugPanel flowId={flowId} nodeId={node.id} />}
     </FlowNodeCard>
   );

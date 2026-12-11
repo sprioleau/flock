@@ -316,6 +316,11 @@ export interface StoreImageRegistrationInput {
     product shot records its screenshot's URL).
   */
   sourceUrl?: string;
+  /*
+    The library name to show. Left out, the server seeds one from the
+    prompt or the kind.
+  */
+  name?: string;
 }
 
 export interface StoreImageInConvexInput {
@@ -370,6 +375,7 @@ export async function storeImageInConvex({
         ...(registration.prompt === undefined ? {} : { prompt: registration.prompt }),
         ...(registration.alt === undefined ? {} : { alt: registration.alt }),
         ...(registration.sourceUrl === undefined ? {} : { sourceUrl: registration.sourceUrl }),
+        ...(registration.name === undefined ? {} : { name: registration.name }),
       });
       return { isStored: true, src: url };
     }

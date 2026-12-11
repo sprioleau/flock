@@ -100,15 +100,19 @@ export async function runEditNode({
               textColor: resolveTextColor({ textColor: context.data.textColor, brandColors }),
               renderTextOverlay: renderComposeTextOverlay,
             });
+      const label = joinRunLabels(run.labels);
+      const headline = context.kind === "compose" ? run.texts.join(" ").replace(/\s+/g, " ").trim().slice(0, 60) : "";
+      const baseName = context.kind === "resize" ? "Cropped image" : "Composed image";
+      const detail = label ?? (headline.length > 0 ? headline : undefined);
       const stored = await services.storeImage({
         base64: edited.toString("base64"),
         mimeType: "image/png",
-        alt: context.kind === "resize" ? "Cropped image" : "Composed image",
+        alt: context.kind === "resize" ? "Cropped image" : headline.length > 0 ? headline : "Composed image",
+        name: detail === undefined ? baseName : `${baseName} · ${detail}`,
       });
       if (!stored.isStored) {
         throw new ImageEditError("The image was made but couldn't be saved. Try again.");
       }
-      const label = joinRunLabels(run.labels);
       return label === undefined ? { value: stored.src } : { value: stored.src, label };
     },
   });

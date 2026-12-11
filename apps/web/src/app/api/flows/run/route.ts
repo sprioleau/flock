@@ -55,13 +55,20 @@ function createCookieRunServices({ request, convex }: { request: Request; convex
       const kit = await fetchAuthQuery(api.brandKits.getActiveBrandKit, { sessionId }).catch(() => null);
       return kit === null ? null : toFlowBrand(kit as unknown as BrandKitContextInput);
     },
-    storeImage: ({ base64, mimeType, prompt, alt }) =>
+    storeImage: ({ base64, mimeType, prompt, alt, name }) =>
       storeImageInConvex({
         base64,
         mimeType,
         ...(sessionId === null
           ? {}
-          : { registration: { sessionId, alt, ...(prompt === undefined ? {} : { prompt }) } }),
+          : {
+              registration: {
+                sessionId,
+                alt,
+                ...(prompt === undefined ? {} : { prompt }),
+                ...(name === undefined ? {} : { name }),
+              },
+            }),
       }),
     selectTextModel: () => {
       const selection = selectChatProvider({ requestedProviderId: undefined, hasOwnerOverride: isOwner, isMockForced });

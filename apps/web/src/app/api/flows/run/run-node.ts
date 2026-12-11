@@ -53,7 +53,7 @@ export interface FlowRunServices {
   convex: ConvexHttpClient;
   chargeCredits(args: { amount: number; isMockRun: boolean }): Promise<CreditCharge>;
   readBrand(): Promise<FlowBrand | null>;
-  storeImage(args: { base64: string; mimeType: string; prompt?: string; alt: string }): Promise<StoreImageOutcome>;
+  storeImage(args: { base64: string; mimeType: string; prompt?: string; alt: string; name?: string }): Promise<StoreImageOutcome>;
   selectTextModel(): FlowTextModel;
   isImageMockForced: boolean;
 }
