@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { FlowGraph } from "@flock/flows";
 import { getComposeSources } from "./ComposePreview";
+
+vi.mock("next/font/google", () => {
+  const font = () => ({ style: { fontFamily: "test" }, className: "test" });
+  return { Inter: font, Lora: font, Playfair_Display: font };
+});
 
 describe("getComposeSources", () => {
   it("separates the picture, the wired logo and the headline", () => {

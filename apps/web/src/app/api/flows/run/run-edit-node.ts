@@ -1,13 +1,12 @@
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import type { ComposeNodeData, FlowItem, FlowRunInput, ResizeNodeData } from "@flock/flows";
+import { resolveTextAnchor, type ComposeNodeData, type FlowItem, type FlowRunInput, type ResizeNodeData } from "@flock/flows";
 import { renderComposeTextOverlay } from "@/lib/flows/compose-text-overlay";
 import {
   composeImage,
   fetchSourceImage,
   ImageEditError,
   resizeImage,
-  resolveTextColor,
 } from "@/lib/flows/image-edits";
 import { joinRunLabels, mapSettledWithLimit } from "@/lib/flows/run-batch";
 import { refuseRun, type FlowNodeRunResult, type FlowRunServices } from "./run-node";
@@ -68,7 +67,7 @@ export async function runEditNode({
     resolvedPrompt:
       context.kind === "resize"
         ? `Resize and crop to ${context.data.preset ?? "hero"}, keeping the ${context.data.focus ?? "center"}.`
-        : `Compose: logo ${context.data.logoCorner ?? "top-left"} at ${context.data.logoSize ?? "auto"}% wide, text ${context.data.textPosition ?? "bottom"} in ${context.data.textColor ?? "white"}.`,
+        : `Compose: logo ${context.data.logoCorner ?? "top-left"} at ${context.data.logoSize ?? "auto"}% wide, text ${resolveTextAnchor(context.data)} in ${context.data.textColor ?? "white"}.`,
     modelId: context.kind,
     isMockRun: false,
     creditCost: 0,
@@ -97,7 +96,7 @@ export async function runEditNode({
                     : null,
               text: run.texts.join(" ").trim() || null,
               data: context.data,
-              textColor: resolveTextColor({ textColor: context.data.textColor, brandColors }),
+              brandColors,
               renderTextOverlay: renderComposeTextOverlay,
             });
       const label = joinRunLabels(run.labels);

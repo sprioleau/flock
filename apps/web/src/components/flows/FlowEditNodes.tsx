@@ -13,7 +13,8 @@ import {
   RESIZE_FOCUS,
   RESIZE_PRESETS,
   TEXT_COLORS,
-  TEXT_POSITIONS,
+  COMPOSE_ANCHORS,
+  resolveTextAnchor,
   type FlowNode,
 } from "@flock/flows";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,7 @@ import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import { InlineRename } from "@/components/rename/InlineRename";
 import { cn } from "@/lib/utils";
-import { ComposeLivePreview, getComposeSources, setLiveComposeSettings } from "./ComposePreview";
+import { ANCHOR_LABELS, ComposeLivePreview, getComposeSources, setLiveComposeSettings } from "./ComposePreview";
 import { useFlowEditor } from "./flow-editor-context";
 import { ImageItems, TextItems, WireListControls } from "./FlowListParts";
 import { FlowNodeCard } from "./FlowNodeCard";
@@ -112,19 +113,7 @@ export function ResizeSettings({ node }: { node: FlowNode }) {
   );
 }
 
-const CORNER_LABELS: Record<(typeof LOGO_CORNERS)[number], string> = {
-  "top-left": "Top left",
-  "top-right": "Top right",
-  "bottom-left": "Bottom left",
-  "bottom-right": "Bottom right",
-  none: "No logo",
-};
-
-const TEXT_POSITION_LABELS: Record<(typeof TEXT_POSITIONS)[number], string> = {
-  top: "Top",
-  center: "Middle",
-  bottom: "Bottom",
-};
+const CORNER_LABELS: Record<(typeof LOGO_CORNERS)[number], string> = { ...ANCHOR_LABELS, none: "No logo" };
 
 const TEXT_COLOR_LABELS: Record<(typeof TEXT_COLORS)[number], string> = {
   white: "White",
@@ -235,9 +224,9 @@ export function ComposeSettings({ node }: { node: FlowNode }) {
       <OptionField
         label="Text"
         ariaLabel="Text position"
-        value={node.data.textPosition ?? "bottom"}
-        options={TEXT_POSITIONS.map((position) => ({ value: position, label: TEXT_POSITION_LABELS[position] }))}
-        onChange={(textPosition) => void updateNodeData({ nodeId: node.id, patch: { textPosition } })}
+        value={resolveTextAnchor(node.data)}
+        options={COMPOSE_ANCHORS.map((anchor) => ({ value: anchor, label: ANCHOR_LABELS[anchor] }))}
+        onChange={(textAnchor) => void updateNodeData({ nodeId: node.id, patch: { textAnchor } })}
       />
       <OptionField
         label="Text color"

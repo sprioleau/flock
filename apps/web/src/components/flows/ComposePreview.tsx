@@ -5,29 +5,44 @@ import {
   COMPOSE_LOGO_OFFSET,
   COMPOSE_LOGO_PORT_ID,
   COMPOSE_LOGO_SIZE,
-  composeFontSize,
-  composeMargin,
+  COMPOSE_ANCHORS,
+  COMPOSE_LINE_HEIGHT,
+  COMPOSE_OVERLAY_COLORS,
+  COMPOSE_OVERLAY_STRENGTH,
+  COMPOSE_OVERLAYS,
+  COMPOSE_TEXT_SIZE,
+  COMPOSE_TEXT_WIDTH,
+  layoutComposeText,
+  resolveTextAnchor,
+  TEXT_ALIGNS,
+  TEXT_FONTS,
   getEdgeItems,
   getIncomingEdges,
-  isLightColor,
-  LOGO_CORNERS,
   placeComposeLogo,
-  resolveComposeTextColor,
   TEXT_COLORS,
-  TEXT_POSITIONS,
   trimComposeText,
   type ComposeNodeData,
   type FlowGraph,
   type FlowNode,
 } from "@flock/flows";
 import { useQuery } from "convex/react";
-import { LoaderCircleIcon, Maximize2Icon } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import {
+  AlignCenterIcon,
+  AlignLeftIcon,
+  AlignRightIcon,
+  BoldIcon,
+  LoaderCircleIcon,
+  Maximize2Icon,
+} from "lucide-react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { moveFocalCell } from "@/components/studio/property-panel/image-focal-point";
 import { cn } from "@/lib/utils";
+import { COMPOSE_PREVIEW_FONTS } from "./compose-fonts";
 import { useFlowEditor } from "./flow-editor-context";
 
 /*
@@ -42,10 +57,14 @@ import { useFlowEditor } from "./flow-editor-context";
   current home.
 */
 
-export type ComposeSettingsValue = Pick<
-  ComposeNodeData,
-  "logoCorner" | "logoSize" | "logoOffsetX" | "logoOffsetY" | "textPosition" | "textColor"
->;
+/*
+  Every Compose setting except its wire switches.
+*/
+export type ComposeSettingsValue = Omit<ComposeNodeData, "wires">;
+
+export function pickComposeSettings(data: ComposeNodeData): ComposeSettingsValue {
+  return Object.fromEntries(Object.entries(data).filter(([key]) => key !== "wires")) as ComposeSettingsValue;
+}
 
 /*
   Values a slider is being dragged through, by node, before they are
@@ -167,10 +186,7 @@ function ComposeCanvas({
         })
       : null;
   const headline = trimComposeText(text);
-  const color = resolveComposeTextColor({ textColor: settings.textColor, brandColors });
-  const position = settings.textPosition ?? "bottom";
-  const scrim = isLightColor(color) ? "0,0,0" : "255,255,255";
-  const margin = imageSize === null ? 0 : composeMargin(imageSize);
+  const layout = imageSize === null ? null : layoutComposeText({ canvas: imageSize, data: settings, brandColors });
   const percentOfWidth = (value: number) => (imageSize === null ? 0 : (value / imageSize.width) * 100);
   const percentOfHeight = (value: number) => (imageSize === null ? 0 : (value / imageSize.height) * 100);
   return (
@@ -197,29 +213,36 @@ function ComposeCanvas({
           setImageSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
         }
       />
-      {headline.length > 0 && imageSize !== null && (
-        <div
-          className="pointer-events-none absolute inset-0 flex flex-col"
-          style={{ justifyContent: position === "top" ? "flex-start" : position === "bottom" ? "flex-end" : "center" }}
-        >
+      {headline.length > 0 && layout !== null && (
+        <>
+          {layout.overlay !== null && (
+            <div className="pointer-events-none absolute inset-0" style={{ background: layout.overlay }} />
+          )}
           <div
-            className="flex w-full justify-center"
+            className="pointer-events-none absolute inset-0 flex flex-col"
             style={{
-              padding: `${percentOfWidth(position === "center" ? margin / 2 : margin * 1.5)}cqw ${percentOfWidth(margin)}cqw ${percentOfWidth(position === "center" ? margin / 2 : margin)}cqw`,
-              background:
-                position === "center"
-                  ? `rgba(${scrim},0.35)`
-                  : `linear-gradient(to ${position === "top" ? "bottom" : "top"}, rgba(${scrim},0.6), rgba(${scrim},0))`,
+              justifyContent: layout.row === "top" ? "flex-start" : layout.row === "bottom" ? "flex-end" : "center",
+              alignItems: layout.column === "left" ? "flex-start" : layout.column === "right" ? "flex-end" : "center",
+              padding: `${percentOfWidth(layout.paddingY)}cqw ${percentOfWidth(layout.paddingX)}cqw`,
             }}
           >
             <span
-              className="text-center leading-[1.2]"
-              style={{ color, fontSize: `${percentOfWidth(composeFontSize(imageSize))}cqw` }}
+              className="block break-words"
+              data-testid="compose-preview-headline"
+              style={{
+                width: `${percentOfWidth(layout.boxWidth)}cqw`,
+                textAlign: layout.align,
+                color: layout.color,
+                fontSize: `${percentOfWidth(layout.fontSize)}cqw`,
+                lineHeight: layout.lineHeight,
+                fontWeight: layout.weight,
+                fontFamily: COMPOSE_PREVIEW_FONTS[layout.font],
+              }}
             >
               {headline}
             </span>
           </div>
-        </div>
+        </>
       )}
       {logoUrl !== null && corner !== "none" && (
         /* eslint-disable-next-line @next/next/no-img-element -- remote logo drawn over the preview */
@@ -316,23 +339,102 @@ function ApplyButton({ node }: { node: FlowNode }) {
   );
 }
 
-const CORNER_LABELS: Record<(typeof LOGO_CORNERS)[number], string> = {
+export const ANCHOR_LABELS: Record<(typeof COMPOSE_ANCHORS)[number], string> = {
   "top-left": "Top left",
+  "top-center": "Top center",
   "top-right": "Top right",
+  "middle-left": "Middle left",
+  center: "Center",
+  "middle-right": "Middle right",
   "bottom-left": "Bottom left",
+  "bottom-center": "Bottom center",
   "bottom-right": "Bottom right",
-  none: "No logo",
-};
-const TEXT_POSITION_LABELS: Record<(typeof TEXT_POSITIONS)[number], string> = {
-  top: "Top",
-  center: "Middle",
-  bottom: "Bottom",
 };
 const TEXT_COLOR_LABELS: Record<(typeof TEXT_COLORS)[number], string> = {
   white: "White",
   black: "Black",
   brand: "Brand color",
 };
+const FONT_LABELS: Record<(typeof TEXT_FONTS)[number], string> = {
+  sans: "Sans",
+  serif: "Serif",
+  display: "Display",
+};
+const OVERLAY_LABELS: Record<(typeof COMPOSE_OVERLAYS)[number], string> = {
+  gradient: "Gradient",
+  tint: "Tint",
+  none: "None",
+};
+const OVERLAY_COLOR_LABELS: Record<(typeof COMPOSE_OVERLAY_COLORS)[number], string> = {
+  auto: "Auto",
+  black: "Black",
+  white: "White",
+  brand: "Brand color",
+};
+const ALIGN_ICONS = { left: AlignLeftIcon, center: AlignCenterIcon, right: AlignRightIcon } as const;
+
+/*
+  Nine dots for the nine places a logo or headline can sit, like the crop
+  position grid in the email editor. One radio group with a single tab
+  stop; the arrow keys move and choose.
+*/
+function AnchorGrid({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: (typeof COMPOSE_ANCHORS)[number] | null;
+  onChange: (value: (typeof COMPOSE_ANCHORS)[number]) => void;
+}) {
+  const selectedIndex = value === null ? -1 : COMPOSE_ANCHORS.indexOf(value);
+  const focusIndex = selectedIndex === -1 ? 4 : selectedIndex;
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="grid size-24 shrink-0 grid-cols-3 grid-rows-3 rounded-md border bg-muted/60"
+      data-testid={`anchor-grid-${label.toLowerCase().replace(/\s+/g, "-")}`}
+    >
+      {COMPOSE_ANCHORS.map((anchor, index) => {
+        const isChosen = index === selectedIndex;
+        return (
+          <button
+            key={anchor}
+            type="button"
+            role="radio"
+            aria-checked={isChosen}
+            aria-label={ANCHOR_LABELS[anchor]}
+            title={ANCHOR_LABELS[anchor]}
+            tabIndex={index === focusIndex ? 0 : -1}
+            onClick={() => onChange(anchor)}
+            onKeyDown={(event) => {
+              const next = moveFocalCell(index, event.key);
+              if (next === null) {
+                return;
+              }
+              event.preventDefault();
+              const nextAnchor = COMPOSE_ANCHORS[next];
+              if (nextAnchor !== undefined) {
+                (event.currentTarget.parentElement?.children[next] as HTMLButtonElement | undefined)?.focus();
+                onChange(nextAnchor);
+              }
+            }}
+            className="group flex items-center justify-center rounded-sm outline-none hover:bg-background/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          >
+            <span
+              aria-hidden
+              className={cn(
+                "block rounded-full transition-all",
+                isChosen ? "size-3 bg-primary" : "size-1.5 bg-muted-foreground/50 group-hover:bg-foreground/70",
+              )}
+            />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 function EditorSelect<Value extends string>({
   label,
@@ -377,25 +479,32 @@ function EditorSlider({
   value,
   min,
   max,
+  step = 1,
+  unit = "%",
   onChange,
 }: {
   label: string;
   value: number;
   min: number;
   max: number;
+  step?: number;
+  unit?: string;
   onChange: (value: number) => void;
 }) {
   return (
     <div className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
       <div className="flex items-center justify-between">
         <span>{label}</span>
-        <span className="tabular-nums text-foreground">{value}%</span>
+        <span className="tabular-nums text-foreground">
+          {value}
+          {unit}
+        </span>
       </div>
       <Slider
         aria-label={label}
         min={min}
         max={max}
-        step={1}
+        step={step}
         value={value}
         onValueChange={(next) => onChange(Array.isArray(next) ? (next[0] ?? value) : next)}
       />
@@ -403,9 +512,14 @@ function EditorSlider({
   );
 }
 
+function SectionTitle({ children }: { children: ReactNode }) {
+  return <p className="text-xs font-semibold tracking-wide text-foreground uppercase">{children}</p>;
+}
+
 /*
-  The large preview with every placement control beside it. It edits a
-  draft: nothing is saved until Apply, which the caller handles.
+  The large preview with every logo, headline and overlay control beside
+  it. It edits a draft: nothing is saved until Apply, which the caller
+  handles. Standalone so a full-page Content Studio can host it later.
 */
 export function ComposePlacementEditor({
   imageUrl,
@@ -422,9 +536,13 @@ export function ComposePlacementEditor({
   draft: ComposeSettingsValue;
   onDraftChange: (patch: ComposeSettingsValue) => void;
 }) {
-  const corner = draft.logoCorner ?? "top-left";
+  const logoCorner = draft.logoCorner ?? "top-left";
+  const hasLogo = logoCorner !== "none";
+  const textAnchor = resolveTextAnchor(draft);
+  const layout = layoutComposeText({ canvas: { width: 1000, height: 1000 }, data: draft, brandColors });
+  const overlay = draft.overlay ?? (layout.row === "middle" ? "tint" : "gradient");
   return (
-    <div className="grid min-h-0 gap-5 md:grid-cols-[minmax(0,1fr)_15rem]">
+    <div className="grid min-h-0 gap-5 md:grid-cols-[minmax(0,1fr)_17rem]">
       <div className="flex min-h-0 items-center justify-center rounded-lg bg-muted/50 p-3">
         <ComposeCanvas
           imageUrl={imageUrl}
@@ -435,49 +553,53 @@ export function ComposePlacementEditor({
           maxHeight="min(64vh, 40rem)"
         />
       </div>
-      <div className="flex flex-col gap-4">
-        <p className="text-xs font-semibold tracking-wide text-foreground uppercase">Logo</p>
-        {logoUrl === null && (
-          <p className="text-xs text-muted-foreground">Wire a logo image or a Brand into this node to place a logo.</p>
-        )}
-        <EditorSelect
-          label="Corner"
-          value={corner}
-          options={LOGO_CORNERS.map((value) => ({ value, label: CORNER_LABELS[value] }))}
-          onChange={(logoCorner) => onDraftChange({ logoCorner })}
-        />
-        {corner !== "none" && (
-          <>
-            <EditorSlider
-              label="Size"
-              min={COMPOSE_LOGO_SIZE.min}
-              max={COMPOSE_LOGO_SIZE.max}
-              value={draft.logoSize ?? COMPOSE_LOGO_SIZE.default}
-              onChange={(logoSize) => onDraftChange({ logoSize })}
-            />
-            <EditorSlider
-              label="Inset X"
-              min={COMPOSE_LOGO_OFFSET.min}
-              max={COMPOSE_LOGO_OFFSET.max}
-              value={draft.logoOffsetX ?? COMPOSE_LOGO_OFFSET.default}
-              onChange={(logoOffsetX) => onDraftChange({ logoOffsetX })}
-            />
-            <EditorSlider
-              label="Inset Y"
-              min={COMPOSE_LOGO_OFFSET.min}
-              max={COMPOSE_LOGO_OFFSET.max}
-              value={draft.logoOffsetY ?? COMPOSE_LOGO_OFFSET.default}
-              onChange={(logoOffsetY) => onDraftChange({ logoOffsetY })}
-            />
-          </>
-        )}
-        <p className="mt-2 text-xs font-semibold tracking-wide text-foreground uppercase">Headline</p>
+      <div className="flex max-h-[min(64vh,40rem)] flex-col gap-4 overflow-y-auto pr-1">
+        <SectionTitle>Headline</SectionTitle>
         {text.length === 0 && <p className="text-xs text-muted-foreground">Wire text into Headline to add a line of copy.</p>}
+        <div className="flex items-start gap-3">
+          <AnchorGrid label="Headline position" value={textAnchor} onChange={(textAnchor) => onDraftChange({ textAnchor })} />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Align</span>
+            <ToggleGroup
+              aria-label="Text alignment"
+              variant="outline"
+              size="sm"
+              spacing={0}
+              value={[layout.align]}
+              onValueChange={(next) => {
+                const align = next[0];
+                if (align === "left" || align === "center" || align === "right") {
+                  onDraftChange({ textAlign: align });
+                }
+              }}
+            >
+              {TEXT_ALIGNS.map((align) => {
+                const Icon = ALIGN_ICONS[align];
+                return (
+                  <ToggleGroupItem key={align} value={align} aria-label={`Align ${align}`}>
+                    <Icon />
+                  </ToggleGroupItem>
+                );
+              })}
+            </ToggleGroup>
+            <ToggleGroup
+              aria-label="Bold"
+              variant="outline"
+              size="sm"
+              value={draft.textWeight === "bold" ? ["bold"] : []}
+              onValueChange={(next) => onDraftChange({ textWeight: next.includes("bold") ? "bold" : "regular" })}
+            >
+              <ToggleGroupItem value="bold" aria-label="Bold">
+                <BoldIcon />
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </div>
+        </div>
         <EditorSelect
-          label="Position"
-          value={draft.textPosition ?? "bottom"}
-          options={TEXT_POSITIONS.map((value) => ({ value, label: TEXT_POSITION_LABELS[value] }))}
-          onChange={(textPosition) => onDraftChange({ textPosition })}
+          label="Font"
+          value={draft.textFont ?? "sans"}
+          options={TEXT_FONTS.map((value) => ({ value, label: FONT_LABELS[value] }))}
+          onChange={(textFont) => onDraftChange({ textFont })}
         />
         <EditorSelect
           label="Color"
@@ -485,6 +607,115 @@ export function ComposePlacementEditor({
           options={TEXT_COLORS.map((value) => ({ value, label: TEXT_COLOR_LABELS[value] }))}
           onChange={(textColor) => onDraftChange({ textColor })}
         />
+        <EditorSlider
+          label="Size"
+          min={COMPOSE_TEXT_SIZE.min}
+          max={COMPOSE_TEXT_SIZE.max}
+          step={0.5}
+          value={draft.textSize ?? COMPOSE_TEXT_SIZE.default}
+          onChange={(textSize) => onDraftChange({ textSize })}
+        />
+        <EditorSlider
+          label="Width"
+          min={COMPOSE_TEXT_WIDTH.min}
+          max={COMPOSE_TEXT_WIDTH.max}
+          value={draft.textWidth ?? COMPOSE_TEXT_WIDTH.default}
+          onChange={(textWidth) => onDraftChange({ textWidth })}
+        />
+        <EditorSlider
+          label="Line height"
+          unit="×"
+          min={COMPOSE_LINE_HEIGHT.min}
+          max={COMPOSE_LINE_HEIGHT.max}
+          step={0.05}
+          value={draft.lineHeight ?? COMPOSE_LINE_HEIGHT.default}
+          onChange={(lineHeight) => onDraftChange({ lineHeight: Math.round(lineHeight * 100) / 100 })}
+        />
+        <EditorSlider
+          label="Inset X"
+          min={COMPOSE_LOGO_OFFSET.min}
+          max={COMPOSE_LOGO_OFFSET.max}
+          value={draft.textOffsetX ?? COMPOSE_LOGO_OFFSET.default}
+          onChange={(textOffsetX) => onDraftChange({ textOffsetX })}
+        />
+        <EditorSlider
+          label="Inset Y"
+          min={COMPOSE_LOGO_OFFSET.min}
+          max={COMPOSE_LOGO_OFFSET.max}
+          value={draft.textOffsetY ?? COMPOSE_LOGO_OFFSET.default}
+          onChange={(textOffsetY) => onDraftChange({ textOffsetY })}
+        />
+
+        <SectionTitle>Overlay</SectionTitle>
+        <EditorSelect
+          label="Style"
+          value={overlay}
+          options={COMPOSE_OVERLAYS.map((value) => ({ value, label: OVERLAY_LABELS[value] }))}
+          onChange={(nextOverlay) => onDraftChange({ overlay: nextOverlay })}
+        />
+        {overlay !== "none" && (
+          <>
+            <EditorSelect
+              label="Overlay color"
+              value={draft.overlayColor ?? "auto"}
+              options={COMPOSE_OVERLAY_COLORS.map((value) => ({ value, label: OVERLAY_COLOR_LABELS[value] }))}
+              onChange={(overlayColor) => onDraftChange({ overlayColor })}
+            />
+            <EditorSlider
+              label="Strength"
+              min={COMPOSE_OVERLAY_STRENGTH.min}
+              max={COMPOSE_OVERLAY_STRENGTH.max}
+              value={draft.overlayStrength ?? (overlay === "tint" ? 35 : COMPOSE_OVERLAY_STRENGTH.default)}
+              onChange={(overlayStrength) => onDraftChange({ overlayStrength })}
+            />
+          </>
+        )}
+
+        <SectionTitle>Logo</SectionTitle>
+        {logoUrl === null && (
+          <p className="text-xs text-muted-foreground">Wire a logo image or a Brand into this node to place a logo.</p>
+        )}
+        <div className="flex items-start gap-3">
+          <AnchorGrid
+            label="Logo position"
+            value={hasLogo ? logoCorner : null}
+            onChange={(anchor) => onDraftChange({ logoCorner: anchor })}
+          />
+          <ToggleGroup
+            aria-label="Show logo"
+            variant="outline"
+            size="sm"
+            value={hasLogo ? [] : ["none"]}
+            onValueChange={(next) => onDraftChange({ logoCorner: next.includes("none") ? "none" : "top-left" })}
+          >
+            <ToggleGroupItem value="none">No logo</ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+        {hasLogo && (
+          <>
+            <EditorSlider
+              label="Logo size"
+              min={COMPOSE_LOGO_SIZE.min}
+              max={COMPOSE_LOGO_SIZE.max}
+              value={draft.logoSize ?? COMPOSE_LOGO_SIZE.default}
+              onChange={(logoSize) => onDraftChange({ logoSize })}
+            />
+            <EditorSlider
+              label="Logo inset X"
+              min={COMPOSE_LOGO_OFFSET.min}
+              max={COMPOSE_LOGO_OFFSET.max}
+              value={draft.logoOffsetX ?? COMPOSE_LOGO_OFFSET.default}
+              onChange={(logoOffsetX) => onDraftChange({ logoOffsetX })}
+            />
+            <EditorSlider
+              label="Logo inset Y"
+              min={COMPOSE_LOGO_OFFSET.min}
+              max={COMPOSE_LOGO_OFFSET.max}
+              value={draft.logoOffsetY ?? COMPOSE_LOGO_OFFSET.default}
+              onChange={(logoOffsetY) => onDraftChange({ logoOffsetY })}
+            />
+          </>
+        )}
       </div>
     </div>
   );
@@ -506,14 +737,7 @@ function ComposeEditorDialog({
 }) {
   const inputs = useComposeInputs(node);
   const { updateNodeData, runNode } = useFlowEditor();
-  const [draft, setDraft] = useState<ComposeSettingsValue>({
-    logoCorner: settings.logoCorner,
-    logoSize: settings.logoSize,
-    logoOffsetX: settings.logoOffsetX,
-    logoOffsetY: settings.logoOffsetY,
-    textPosition: settings.textPosition,
-    textColor: settings.textColor,
-  });
+  const [draft, setDraft] = useState<ComposeSettingsValue>(() => pickComposeSettings(settings));
   const [isApplying, setIsApplying] = useState(false);
   async function apply() {
     setIsApplying(true);

@@ -1,10 +1,11 @@
 import sharp, { type OverlayOptions } from "sharp";
 import {
-  composeMargin,
+  layoutComposeText,
   placeComposeLogo,
   RESIZE_PRESETS,
   trimComposeText,
   type ComposeNodeData,
+  type ComposeTextLayout,
   type ResizeFocus,
   type ResizePreset,
 } from "@flock/flows";
@@ -94,22 +95,15 @@ export async function composeImage({
   logo,
   text,
   data,
-  textColor,
+  brandColors,
   renderTextOverlay,
 }: {
   image: Buffer;
   logo: Buffer | null;
   text: string | null;
   data: ComposeNodeData;
-  textColor: string;
-  renderTextOverlay: (args: {
-    width: number;
-    height: number;
-    text: string;
-    color: string;
-    position: NonNullable<ComposeNodeData["textPosition"]>;
-    margin: number;
-  }) => Promise<Buffer>;
+  brandColors: { hex: string; category?: string }[];
+  renderTextOverlay: (args: { width: number; height: number; text: string; layout: ComposeTextLayout }) => Promise<Buffer>;
 }): Promise<Buffer> {
   const base = sharp(image).rotate();
   const metadata = await base.metadata();
@@ -126,9 +120,7 @@ export async function composeImage({
         width,
         height,
         text: trimComposeText(text),
-        color: textColor,
-        position: data.textPosition ?? "bottom",
-        margin: composeMargin({ width, height }),
+        layout: layoutComposeText({ canvas: { width, height }, data, brandColors }),
       }),
       left: 0,
       top: 0,
