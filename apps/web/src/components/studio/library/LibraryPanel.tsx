@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "convex/react";
 import {
   CheckIcon,
   ImagesIcon,
+  LayoutDashboardIcon,
   LinkIcon,
   Loader2,
   PencilIcon,
@@ -41,7 +42,7 @@ import { UnderlineTab } from "@/components/ui/underline-tab";
 import { importImageFromUrl as importImageFromUrlRequest } from "@/lib/import-image-from-url";
 import { cn } from "@/lib/utils";
 import { useEditorStore } from "@/lib/editor-store";
-import { useUiSurfaceOpenRequest } from "@/lib/ui-surfaces";
+import { requestToolbarSurfaceOpen, useUiSurfaceOpenRequest } from "@/lib/ui-surfaces";
 import { scrollBlockIntoView } from "../add-blocks/scroll-block-into-view";
 import { formatRelativeTime } from "../history/history-grouping";
 import { buildLibraryInsertPlan } from "./library-insert";
@@ -492,6 +493,18 @@ export function LibraryPanel({
                 >
                   <LinkIcon />
                   From URL
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  data-testid="library-make-grid-button"
+                  onClick={() => {
+                    handleOpenChange(false);
+                    requestToolbarSurfaceOpen("image-grid");
+                  }}
+                >
+                  <LayoutDashboardIcon />
+                  Make a grid
                 </Button>
               </div>
             </div>

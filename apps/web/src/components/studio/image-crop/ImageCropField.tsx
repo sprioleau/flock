@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import type { ImageBlock } from "@flock/email-sdk";
 import { Check, Crop, Loader2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,7 +24,11 @@ import { useImageCropActions } from "./use-image-crop-actions";
   Cancel / Apply; the handles themselves live on the canvas.
 */
 
-export function ImageCropField({ block }: { block: ImageBlock }) {
+/*
+  `extraActions` sit beside Crop in the closed row (the image panel puts its
+  other picture tools there: Grid and Generate), so the row stays one line.
+*/
+export function ImageCropField({ block, extraActions }: { block: ImageBlock; extraActions?: ReactNode }) {
   const documentId = useEditorStore((state) => state.documentId);
   const target = { documentId, blockId: block.id };
   const session = useImageCropStore((state) => (getIsSessionFor(state.session, target) ? state.session : null));
@@ -37,22 +42,30 @@ export function ImageCropField({ block }: { block: ImageBlock }) {
   if (session === null) {
     return (
       <div className="space-y-1.5" data-slot="panel-field">
-        <div className="flex gap-2">
+        <div className="flex gap-1.5">
           <Button
             type="button"
             variant="outline"
             size="sm"
-            className="flex-1"
+            className="min-w-0 flex-1"
             disabled={isLoading}
             onClick={() => void startCrop()}
           >
             {isLoading ? <Loader2 className="animate-spin" /> : <Crop />}
             {isLoading ? status.message : "Crop"}
           </Button>
+          {extraActions}
           {hasSavedCrop && !isLoading ? (
-            <Button type="button" variant="ghost" size="sm" onClick={resetCrop} title="Show the whole original image again">
+            <Button
+              type="button"
+              variant="ghost"
+              size={extraActions === undefined ? "sm" : "icon-sm"}
+              onClick={resetCrop}
+              title="Show the whole original image again"
+              aria-label="Reset crop"
+            >
               <RotateCcw />
-              Reset crop
+              {extraActions === undefined ? "Reset crop" : null}
             </Button>
           ) : null}
         </div>

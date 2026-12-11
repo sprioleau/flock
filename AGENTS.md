@@ -4,14 +4,23 @@ Session handoff artifacts are saved in `/Users/temiloluwaprioleau/Desktop/🫴 H
 
 # Verification and delivery
 
-Always run the relevant test suites and confirm the linter passes. For substantial features, open the app in a browser, exercise the complete user-facing flow, and verify it behaves according to the owner's requirements. For any Convex schema change, run `convex deploy` successfully before committing and pushing; that deploy triggers the Vercel deployment. As soon as a feature set passes its automated and browser verification, commit and push it so continuous deployment can begin before starting the next feature set.
+The minimum for every change, before saying it is done or asking the owner to look:
+
+1. Run the relevant tests, the linter and the type checker (`tsc --noEmit`), and make them pass.
+2. Run the app and drive every control you touched in a real browser (Playwright, or the preview deploy). Check that each one works, not just that the page loads.
+3. Screenshot every state you changed at full size and look at each screenshot closely before showing it. Check alignment (text vertically centered in headers, rows and buttons), edges and padding (nothing clipped, sliders and focus rings fully visible), overflow on short windows, and light and dark themes where they apply. Measure with bounding boxes when unsure. The owner should not be the one finding visual bugs.
+4. For any Convex schema change, run `convex deploy` successfully before committing and pushing; that deploy triggers the Vercel deployment.
+
+As soon as a feature set passes these checks, commit and push it so continuous deployment can begin before starting the next feature set.
+
+While working, share progress as screenshots, not only text. When the owner is unsure what they want and asks for options, build working prototypes they can open and click through (for example an artifact or a local route), not static descriptions.
 
 # Pull request evidence
 
 Every pull request records what changed so the history reads on its own later:
 
 - Show the testing evidence: which suites ran, their pass counts and any browser checks.
-- For any UI change, include screenshots (and recordings for interactions), each with a caption that says what it shows, what the feature does and how it changed. Show before and after where something changed.
+- For any UI change, include screenshots and a recorded demo of the interactions, each with a caption that says what it shows, what the feature does and how it changed. Show before and after where something changed.
 - Upload the images and recordings to GitHub as part of the PR (committed under `.github/pr-evidence/<branch>/`, since `docs/` is git-ignored, or attached to the PR description) so they stay with the PR.
 - If evidence has to live outside the PR branch, add it to the existing `pr-assets` branch (one folder per PR) and link it with `https://github.com/sprioleau/flock/blob/pr-assets/<folder>/<file>?raw=true`. Never create a new branch just for screenshots or demos. Vercel deploys every branch, and a branch with no app code fails its preview build. `pr-assets` and `pr-evidence` carry a `vercel.json` with `"git": { "deploymentEnabled": false }` so pushes to them never deploy: keep that file in place, and copy it (at the repo root and at `apps/web/`) into any other evidence-only branch before its first push.
 
