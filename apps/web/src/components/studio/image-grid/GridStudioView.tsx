@@ -97,7 +97,7 @@ const RAINBOW =
   "conic-gradient(from 90deg, #f43f5e, #f59e0b, #84cc16, #06b6d4, #6366f1, #d946ef, #f43f5e)";
 
 const CHECKERBOARD =
-  "repeating-conic-gradient(var(--color-muted-foreground) 0% 25%, transparent 0% 50%) 50% / 8px 8px";
+  "repeating-conic-gradient(color-mix(in oklab, var(--color-muted-foreground) 45%, transparent) 0% 25%, transparent 0% 50%) 50% / 8px 8px";
 
 /* ------------------------------------------------------------------ */
 /* Undo trail                                                          */
@@ -248,7 +248,7 @@ function Swatch({
           "size-8 shrink-0 cursor-pointer rounded-md border border-input outline-none focus-visible:ring-2 focus-visible:ring-ring",
           isSelected && "ring-2 ring-primary ring-offset-2 ring-offset-background",
         )}
-        style={{ background: color ?? CHECKERBOARD, opacity: color === null ? 0.5 : undefined }}
+        style={{ background: color ?? CHECKERBOARD }}
       />
     </IconButtonTooltip>
   );
@@ -429,7 +429,7 @@ export function GridStudioView({
       data-testid="image-grid-studio"
     >
       {/* Left: layouts, then the library */}
-      <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto border-r pr-4">
+      <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto border-r pt-1 pr-4 pb-6 pl-1 [mask-image:linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)]">
         <section className="space-y-2" aria-label="Layouts">
           <div className="flex items-center justify-between">
             <PanelSectionHeading>Layouts</PanelSectionHeading>
@@ -598,8 +598,8 @@ export function GridStudioView({
       </div>
 
       {/* Right: properties, Export at the foot */}
-      <aside className="flex min-h-0 flex-col border-l pl-4">
-        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pb-4">
+      <aside className="flex min-h-0 flex-col border-l">
+        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pt-1 pr-2.5 pb-4 pl-4">
           <section className="space-y-2" aria-label="Arrange">
             <PanelSectionHeading>Arrange</PanelSectionHeading>
             <div className="flex items-center gap-1">
@@ -693,7 +693,7 @@ export function GridStudioView({
           </section>
         </div>
 
-        <div className="border-t pt-4">
+        <div className="mr-2.5 ml-4 border-t pt-4">
           <ExportMenu exportingTarget={exportingTarget} onExport={(target) => onExport(target, state)} />
         </div>
       </aside>
