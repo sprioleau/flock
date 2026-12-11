@@ -74,7 +74,7 @@ import { ASSET_DRAG_MIME, GridCanvas } from "./GridCanvas";
 */
 export const GRID_STUDIO_DIALOG_CLASS =
   "h-[min(90vh,52rem)] max-h-[90vh] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:max-w-[min(80rem,calc(100%-3rem))]";
-export const GRID_STUDIO_HEADER_CLASS = "border-b px-(--dialog-inset) py-3";
+export const GRID_STUDIO_HEADER_CLASS = "items-center border-b px-(--dialog-inset) py-3 [&>div:first-child]:pt-0";
 
 export const GRID_EMAIL_WIDTH = 600;
 
