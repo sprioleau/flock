@@ -12,6 +12,14 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.17.0 (2026-12-11)
+
+Three new section templates for commerce emails. Every 1.16 call still works.
+
+- `product-grid`: 2 to 6 products two or three to a row, each a square photo, its name, its price and a buy link. Optional `heading`, `columns` (2 or 3) and `buttonLabel`.
+- `comparison`: exactly two options side by side over 2 to 6 rows of checks, crosses or short values, with an optional badge, button and text link.
+- `offer`: an offer line at display size with its discount code set large between two rules, small-print terms and one button.
+
 ## 1.16.0 (2026-12-11)
 
 Compose gets full headline and logo placement controls. Every 1.15 call still works.

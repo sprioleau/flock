@@ -127,7 +127,7 @@ const THEME_OWNED_PROPERTY_KEYS = [
 ] as const;
 
 describe("the section catalog", () => {
-  it("ships the twenty-three templates, in composition order with variations beside their base", () => {
+  it("ships the twenty-six templates, in composition order with variations beside their base", () => {
     expect(SECTION_TEMPLATE_IDS).toEqual([
       "header",
       "header-centered",
@@ -142,8 +142,11 @@ describe("the section catalog", () => {
       "image-gallery",
       "image-mosaic",
       "cta",
+      "offer",
       "product",
+      "product-grid",
       "pricing",
+      "comparison",
       "code-sample",
       "testimonial",
       "testimonial-columns",
