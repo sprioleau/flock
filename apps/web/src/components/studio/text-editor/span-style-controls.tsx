@@ -11,6 +11,7 @@ import { useEditorState } from "@tiptap/react";
 import { EllipsisIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { EMAIL_SAFE_FONT_OPTIONS } from "./email-safe-fonts";
+import { ColorSwatchSections } from "../property-panel/ColorSwatchSections";
 
 /*
   Span-level typography controls for the inline-editor bubble menu: font
@@ -398,6 +399,27 @@ export function ColorControl() {
             ))}
           </div>
           <div role="tabpanel" aria-label={tab === "text" ? "Text color" : "Highlight color"}>
+            {/*
+              Text color offers the same rows as every other color control
+              (colors in this email, then the brand's core colors), then a
+              few basics. Highlights keep their soft tints: a brand's deep
+              green behind text would bury it.
+            */}
+            {tab === "text" && (
+              <div className="flock-color-sections">
+                <ColorSwatchSections
+                  currentColor={color ?? null}
+                  keepsEditorFocus
+                  onPick={(value) => {
+                    if (value !== null) {
+                      applyColor(value);
+                      close();
+                    }
+                  }}
+                />
+                <p className="flock-span-section-label">Basics</p>
+              </div>
+            )}
             <SwatchGrid
               colors={tab === "text" ? TEXT_COLOR_OPTIONS : HIGHLIGHT_COLOR_OPTIONS}
               activeColor={tab === "text" ? color : highlightColor}

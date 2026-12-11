@@ -214,6 +214,21 @@
   flex: 1;
 }
 
+/* The shared "In this email" and "Brand" rows above the basic swatches,
+ * the same rows every other color control shows. Wraps at the grid's
+ * width instead of stretching the popover. */
+[data-inline-text-editor] .flock-color-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 208px;
+  padding: 8px 4px 0;
+}
+
+[data-inline-text-editor] .flock-color-sections .flock-span-section-label {
+  margin: 2px 0 0;
+}
+
 [data-inline-text-editor] .flock-color-tab[data-active] {
   font-weight: 600;
 }

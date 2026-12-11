@@ -5,7 +5,7 @@
 import type { CSSProperties } from "react";
 import { ArrowUpRightIcon, PaletteIcon, TriangleAlertIcon } from "lucide-react";
 import type { BrandKit } from "@/lib/brand-kit";
-import { getBrandKitPalette } from "@/lib/brand-kit";
+import { getAllBrandKitSwatches } from "@/lib/brand-kit";
 import { requestUiSurfaceOpen } from "@/lib/ui-surfaces";
 import { cn } from "@/lib/utils";
 import { ArtifactProgressSteps } from "./ArtifactProgressSteps";
@@ -109,7 +109,7 @@ export function BrandKitChatArtifact({
   })();
   const sourceImages = brandKit?.sourceImages?.slice(0, 5) ?? [];
   const arcPlacements = getBrandImageArcPlacements(sourceImages.length);
-  const palette = brandKit === undefined ? [] : getBrandKitPalette(brandKit).slice(0, 7);
+  const palette = brandKit === undefined ? [] : getAllBrandKitSwatches(brandKit).slice(0, 7);
   const hasCompletedKit = job.status === "succeeded" && brandKit !== undefined;
 
   return (
