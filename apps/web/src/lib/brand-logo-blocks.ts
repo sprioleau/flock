@@ -24,7 +24,7 @@
   BrandLogoPromptRow.tsx stays a renderer. Same split as brand-kit-social-fill.
 */
 
-import type { BlockId, EmailDocument } from "@flock/email-sdk";
+import type { BlockId, EmailDocument, ImageBlock } from "@flock/email-sdk";
 
 /*
   The brand logo as a document write — src plus the alt to match.
@@ -88,19 +88,34 @@ export function getLogoBlockPromptState({
 }
 
 /*
-  One block to re-source, as a property merge-patch the panel dispatches.
+  Is this image the email's logo? Marked role "logo", or alt-texted
+  "<Brand> logo" the way every header template, the section gallery, the
+  agent and the starter email write it without the marker. The ONE rule:
+  brand propagation (applyBrandToDocuments), the logo panel, Clear content
+  and the agent image fill all ask it, so they never disagree about which
+  image is the logo. Before propagation used it, a brand update left every
+  unmarked header logo on the old brand.
 */
-export interface LogoBlockUpdate {
-  blockId: BlockId;
-  properties: { src: string; alt: string };
+export function isLogoSlot(image: ImageBlock): boolean {
+  return image.properties.role === "logo" || /\blogo$/i.test((image.properties.alt ?? "").trim());
 }
 
 /*
-  Every `role: "logo"` image block in the document, in document order.
+  One block to re-source, as a property merge-patch. `role: "logo"` rides
+  along so an unmarked logo is recognised by its marker from then on, even
+  after someone edits its alt text.
+*/
+export interface LogoBlockUpdate {
+  blockId: BlockId;
+  properties: { src: string; alt: string; role: "logo" };
+}
+
+/*
+  Every logo image block (isLogoSlot) in the document.
 */
 export function collectLogoBlockIds(doc: EmailDocument): BlockId[] {
   return Object.values(doc)
-    .filter((block) => block.type === "image" && block.properties.role === "logo")
+    .filter((block) => block.type === "image" && isLogoSlot(block))
     .map((block) => block.id);
 }
 
@@ -131,8 +146,13 @@ export function buildLogoBlockUpdates({
     if (block === undefined || block.type !== "image") {
       return [];
     }
-    const isCurrent = block.properties.src === logo.src && block.properties.alt === logo.alt;
-    return isCurrent ? [] : [{ blockId, properties: { src: logo.src, alt: logo.alt } }];
+    const isCurrent =
+      block.properties.src === logo.src &&
+      block.properties.alt === logo.alt &&
+      block.properties.role === "logo";
+    return isCurrent
+      ? []
+      : [{ blockId, properties: { src: logo.src, alt: logo.alt, role: "logo" as const } }];
   });
 }
 

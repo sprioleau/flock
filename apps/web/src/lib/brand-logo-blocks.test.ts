@@ -112,8 +112,8 @@ describe("getLogoBlockPromptState — no kit, no logo, or a logo (no confirm sta
 describe("buildLogoBlockUpdates — apply to one, or to all", () => {
   it("re-sources every logo block and leaves ordinary images alone", () => {
     expect(buildLogoBlockUpdates({ doc: buildFixtureDoc(), logo: CONFIRMED_LOGO })).toEqual([
-      { blockId: "img_head", properties: CONFIRMED_LOGO },
-      { blockId: "img_foot", properties: CONFIRMED_LOGO },
+      { blockId: "img_head", properties: { ...CONFIRMED_LOGO, role: "logo" } },
+      { blockId: "img_foot", properties: { ...CONFIRMED_LOGO, role: "logo" } },
     ]);
   });
 
@@ -124,7 +124,7 @@ describe("buildLogoBlockUpdates — apply to one, or to all", () => {
         logo: CONFIRMED_LOGO,
         blockIds: ["img_head"],
       }),
-    ).toEqual([{ blockId: "img_head", properties: CONFIRMED_LOGO }]);
+    ).toEqual([{ blockId: "img_head", properties: { ...CONFIRMED_LOGO, role: "logo" } }]);
   });
 
   it("skips a block already carrying the exact src and alt — no no-op undo entry", () => {
@@ -146,5 +146,38 @@ describe("describeLogoApplyScope", () => {
   it("names the scope so a bulk action is never unlabelled", () => {
     expect(describeLogoApplyScope(1)).toBe("Use brand logo here");
     expect(describeLogoApplyScope(3)).toBe("Use brand logo in all 3 logo blocks");
+  });
+
+  it("re-sources an UNMARKED header logo (alt \"<Brand> logo\") and marks it", () => {
+    /*
+      The starter email, the section gallery headers and agent-built headers
+      write their logo without the role marker. Brand propagation used to
+      skip them, so a brand update never changed the logo people could see.
+    */
+    const doc = buildFixtureDoc();
+    doc.img_unmarked = {
+      id: "img_unmarked",
+      type: "image",
+      parentId: "root",
+      childrenIds: [],
+      properties: { src: "https://example.com/old-logo.png", alt: "Old brand logo" },
+    } as (typeof doc)[string];
+    expect(buildLogoBlockUpdates({ doc, logo: CONFIRMED_LOGO, blockIds: ["img_unmarked"] })).toEqual([
+      { blockId: "img_unmarked", properties: { ...CONFIRMED_LOGO, role: "logo" } },
+    ]);
+  });
+
+  it("still marks a logo that already shows the brand logo but lacks the marker", () => {
+    const doc = buildFixtureDoc();
+    doc.img_unmarked = {
+      id: "img_unmarked",
+      type: "image",
+      parentId: "root",
+      childrenIds: [],
+      properties: { src: CONFIRMED_LOGO.src, alt: CONFIRMED_LOGO.alt },
+    } as (typeof doc)[string];
+    expect(
+      buildLogoBlockUpdates({ doc, logo: CONFIRMED_LOGO, blockIds: ["img_unmarked"] }).length,
+    ).toBe(1);
   });
 });

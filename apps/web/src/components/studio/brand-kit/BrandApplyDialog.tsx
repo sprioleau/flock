@@ -27,9 +27,9 @@ import { useEditorStore } from "@/lib/editor-store";
 /*
   The Figma-style brand propagation prompt (brand-kit architecture §5.2):
   shown ONLY to the actor — after they bind a kit to the canvas, after they
-  save the bound kit (revision bump), or when they click a draft's "Updated
-  brand available" pill. Collaborators never see it unprompted; they see
-  pills (§6).
+  save the bound kit (revision bump). Collaborators never see it unprompted;
+  they see the quiet update dots (BrandUpdateIndicator, §6), whose popovers
+  offer the per-draft version of this choice.
 
   Deliberate, destructive-action framing: binding/saving alone restyled
   nothing; THIS confirm is what emits ops — one revertable batch per draft
@@ -37,23 +37,14 @@ import { useEditorStore } from "@/lib/editor-store";
   decision 2): each updated draft keeps its variation identity when the kit
   still offers it, falling back to the kit's first theme.
 
-  `scopedDocumentId` null = the canvas-wide prompt ("Update all" / "Only the
-  active draft" / "Not now"); set = the pill's per-draft prompt ("Update
-  this draft" / "Update all" / "Dismiss").
+  The canvas-wide prompt: "Update all" / "Only the active draft" / "Not now".
 */
 export function BrandApplyDialog({
   isOpen,
   onOpenChange,
-  scopedDocumentId = null,
-  onDismissScopedDraft,
 }: {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
-  scopedDocumentId?: Id<"documents"> | null;
-  /*
-    The pill's Dismiss: hide the pill for this kit revision on this client.
-  */
-  onDismissScopedDraft?: () => void;
 }) {
   const canvasId = useEditorStore((state) => state.canvasId);
   const sessionId = useEditorStore((state) => state.authorId);
@@ -68,10 +59,6 @@ export function BrandApplyDialog({
 
   const binding = status?.binding ?? null;
   const drafts = status?.drafts ?? [];
-  const scopedDraft =
-    scopedDocumentId === null
-      ? null
-      : (drafts.find((draft) => draft.documentId === scopedDocumentId) ?? null);
   const activeDraft = drafts.find((draft) => draft.documentId === activeDocumentId) ?? null;
 
   const applyToDrafts = async (documentIds: Id<"documents">[], scope: "all" | "one") => {
@@ -98,21 +85,14 @@ export function BrandApplyDialog({
     return null;
   }
   const allDocumentIds = drafts.map((draft) => draft.documentId);
-  const isScoped = scopedDraft !== null;
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md" data-testid="brand-apply-dialog">
         <DialogHeader>
-          <DialogTitle>
-            {isScoped
-              ? `Update “${scopedDraft.name}” to ${binding.name}?`
-              : `Apply “${binding.name}” to this canvas?`}
-          </DialogTitle>
+          <DialogTitle>{`Apply “${binding.name}” to this canvas?`}</DialogTitle>
           <DialogDescription>
-            {isScoped
-              ? `Updating switches this draft to the “${scopedDraft.targetVariation.name}” theme and swaps in the ${binding.name} logo.`
-              : `Updating restyles each draft in ${binding.name}, keeping its theme where it can, and swaps in the brand logo.`}
+            {`Updating restyles each draft in ${binding.name}, keeping its theme where it can, and swaps in the brand logo.`}
           </DialogDescription>
         </DialogHeader>
         {errorMessage !== null && (
@@ -121,80 +101,38 @@ export function BrandApplyDialog({
           </InlineError>
         )}
         <DialogFooter className="flex-wrap gap-1.5 sm:justify-start">
-          {isScoped ? (
-            <>
-              <UndoHint>
-                <Button
-                  size="sm"
-                  onClick={() => void applyToDrafts([scopedDraft.documentId], "one")}
-                  disabled={busyScope !== null}
-                  data-testid="brand-apply-this-draft"
-                >
-                  {busyScope === "one" && <Loader2Icon className="animate-spin" />}
-                  Update this draft
-                </Button>
-              </UndoHint>
-              {allDocumentIds.length > 1 && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void applyToDrafts(allDocumentIds, "all")}
-                  disabled={busyScope !== null}
-                  data-testid="brand-apply-all-drafts"
-                >
-                  {busyScope === "all" && <Loader2Icon className="animate-spin" />}
-                  {`Update all ${allDocumentIds.length} drafts`}
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  onDismissScopedDraft?.();
-                  onOpenChange(false);
-                }}
-                disabled={busyScope !== null}
-                data-testid="brand-apply-dismiss"
-              >
-                Dismiss
-              </Button>
-            </>
-          ) : (
-            <>
-              <UndoHint>
-                <Button
-                  size="sm"
-                  onClick={() => void applyToDrafts(allDocumentIds, "all")}
-                  disabled={busyScope !== null}
-                  data-testid="brand-apply-all-drafts"
-                >
-                  {busyScope === "all" && <Loader2Icon className="animate-spin" />}
-                  {`Update all ${allDocumentIds.length} ${allDocumentIds.length === 1 ? "draft" : "drafts"}`}
-                </Button>
-              </UndoHint>
-              {activeDraft !== null && allDocumentIds.length > 1 && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void applyToDrafts([activeDraft.documentId], "one")}
-                  disabled={busyScope !== null}
-                  data-testid="brand-apply-active-draft"
-                >
-                  {busyScope === "one" && <Loader2Icon className="animate-spin" />}
-                  {`Only “${activeDraft.name}”`}
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => onOpenChange(false)}
-                disabled={busyScope !== null}
-                data-testid="brand-apply-not-now"
-              >
-                Not now
-              </Button>
-            </>
+          <UndoHint>
+            <Button
+              size="sm"
+              onClick={() => void applyToDrafts(allDocumentIds, "all")}
+              disabled={busyScope !== null}
+              data-testid="brand-apply-all-drafts"
+            >
+              {busyScope === "all" && <Loader2Icon className="animate-spin" />}
+              {`Update all ${allDocumentIds.length} ${allDocumentIds.length === 1 ? "draft" : "drafts"}`}
+            </Button>
+          </UndoHint>
+          {activeDraft !== null && allDocumentIds.length > 1 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void applyToDrafts([activeDraft.documentId], "one")}
+              disabled={busyScope !== null}
+              data-testid="brand-apply-active-draft"
+            >
+              {busyScope === "one" && <Loader2Icon className="animate-spin" />}
+              {`Only “${activeDraft.name}”`}
+            </Button>
           )}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onOpenChange(false)}
+            disabled={busyScope !== null}
+            data-testid="brand-apply-not-now"
+          >
+            Not now
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

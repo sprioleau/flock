@@ -225,10 +225,18 @@ export function resolveDraftThemeLink({
 
   /*
     An exact payload match is identity with zero overrides, by construction.
+
+    It is NOT proof the draft is up to date. A kit change that leaves every
+    theme payload alone (a new logo is the common one) still bumps the
+    revision, and a draft whose pointer predates that bump has something to
+    adopt even though its globals match. Without this check a logo change
+    never re-armed any draft, so nobody was ever offered the new logo.
   */
   if (matched !== null) {
+    const hasStalePointer =
+      pointer !== undefined && (pointer.kitId !== kitId || pointer.revision < revision);
     return {
-      state: "current",
+      state: hasStalePointer ? "outdated" : "current",
       parentVariationId: matched.id,
       overriddenGlobalKeys: [],
       baselineGlobals: resolveGlobalStyles(matched.globals),
