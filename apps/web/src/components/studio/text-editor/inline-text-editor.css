@@ -220,13 +220,33 @@
 [data-inline-text-editor] .flock-color-sections {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 16px;
   width: 208px;
-  padding: 8px 4px 0;
+  padding: 10px 4px 0;
 }
 
+/* "Basics" reads as the third section: same caption type and the same
+ * label-to-chips gap as "In this email" and "Brand" above it. */
 [data-inline-text-editor] .flock-color-sections .flock-span-section-label {
-  margin: 2px 0 0;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* In the color popover the basics use the section chips' size and spacing
+ * (24px, 6px apart) instead of stretching five columns across the
+ * popover, so all three sections line up as one set of swatches. */
+[data-inline-text-editor] .flock-color-popover .flock-swatch-grid {
+  grid-template-columns: repeat(5, 24px);
+  justify-content: start;
+  gap: 6px;
+  padding: 8px 4px 6px;
+}
+
+[data-inline-text-editor] .flock-color-popover .flock-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
 }
 
 /* The color popover holds the tabs, both swatch rows and the basics grid:

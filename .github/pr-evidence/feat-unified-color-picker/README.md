@@ -13,6 +13,7 @@ Captured in headless Chromium against local dev servers (main and this branch) o
 | `before-brand-kit-color-rows.png` / `-dark` | Main: brand page color rows with the native color input. |
 | `after-brand-kit-color-rows.png` / `-dark` | Branch: the same rows; the well is now Flock's picker trigger. |
 | `after-brand-kit-color-popover.png` / `-dark` | Branch: the brand kit well opens the picker alone (no email or brand rows). |
+| `after-text-color-spacing-comparison.png` | Text color popover spacing pass: before (left), after light and dark. Basics use the same 24px chips 6px apart as In this email, and the sections sit 16px apart. |
 | `after-demo-color-picker.mp4` | 60 s walkthrough of every check below. |
 | `after-browser-checks.json` | Raw results of the scripted browser checks (18 of 18 pass). |
 

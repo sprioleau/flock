@@ -92,9 +92,9 @@ export function ColorSwatchSections({
   const hasEmailRow = allowTransparent || emailColors.length > 0;
 
   return (
-    <div className="flex flex-col gap-2.5" data-testid="color-swatch-sections">
+    <div className="flex flex-col gap-4" data-testid="color-swatch-sections">
       {hasEmailRow && (
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-2">
           <span className="type-caption font-medium text-muted-foreground">In this email</span>
           <div
             role="group"
@@ -135,7 +135,7 @@ export function ColorSwatchSections({
         </div>
       )}
       {brandColors.length > 0 && (
-        <div className="flex flex-col gap-1.5" data-testid="brand-color-swatches">
+        <div className="flex flex-col gap-2" data-testid="brand-color-swatches">
           <span className="type-caption font-medium text-muted-foreground">Brand</span>
           <div
             role="group"
