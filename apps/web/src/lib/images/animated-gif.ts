@@ -1,13 +1,21 @@
 import { GIFEncoder, applyPalette, quantize } from "gifenc";
 import sharp from "sharp";
-import { MAX_ANIMATION_FRAMES, MAX_FRAME_MS, MIN_ANIMATION_FRAMES, MIN_FRAME_MS } from "./animation-limits";
+import {
+  DEFAULT_ANIMATION_FIT,
+  MAX_ANIMATION_FRAMES,
+  MAX_FRAME_MS,
+  MIN_ANIMATION_FRAMES,
+  MIN_FRAME_MS,
+  type AnimationFit,
+} from "./animation-limits";
 
 /*
   Animated image sequences: two to six still images played in turn as one
   GIF, the free stop-gap until free video generation exists.
 
-  Every frame is fitted to the first frame's proportions (cropped to cover,
-  centered) at email width, flattened onto white (GIF has only on/off
+  Every frame is drawn at the first frame's size at email width, so the GIF
+  never changes height: cropped to cover (centered) with fit "fill", or
+  shown whole on white with fit "fit". Frames are flattened onto white (GIF has only on/off
   transparency, and a soft cutout edge would turn jagged), and given its own
   256-color palette so a frame with different colors keeps them.
 
@@ -28,6 +36,7 @@ export interface EncodeAnimatedGifInput {
     False plays the sequence once and stops on the last frame.
   */
   shouldLoop?: boolean;
+  fit?: AnimationFit;
   maxWidth?: number;
 }
 
@@ -42,6 +51,7 @@ export async function encodeAnimatedGif({
   frames,
   frameMs,
   shouldLoop = true,
+  fit = DEFAULT_ANIMATION_FIT,
   maxWidth = ANIMATION_MAX_WIDTH,
 }: EncodeAnimatedGifInput): Promise<AnimatedGif> {
   if (frames.length < MIN_ANIMATION_FRAMES || frames.length > MAX_ANIMATION_FRAMES) {
@@ -64,7 +74,11 @@ export async function encodeAnimatedGif({
   for (const frame of frames) {
     const rgba = await sharp(frame)
       .rotate()
-      .resize(width, height, { fit: "cover", position: "centre" })
+      .resize(width, height, {
+        fit: fit === "fit" ? "contain" : "cover",
+        position: "centre",
+        background: "#ffffff",
+      })
       .flatten({ background: "#ffffff" })
       .ensureAlpha()
       .raw()

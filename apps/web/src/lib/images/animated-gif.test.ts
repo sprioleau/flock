@@ -49,6 +49,22 @@ describe("encodeAnimatedGif", () => {
     expect(metadata.height).toBe(900 * 3);
   });
 
+  it("shows a different-shaped frame whole on white with fit, and cropped with fill", async () => {
+    const landscape = await solid("#ff0000", { width: 1200, height: 600 });
+    const portrait = await solid("#0000ff", { width: 300, height: 600 });
+    const corner = async (fit: "fill" | "fit") => {
+      const animation = await encodeAnimatedGif({ frames: [landscape, portrait], frameMs: 300, fit });
+      expect([animation.width, animation.height]).toEqual([600, 300]);
+      const { data, info } = await sharp(animation.gif, { page: 1 }).raw().toBuffer({ resolveWithObject: true });
+      return { corner: [data[0], data[1], data[2]], center: Array.from(data.subarray(((150 * info.width) + 300) * info.channels, ((150 * info.width) + 300) * info.channels + 3)) };
+    };
+    const fitted = await corner("fit");
+    expect(fitted.corner).toEqual([255, 255, 255]);
+    expect(fitted.center).toEqual([0, 0, 255]);
+    const filled = await corner("fill");
+    expect(filled.corner).toEqual([0, 0, 255]);
+  });
+
   it("reads a rotated phone photo's size upright", async () => {
     const stored = await sharp({ create: { width: 800, height: 400, channels: 3, background: "#336699" } })
       .jpeg()

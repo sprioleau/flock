@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  ANIMATION_FITS,
   MAX_ANIMATION_FRAMES,
   MAX_FRAME_MS,
   MIN_ANIMATION_FRAMES,
@@ -17,6 +18,7 @@ export const animateImagesRequestBodySchema = z.strictObject({
   frameUrls: z.array(z.url({ protocol: /^https?$/ })).min(MIN_ANIMATION_FRAMES).max(MAX_ANIMATION_FRAMES),
   frameMs: z.number().int().min(MIN_FRAME_MS).max(MAX_FRAME_MS),
   shouldLoop: z.boolean().optional(),
+  fit: z.enum(ANIMATION_FITS).optional(),
   alt: z.string().max(500).optional(),
 });
 

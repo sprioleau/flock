@@ -1,5 +1,6 @@
 "use client";
 
+import type { AnimationFit } from "@/lib/images/animation-limits";
 import type { ConvexReactClient } from "convex/react";
 import type { BlockId } from "@flock/email-sdk";
 import { api } from "@convex/_generated/api";
@@ -287,6 +288,7 @@ export interface AnimateImagesFlowInput {
   frameUrls: readonly string[];
   frameMs: number;
   shouldLoop: boolean;
+  fit: AnimationFit;
   alt: string;
 }
 
@@ -300,6 +302,7 @@ export async function runAnimateImagesFlow({
   frameUrls,
   frameMs,
   shouldLoop,
+  fit,
   alt,
 }: AnimateImagesFlowInput): Promise<number | null> {
   const prompt = `Animation of ${frameUrls.length} images`;
@@ -311,7 +314,7 @@ export async function runAnimateImagesFlow({
     const response = await fetch(ANIMATE_IMAGES_API_PATH, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ frameUrls, frameMs, shouldLoop, alt }),
+      body: JSON.stringify({ frameUrls, frameMs, shouldLoop, fit, alt }),
     });
     const json = (await response.json()) as AnimateImagesResponseBody | AnimateImagesErrorResponseBody;
     if (!response.ok || "error" in json) {

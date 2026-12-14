@@ -32,7 +32,7 @@ export async function POST(request: Request) {
       message: parsedBody.error.issues.map((issue) => issue.message).join("; "),
     });
   }
-  const { frameUrls, frameMs, shouldLoop = true, alt = "" } = parsedBody.data;
+  const { frameUrls, frameMs, shouldLoop = true, fit, alt = "" } = parsedBody.data;
   const startMs = performance.now();
 
   const fetched = await Promise.all(frameUrls.map((url) => fetchImageBytes({ url })));
@@ -45,10 +45,11 @@ export async function POST(request: Request) {
   }
 
   try {
-    const animation = await encodeAnimatedGif({ frames, frameMs, shouldLoop });
+    const animation = await encodeAnimatedGif({ frames, frameMs, shouldLoop, fit });
     logRecord({
       tag: "flock.image.animate",
       frameCount: animation.frameCount,
+      fit: fit ?? "fill",
       outputBytes: animation.gif.byteLength,
       totalMs: Math.round(performance.now() - startMs),
     });

@@ -8,15 +8,18 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { applyGeneratedImage, runAnimateImagesFlow } from "@/lib/generate-image-flow";
 import { useImagePreviewStore } from "@/lib/image-preview-store";
 import {
+  DEFAULT_ANIMATION_FIT,
   DEFAULT_FRAME_MS,
   LARGE_GIF_BYTES,
   MAX_ANIMATION_FRAMES,
   MAX_FRAME_MS,
   MIN_ANIMATION_FRAMES,
   MIN_FRAME_MS,
+  type AnimationFit,
 } from "@/lib/images/animation-limits";
 import { GeneratedImageChoices, isRealImageSrc } from "./GenerateImageField";
 import { ReferenceImagePicker } from "./ReferenceImagePicker";
@@ -48,6 +51,25 @@ export function moveFrame(frames: readonly string[], { index, offset }: { index:
   return next;
 }
 
+/*
+  Frame tiles are one height and take frame 1's shape, so each tile shows
+  how its image will land in the GIF: cropped (Fill) or whole on white
+  (Fit). Very wide or tall shapes are clamped so a row still fits.
+*/
+const FRAME_TILE_HEIGHT = 48;
+const MIN_TILE_RATIO = 0.6;
+const MAX_TILE_RATIO = 1.8;
+
+export function frameTileWidth(aspectRatio: number | null): number {
+  const ratio = aspectRatio === null || !Number.isFinite(aspectRatio) || aspectRatio <= 0 ? 1 : aspectRatio;
+  return Math.round(FRAME_TILE_HEIGHT * Math.min(MAX_TILE_RATIO, Math.max(MIN_TILE_RATIO, ratio)));
+}
+
+const FIT_OPTIONS: readonly { value: AnimationFit; label: string; title: string }[] = [
+  { value: "fill", label: "Fill", title: "Crop each frame to frame 1's shape" },
+  { value: "fit", label: "Fit", title: "Show each frame whole, on white" },
+];
+
 function formatSeconds(milliseconds: number): string {
   return `${(milliseconds / 1000).toFixed(1)}s`;
 }
@@ -64,12 +86,16 @@ export function AnimateImagesField({ blockId, currentSrc, currentAlt, onClose }:
   const [frames, setFrames] = useState<string[]>(() => (isRealImageSrc(currentSrc) ? [currentSrc] : []));
   const [frameMs, setFrameMs] = useState(DEFAULT_FRAME_MS);
   const [shouldLoop, setShouldLoop] = useState(true);
+  const [fit, setFit] = useState<AnimationFit>(DEFAULT_ANIMATION_FIT);
+  const [firstFrameRatio, setFirstFrameRatio] = useState<{ url: string; ratio: number } | null>(null);
   const [gifBytes, setGifBytes] = useState<number | null>(null);
 
   const isRunning = preview?.status === "generating" || preview?.status === "applying";
   const hasRoom = frames.length < MAX_ANIMATION_FRAMES;
   const canAddCurrent = isRealImageSrc(currentSrc) && !frames.includes(currentSrc) && hasRoom;
   const missingFrames = Math.max(0, MIN_ANIMATION_FRAMES - frames.length);
+  const tileRatio = firstFrameRatio !== null && firstFrameRatio.url === frames[0] ? firstFrameRatio.ratio : null;
+  const tileWidth = frameTileWidth(tileRatio);
 
   function addFrame(url: string) {
     setFrames((current) => (current.includes(url) || current.length >= MAX_ANIMATION_FRAMES ? current : [...current, url]));
@@ -87,7 +113,7 @@ export function AnimateImagesField({ blockId, currentSrc, currentAlt, onClose }:
 
   async function run() {
     setGifBytes(null);
-    const bytes = await runAnimateImagesFlow({ blockId, frameUrls: frames, frameMs, shouldLoop, alt: currentAlt });
+    const bytes = await runAnimateImagesFlow({ blockId, frameUrls: frames, frameMs, shouldLoop, fit, alt: currentAlt });
     setGifBytes(bytes);
   }
 
@@ -125,9 +151,32 @@ export function AnimateImagesField({ blockId, currentSrc, currentAlt, onClose }:
             </p>
             <ol className="flex flex-wrap gap-1.5" aria-labelledby={`${fieldId}-frames`}>
               {frames.map((url, index) => (
-                <li key={url} className="group/frame relative size-12" data-testid="animate-frame">
+                <li
+                  key={url}
+                  className="group/frame relative h-12"
+                  style={{ width: tileWidth }}
+                  data-testid="animate-frame"
+                >
                   {/* eslint-disable-next-line @next/next/no-img-element -- user image from storage */}
-                  <img src={url} alt={`Frame ${index + 1}`} className="size-12 rounded-md border object-cover" />
+                  <img
+                    src={url}
+                    alt={`Frame ${index + 1}`}
+                    className={
+                      fit === "fit"
+                        ? "size-full rounded-md border bg-white object-contain"
+                        : "size-full rounded-md border object-cover"
+                    }
+                    onLoad={
+                      index === 0
+                        ? (event) => {
+                            const { naturalWidth, naturalHeight } = event.currentTarget;
+                            if (naturalWidth > 0 && naturalHeight > 0) {
+                              setFirstFrameRatio({ url, ratio: naturalWidth / naturalHeight });
+                            }
+                          }
+                        : undefined
+                    }
+                  />
                   <span className="absolute top-0.5 left-0.5 flex size-4 items-center justify-center rounded-sm bg-background/90 text-[10px] font-medium tabular-nums leading-none">
                     {index + 1}
                   </span>
@@ -195,6 +244,39 @@ export function AnimateImagesField({ blockId, currentSrc, currentAlt, onClose }:
               </li>
             </ol>
           </div>
+
+          {frames.length >= MIN_ANIMATION_FRAMES ? (
+            <div className="space-y-1.5" data-testid="animate-fit">
+              <div className="flex items-center justify-between gap-2">
+                <p id={`${fieldId}-fit`} className="text-xs font-medium text-muted-foreground">
+                  Other shapes
+                </p>
+                <ToggleGroup
+                  aria-labelledby={`${fieldId}-fit`}
+                  variant="outline"
+                  size="sm"
+                  disabled={isRunning}
+                  value={[fit]}
+                  onValueChange={(groupValue: string[]) => {
+                    const next = FIT_OPTIONS.find((option) => option.value === groupValue[0]);
+                    if (next !== undefined) {
+                      setFit(next.value);
+                    }
+                  }}
+                >
+                  {FIT_OPTIONS.map((option) => (
+                    <ToggleGroupItem key={option.value} value={option.value} title={option.title} size="sm" className="px-2.5 text-xs">
+                      {option.label}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              </div>
+              <p className="text-[11px] leading-4 text-muted-foreground" data-testid="animate-fit-note">
+                Every frame takes frame 1&apos;s shape, so the GIF stays one height.{" "}
+                {fit === "fit" ? "Fit shows each image whole, on white." : "Fill crops each image to fit."}
+              </p>
+            </div>
+          ) : null}
 
           <div className="space-y-1">
             <div className="flex items-center justify-between">
