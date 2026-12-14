@@ -32,6 +32,32 @@ describe("encodeAnimatedGif", () => {
     expect(metadata.pageHeight).toBe(300);
   });
 
+  it("gives every frame one size, whatever shape each source is", async () => {
+    const animation = await encodeAnimatedGif({
+      frames: [
+        await solid("#ffffff", { width: 500, height: 900 }),
+        await solid("#000000", { width: 1200, height: 600 }),
+        await solid("#ff0000", { width: 700, height: 700 }),
+      ],
+      frameMs: 300,
+    });
+    expect([animation.width, animation.height]).toEqual([500, 900]);
+    const metadata = await sharp(animation.gif, { animated: true }).metadata();
+    expect(metadata.pages).toBe(3);
+    expect(metadata.width).toBe(500);
+    expect(metadata.pageHeight).toBe(900);
+    expect(metadata.height).toBe(900 * 3);
+  });
+
+  it("reads a rotated phone photo's size upright", async () => {
+    const stored = await sharp({ create: { width: 800, height: 400, channels: 3, background: "#336699" } })
+      .jpeg()
+      .withMetadata({ orientation: 6 })
+      .toBuffer();
+    const animation = await encodeAnimatedGif({ frames: [new Uint8Array(stored), await solid("#000000")], frameMs: 300 });
+    expect([animation.width, animation.height]).toEqual([400, 800]);
+  });
+
   it("keeps a small image at its own size", async () => {
     const animation = await encodeAnimatedGif({ frames: [await solid("#123456", { width: 300, height: 300 }), await solid("#654321", { width: 300, height: 300 })], frameMs: 200 });
     expect(animation.width).toBe(300);

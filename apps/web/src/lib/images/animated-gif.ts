@@ -49,8 +49,14 @@ export async function encodeAnimatedGif({
   }
   const delay = Math.min(MAX_FRAME_MS, Math.max(MIN_FRAME_MS, Math.round(frameMs)));
   const first = await sharp(frames[0]).metadata();
-  const sourceWidth = first.width ?? maxWidth;
-  const sourceHeight = first.height ?? maxWidth;
+  /*
+    EXIF orientations 5 to 8 turn the picture a quarter turn, so a phone
+    photo stored landscape shows portrait. Frames are drawn upright, so the
+    size must be read upright too.
+  */
+  const isQuarterTurned = (first.orientation ?? 1) >= 5;
+  const sourceWidth = (isQuarterTurned ? first.height : first.width) ?? maxWidth;
+  const sourceHeight = (isQuarterTurned ? first.width : first.height) ?? maxWidth;
   const width = Math.min(maxWidth, sourceWidth);
   const height = Math.max(1, Math.round((width * sourceHeight) / sourceWidth));
 
