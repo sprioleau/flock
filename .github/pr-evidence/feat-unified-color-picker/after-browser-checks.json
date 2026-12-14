@@ -1,0 +1,92 @@
+[
+  {
+    "name": "Popover shows In this email + Brand rows",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "In this email shows at most 8 colors",
+    "ok": true,
+    "detail": "8 chips"
+  },
+  {
+    "name": "Email chip sets Inner background",
+    "ok": true,
+    "detail": "#ffffff -> #eceaf6"
+  },
+  {
+    "name": "Canvas section repaints to the chip color",
+    "ok": true,
+    "detail": "rgb(236, 234, 246)"
+  },
+  {
+    "name": "Brand chip applies its color",
+    "ok": true,
+    "detail": "#4f46e5"
+  },
+  {
+    "name": "Canvas repaints to brand color",
+    "ok": true,
+    "detail": "rgb(79, 70, 229)"
+  },
+  {
+    "name": "All brand colors disclosure lists extra colors",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Extra brand color applies",
+    "ok": true,
+    "detail": "#eceaf6"
+  },
+  {
+    "name": "Drag repaints live (canvas changed mid-drag)",
+    "ok": true,
+    "detail": "rgb(119, 108, 179) | rgb(79, 63, 157) | rgb(45, 27, 135)"
+  },
+  {
+    "name": "Drag changed the field",
+    "ok": true,
+    "detail": "#eceaf6 -> #2d1b87"
+  },
+  {
+    "name": "One undo step reverts the drag",
+    "ok": true,
+    "detail": "after undo #eceaf6"
+  },
+  {
+    "name": "ArrowRight moves focus across chips",
+    "ok": true,
+    "detail": "#111024"
+  },
+  {
+    "name": "Enter applies the focused chip",
+    "ok": true,
+    "detail": "#111024"
+  },
+  {
+    "name": "Transparent clears Column background",
+    "ok": true,
+    "detail": "set #45445c -> \"\""
+  },
+  {
+    "name": "Swatch shows checkerboard",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Canvas column shows what is behind it again",
+    "ok": true,
+    "detail": "rgb(69, 68, 92) -> rgb(255, 255, 255)"
+  },
+  {
+    "name": "Text tab applies an email color to the selection",
+    "ok": true,
+    "detail": "#4f46e5 spans: rgb(79, 70, 229),rgb(69, 68, 92)"
+  },
+  {
+    "name": "Brand kit drag saves the new hex",
+    "ok": true,
+    "detail": "#f97362 -> #6a4642, after reload #6a4642"
+  }
+]

@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
 import { EmptyState } from "@/components/ui/async-state";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
+import { ColorPickerPopover } from "../property-panel/ColorPickerPopover";
 import {
   BRAND_COLOR_CATEGORIES,
   BRAND_COLOR_CATEGORY_LABELS,
@@ -73,6 +74,13 @@ export function BrandColorsEditor({
     setDraftColors(nextColors);
     onCommit(nextColors);
   };
+
+  /*
+    The palette a picker drag has produced but not saved yet: the picker
+    repaints live while dragging, and the save waits for the gesture's end
+    (pointer release, swatch pick or closing the popover).
+  */
+  const pendingPickRef = useRef<BrandColor[] | null>(null);
 
   const patchColor = ({ id, patch }: { id: string; patch: Partial<BrandColor> }): BrandColor[] =>
     draftColors.map((color) => (color.id === id ? { ...color, ...patch } : color));
@@ -177,22 +185,30 @@ export function BrandColorsEditor({
                     data-testid={`brand-kit-color-row-${color.id}`}
                   >
                     {/*
-                      Native color well: the OS picker is the least friction
-                      possible, and it repaints the swatch as you drag. The
-                      swatch fills the whole well, with the same corners and
-                      height as the fields beside it.
+                      Flock's one color picker (the same popover as every
+                      other color field), without the email and brand rows:
+                      this IS the brand palette. Drags repaint live and save
+                      once at the gesture's end.
                     */}
-                    <input
-                      type="color"
-                      value={color.hex}
-                      aria-label={`${color.name} color value`}
-                      className="size-9 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-input bg-transparent p-0 [&::-moz-color-swatch]:rounded-[7px] [&::-moz-color-swatch]:border-0 [&::-webkit-color-swatch]:rounded-[7px] [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
-                      onChange={(event) =>
-                        setDraftColors(patchColor({ id: color.id, patch: { hex: event.target.value } }))
-                      }
-                      onBlur={() => commit(draftColors)}
-                      disabled={isBusy}
-                      data-testid={`brand-kit-color-swatch-${color.id}`}
+                    <ColorPickerPopover
+                      color={color.hex}
+                      ariaLabel={`${color.name} color value`}
+                      showSwatches={false}
+                      isDisabled={isBusy}
+                      triggerClassName="size-9 rounded-lg"
+                      onPick={(hex) => {
+                        const next = patchColor({ id: color.id, patch: { hex } });
+                        pendingPickRef.current = next;
+                        setDraftColors(next);
+                      }}
+                      onGestureEnd={() => {
+                        const pending = pendingPickRef.current;
+                        pendingPickRef.current = null;
+                        if (pending !== null) {
+                          commit(pending);
+                        }
+                      }}
+                      testId={`brand-kit-color-swatch-${color.id}`}
                     />
                     <Input
                       type="text"

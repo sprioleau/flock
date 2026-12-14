@@ -422,6 +422,7 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
         */
         fallbackColor={globals.contentBackgroundColor}
         isClearable
+        transparentWhenUnset
         helpText={helpFor("backgroundColor")}
         onCommit={(value) => commit({ backgroundColor: value })}
       />
@@ -603,6 +604,7 @@ export function RowPanel({ block }: { block: RowBlock }) {
         */
         fallbackColor={globals.contentBackgroundColor}
         isClearable
+        transparentWhenUnset
         helpText={helpFor("backgroundColor")}
         onCommit={(value) => commit({ backgroundColor: value })}
       />
@@ -666,6 +668,7 @@ export function ColumnPanel({ block }: { block: ColumnBlock }) {
         */
         fallbackColor={globals.contentBackgroundColor}
         isClearable
+        transparentWhenUnset
         helpText={helpFor("backgroundColor")}
         onCommit={(value) => commit({ backgroundColor: value })}
       />
@@ -758,6 +761,7 @@ export function TextPanel({ block }: { block: TextBlock }) {
         */
         fallbackColor={globals.contentBackgroundColor}
         isClearable
+        transparentWhenUnset
         helpText={helpFor("backgroundColor")}
         onCommit={(value) => commit({ backgroundColor: value })}
       />

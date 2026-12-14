@@ -214,6 +214,52 @@
   flex: 1;
 }
 
+/* The shared "In this email" and "Brand" rows above the basic swatches,
+ * the same rows every other color control shows. Wraps at the grid's
+ * width instead of stretching the popover. */
+[data-inline-text-editor] .flock-color-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 208px;
+  padding: 10px 4px 0;
+}
+
+/* "Basics" reads as the third section: same caption type and the same
+ * label-to-chips gap as "In this email" and "Brand" above it. */
+[data-inline-text-editor] .flock-color-sections .flock-span-section-label {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* In the color popover the basics use the same grid as the "In this email"
+ * chips above them: as many 28px-minimum columns as fit the sections' width,
+ * stretched to fill it with 6px gaps, so both rows wrap at six and scale
+ * with the popover. */
+[data-inline-text-editor] .flock-color-popover .flock-swatch-grid {
+  box-sizing: border-box;
+  width: 208px;
+  grid-template-columns: repeat(auto-fill, minmax(28px, 1fr));
+  gap: 6px;
+  padding: 8px 4px 6px;
+}
+
+[data-inline-text-editor] .flock-color-popover .flock-swatch {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 6px;
+}
+
+/* The color popover holds the tabs, both swatch rows and the basics grid:
+ * at the default 260px cap the basics scrolled out of sight behind the
+ * brand chips. Tall enough to show everything with "All brand colors"
+ * closed; it still scrolls once that list is open. */
+[data-inline-text-editor] .flock-span-popover.flock-color-popover {
+  max-height: 420px;
+}
+
 [data-inline-text-editor] .flock-color-tab[data-active] {
   font-weight: 600;
 }

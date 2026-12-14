@@ -331,6 +331,13 @@ export interface ColorFieldProps {
     When true, the override can be cleared (empty text or the clear button).
   */
   isClearable?: boolean;
+  /*
+    True where an unset value renders as transparent (row, column, text and
+    image backgrounds show what is behind them). The swatch then shows a
+    checkerboard, the input reads "Transparent" and the picker offers a
+    transparent chip that clears the override. Needs `isClearable`.
+  */
+  transparentWhenUnset?: boolean;
   helpText?: string;
   onCommit: (value: string | undefined) => void;
 }
@@ -340,6 +347,7 @@ export function ColorField({
   value,
   fallbackColor,
   isClearable = false,
+  transparentWhenUnset = false,
   helpText,
   onCommit,
 }: ColorFieldProps) {
@@ -363,25 +371,32 @@ export function ColorField({
   const effectiveColor = draft.trim() === "" ? (fallbackColor ?? "") : draft;
   const swatchHex = toSwatchHex(effectiveColor) ?? "#000000";
   const hasOverride = value !== undefined;
+  const isTransparent = transparentWhenUnset && draft.trim() === "";
 
   return (
     <FieldShell inputId={inputId} label={label} helpText={helpText}>
       <div className="flex items-center gap-1.5">
         {/*
-          Item 24: the swatch opens the app's color-picker popover
-          (saturation/hue, eyedropper, hex/RGB, brand palette) instead of
-          the native input. Picks live-commit through the same draft.
+          The swatch opens Flock's one color picker (saturation/hue,
+          eyedropper, hex/RGB, colors in this email, brand colors). Picks
+          live-commit through the same draft.
         */}
         <ColorPickerPopover
           color={swatchHex}
           ariaLabel={`${label} color swatch`}
           onPick={setDraft}
           onGestureEnd={endCoalescing}
+          isTransparent={isTransparent}
+          onPickTransparent={
+            transparentWhenUnset
+              ? () => setDraft("") /* empty text clears the override: transparent */
+              : undefined
+          }
         />
         <Input
           id={inputId}
           value={draft}
-          placeholder={fallbackColor}
+          placeholder={transparentWhenUnset ? "Transparent" : fallbackColor}
           spellCheck={false}
           onChange={(event) => setDraft(event.target.value)}
           onFocus={handleFocus}

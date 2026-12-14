@@ -841,7 +841,7 @@ export const BRAND_COLOR_CATEGORY_LABELS: Record<BrandColorCategory, string> = {
 
 /*
   Category order for the PICKER row (as opposed to the panel): primaries and
-  accents lead, because the row is capped at 6 and those are the colors a
+  accents lead, because the row is capped at 4 and those are the colors a
   person reaches for. The panel still groups primary → secondary → accent.
 */
 const PICKER_CATEGORY_ORDER: readonly BrandColorCategory[] = ["primary", "accent", "secondary"];
@@ -1224,9 +1224,22 @@ export interface BrandPaletteSwatch {
 }
 
 /*
-  Small on purpose (owner, item 24): "the most prominent, their primary colors".
+  Small on purpose (owner, item 24, then the unified picker): "only the
+  confirmed main colors from a brand", like Target's red and white.
 */
-export const MAX_BRAND_PALETTE_SWATCHES = 6;
+export const MAX_BRAND_PALETTE_SWATCHES = 4;
+
+/*
+  How many of each authored category make the picker's core row: every
+  primary (the scrape targets two), the lead accent and the lead supporting
+  neutral (usually the white or cream surface). The rest stay one click
+  away under "All brand colors".
+*/
+const CORE_SWATCHES_PER_CATEGORY: Record<BrandColorCategory, number> = {
+  primary: 2,
+  accent: 1,
+  secondary: 1,
+};
 
 /*
   Which globals carry brand color, with a PROMINENCE weight: the roles a
@@ -1294,11 +1307,15 @@ interface ScoredPaletteColor {
  * The kit's palette as clickable, labeled swatches — the "Brand colors" row
  * inside the color-picker popover.
  *
- * READ RULE (brand-kit-user-control §3.2): when the kit carries an AUTHORED
- * palette (`colors[]`), that palette IS the answer — verbatim names, human
- * ordering, no re-derivation and no near-duplicate merging (a human who
- * curated two close tints meant to). Only kits without one (legacy rows, the
- * mock) fall through to the derivation below, so nothing needs migrating.
+ * READ RULE (brand-kit-user-control §3.2, tightened for the unified
+ * picker): when the kit carries an AUTHORED palette (`colors[]`), the row is
+ * drawn from it alone, with its human names, but only its CORE: up to two
+ * primaries, the lead accent and the lead secondary, in that order, with
+ * look-alike tints merged into the stronger entry. The owner found ten
+ * scraped colors, several nearly identical, too many to pick from; the full
+ * palette stays available through {@link getAllBrandKitSwatches}. Kits
+ * without an authored palette (legacy rows, the mock) fall through to the
+ * derivation below, so nothing needs migrating.
  *
  * The derived path, unchanged:
  * 1. The SIGNATURE ACCENT (first variation's button background — where the
@@ -1312,17 +1329,35 @@ interface ScoredPaletteColor {
 export function getBrandKitPalette(brandKit: BrandKit): BrandPaletteSwatch[] {
   const authoredColors = brandKit.colors ?? [];
   if (authoredColors.length > 0) {
-    return [...authoredColors]
-      .sort((a, b) => {
-        const categoryDelta =
-          PICKER_CATEGORY_ORDER.indexOf(a.category) - PICKER_CATEGORY_ORDER.indexOf(b.category);
-        return categoryDelta !== 0 ? categoryDelta : a.orderIndex - b.orderIndex;
-      })
-      .flatMap((color) => {
-        const normalized = normalizeHexColor(color.hex);
-        return normalized === null ? [] : [{ color: normalized, label: color.name }];
-      })
-      .slice(0, MAX_BRAND_PALETTE_SWATCHES);
+    const takenByCategory = new Map<BrandColorCategory, number>();
+    const kept: BrandPaletteSwatch[] = [];
+    const ordered = [...authoredColors].sort((a, b) => {
+      const categoryDelta =
+        PICKER_CATEGORY_ORDER.indexOf(a.category) - PICKER_CATEGORY_ORDER.indexOf(b.category);
+      return categoryDelta !== 0 ? categoryDelta : a.orderIndex - b.orderIndex;
+    });
+    for (const color of ordered) {
+      if (kept.length >= MAX_BRAND_PALETTE_SWATCHES) {
+        break;
+      }
+      const normalized = normalizeHexColor(color.hex);
+      if (normalized === null) {
+        continue;
+      }
+      const taken = takenByCategory.get(color.category) ?? 0;
+      if (taken >= CORE_SWATCHES_PER_CATEGORY[color.category]) {
+        continue;
+      }
+      const isNearDuplicate = kept.some(
+        (keptSwatch) => getRgbDistance(keptSwatch.color, normalized) < NEAR_DUPLICATE_RGB_DISTANCE,
+      );
+      if (isNearDuplicate) {
+        continue;
+      }
+      takenByCategory.set(color.category, taken + 1);
+      kept.push({ color: normalized, label: color.name });
+    }
+    return kept;
   }
 
   /*
@@ -1390,6 +1425,27 @@ export function getBrandKitPalette(brandKit: BrandKit): BrandPaletteSwatch[] {
     }
   }
   return kept.map(({ color, label }) => ({ color, label }));
+}
+
+/**
+ * Every brand color, for the picker's "All brand colors" disclosure: the
+ * authored palette in panel order (no merging, no cap beyond the kit's own),
+ * or the derived palette for kits without one. Deduped by exact hex.
+ */
+export function getAllBrandKitSwatches(brandKit: BrandKit): BrandPaletteSwatch[] {
+  const authoredColors = brandKit.colors ?? [];
+  if (authoredColors.length === 0) {
+    return getBrandKitPalette(brandKit);
+  }
+  const seen = new Set<string>();
+  return sortBrandColorsForDisplay(authoredColors).flatMap((color) => {
+    const normalized = normalizeHexColor(color.hex);
+    if (normalized === null || seen.has(normalized)) {
+      return [];
+    }
+    seen.add(normalized);
+    return [{ color: normalized, label: color.name }];
+  });
 }
 
 /*
