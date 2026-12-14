@@ -61,7 +61,8 @@ import { useCommitBlockProperties, useResolvedGlobals } from "./usePanelDispatch
 import { PanelSectionHeading } from "@/components/studio/PanelSectionHeading";
 import { ImageCropField } from "@/components/studio/image-crop/ImageCropField";
 import { useState } from "react";
-import { EraserIcon, FilmIcon, LayoutDashboardIcon, SparklesIcon } from "lucide-react";
+import { FilmIcon, LayoutDashboardIcon, SparklesIcon } from "lucide-react";
+import { CheckerboardIcon } from "@/components/ui/checkerboard-icon";
 import { Button } from "@/components/ui/button";
 import { requestToolbarSurfaceOpen } from "@/lib/ui-surfaces";
 import { getActiveImageRunTool, useImagePreviewStore, type ImageRunTool } from "@/lib/image-preview-store";
@@ -277,104 +278,101 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
       */}
       {properties.role === "logo" && <BrandLogoPromptRow blockId={block.id} />}
       {/*
-        Crop sits right under the source: it acts on the picture itself,
-        and its controls must be in view while the handles are on canvas.
+        Transforms: the actions that change the picture itself, two to a
+        row so every label has room; Remove background takes a full row
+        because its label does not fit in half of one. Crop comes first because its handles
+        go on the canvas; Generate, Remove background and Animate unfold
+        their cards inside this section, one at a time.
       */}
-      {/*
-        Picture tools in one row: Crop, a grid studio seeded with this
-        image, and Generate with AI. Remove background gets its own line
-        under them: a fourth button squeezed Generate's label against its
-        edges at the panel's default width. Generate and Remove background
-        unfold their cards below when asked for.
-      */}
-      <ImageCropField
-        block={block}
-        extraActions={
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="min-w-0 flex-1"
-              data-testid="image-panel-grid"
-              title="Arrange this and other photos in a grid"
-              onClick={() => requestToolbarSurfaceOpen("image-grid")}
-            >
-              <LayoutDashboardIcon />
-              Grid
-            </Button>
-            <Button
-              type="button"
-              variant={isGenerateOpen ? "secondary" : "outline"}
-              size="sm"
-              className="min-w-0 flex-1"
-              aria-expanded={isGenerateOpen}
-              data-testid="image-panel-generate"
-              title="Generate an image with AI"
-              onClick={() => toggleTool("generate")}
-            >
-              <SparklesIcon />
-              Generate
-            </Button>
-          </>
-        }
-        belowActions={
-          <>
-            <Button
-              type="button"
-              variant={isRemoveBackgroundOpen ? "secondary" : "outline"}
-              size="sm"
-              className="w-full"
-              aria-expanded={isRemoveBackgroundOpen}
-              data-testid="image-panel-remove-background"
-              title="Cut the subject out of its background"
-              onClick={() => toggleTool("remove-background")}
-            >
-              <EraserIcon />
-              Remove background
-            </Button>
-            <Button
-              type="button"
-              variant={isAnimateOpen ? "secondary" : "outline"}
-              size="sm"
-              className="w-full"
-              aria-expanded={isAnimateOpen}
-              data-testid="image-panel-animate"
-              title="Play several images in turn as an animated GIF"
-              onClick={() => toggleTool("animate")}
-            >
-              <FilmIcon />
-              Animate
-            </Button>
-          </>
-        }
-      />
-      {isGenerateOpen ? (
-        <GenerateImageField
-          key={block.id}
-          blockId={block.id}
-          currentSrc={properties.src}
-          onClose={() => setOpenTool(null)}
+      <section className="space-y-1.5" aria-labelledby={`${block.id}-transforms`} data-testid="image-panel-transforms">
+        <p id={`${block.id}-transforms`} className="text-xs text-muted-foreground">
+          Transforms
+        </p>
+        <ImageCropField
+          block={block}
+          extraActions={
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-w-0"
+                data-testid="image-panel-grid"
+                title="Arrange this and other photos in a grid"
+                onClick={() => requestToolbarSurfaceOpen("image-grid")}
+              >
+                <LayoutDashboardIcon />
+                Grid
+              </Button>
+              <Button
+                type="button"
+                variant={isGenerateOpen ? "secondary" : "outline"}
+                size="sm"
+                className="min-w-0"
+                aria-expanded={isGenerateOpen}
+                data-testid="image-panel-generate"
+                title="Generate an image with AI"
+                onClick={() => toggleTool("generate")}
+              >
+                <SparklesIcon />
+                Generate
+              </Button>
+              <Button
+                type="button"
+                variant={isAnimateOpen ? "secondary" : "outline"}
+                size="sm"
+                className="min-w-0"
+                aria-expanded={isAnimateOpen}
+                data-testid="image-panel-animate"
+                title="Play several images in turn as an animated GIF"
+                onClick={() => toggleTool("animate")}
+              >
+                <FilmIcon />
+                Animate
+              </Button>
+              <Button
+                type="button"
+                variant={isRemoveBackgroundOpen ? "secondary" : "outline"}
+                size="sm"
+                className="col-span-2 min-w-0"
+                aria-expanded={isRemoveBackgroundOpen}
+                data-testid="image-panel-remove-background"
+                title="Cut the subject out of its background"
+                onClick={() => toggleTool("remove-background")}
+              >
+                <CheckerboardIcon />
+                Remove background
+              </Button>
+            </>
+          }
         />
-      ) : null}
-      {isAnimateOpen ? (
-        <AnimateImagesField
-          key={block.id}
-          blockId={block.id}
-          currentSrc={properties.src}
-          currentAlt={properties.alt}
-          onClose={() => setOpenTool(null)}
-        />
-      ) : null}
-      {isRemoveBackgroundOpen ? (
-        <RemoveBackgroundField
-          key={block.id}
-          blockId={block.id}
-          currentSrc={properties.src}
-          currentAlt={properties.alt}
-          onClose={() => setOpenTool(null)}
-        />
-      ) : null}
+        {isGenerateOpen ? (
+          <GenerateImageField
+            key={block.id}
+            blockId={block.id}
+            currentSrc={properties.src}
+            onClose={() => setOpenTool(null)}
+          />
+        ) : null}
+        {isRemoveBackgroundOpen ? (
+          <RemoveBackgroundField
+            key={block.id}
+            blockId={block.id}
+            currentSrc={properties.src}
+            currentAlt={properties.alt}
+            onClose={() => setOpenTool(null)}
+          />
+        ) : null}
+        {isAnimateOpen ? (
+          <AnimateImagesField
+            key={block.id}
+            blockId={block.id}
+            currentSrc={properties.src}
+            currentAlt={properties.alt}
+            onClose={() => setOpenTool(null)}
+          />
+        ) : null}
+      </section>
       <TextField
         label="Alt text"
         value={properties.alt}

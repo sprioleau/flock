@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useConvex } from "convex/react";
 import type { BlockId } from "@flock/email-sdk";
-import { Eraser, Loader2, X } from "lucide-react";
+import { Loader2, X } from "lucide-react";
+import { CheckerboardIcon } from "@/components/ui/checkerboard-icon";
 import { Button } from "@/components/ui/button";
 import { applyGeneratedImage, runRemoveBackgroundFlow } from "@/lib/generate-image-flow";
 import { useImagePreviewStore } from "@/lib/image-preview-store";
@@ -68,7 +69,7 @@ export function RemoveBackgroundField({ blockId, currentSrc, currentAlt, onClose
     <div className="space-y-3 rounded-lg border bg-muted/30 p-3" data-slot="panel-field" data-testid="remove-background-field">
       <div className="flex items-center justify-between">
         <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-          <Eraser className="size-3.5" />
+          <CheckerboardIcon className="size-3.5" />
           Remove background
         </p>
         {onClose !== undefined && !isRunning && results === undefined ? (
@@ -93,7 +94,7 @@ export function RemoveBackgroundField({ blockId, currentSrc, currentAlt, onClose
       {!hasImage ? (
         <p className="text-xs text-muted-foreground">Add an image first.</p>
       ) : redrawCredits !== null && results === undefined ? (
-        <div className="space-y-2 rounded-md border bg-background p-2" data-testid="remove-background-redraw">
+        <div className="space-y-2" data-testid="remove-background-redraw">
           <p className="text-xs leading-4">
             This photo&apos;s background is too busy to remove as it is. Flock can redraw the subject on a clean
             backdrop and cut it out, but small details may change.
@@ -118,7 +119,7 @@ export function RemoveBackgroundField({ blockId, currentSrc, currentAlt, onClose
       ) : results === undefined ? (
         <div className="space-y-1">
           <Button type="button" size="sm" className="w-full" disabled={isRunning} onClick={() => void run(false)}>
-            {isRunning ? <Loader2 className="animate-spin" /> : <Eraser />}
+            {isRunning ? <Loader2 className="animate-spin" /> : <CheckerboardIcon />}
             {isRunning ? "Removing…" : "Remove background"}
           </Button>
           <p className="text-center text-[11px] text-muted-foreground">Free for photos on a plain backdrop</p>
