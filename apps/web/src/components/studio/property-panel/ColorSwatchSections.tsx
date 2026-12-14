@@ -83,9 +83,12 @@ export function ColorSwatchSections({
     ? (event: PointerEvent<HTMLElement>) => event.preventDefault()
     : undefined;
 
+  // Chips fill their row: as many 28px-minimum columns as fit, stretched to
+  // the container's width, so a row wraps at the same count as the text
+  // popover's basics grid (six there) and never leaves a ragged gap.
   const chipClassName = (isCurrent: boolean) =>
     cn(
-      "size-6 shrink-0 cursor-pointer rounded-md border border-black/10 transition-transform outline-none hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring dark:border-white/15",
+      "aspect-square w-full min-w-0 cursor-pointer rounded-md border border-black/10 transition-transform outline-none hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring dark:border-white/15",
       isCurrent && "ring-2 ring-primary ring-offset-1 ring-offset-background",
     );
 
@@ -99,7 +102,7 @@ export function ColorSwatchSections({
           <div
             role="group"
             aria-label="Colors in this email"
-            className="flex flex-wrap items-center gap-1.5"
+            className="grid grid-cols-[repeat(auto-fill,minmax(28px,1fr))] gap-1.5"
             onKeyDown={moveFocusAcrossChips}
           >
             {allowTransparent && (
@@ -188,7 +191,7 @@ export function ColorSwatchSections({
                 <div
                   role="group"
                   aria-label="All brand colors"
-                  className="flex flex-wrap items-center gap-1.5"
+                  className="grid grid-cols-[repeat(auto-fill,minmax(28px,1fr))] gap-1.5"
                   onKeyDown={moveFocusAcrossChips}
                 >
                   {extraBrandColors.map(({ color, label }) => (
