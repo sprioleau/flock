@@ -20,6 +20,15 @@ import {
   type El,
   type Parsed,
 } from "./html";
+import {
+  contentImages,
+  dividerShapeOf,
+  documentShape,
+  findGridIssues,
+  isSameColor,
+  leafSequence,
+  sectionColors,
+} from "./structure";
 import type { Defect, Severity } from "./types";
 
 /*
@@ -52,6 +61,28 @@ export const QUALITY_THRESHOLDS = {
   */
   largePx: 24,
   largeBoldPx: 18.66,
+  /*
+    Imagery is the biggest visual lever: an email needs a picture for about
+    every second band (the header and footer are the usual exceptions) and
+    never fewer than three. Calibrated on the owner's labels: both winners and
+    losers had one to four images, and the pairs he preferred had at least
+    three.
+  */
+  minContentImages: 3,
+  sectionsPerImage: 2,
+  /*
+    The logo belongs in the header: the first bands of the email.
+  */
+  headerSections: 2,
+  /*
+    An email with fewer distinct band shapes than this reads as the same band
+    repeated.
+  */
+  minDistinctShapes: 4,
+  /*
+    More than this share of body words in a serif family is a serif email.
+  */
+  maxSerifShare: 0.5,
 } as const;
 
 export interface Rule {
@@ -80,12 +111,17 @@ const placeholderImage: Rule = {
   id: "placeholder-image",
   severity: "blocker",
   summary:
-    "A grey sample image (placehold.co and similar) is still in the email. A logo placeholder is major, any other is a blocker.",
+    "A grey sample image (placehold.co and similar) is still in the email. A logo placeholder is minor (no-logo charges it), any other is a blocker.",
   check: (parsed) => {
     const out: Defect[] = [];
     for (const image of describeImages(parsed)) {
       if (!isSampleImage(image.src)) continue;
-      const severity: Severity = image.isLogo ? "major" : "blocker";
+      /*
+        A placeholder logo is already charged as a major by no-logo (the
+        header has no real logo), so it is only a minor here: one cause is not
+        charged twice.
+      */
+      const severity: Severity = image.isLogo ? "minor" : "blocker";
       out.push(
         defect("placeholder-image", {
           severity: severity,
@@ -111,34 +147,115 @@ const placeholderImage: Rule = {
   },
 };
 
-function countRealImages(parsed: Parsed): number {
-  const images = describeImages(parsed).filter(
-    (image) =>
-      !image.isTrackingPixel && !image.isLogo && !isSampleImage(image.src),
-  );
-  const backgrounds = parsed.elements.filter((el) => {
-    const url = backgroundImageUrl(el);
-    return url !== null && !isSampleImage(url);
-  });
-  return images.length + backgrounds.length;
+export function countRealImages(parsed: Parsed): number {
+  return contentImages(parsed, isSampleImage).length;
 }
 
-const noRealImage: Rule = {
-  id: "no-real-image",
+/*
+  Text-only is a blocker (the biggest visual lever is missing entirely); fewer
+  pictures than the email's length calls for is a major. This replaces the old
+  no-real-image rule so the text-only case is one defect, not two.
+*/
+const imagePoor: Rule = {
+  id: "image-poor",
   severity: "major",
   summary:
-    "Text-only: no photo or illustration other than logos, icons and placeholders.",
-  check: (parsed) =>
-    countRealImages(parsed) === 0
+    "Too few real content images for the length of the email (blocker when there are none). Logos, icons, dividers and placeholders do not count.",
+  check: (parsed) => {
+    const count = countRealImages(parsed);
+    const sections = findSections(parsed).length;
+    const required = Math.max(
+      QUALITY_THRESHOLDS.minContentImages,
+      Math.ceil(sections / QUALITY_THRESHOLDS.sectionsPerImage),
+    );
+    if (count === 0)
+      return [
+        defect("image-poor", {
+          severity: "blocker",
+          message:
+            "Text-only: the email has no real image (only text, logos, dividers or placeholders).",
+          locator: "document",
+        }),
+      ];
+    return count < required
       ? [
-          defect("no-real-image", {
+          defect("image-poor", {
             severity: "major",
-            message:
-              "The email has no real image (only text, logos or placeholders).",
+            message: `Image-poor: ${count} real image(s) across ${sections} section(s), want at least ${required}.`,
             locator: "document",
           }),
         ]
-      : [],
+      : [];
+  },
+};
+
+function isLogoCandidate(
+  image: ReturnType<typeof describeImages>[number],
+): boolean {
+  if (image.isTrackingPixel || isSampleImage(image.src)) return false;
+  if (dividerShapeOf(image.src) !== null) return false;
+  const hasLogoName =
+    /logo/i.test(image.element.attribs.alt ?? "") || /logo/i.test(image.src);
+  if (hasLogoName) return true;
+  // A small image with no logo name: a logo unless it is icon-sized.
+  return image.width !== null && image.width >= 48 && image.width < 200;
+}
+
+const noLogo: Rule = {
+  id: "no-logo",
+  severity: "major",
+  summary:
+    "No real logo image in the header (the first bands). A sample placeholder or a text brand name does not count.",
+  check: (parsed) => {
+    const header = findSections(parsed).slice(
+      0,
+      QUALITY_THRESHOLDS.headerSections,
+    );
+    const hasLogo = describeImages(parsed).some(
+      (image) =>
+        isLogoCandidate(image) &&
+        header.some((section) => ancestors(image.element).includes(section)),
+    );
+    return hasLogo
+      ? []
+      : [
+          defect("no-logo", {
+            severity: "major",
+            message:
+              "No real logo in the header, so the reader cannot tell which brand this is.",
+            locator: "header",
+          }),
+        ];
+  },
+};
+
+/*
+  Exact duplicates only: the same stored picture, even at another crop. Near
+  duplicates (three bean photos with the same subject, colors and angle) need
+  pixel data and are left to the visual judge.
+*/
+const duplicateImages: Rule = {
+  id: "duplicate-images",
+  severity: "major",
+  summary:
+    "The same picture is used more than once in the content. Near-duplicates need the visual judge.",
+  check: (parsed) => {
+    const seen = new Map<string, number>();
+    const first = new Map<string, El>();
+    for (const image of contentImages(parsed, isSampleImage)) {
+      seen.set(image.identity, (seen.get(image.identity) ?? 0) + 1);
+      if (!first.has(image.identity)) first.set(image.identity, image.element);
+    }
+    return [...seen]
+      .filter(([, count]) => count > 1)
+      .map(([identity, count]) =>
+        defect("duplicate-images", {
+          severity: "major",
+          message: `The same image is used ${count} times (${identity.slice(-40)}).`,
+          locator: locate(first.get(identity)!),
+        }),
+      );
+  },
 };
 
 const tooShort: Rule = {
@@ -598,9 +715,203 @@ const htmlTooLarge: Rule = {
   },
 };
 
+/*
+  The renderer writes a section divider as a section holding one picture whose
+  src is <origin>/d/v1/<shape>-<direction>-...png, and a plain divider as an
+  <hr>. Both are readable from the HTML, so the signature is reliable. A
+  "straight" shape is a flat seam, not a decorative one.
+*/
+function isShapeDividerSection(parsed: Parsed, section: El): boolean {
+  const images = parsed.elements.filter(
+    (el) => el.name === "img" && ancestors(el).includes(section),
+  );
+  const shape = images
+    .map((img) => dividerShapeOf(img.attribs.src ?? ""))
+    .find((value) => value !== null);
+  return (
+    shape !== undefined &&
+    shape !== null &&
+    shape !== "straight" &&
+    visibleWordCount(section) === 0
+  );
+}
+
+const dividerSandwich: Rule = {
+  id: "divider-sandwich",
+  severity: "major",
+  summary:
+    "A decorative shape divider (wave, slant, curve, zigzag) has a plain divider line directly above or below it, which cancels its effect.",
+  check: (parsed) => {
+    const sections = findSections(parsed);
+    const out: Defect[] = [];
+    sections.forEach((section, index) => {
+      if (!isShapeDividerSection(parsed, section)) return;
+      const above = sections[index - 1];
+      const below = sections[index + 1];
+      const aboveLeaves =
+        above === undefined ? [] : leafSequence(parsed, above);
+      const belowLeaves =
+        below === undefined ? [] : leafSequence(parsed, below);
+      const side =
+        aboveLeaves.at(-1) === "hr"
+          ? "above"
+          : belowLeaves[0] === "hr"
+            ? "below"
+            : null;
+      if (side !== null)
+        out.push(
+          defect("divider-sandwich", {
+            severity: "major",
+            message: `A plain divider line sits directly ${side} a shape divider.`,
+            locator: locate(section),
+          }),
+        );
+    });
+    return out;
+  },
+};
+
+const unevenGrid: Rule = {
+  id: "uneven-grid",
+  severity: "minor",
+  summary:
+    "An image grid whose column gap differs from its row gap, or whose columns differ in height (read from inline styles only).",
+  check: (parsed) => {
+    const counted = new Set(
+      contentImages(parsed, isSampleImage).map((image) => image.element),
+    );
+    return findGridIssues(parsed, (img) => counted.has(img)).map((issue) =>
+      defect("uneven-grid", {
+        severity: "minor",
+        message: issue.message,
+        locator: locate(issue.element),
+      }),
+    );
+  },
+};
+
+const flatColor: Rule = {
+  id: "flat-color",
+  severity: "major",
+  summary:
+    "Every section has the same background color: no brand or accent band, so the email has no color variety.",
+  check: (parsed) => {
+    const sections = findSections(parsed);
+    if (sections.length < 2) return [];
+    const colors = sections
+      .map(sectionColors)
+      .filter((item) => !item.hasBackgroundImage)
+      .map((item) => item.inner);
+    const known = colors.filter((color) => color !== null);
+    const first = known[0];
+    const isFlat =
+      first === undefined ||
+      (known.length === colors.length &&
+        known.every((color) => isSameColor(color, first)));
+    // A photo band is imagery, not a color band; it does not rescue the rest.
+    return isFlat
+      ? [
+          defect("flat-color", {
+            severity: "major",
+            message:
+              "Every section sits on the same background color; no brand or accent color is used as a band.",
+            locator: "document",
+          }),
+        ]
+      : [];
+  },
+};
+
+const SERIF_FAMILIES =
+  /^(?:georgia|times(?: new roman)?|garamond|palatino(?: linotype)?|baskerville|cambria|book antiqua|didot|bodoni|playfair display|merriweather|lora|libre baskerville|crimson(?: text| pro)?|cormorant(?: garamond)?|eb garamond|source serif(?: pro)?|pt serif|noto serif|dm serif(?: display| text)?|fraunces|serif)$/i;
+const SANS_FAMILIES =
+  /^(?:arial|helvetica(?: neue)?|verdana|tahoma|trebuchet ms|inter|roboto|open sans|lato|montserrat|poppins|segoe ui|system-ui|-apple-system|blinkmacsystemfont|calibri|futura|gill sans|avenir(?: next)?|nunito|work sans|dm sans|manrope|sans-serif)$/i;
+
+export function fontClassOf(
+  fontFamily: string | undefined,
+): "serif" | "sans" | "other" {
+  if (fontFamily === undefined) return "other";
+  const families = fontFamily
+    .split(",")
+    .map((family) => family.trim().replace(/^["']|["']$/g, ""));
+  const first = families[0] ?? "";
+  if (SERIF_FAMILIES.test(first)) return "serif";
+  if (SANS_FAMILIES.test(first)) return "sans";
+  const last = families.at(-1) ?? "";
+  if (/^sans-serif$/i.test(last)) return "sans";
+  if (/^serif$/i.test(last)) return "serif";
+  return "other";
+}
+
+const serifBody: Rule = {
+  id: "serif-body",
+  severity: "minor",
+  summary:
+    "Body copy is set in a serif family. Sans serif is the default; a brand may call for serif, so this is only a minor.",
+  check: (parsed) => {
+    let serif = 0;
+    let sans = 0;
+    for (const { text, parent } of visibleTextNodes(parsed)) {
+      if ([parent, ...ancestors(parent)].some((el) => /^h[1-6]$/.test(el.name)))
+        continue;
+      const words = countWords(text);
+      if (words < 3) continue;
+      const kind = fontClassOf(chainValue(parent, "font-family"));
+      if (kind === "serif") serif += words;
+      else if (kind === "sans") sans += words;
+    }
+    const total = serif + sans;
+    return total > 0 && serif / total > QUALITY_THRESHOLDS.maxSerifShare
+      ? [
+          defect("serif-body", {
+            severity: "minor",
+            message: `${serif} of ${total} body words are set in a serif family.`,
+            locator: "document",
+          }),
+        ]
+      : [];
+  },
+};
+
+const lowVariety: Rule = {
+  id: "low-variety",
+  severity: "major",
+  summary:
+    "Fewer than 4 distinct section shapes (columns, image, button, heading, background), or the same shape twice in a row.",
+  check: (parsed) => {
+    const shape = documentShape(parsed, {
+      isSample: isSampleImage,
+      isButtonLike,
+    });
+    const keys = shape.keys.filter((key) => key !== "divider");
+    const distinct = new Set(keys).size;
+    const repeats = keys.filter(
+      (key, index) => index > 0 && keys[index - 1] === key,
+    );
+    const reasons: string[] = [];
+    if (distinct < QUALITY_THRESHOLDS.minDistinctShapes)
+      reasons.push(
+        `${distinct} distinct section shape(s), want at least ${QUALITY_THRESHOLDS.minDistinctShapes}`,
+      );
+    if (repeats.length > 0)
+      reasons.push(`${repeats.length} section(s) repeat the shape above them`);
+    return reasons.length > 0
+      ? [
+          defect("low-variety", {
+            severity: "major",
+            message: `Low variety: ${reasons.join("; ")}.`,
+            locator: "document",
+          }),
+        ]
+      : [];
+  },
+};
+
 export const RULES: readonly Rule[] = [
   placeholderImage,
-  noRealImage,
+  imagePoor,
+  noLogo,
+  duplicateImages,
   tooShort,
   emptySection,
   textOnImageWithoutScrim,
@@ -613,4 +924,9 @@ export const RULES: readonly Rule[] = [
   noUnsubscribe,
   noPreheader,
   htmlTooLarge,
+  dividerSandwich,
+  unevenGrid,
+  flatColor,
+  serifBody,
+  lowVariety,
 ];

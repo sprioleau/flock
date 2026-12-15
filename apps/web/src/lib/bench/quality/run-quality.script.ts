@@ -17,6 +17,7 @@ import {
 } from "./files";
 import { formatQualityMarkdown, formatQualityTable } from "./format-markdown";
 import { computeQualityScoreboard, scoreHtmlFiles } from "./scoreboard";
+import { formatVarietyReport } from "./variety";
 
 /*
   The body of `pnpm --filter web bench:quality` (scripts/bench-quality.mjs
@@ -55,6 +56,7 @@ test("quality scoreboard", async () => {
       })),
     );
     say(formatQualityTable(scoreboard));
+    say(formatVarietyReport(scoreboard.variety));
     return;
   }
 

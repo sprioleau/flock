@@ -151,11 +151,18 @@ export function visibleWordCount(root: Parsed | Node | El): number {
   );
 }
 
+/*
+  A pixel width from the width attribute or style. A percentage ("width:100%")
+  is not a size in pixels, so it reads as unknown; otherwise every full-width
+  photo would look like a 100px logo.
+*/
+function pixelsOf(value: string | undefined): number | null {
+  const match = /^\s*(\d+(?:\.\d+)?)\s*(?:px)?\s*$/i.exec(value ?? "");
+  return match?.[1] === undefined ? null : Number.parseFloat(match[1]);
+}
+
 function widthOf(element: El): number | null {
-  const attr = Number.parseFloat(element.attribs.width ?? "");
-  if (!Number.isNaN(attr)) return attr;
-  const style = Number.parseFloat(styleOf(element).width ?? "");
-  return Number.isNaN(style) ? null : style;
+  return pixelsOf(element.attribs.width) ?? pixelsOf(styleOf(element).width);
 }
 
 export function maxWidthPx(element: El): number | null {
