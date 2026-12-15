@@ -190,7 +190,7 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
     {
       title: "Read a web page",
       description:
-        "Read one public web page and return what is actually on it: title, prose in reading order, lists and lead image. Use its real copy when composing drafts; never invent facts the page does not state.",
+        "Read one public web page and return what is actually on it: title, prose in reading order, lists and lead image (never a logo; the page's logo comes separately as logos). Use its real copy when composing drafts; never invent facts the page does not state.",
       inputSchema: z.object({ url: z.string().min(1).describe("The page to read.") }),
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
