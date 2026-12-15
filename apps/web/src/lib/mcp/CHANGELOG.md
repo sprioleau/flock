@@ -12,6 +12,14 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.19.0 (2026-12-15)
+
+Five more section templates from the Email Love audit of 55 real emails. Additive: new `templateId` values only.
+
+- New templates: `hero-inset` (headline first, then a photo matted on a tinted band), `hero-type` (a type-only lead for emails with no strong photo), `circle-list` (2 to 5 items with round photos), `steps` (2 to 4 numbered steps) and `link-index` (3 to 6 ruled rows with arrows).
+- Sibling drafts can lead with `hero-inset`, and feature lists can re-cut as `circle-list`.
+- Shorter `scaffoldSection`, `createDraft` and `proposeSectionVariations` descriptions, so the five new ids fit inside the existing token budgets.
+
 ## 1.18.0 (2026-12-15)
 
 Six picture-led section templates, and drafts that differ and carry color. Additive: new `templateId` values only.

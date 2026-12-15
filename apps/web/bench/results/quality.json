@@ -325,115 +325,190 @@
         "1col.noimg.btn.head.base",
         "1col.noimg.nobtn.nohead.base"
       ]
+    },
+    {
+      "name": "section-variety/holiday-menu",
+      "score": 97,
+      "blockers": 0,
+      "meetsBar": true,
+      "defects": [
+        {
+          "rule": "no-preheader",
+          "severity": "minor",
+          "message": "The email has no hidden preheader text.",
+          "locator": "body"
+        }
+      ],
+      "heroSignature": "1col.img.btn.head.color",
+      "sectionSignatures": [
+        "2col.noimg.nobtn.nohead.base",
+        "1col.img.btn.head.color",
+        "2col.img.nobtn.head.base",
+        "2col.noimg.nobtn.head.base",
+        "1col.noimg.nobtn.nohead.base"
+      ]
+    },
+    {
+      "name": "section-variety/egift-how-to",
+      "score": 97,
+      "blockers": 0,
+      "meetsBar": true,
+      "defects": [
+        {
+          "rule": "no-preheader",
+          "severity": "minor",
+          "message": "The email has no hidden preheader text.",
+          "locator": "body"
+        }
+      ],
+      "heroSignature": "1col.noimg.btn.head.color",
+      "sectionSignatures": [
+        "2col.noimg.nobtn.nohead.base",
+        "1col.noimg.btn.head.color",
+        "2col.noimg.nobtn.head.base",
+        "2col.img.nobtn.head.base",
+        "2col.img.btn.head.base",
+        "1col.noimg.nobtn.nohead.base"
+      ]
     }
   ],
-  "meanScore": 80.8,
-  "meetsBarCount": 9,
+  "meanScore": 83.5,
+  "meetsBarCount": 11,
   "variety": {
-    "documents": 10,
+    "documents": 12,
     "heroes": [
       {
         "signature": "1col.img.btn.head.photo",
         "count": 3,
-        "share": 0.3
+        "share": 0.25
       },
       {
         "signature": "1col.img.btn.head.scrim",
         "count": 3,
-        "share": 0.3
+        "share": 0.25
       },
       {
         "signature": "1col.noimg.nobtn.head.base",
         "count": 3,
-        "share": 0.3
+        "share": 0.25
+      },
+      {
+        "signature": "1col.img.btn.head.color",
+        "count": 1,
+        "share": 0.08333333333333333
       },
       {
         "signature": "1col.noimg.btn.head.base",
         "count": 1,
-        "share": 0.1
+        "share": 0.08333333333333333
+      },
+      {
+        "signature": "1col.noimg.btn.head.color",
+        "count": 1,
+        "share": 0.08333333333333333
       }
     ],
     "sections": [
       {
         "signature": "1col.noimg.nobtn.nohead.base",
-        "count": 15,
-        "share": 0.25
+        "count": 17,
+        "share": 0.23943661971830985
       },
       {
         "signature": "1col.noimg.btn.head.base",
         "count": 8,
-        "share": 0.13333333333333333
+        "share": 0.11267605633802817
       },
       {
         "signature": "1col.noimg.nobtn.head.color",
         "count": 6,
-        "share": 0.1
+        "share": 0.08450704225352113
+      },
+      {
+        "signature": "2col.noimg.nobtn.nohead.base",
+        "count": 5,
+        "share": 0.07042253521126761
       },
       {
         "signature": "1col.img.btn.head.photo",
         "count": 3,
-        "share": 0.05
+        "share": 0.04225352112676056
       },
       {
         "signature": "1col.img.btn.head.scrim",
         "count": 3,
-        "share": 0.05
+        "share": 0.04225352112676056
       },
       {
         "signature": "1col.noimg.nobtn.head.base",
         "count": 3,
-        "share": 0.05
+        "share": 0.04225352112676056
       },
       {
         "signature": "1col.noimg.nobtn.nohead.color",
         "count": 3,
-        "share": 0.05
+        "share": 0.04225352112676056
       },
       {
-        "signature": "2col.noimg.nobtn.nohead.base",
+        "signature": "2col.noimg.nobtn.head.base",
         "count": 3,
-        "share": 0.05
+        "share": 0.04225352112676056
       },
       {
         "signature": "3col.img.btn.head.photo",
         "count": 3,
-        "share": 0.05
+        "share": 0.04225352112676056
       },
       {
         "signature": "3col.img.nobtn.head.photo",
         "count": 3,
-        "share": 0.05
+        "share": 0.04225352112676056
       },
       {
         "signature": "3col.noimg.nobtn.nohead.base",
         "count": 3,
-        "share": 0.05
+        "share": 0.04225352112676056
       },
       {
         "signature": "5col.img.nobtn.head.photo",
         "count": 3,
-        "share": 0.05
+        "share": 0.04225352112676056
+      },
+      {
+        "signature": "2col.img.nobtn.head.base",
+        "count": 2,
+        "share": 0.028169014084507043
       },
       {
         "signature": "3col.img.nobtn.nohead.base",
         "count": 2,
-        "share": 0.03333333333333333
+        "share": 0.028169014084507043
+      },
+      {
+        "signature": "1col.img.btn.head.color",
+        "count": 1,
+        "share": 0.014084507042253521
       },
       {
         "signature": "1col.img.nobtn.nohead.base",
         "count": 1,
-        "share": 0.016666666666666666
+        "share": 0.014084507042253521
       },
       {
-        "signature": "2col.noimg.nobtn.head.base",
+        "signature": "1col.noimg.btn.head.color",
         "count": 1,
-        "share": 0.016666666666666666
+        "share": 0.014084507042253521
+      },
+      {
+        "signature": "2col.img.btn.head.base",
+        "count": 1,
+        "share": 0.014084507042253521
       }
     ],
-    "distinctHeroes": 4,
-    "distinctSections": 15,
-    "topHeroShare": 0.3,
+    "distinctHeroes": 6,
+    "distinctSections": 19,
+    "topHeroShare": 0.25,
     "topHeroSignature": "1col.img.btn.head.photo",
-    "imagelessHeroShare": 0.4
+    "imagelessHeroShare": 0.4166666666666667
   }
 }

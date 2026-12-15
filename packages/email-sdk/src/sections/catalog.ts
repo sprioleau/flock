@@ -15,11 +15,16 @@ import { heroOverlayTemplate } from "./templates/hero-overlay";
 import { heroArchTemplate } from "./templates/hero-arch";
 import { heroCollageTemplate } from "./templates/hero-collage";
 import { heroCornerTemplate } from "./templates/hero-corner";
+import { heroInsetTemplate } from "./templates/hero-inset";
+import { heroTypeTemplate } from "./templates/hero-type";
 import { heroSplitTemplate } from "./templates/hero-split";
 import { imageGalleryTemplate } from "./templates/image-gallery";
 import { imageMosaicTemplate } from "./templates/image-mosaic";
 import { imageRowsTemplate } from "./templates/image-rows";
 import { imageTrioTemplate } from "./templates/image-trio";
+import { circleListTemplate } from "./templates/circle-list";
+import { linkIndexTemplate } from "./templates/link-index";
+import { stepsTemplate } from "./templates/steps";
 import { letterTemplate } from "./templates/letter";
 import { offerTemplate } from "./templates/offer";
 import { pricingTemplate } from "./templates/pricing";
@@ -42,7 +47,10 @@ import type { SectionTemplate } from "./types";
   (offer, product-grid, comparison) adds a shoppable grid, a side-by-side
   comparison and a coded offer. The 2026-12-15 picture-led set (hero-arch,
   hero-collage, hero-corner, image-trio, image-rows, quote-portrait) adds
-  shaped photos, color panels and corner-anchored type.
+  shaped photos, color panels and corner-anchored type. The 2026-12-15
+  Email Love audit set (hero-inset, hero-type, circle-list, steps,
+  link-index) adds a matted photo lead, a type-only lead, round-photo
+  lists and the text structures that keep image-light emails full.
 
   Listed in typical email composition order (header → hero → content →
   social proof → footer), variations grouped beside their base template; the
@@ -58,16 +66,21 @@ export const SECTION_TEMPLATES: readonly SectionTemplate[] = [
   heroCornerTemplate,
   heroArchTemplate,
   heroCollageTemplate,
+  heroInsetTemplate,
+  heroTypeTemplate,
   headlineProductTemplate,
   featureColumnsTemplate,
   featureListTemplate,
+  stepsTemplate,
   articleTemplate,
   letterTemplate,
   imageGalleryTemplate,
   imageMosaicTemplate,
   imageTrioTemplate,
   imageRowsTemplate,
+  circleListTemplate,
   ctaTemplate,
+  linkIndexTemplate,
   offerTemplate,
   productTemplate,
   productGridTemplate,

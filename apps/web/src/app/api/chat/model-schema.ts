@@ -202,7 +202,7 @@ export function flattenTemplateUnionSchema(rawJsonSchema: unknown): JSONSchema7 
       ...(positionSchema === undefined ? {} : { position: positionSchema as JSONSchema7 }),
       params: {
         type: "object",
-        description: `Content for the chosen catalog template. Every field is optional and has a sensible default: pass only what the user specified. Saved sections take no params. Fields by templateId ("?" marks optional, nested shapes in braces and brackets):\n${catalogLines.join("\n")}`,
+        description: `Template content. Pass only what the user specified; the rest has defaults. Saved sections take none. Fields by templateId ("?" = optional):\n${catalogLines.join("\n")}`,
       },
     },
   };

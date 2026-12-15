@@ -114,7 +114,7 @@ export const proposeSectionVariationsInputSchema = z
           templateId: z
             .enum(SECTION_TEMPLATE_IDS as readonly string[] as [string, ...string[]])
             .describe(
-              "A section catalog templateId (same catalog as scaffoldSection). Vary the template and/or the content across variations.",
+              "A scaffoldSection catalog templateId. Vary template or content across takes.",
             ),
           params: variationContentHintsSchema.optional(),
         }),
