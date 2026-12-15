@@ -1,6 +1,6 @@
 import { api } from "@convex/_generated/api";
 import { fetchAuthQuery } from "@/lib/auth/auth-server";
-import type { ActionContext, BlockId, EmailDocument } from "@flock/email-sdk";
+import { isComponentInstancesEnabled, type ActionContext, type BlockId, type EmailDocument } from "@flock/email-sdk";
 import {
   convertToModelMessages,
   generateText,
@@ -517,6 +517,12 @@ async function runStreamingPipeline(
     Level 1 unless FLOCK_MARKUP_LEVEL=2.
   */
   const markupLevel = parseMarkupLevel(process.env.FLOCK_MARKUP_LEVEL);
+  /*
+    Component instances (FLOCK_COMPONENT_INSTANCES=1, off by default): only
+    the grammar the model is taught changes. Views and the edit script
+    always understand components, because a document may already hold them.
+  */
+  const shouldTeachComponentInstances = isComponentInstancesEnabled(process.env.FLOCK_COMPONENT_INSTANCES);
   const tools: ToolSet = isUsingMarkup
     ? orderMarkupTools({
         ...Object.fromEntries(
@@ -632,6 +638,7 @@ async function runStreamingPipeline(
       routedSkillNames,
       toolLoadedSkillNames,
       markupLevel,
+      isComponentInstancesEnabled: shouldTeachComponentInstances,
     });
     staticInstructions = assembledPrompt.system;
     modelMessages = assembledPrompt.messages;

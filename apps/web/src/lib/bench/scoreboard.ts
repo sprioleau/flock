@@ -1,7 +1,13 @@
 import { getMarkupStaticInstructions, MARKUP_SKILLS, MARKUP_STATIC_INSTRUCTIONS } from "@/app/api/chat/markup-variant";
 import { generateDocumentOutline } from "@flock/agent";
 import { renderToHTML } from "@flock/email-sdk";
-import { toMarkup, toMarkupLevel2, type MarkupLevel } from "@flock/markup";
+import { buildMarkupLevel2Context, toMarkup, toMarkupLevel2, type MarkupLevel } from "@flock/markup";
+import {
+  buildInstancesDocument,
+  buildRepeatedDocument,
+  RELABEL_SCRIPT_INSTANCES,
+  RELABEL_SCRIPT_REPEATED,
+} from "./component-fixture";
 import { buildConversationRequests } from "./conversation-fixture";
 import { countTokens } from "./count-tokens";
 import { buildBenchBrands, buildBenchDocuments, getStarbucksHeroLaunch } from "./fixtures";
@@ -109,6 +115,24 @@ export interface Scoreboard {
       mean: MarkupBreakdown;
     };
     conversation: ConversationScore;
+  };
+  /*
+    Component instances (FLOCK_COMPONENT_INSTANCES=1, off by default; see
+    component-fixture.ts): the static instructions with the component
+    grammar, one heavily repeated email written out in full and as
+    components with instances, and the edit script for one request against
+    each. Informational: no budget ratchets these yet.
+  */
+  componentInstances: {
+    staticInstructionTokens: { level1: number; level2: number };
+    document: {
+      level1: { repeated: number; instances: number };
+      level2: { repeated: number; instances: number };
+    };
+    relabelScript: {
+      level1: { repeated: number; instances: number };
+      level2: { repeated: number; instances: number };
+    };
   };
 }
 
@@ -231,6 +255,40 @@ function scoreLevel2(): Scoreboard["level2"] {
   };
 }
 
+/*
+  A level 1 script with every stored id it names swapped for its level 2
+  alias, which is what a model reading the level 2 view writes.
+*/
+function toLevel2Script({ script, doc }: { script: string; doc: Parameters<typeof toMarkup>[0] }): string {
+  const { aliasById } = buildMarkupLevel2Context(doc).aliases;
+  return script.replace(/\b[a-z]{3}_[a-z0-9]{4}\b/g, (id) => aliasById.get(id) ?? id);
+}
+
+function scoreComponentInstances(): Scoreboard["componentInstances"] {
+  const repeated = buildRepeatedDocument();
+  const instances = buildInstancesDocument();
+  return {
+    staticInstructionTokens: {
+      level1: countTokens(getMarkupStaticInstructions(1, { isComponentInstancesEnabled: true })),
+      level2: countTokens(getMarkupStaticInstructions(2, { isComponentInstancesEnabled: true })),
+    },
+    document: {
+      level1: { repeated: countTokens(toMarkup(repeated)), instances: countTokens(toMarkup(instances)) },
+      level2: {
+        repeated: countTokens(toMarkupLevel2(repeated).markup),
+        instances: countTokens(toMarkupLevel2(instances).markup),
+      },
+    },
+    relabelScript: {
+      level1: { repeated: countTokens(RELABEL_SCRIPT_REPEATED), instances: countTokens(RELABEL_SCRIPT_INSTANCES) },
+      level2: {
+        repeated: countTokens(toLevel2Script({ script: RELABEL_SCRIPT_REPEATED, doc: repeated })),
+        instances: countTokens(toLevel2Script({ script: RELABEL_SCRIPT_INSTANCES, doc: instances })),
+      },
+    },
+  };
+}
+
 export async function computeScoreboard(): Promise<Scoreboard> {
   const { doc: toolDoc } = getStarbucksHeroLaunch();
   const allDeclarations = buildAllMarkupToolDeclarations(toolDoc);
@@ -280,5 +338,6 @@ export async function computeScoreboard(): Promise<Scoreboard> {
     brandBlockTokens: { perKit, mean: roundTokens(mean(Object.values(perKit))) },
     conversation: scoreConversation(),
     level2: scoreLevel2(),
+    componentInstances: scoreComponentInstances(),
   };
 }

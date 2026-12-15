@@ -141,3 +141,15 @@ The same document in fewer tokens: theme defaults omitted, named styles, box sho
 | 5 | 13,878 | 3,634 | 6,042 | 73.8% |
 | 6 | 9,418 | 3,634 | 4,675 | 45.7% |
 | **Total** | 76,389 |  |  | 60.0% |
+
+## Component instances (FLOCK_COMPONENT_INSTANCES=1)
+
+One email with a six-product grid (three rows of two) and three repeated story rows, written out in full and as two components with instances (src/lib/bench/component-fixture.ts; both render the same HTML). The relabel script is one request against each: make every Shop now button say Add to bag and go black. Off by default; not budgeted yet.
+
+| Metric | Level 1 | Level 2 |
+| --- | --- | --- |
+| Static instructions with the component grammar | 3,959 | 3,932 |
+| Document, repeated | 1,734 | 1,369 |
+| Document, instances | 1,374 | 1,139 |
+| Relabel script, repeated | 95 | 89 |
+| Relabel script, instances | 37 | 33 |

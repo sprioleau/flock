@@ -325,6 +325,44 @@ export type { CodeBlockViewProps } from "./render/blocks/CodeBlockView";
 export { SpacerBlockView } from "./render/blocks/SpacerBlockView";
 export type { SpacerBlockViewProps } from "./render/blocks/SpacerBlockView";
 
+// --- Component instances (components/; behind FLOCK_COMPONENT_INSTANCES) ---------------
+export {
+  COMPONENT_OVERRIDABLE_PROPERTIES,
+  componentIdSchema,
+  componentDefinitionSchema,
+  componentInstanceSchema,
+  storedBlockSchema,
+  getComponentInstance,
+  getComponents,
+  getHasComponents,
+  getInstanceIds,
+  getComponentBlockIds,
+  getDefinitionBlocksInOrder,
+  isInstanceSection,
+  generateComponentId,
+} from "./components/schema";
+export type {
+  ComponentId,
+  ComponentDefinition,
+  ComponentDefinitions,
+  ComponentInstance,
+  InstanceOverrides,
+  InstanceSectionBlock,
+} from "./components/schema";
+export { expandComponentInstances, buildInstanceBlocks } from "./components/expand";
+export { COMPONENT_OPERATION_NAMES } from "./components/ops";
+export type {
+  CreateComponentOperation,
+  DissolveComponentOperation,
+  DefineComponentOperation,
+  PlaceInstanceOperation,
+  SetInstanceOverrideOperation,
+  DetachInstanceOperation,
+  ReplaceSectionOperation,
+  ComponentOperationName,
+} from "./components/ops";
+export { isComponentInstancesEnabled } from "./components/flag";
+
 // --- Operations (operations/ops) --------------------------------------------------------
 export {
   operationSchema,

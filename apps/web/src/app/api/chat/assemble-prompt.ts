@@ -66,6 +66,11 @@ export interface AssembleMarkupPromptInput {
     when left out.
   */
   markupLevel?: MarkupLevel;
+  /*
+    FLOCK_COMPONENT_INSTANCES: also teach component instances in the
+    grammar. Off (the default) assembles exactly the prompt it always did.
+  */
+  isComponentInstancesEnabled?: boolean;
 }
 
 export interface AssembledMarkupPrompt {
@@ -93,6 +98,7 @@ export function assembleMarkupPrompt({
   routedSkillNames,
   toolLoadedSkillNames,
   markupLevel = DEFAULT_MARKUP_LEVEL,
+  isComponentInstancesEnabled = false,
 }: AssembleMarkupPromptInput): AssembledMarkupPrompt {
   const { documentContext: baseDocumentContext } = buildSystemContext({
     doc,
@@ -129,7 +135,7 @@ export function assembleMarkupPrompt({
     : [...referenceMessages, ...historyMessages, { role: "user", content: documentContext }];
 
   return {
-    system: getMarkupStaticInstructions(markupLevel),
+    system: getMarkupStaticInstructions(markupLevel, { isComponentInstancesEnabled }),
     messages,
     activeToolNames: getMarkupActiveToolNames(new Set([...toolLoadedSkillNames, ...routedSkillNames])),
     documentContext,

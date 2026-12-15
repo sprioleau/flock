@@ -1,11 +1,23 @@
 import {
   ROOT_BLOCK_ID,
   applyOperation,
+  generateComponentId,
+  getComponentBlockIds,
+  getComponentInstance,
+  getHasComponents,
   type Block,
   type BlockId,
   type EmailDocument,
   type Operation,
 } from "@flock/email-sdk";
+import {
+  PATH_SEPARATOR,
+  findComponentOwning,
+  getDefinitions,
+  getOverrideKind,
+  resolveAddress,
+  type ResolvedAddress,
+} from "./components";
 import { decodeHTML } from "entities";
 import {
   MarkupError,
@@ -40,7 +52,15 @@ import { GLOBAL_STYLE_KINDS, PROPERTY_KINDS_BY_BLOCK_TYPE, parseAttributeValue }
 
 export const EDIT_VERBS = ["set", "unset", "text", "insert", "replace", "remove", "move", "theme"] as const;
 
-type EditVerb = (typeof EDIT_VERBS)[number];
+/*
+  Component verbs (FLOCK_COMPONENT_INSTANCES): `component <sectionId>
+  [name=…]` makes a component from a section, `detach <instanceId>` turns an
+  instance back into ordinary blocks. Always compiled (the browser compiles
+  every script), but only taught to the model when the flag is on.
+*/
+export const COMPONENT_EDIT_VERBS = ["component", "detach"] as const;
+
+type EditVerb = (typeof EDIT_VERBS)[number] | (typeof COMPONENT_EDIT_VERBS)[number];
 
 export interface EditScriptError {
   line: number;
@@ -58,7 +78,7 @@ interface EditLine {
   rest: string;
 }
 
-const VERB_PATTERN = new RegExp(`^(${EDIT_VERBS.join("|")})(\\s|$)`);
+const VERB_PATTERN = new RegExp(`^(${[...EDIT_VERBS, ...COMPONENT_EDIT_VERBS].join("|")})(\\s|$)`);
 
 function countOpenTags(source: string): number {
   let depth = 0;
@@ -115,7 +135,14 @@ function takeFirstWord(source: string): [string, string] {
 
 function requireBlock({ doc, id }: { doc: EmailDocument; id: string }): Block {
   const block = doc[id];
-  if (block === undefined) throw new MarkupError(`No block has the id ${id}.`);
+  if (block === undefined) {
+    const owner = findComponentOwning({ doc, id });
+    throw new MarkupError(
+      owner === undefined
+        ? `No block has the id ${id}.`
+        : `No block has the id ${id}: it belongs to component ${owner}. Write ${owner}${PATH_SEPARATOR}${id} to change the base, or <instance id>${PATH_SEPARATOR}${id} to change one instance.`,
+    );
+  }
   return block;
 }
 
@@ -190,15 +217,31 @@ function buildInsertOperations({
   markup: string;
 }): Operation[] {
   if (markup.trim() === "") throw new MarkupError("Expected block markup after the position.");
+  const hasComponents = getHasComponents(doc);
   const { topLevelIds, blocks } = parseBlocks({
     source: markup,
     parentId: placement.parentId,
-    takenIds: new Set(Object.keys(doc)),
+    takenIds: hasComponents ? new Set([...Object.keys(doc), ...getComponentBlockIds(doc)]) : new Set(Object.keys(doc)),
+    ...(hasComponents ? { components: getDefinitions(doc) } : {}),
   });
   const operations: Operation[] = [];
   topLevelIds.forEach((topLevelId, offset) => {
     const block = blocks[topLevelId]!;
     const index = placement.index + offset;
+    const instance = getComponentInstance(block);
+    if (instance !== undefined) {
+      if (placement.parentId !== ROOT_BLOCK_ID) {
+        throw new MarkupError("A <use> is a whole section: insert it between sections (before=, after= or into=email).");
+      }
+      operations.push({
+        name: "placeInstance",
+        sectionId: topLevelId,
+        componentId: instance.componentId,
+        index,
+        ...(Object.keys(instance.overrides).length > 0 ? { overrides: instance.overrides } : {}),
+      } as Operation);
+      return;
+    }
     if (block.type === "section" && placement.parentId === ROOT_BLOCK_ID) {
       operations.push({
         name: "addSection",
@@ -243,7 +286,225 @@ function readTypedSettings({
   return values;
 }
 
+/*
+  ---------------------------------------------------------------------------
+  Component addresses
+  ---------------------------------------------------------------------------
+*/
+
+function readOverrideSettings({ source, blockType }: { source: string; blockType: string }): Record<string, unknown> {
+  const values: Record<string, unknown> = {};
+  for (const [name, rawValue] of Object.entries(parseAttributeList(source))) {
+    values[name] = parseAttributeValue({ rawValue: decodeHTML(rawValue), kind: getOverrideKind({ blockType, name }) });
+  }
+  if (Object.keys(values).length === 0) throw new MarkupError("Expected name=value pairs.");
+  return values;
+}
+
+function overrideOperation({
+  instanceId,
+  childId,
+  properties,
+}: {
+  instanceId: BlockId;
+  childId: BlockId;
+  properties: Record<string, unknown>;
+}): Operation {
+  return { name: "setInstanceOverride", blockId: instanceId, childId, properties } as Operation;
+}
+
+/*
+  `set <instance> a.src=… surface=band`: dotted names override a child,
+  bare names the component's section. One operation per child.
+*/
+function groupInstanceSettings({
+  address,
+  entries,
+}: {
+  address: Extract<ResolvedAddress, { kind: "instance" }>;
+  entries: ReadonlyArray<readonly [string, string | null]>;
+}): Operation[] {
+  const byChild = new Map<BlockId, Record<string, unknown>>();
+  for (const [attributeName, rawValue] of entries) {
+    const dot = attributeName.indexOf(".");
+    const childId = dot === -1 ? address.definition.rootId : attributeName.slice(0, dot);
+    const name = dot === -1 ? attributeName : attributeName.slice(dot + 1);
+    const blockType = address.definition.blocks[childId]?.type;
+    const value =
+      rawValue === null
+        ? null
+        : parseAttributeValue({ rawValue: decodeHTML(rawValue), kind: getOverrideKind({ blockType, name }) });
+    byChild.set(childId, { ...(byChild.get(childId) ?? {}), [name]: value });
+  }
+  return [...byChild].map(([childId, properties]) =>
+    overrideOperation({ instanceId: address.instanceId, childId, properties }),
+  );
+}
+
+/*
+  A base change: the definition with one block's properties replaced.
+*/
+function definitionOperation({
+  address,
+  properties,
+}: {
+  address: Extract<ResolvedAddress, { kind: "componentChild" }>;
+  properties: Record<string, unknown>;
+}): Operation {
+  const { definition, child } = address;
+  return {
+    name: "defineComponent",
+    componentId: address.componentId,
+    component: { ...definition, blocks: { ...definition.blocks, [child.id]: { ...child, properties } } },
+  } as Operation;
+}
+
+/*
+  set / unset / text on a component address, or null when the address is
+  an ordinary block (the caller then compiles it as before).
+*/
+function compileComponentAddressCommand({
+  doc,
+  command,
+}: {
+  doc: EmailDocument;
+  command: EditLine;
+}): Operation[] | null {
+  if (!getHasComponents(doc) || !["set", "unset", "text", "remove"].includes(command.verb)) return null;
+  const [ref, tail] = takeFirstWord(command.rest);
+  let address: ResolvedAddress;
+  try {
+    address = resolveAddress({ doc, ref });
+  } catch (error) {
+    throw new MarkupError((error as Error).message);
+  }
+  if (address.kind === "block") return null;
+  switch (command.verb) {
+    case "set": {
+      if (address.kind === "instance") {
+        const entries = Object.entries(parseAttributeList(tail));
+        if (entries.length === 0) throw new MarkupError("Expected name=value pairs.");
+        return groupInstanceSettings({ address, entries });
+      }
+      if (address.kind === "instanceChild") {
+        return [
+          overrideOperation({
+            instanceId: address.instanceId,
+            childId: address.child.id,
+            properties: readOverrideSettings({ source: tail, blockType: address.child.type }),
+          }),
+        ];
+      }
+      if (address.kind === "component") {
+        const settings = parseAttributeList(tail);
+        if (Object.keys(settings).some((name) => name !== "name") || settings.name === undefined) {
+          throw new MarkupError(
+            `A component itself only has a name. Change its blocks with set ${address.componentId}${PATH_SEPARATOR}<child id> …`,
+          );
+        }
+        return [
+          {
+            name: "defineComponent",
+            componentId: address.componentId,
+            component: { ...address.definition, name: decodeHTML(settings.name) },
+          } as Operation,
+        ];
+      }
+      return [
+        definitionOperation({
+          address,
+          properties: {
+            ...(address.child.properties as Record<string, unknown>),
+            ...readTypedSettings({ source: tail, kinds: PROPERTY_KINDS_BY_BLOCK_TYPE.get(address.child.type) }),
+          },
+        }),
+      ];
+    }
+    case "unset": {
+      const names = tail.split(/[\s,]+/).filter(Boolean);
+      if (names.length === 0) throw new MarkupError("Name the properties to remove.");
+      if (address.kind === "instance") {
+        return groupInstanceSettings({ address, entries: names.map((name) => [name, null] as const) });
+      }
+      if (address.kind === "instanceChild") {
+        return [
+          overrideOperation({
+            instanceId: address.instanceId,
+            childId: address.child.id,
+            properties: Object.fromEntries(names.map((name) => [name, null])),
+          }),
+        ];
+      }
+      if (address.kind === "component") throw new MarkupError("A component's name cannot be removed.");
+      const namesToRemove = new Set(names);
+      return [
+        definitionOperation({
+          address,
+          properties: Object.fromEntries(
+            Object.entries(address.child.properties as Record<string, unknown>).filter(([name]) => !namesToRemove.has(name)),
+          ),
+        }),
+      ];
+    }
+    case "text": {
+      if (address.kind !== "instanceChild" && address.kind !== "componentChild") {
+        throw new MarkupError(`text needs a text block: <instance id>${PATH_SEPARATOR}<child id> or <component id>${PATH_SEPARATOR}<child id>.`);
+      }
+      if (address.child.type !== "text") {
+        throw new MarkupError(`${address.child.id} is a ${address.child.type}, not a text block. Use set to change it.`);
+      }
+      const text = parseTextBody(tail);
+      return address.kind === "instanceChild"
+        ? [overrideOperation({ instanceId: address.instanceId, childId: address.child.id, properties: { text } })]
+        : [definitionOperation({ address, properties: { ...(address.child.properties as Record<string, unknown>), text } })];
+    }
+    case "remove": {
+      if (address.kind === "component") {
+        return [{ name: "defineComponent", componentId: address.componentId, component: null } as Operation];
+      }
+      if (address.kind === "instance") return null;
+      throw new MarkupError(
+        `A component's blocks cannot be removed one by one here. Detach the instance (detach <instance id>) and edit it, or remove the instance.`,
+      );
+    }
+    default:
+      return null;
+  }
+}
+
+function compileComponentVerb({ doc, command }: { doc: EmailDocument; command: EditLine }): Operation[] {
+  const [id, tail] = takeFirstWord(command.rest);
+  if (command.verb === "detach") {
+    if (getComponentInstance(requireBlock({ doc, id })) === undefined) {
+      throw new MarkupError(`${id} is not an instance of a component, so there is nothing to detach.`);
+    }
+    return [{ name: "detachInstance", blockId: id } as Operation];
+  }
+  const block = requireBlock({ doc, id });
+  if (block.type !== "section") throw new MarkupError(`${id} is a ${block.type}; a component is made from a whole section.`);
+  const settings = parseAttributeList(tail);
+  const definitions = getDefinitions(doc);
+  let componentId = settings.id;
+  if (componentId !== undefined && definitions[componentId] !== undefined) {
+    throw new MarkupError(`A component with the id ${componentId} already exists.`);
+  }
+  while (componentId === undefined || definitions[componentId] !== undefined) {
+    componentId = generateComponentId();
+  }
+  return [
+    {
+      name: "createComponent",
+      sectionId: id,
+      componentId,
+      componentName: settings.name === undefined ? "Component" : decodeHTML(settings.name),
+    } as Operation,
+  ];
+}
+
 function compileCommand({ doc, command }: { doc: EmailDocument; command: EditLine }): Operation[] {
+  if (command.verb === "component" || command.verb === "detach") return compileComponentVerb({ doc, command });
+  const componentOperations = compileComponentAddressCommand({ doc, command });
+  if (componentOperations !== null) return componentOperations;
   switch (command.verb) {
     case "set": {
       const [id, settings] = takeFirstWord(command.rest);

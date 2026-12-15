@@ -10,6 +10,7 @@ import {
   type AnyEmailAction,
   type NeedsApprovalOption,
 } from "./define";
+import { COMPONENT_ACTIONS_BY_NAME } from "./component-actions";
 import type { EditorCommand } from "./editor-commands";
 import {
   classifyActionErrors,
@@ -246,7 +247,11 @@ export function dispatchContentAction({
   input,
   context,
 }: DispatchContentActionInput): DispatchContentActionResult {
-  const action = getAction(registry, name);
+  /*
+    Component operations dispatch without being registered (see
+    ./component-actions.ts), so they never become agent tools.
+  */
+  const action = getAction(registry, name) ?? COMPONENT_ACTIONS_BY_NAME.get(name);
   if (action === undefined) {
     const knownContentActionNames = registry.actions
       .filter((candidate) => candidate.kind === "content")

@@ -1,4 +1,13 @@
 import { z } from "zod";
+import {
+  createComponentOperationSchema,
+  defineComponentOperationSchema,
+  detachInstanceOperationSchema,
+  dissolveComponentOperationSchema,
+  placeInstanceOperationSchema,
+  replaceSectionOperationSchema,
+  setInstanceOverrideOperationSchema,
+} from "../components/ops";
 import { blockSchema, sectionBlockSchema } from "../schema/blocks";
 import { globalStylesSchema } from "../schema/globals";
 import {
@@ -513,6 +522,17 @@ export const operationSchema = z
     placeBlockBesideOperationSchema,
     unplaceBlockBesideOperationSchema,
     updateTextOperationSchema,
+    /*
+      Component instances (behind FLOCK_COMPONENT_INSTANCES). Not in
+      OPERATION_NAMES, so they never become agent tools; see components/ops.ts.
+    */
+    createComponentOperationSchema,
+    dissolveComponentOperationSchema,
+    defineComponentOperationSchema,
+    placeInstanceOperationSchema,
+    setInstanceOverrideOperationSchema,
+    detachInstanceOperationSchema,
+    replaceSectionOperationSchema,
   ])
   .describe("Any document operation, discriminated by its name field.");
 
@@ -536,6 +556,8 @@ export const OPERATION_NAMES = [
   "unplaceBlockBeside",
   "updateText",
 ] as const satisfies readonly Operation["name"][];
+
+export { COMPONENT_OPERATION_NAMES } from "../components/ops";
 
 export type OperationName = (typeof OPERATION_NAMES)[number];
 
