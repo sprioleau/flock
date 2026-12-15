@@ -64,3 +64,61 @@ describe("buildSlotMatcher", () => {
     expect(descriptions.get("a")).toBe("Frizzle bottle. frizzle.jpg");
   });
 });
+
+describe("buildSlotMatcher: a shared word is not the same product (batch 03)", () => {
+  const titled = (id: string, title: string) => ({ id, copy: { alt: "", title, caption: "" }, isProductNamed: true });
+
+  it("keeps espresso glasses away from an espresso machine's caption", () => {
+    const descriptions = new Map([["glasses", "Two green Pirch Espresso Glasses by Fellow"]]);
+    const matcher = buildSlotMatcher({
+      slots: [titled("machine", "Espresso Series 1"), titled("grinder", "Opus 2 Conical Burr Grinder"), titled("scale", "Tally Pro Studio Edition")],
+      descriptions,
+      brandName: "Fellow",
+    });
+    expect(matcher.match({ slotId: "machine", src: "glasses" }).isExcluded).toBe(true);
+  });
+
+  it("keeps a shoe named for its tree material away from a eucalyptus fiber caption", () => {
+    const descriptions = new Map([["runner", "Women's Tree Runner NZ - Medium Grey (Blizzard Sole)"]]);
+    const matcher = buildSlotMatcher({
+      slots: [titled("wool", "Merino wool"), titled("tree", "Eucalyptus tree fiber"), titled("cane", "Sugar cane")],
+      descriptions,
+      brandName: "Allbirds",
+    });
+    expect(matcher.match({ slotId: "tree", src: "runner" }).isExcluded).toBe(true);
+  });
+
+  it("still matches a product whose photo names it with a color and audience", () => {
+    const descriptions = new Map([
+      ["runner", "Women's Tree Runner NZ - Medium Grey (Blizzard Sole)"],
+      ["kettle", "Fellow Corvo EKG Electric Kettle in matte green"],
+      ["frizzle", "“Frizzle” Squeeze"],
+    ]);
+    const matcher = buildSlotMatcher({
+      slots: [titled("tree", "Tree Runner"), titled("corvo", "Corvo EKG Electric Kettle"), titled("oil", "Frizzle High Heat Cooking Oil")],
+      descriptions,
+      brandName: "Fellow",
+    });
+    expect(matcher.match({ slotId: "tree", src: "runner" }).tier).toBe(0);
+    expect(matcher.match({ slotId: "corvo", src: "kettle" }).tier).toBe(0);
+    expect(matcher.match({ slotId: "oil", src: "frizzle" }).tier).toBe(0);
+  });
+
+  it("treats a photo described only by its camera file name as neutral", () => {
+    const descriptions = buildImageDescriptions({
+      sourceImages: [
+        { url: "https://x.convex.cloud/api/storage/a", alt: "IMG_1019.JPG" },
+        { url: "https://x.convex.cloud/api/storage/b", alt: "_87A1476.jpg" },
+        { url: "https://x.convex.cloud/api/storage/c", alt: "A280D50C-BF36-44E1-803D-29AF2D875D95.JPG" },
+      ],
+    });
+    const matcher = buildSlotMatcher({
+      slots: [titled("bread", "Bread"), titled("pastry", "Pastry"), titled("subscription", "Subscription")],
+      descriptions,
+      brandName: "Sea Wolf",
+    });
+    for (const src of ["a", "b", "c"]) {
+      expect(matcher.match({ slotId: "pastry", src: `https://x.convex.cloud/api/storage/${src}` })).toEqual({ tier: 2, strength: 0, isExcluded: false });
+    }
+  });
+});

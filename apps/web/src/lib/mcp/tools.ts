@@ -1,13 +1,10 @@
 import "server-only";
 import { z } from "zod";
 import {
-  buildComposedDrafts,
-  keepLeadImageProportion,
   checkDocumentIntegrity,
   emailDocumentSchema,
   getSectionTemplate,
   renderToHTML,
-  resolveCreateDraftCommand,
   type CreateDraftInput,
   type EmailDocument,
 } from "@flock/email-sdk";
@@ -25,11 +22,9 @@ import { runStoredContentAction, type StoredDocumentBackend } from "@/lib/headle
 import { deriveRecipientKey } from "@/lib/auth/send-meter";
 import { sendTestEmailWithResend } from "@/app/api/chat/send-test-email";
 import { computeNextDraftName } from "@/components/studio/drafts/draft-naming";
-import { deriveBrandCompositionTreatment } from "@/components/studio/drafts/brand-composition-treatment";
-import { readDefaultBrandThemeGlobals } from "@/components/studio/drafts/theme-candidates";
 import type { McpCaller } from "./caller";
 import { McpToolError } from "./errors";
-import { fillBrandImagesInOps } from "./brand-images";
+import { composeMcpDrafts } from "./compose-mcp-drafts";
 import { prepareBrandKitLogo } from "./brand-logo-check";
 import { silentProgress, type ToolProgress } from "./progress";
 import { captureEmailScreenshot, type EmailScreenshot, type EmailScreenshotWidth } from "./email-screenshot";
@@ -467,7 +462,6 @@ export async function createDrafts({
   assertSectionParamsAreValid(drafts);
   progress.setTotal(1 + drafts.length * 2);
   await progress.step("drafts.preparing");
-  const command = resolveCreateDraftCommand({ drafts });
   const notes: string[] = [];
 
   const firstName = computeNextDraftName({
@@ -509,29 +503,6 @@ export async function createDrafts({
 
   const seedPayload = await caller.convex.query(api.documents.getDocument, { documentId: first.documentId });
   const seedDoc = emailDocumentSchema.parse(seedPayload?.doc);
-  const themeGlobals =
-    brandKit === null ? undefined : (readDefaultBrandThemeGlobals({ brandKit, sourceGlobals: null }) ?? undefined);
-  const brandTreatment = brandKit === null ? null : deriveBrandCompositionTreatment(brandKit);
-  /*
-    Source proportions of the brand's photos, so a banner-shaped lead photo
-    is cropped to a hero proportion instead of a letterbox strip.
-  */
-  const brandPhotos = brandKit?.sourceImages ?? [];
-  const imageAspects = new Map(
-    brandPhotos.flatMap((image) =>
-      image.width !== undefined && image.height !== undefined && image.width > 0 && image.height > 0
-        ? [[image.url, image.width / image.height] as const]
-        : [],
-    ),
-  );
-  const composed = buildComposedDrafts({
-    sourceDoc: seedDoc,
-    command,
-    shouldCarryOverSourceCopy: false,
-    hasBrandPhotos: brandPhotos.length > 0,
-    ...(themeGlobals === undefined ? {} : { themeGlobals }),
-    ...(brandTreatment === null ? {} : { brandTreatment }),
-  });
 
   /*
     The caller's own uploads and generated images join the photo pool after
@@ -549,15 +520,17 @@ export async function createDrafts({
       })),
     )
     .catch(() => []);
+  const composed = await composeMcpDrafts({ seedDoc, drafts, brandKit, libraryImages });
 
   const existingNames = [firstName];
   const backend = createConvexBackend(caller);
   const previews: DraftPreview[] = [];
   for (let index = 0; index < composed.length; index += 1) {
-    const plan = composed[index];
-    if (plan === undefined) {
+    const entry = composed[index];
+    if (entry === undefined) {
       continue;
     }
+    const { plan, ops } = entry;
     const label = plan.name ?? `Draft ${index + 1}`;
     await progress.step("drafts.composing", { index: index + 1, count: composed.length, name: label });
     let documentId = first.documentId;
@@ -578,17 +551,7 @@ export async function createDrafts({
     }
     const applied = await backend.applyOperations({
       documentId,
-      ops: keepLeadImageProportion({
-        ops: fillBrandImagesInOps({
-          ops: plan.ops,
-          brandKit,
-          libraryImages,
-          ...(themeGlobals?.contentBackgroundColor === undefined
-            ? {}
-            : { contentBackgroundColor: themeGlobals.contentBackgroundColor }),
-        }),
-        imageAspects,
-      }),
+      ops,
       context: {
         authorId: caller.userId,
         undoOwnerId: caller.sessionId,

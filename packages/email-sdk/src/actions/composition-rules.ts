@@ -729,6 +729,54 @@ export function ensurePhotoInEveryDraft(plans: DraftSectionPlan[][]): DraftSecti
   return result;
 }
 
+/*
+  RULE 8. Photos to spare become photo tiles. A draft that leaves photos
+  unused while it shows a row of text tiles (feature columns or a feature
+  list) re-cuts that row as photo tiles, when the photos left over cover
+  every tile. Sea Wolf's short draft listed "Pre-order bread" and "Or
+  subscribe" as text beside four unused bakery photos. Which photo goes on
+  which tile is still the fill's call, and its caption rules hold: a tile
+  no photo fits is re-cut back to text afterwards.
+
+  Spare photos are counted per draft: the host's photo count less one photo
+  per photo slot section, and one per tile for tile sections.
+*/
+const PHOTO_TILE_ALTERNATIVES: Readonly<Record<string, string>> = {
+  "feature-columns": "image-trio",
+  "feature-list": "image-rows",
+};
+
+function countTiles(section: DraftSectionPlan): number {
+  const params = readParams(section);
+  const tiles = params.features ?? params.items;
+  return Array.isArray(tiles) ? tiles.length : 0;
+}
+
+function countPhotosWanted(section: DraftSectionPlan): number {
+  if (!getHasPhotoSlot(section)) {
+    return 0;
+  }
+  return Math.max(1, countTiles(section));
+}
+
+export function usePhotosToSpare({ sections, photoCount }: { sections: DraftSectionPlan[]; photoCount: number }): DraftSectionPlan[] {
+  let spare = photoCount - sections.reduce((sum, section) => sum + countPhotosWanted(section), 0);
+  return sections.map((section) => {
+    const templateId = readTemplateId(section);
+    const alternative = templateId === undefined ? undefined : PHOTO_TILE_ALTERNATIVES[templateId];
+    const tiles = countTiles(section);
+    if (alternative === undefined || tiles < 2 || tiles > spare) {
+      return section;
+    }
+    const recast = recastSection({ section, templateId: alternative });
+    if (readTemplateId(recast) !== alternative) {
+      return section;
+    }
+    spare -= tiles;
+    return recast;
+  });
+}
+
 export interface CompositionRulesOptions {
   /*
     Whether the brand has photos to fill image slots with. Only then does
@@ -736,6 +784,11 @@ export interface CompositionRulesOptions {
     would only be removed again or show a placeholder.
   */
   hasBrandPhotos?: boolean;
+  /*
+    How many distinct photos the host can fill slots with. When given,
+    rule 8 turns text tiles into photo tiles while photos are left over.
+  */
+  photoCount?: number;
 }
 
 /*
@@ -743,8 +796,11 @@ export interface CompositionRulesOptions {
 */
 export function applyCompositionRules(
   plans: DraftSectionPlan[][],
-  { hasBrandPhotos = false }: CompositionRulesOptions = {},
+  { hasBrandPhotos = false, photoCount }: CompositionRulesOptions = {},
 ): DraftSectionPlan[][] {
   const diversified = diversifyBodies(diversifyLeads(plans.map(applyLeadRule)));
-  return (hasBrandPhotos ? ensurePhotoInEveryDraft(diversified) : diversified).map(separateAdjacentLayouts);
+  const withPhotos = hasBrandPhotos ? ensurePhotoInEveryDraft(diversified) : diversified;
+  const withSpareTiles =
+    photoCount === undefined ? withPhotos : withPhotos.map((sections) => usePhotosToSpare({ sections, photoCount }));
+  return withSpareTiles.map(separateAdjacentLayouts);
 }

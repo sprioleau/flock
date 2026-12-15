@@ -233,6 +233,89 @@ export interface SlotMatcher {
 interface DescribedImage {
   tokens: ReadonlySet<string>;
   isNamed: boolean;
+  /*
+    The description's runs of name-like words ("Pirch Espresso Glasses" in
+    "Two green Pirch Espresso Glasses by Fellow"), as content tokens.
+  */
+  nameRuns: readonly ReadonlySet<string>[];
+}
+
+/*
+  Words that say who a product is for, not which product it is: "Women's
+  Tree Runner" and "Tree Runner" are the same shoe.
+*/
+const AUDIENCE_WORDS: ReadonlySet<string> = new Set(["men", "mens", "women", "womens", "kid", "kids", "unisex", "boy", "girl", "baby"]);
+
+const CAMERA_FILE_PREFIXES: ReadonlySet<string> = new Set(["img", "dsc", "dscf", "dscn", "pxl", "gopr", "mvimg", "photo", "image"]);
+
+/*
+  A description that is only a camera's file name ("IMG_1019.JPG",
+  "_87A1476.jpg") says nothing about the picture. A file name with a word
+  in it ("frizzle.jpg") still does.
+*/
+export function isFileNameText(text: string): boolean {
+  const match = /^([^\s]+)\.(jpe?g|png|gif|webp|heic|heif|avif|tiff?|bmp)$/i.exec(text.trim());
+  if (match === null) return false;
+  return !match[1]!
+    .split(/[^a-zA-Z0-9]+/)
+    .some((part) => /^[a-zA-Z]{3,}$/.test(part) && !CAMERA_FILE_PREFIXES.has(part.toLowerCase()) && !/^[a-f]{6,}$/i.test(part));
+}
+
+/*
+  Runs of consecutive name-like words (capitalized, all capitals, quoted or
+  with a digit). Lowercase words and separators such as dashes, brackets
+  and commas end a run, so "Women's Tree Runner NZ - Medium Grey" gives
+  "Women's Tree Runner NZ" and "Medium Grey".
+*/
+function readNameRuns({ text, brandTokens }: { text: string; brandTokens: ReadonlySet<string> }): Set<string>[] {
+  const runs: Set<string>[] = [];
+  let current: string[] = [];
+  function close(): void {
+    const tokens = new Set(
+      tokenizeImageText(current.join(" ")).filter((token) => !brandTokens.has(token) && !AUDIENCE_WORDS.has(token)),
+    );
+    if (tokens.size > 0) runs.push(tokens);
+    current = [];
+  }
+  for (const piece of normalize(text).split(/(\s+|[-–—(),|:;/])/)) {
+    const word = piece.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$/g, "");
+    if (piece.trim().length === 0) continue;
+    if (word.length === 0) {
+      close();
+      continue;
+    }
+    const isNameLike = /^[A-Z]/.test(word) || /\d/.test(word);
+    if (isNameLike) {
+      current.push(word);
+    } else {
+      close();
+    }
+  }
+  close();
+  return runs;
+}
+
+/*
+  A photo that names a product shares a word with the slot's product name,
+  but is it the same product? Only when at least half of the words in the
+  photo's own product name are in the slot's: "Pirch Espresso Glasses"
+  shares only "espresso" with "Espresso Series 1" and is a different
+  product, while "Corvo EKG Electric Kettle" is the kettle the slot names.
+  A shared word that sits in no name run (a lowercase mention) is not
+  judged here.
+*/
+function isSameNamedProduct({
+  image,
+  slotName,
+  identifying,
+}: {
+  image: DescribedImage;
+  slotName: ReadonlySet<string>;
+  identifying: ReadonlySet<string>;
+}): boolean {
+  const runs = image.nameRuns.filter((run) => intersectionSize(run, identifying) > 0);
+  if (runs.length === 0) return true;
+  return runs.some((run) => intersectionSize(run, slotName) * 2 >= run.size);
 }
 
 function intersectionSize(left: ReadonlySet<string>, right: ReadonlySet<string>): number {
@@ -280,10 +363,13 @@ export function buildSlotMatcher({
   function describe(src: string): DescribedImage {
     const known = described.get(src);
     if (known !== undefined) return known;
-    const text = `${descriptions?.get(src) ?? ""} ${readFileNameWords(src)}`.trim();
+    const description = descriptions?.get(src) ?? "";
+    const text = `${description} ${readFileNameWords(src)}`.trim();
+    const isNamed = text.length > 0 && isNamingDescription({ text, brandTokens });
     const image: DescribedImage = {
       tokens: withoutBrand(tokenizeImageText(text)),
-      isNamed: text.length > 0 && isNamingDescription({ text, brandTokens }),
+      isNamed,
+      nameRuns: isNamed ? readNameRuns({ text: description, brandTokens }) : [],
     };
     described.set(src, image);
     return image;
@@ -303,7 +389,11 @@ export function buildSlotMatcher({
       const own = identifying.get(slotId);
       if (own !== undefined) {
         const named = intersectionSize(own, image.tokens);
-        if (named > 0) return { tier: 0, strength: named * 2 + shared, isExcluded: false };
+        const slotName = nameTokens.get(slotId) ?? own;
+        if (named > 0 && isSameNamedProduct({ image, slotName, identifying: own })) {
+          return { tier: 0, strength: named * 2 + shared, isExcluded: false };
+        }
+        if (named > 0) return { tier: 3, strength: 0, isExcluded: true };
         if (image.isNamed || isClaimedByOther({ slotId, tokens: image.tokens })) {
           return { tier: 3, strength: 0, isExcluded: true };
         }
@@ -330,7 +420,9 @@ export function buildImageDescriptions({
 }): Map<string, string> {
   const descriptions = new Map<string, string>();
   function add(url: string, parts: readonly (string | undefined)[]): void {
-    const text = parts.filter((part): part is string => part !== undefined && part.trim().length > 0).join(". ");
+    const text = parts
+      .filter((part): part is string => part !== undefined && part.trim().length > 0 && !isFileNameText(part))
+      .join(". ");
     if (text.length === 0) return;
     const known = descriptions.get(url);
     descriptions.set(url, known === undefined ? text : `${known}. ${text}`);

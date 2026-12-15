@@ -1,0 +1,96 @@
+import {
+  buildComposedDrafts,
+  keepLeadImageProportion,
+  resolveCreateDraftCommand,
+  type ComposedDraft,
+  type CreateDraftInput,
+  type EmailDocument,
+  type Operation,
+} from "@flock/email-sdk";
+import type { BrandKit } from "@/lib/brand-kit";
+import { deriveBrandCompositionTreatment } from "@/components/studio/drafts/brand-composition-treatment";
+import { readDefaultBrandThemeGlobals } from "@/components/studio/drafts/theme-candidates";
+import { buildMcpImagePool, fillBrandImagesInOps, type DescribedLibraryImage } from "./brand-images";
+import { buildImageAspects, collectCallerPhotoUrls, measureBrandPhotos, type MeasureImageHeader } from "./brand-photo-facts";
+
+/*
+  The drafts create_email_drafts writes, composed and filled, without the
+  Convex round trips around them (tools.ts creates the documents and applies
+  these ops). Kept apart so the whole composition can be run and checked
+  locally on real inputs.
+
+  Order matters:
+  1. Measure the photos with no stored size (brand-photo-facts.ts).
+  2. Decide whether there are photos at all: the kit's real photos (logos,
+     icons and specks left out), the caller's library and every photo the
+     caller set in any of the drafts. Only then does composition give a
+     text-only draft a photo slot (rule 7). Batch 03's Patagonia and PERC
+     kits have no scanned photos, so PERC C and Patagonia C stayed text
+     only although their sibling drafts carried the caller's photos.
+  3. Compose, then fill each draft from that pool, with the caller's photos
+     from sibling drafts offered after the kit's.
+  4. Crop a banner-shaped lead photo to a hero proportion, now that the
+     caller's lead photo has a known size too.
+*/
+export interface McpDraftPlan {
+  plan: ComposedDraft;
+  ops: Operation[];
+}
+
+export async function composeMcpDrafts({
+  seedDoc,
+  drafts,
+  brandKit,
+  libraryImages,
+  measure,
+}: {
+  seedDoc: EmailDocument;
+  drafts: NonNullable<CreateDraftInput["drafts"]>;
+  brandKit: BrandKit | null;
+  libraryImages: readonly DescribedLibraryImage[];
+  measure?: MeasureImageHeader;
+}): Promise<McpDraftPlan[]> {
+  const command = resolveCreateDraftCommand({ drafts });
+  const callerPhotos = collectCallerPhotoUrls(drafts);
+  const imageFacts = await measureBrandPhotos({
+    brandKit,
+    callerPhotoUrls: callerPhotos,
+    ...(measure === undefined ? {} : { measure }),
+  });
+  const availablePhotos = buildMcpImagePool({
+    ops: [],
+    brandKit,
+    libraryImages,
+    imageFacts,
+    siblingPhotos: callerPhotos,
+  }).photos;
+  const themeGlobals =
+    brandKit === null ? undefined : (readDefaultBrandThemeGlobals({ brandKit, sourceGlobals: null }) ?? undefined);
+  const brandTreatment = brandKit === null ? null : deriveBrandCompositionTreatment(brandKit);
+  const composed = buildComposedDrafts({
+    sourceDoc: seedDoc,
+    command,
+    shouldCarryOverSourceCopy: false,
+    hasBrandPhotos: availablePhotos.length > 0,
+    photoCount: availablePhotos.length,
+    ...(themeGlobals === undefined ? {} : { themeGlobals }),
+    ...(brandTreatment === null ? {} : { brandTreatment }),
+  });
+  const imageAspects = buildImageAspects({ brandKit, imageFacts });
+  return composed.map((plan) => ({
+    plan,
+    ops: keepLeadImageProportion({
+      ops: fillBrandImagesInOps({
+        ops: plan.ops,
+        brandKit,
+        libraryImages,
+        imageFacts,
+        siblingPhotos: callerPhotos,
+        ...(themeGlobals?.contentBackgroundColor === undefined
+          ? {}
+          : { contentBackgroundColor: themeGlobals.contentBackgroundColor }),
+      }),
+      imageAspects,
+    }),
+  }));
+}

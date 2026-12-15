@@ -7,7 +7,10 @@ import {
   type AgentImagePool,
 } from "@/components/studio/chat/agent-image-fill";
 import { isSampleImageSrc, type LibraryImageSource } from "@/components/studio/add-blocks/preview-image-fill";
-import { buildImageDescriptions, isRendererAssetImage } from "@/lib/image-slot-match";
+import { buildImageDescriptions, isRendererAssetImage, readImageSlotCopy } from "@/lib/image-slot-match";
+import { isFaviconClassUrl } from "@/lib/brand-logo-selection";
+import type { ImageHeaderSize } from "@/lib/image-header-size";
+import type { ImageFingerprint } from "@/lib/image-fingerprint";
 import { resolveBrandLogoUrl, settleLogoSlots } from "./brand-logo";
 
 /*
@@ -67,6 +70,72 @@ export interface BrandImageSources {
   libraryImages?: readonly DescribedLibraryImage[];
 }
 
+/*
+  WHAT IS NOT A PHOTO. A kit's scraped images include whatever the page
+  showed: the logo again (sometimes as a storage copy of it), a social
+  network's badge, a cart icon. Batch 03 put Sea Wolf's 250 by 164 wolf
+  silhouette into two photo tiles and a tiny Spotify badge into a Starbucks
+  row. None of these ever enters the photo pool:
+  - the kit's logo, its variants and favicon, by address;
+  - drawings: SVG files and inline data images;
+  - an image whose description or file name calls it a logo, icon, badge
+    or the like, or is only a social network's name;
+  - an image smaller than MIN_PHOTO_WIDTH by MIN_PHOTO_HEIGHT, from the
+    kit's stored size or, when the kit has none, the size measured from the
+    file's header (brand-photo-facts.ts).
+*/
+const MIN_PHOTO_WIDTH = 300;
+const MIN_PHOTO_HEIGHT = 150;
+const NOT_A_PHOTO_WORD_PATTERN =
+  /(^|[^a-z0-9])(logo|logos|logomark|wordmark|brandmark|lockup|monogram|icon|icons|favicon|sprite|badge|emblem|avatar|placeholder)(?![a-z])/i;
+const SOCIAL_NAME_PATTERN =
+  /^(spotify|instagram|facebook|tiktok|youtube|twitter|x|pinterest|linkedin|threads|snapchat|whatsapp|vimeo|tumblr|yelp|apple music|apple podcasts|soundcloud|discord|reddit|twitch|bluesky|mastodon|email|e-mail|mail)( (icon|logo|link|badge))?$/i;
+
+function readFileName(url: string): string {
+  try {
+    return decodeURIComponent(new URL(url).pathname.split("/").pop() ?? "");
+  } catch {
+    return url.split(/[?#]/)[0]?.split("/").pop() ?? "";
+  }
+}
+
+export function isPhotoForPool({
+  url,
+  alt,
+  width,
+  height,
+  facts,
+  logoUrls = [],
+}: {
+  url: string;
+  alt?: string;
+  width?: number;
+  height?: number;
+  facts?: ImageHeaderSize;
+  logoUrls?: readonly string[];
+}): boolean {
+  if (logoUrls.includes(url) || url.startsWith("data:") || isFaviconClassUrl(url)) {
+    return false;
+  }
+  const fileName = readFileName(url);
+  if (/\.svg$/i.test(fileName) || facts?.format === "svg") {
+    return false;
+  }
+  const description = (alt ?? "").trim();
+  if (NOT_A_PHOTO_WORD_PATTERN.test(fileName) || NOT_A_PHOTO_WORD_PATTERN.test(description)) {
+    return false;
+  }
+  if (SOCIAL_NAME_PATTERN.test(description) || SOCIAL_NAME_PATTERN.test(fileName.replace(/\.[a-z0-9]{2,5}$/i, ""))) {
+    return false;
+  }
+  const knownWidth = width ?? facts?.width;
+  const knownHeight = height ?? facts?.height;
+  if (knownWidth !== undefined && knownHeight !== undefined && (knownWidth < MIN_PHOTO_WIDTH || knownHeight < MIN_PHOTO_HEIGHT)) {
+    return false;
+  }
+  return true;
+}
+
 function collectCallerPhotos(ops: readonly Operation[]): string[] {
   const photos: string[] = [];
   for (const op of ops) {
@@ -91,27 +160,70 @@ export function buildMcpImagePool({
   ops,
   brandKit,
   libraryImages = [],
+  imageFacts,
+  siblingPhotos = [],
 }: {
   ops: readonly Operation[];
   brandKit: BrandKit | null;
   libraryImages?: readonly DescribedLibraryImage[];
+  /*
+    Sizes measured from the files' headers, for images the kit stored
+    without one (see brand-photo-facts.ts).
+  */
+  imageFacts?: ReadonlyMap<string, ImageHeaderSize & { fingerprint?: ImageFingerprint }>;
+  /*
+    Photos the caller set in the other drafts of the same call. A draft the
+    caller gave no photo can show one of them rather than none.
+  */
+  siblingPhotos?: readonly string[];
 }): AgentImagePool {
-  const sourceImages = brandKit?.sourceImages ?? [];
   const logoUrl = resolveBrandLogoUrl(brandKit);
+  const logoUrls = [
+    ...(logoUrl === null ? [] : [logoUrl]),
+    ...(brandKit?.logoUrl === undefined ? [] : [brandKit.logoUrl]),
+    ...(brandKit?.logoVariants ?? []).map((variant) => variant.url),
+    ...(brandKit?.faviconUrl === undefined ? [] : [brandKit.faviconUrl]),
+  ];
+  const sourceImages = (brandKit?.sourceImages ?? []).filter((image) =>
+    isPhotoForPool({ ...image, facts: imageFacts?.get(image.url), logoUrls }),
+  );
+  const photoLibraryImages = libraryImages.filter(
+    (image) =>
+      image.kind === "logo" ||
+      isPhotoForPool({ url: image.url, alt: image.alt ?? image.name, facts: imageFacts?.get(image.url), logoUrls }),
+  );
   const aspects = new Map<string, number>();
   for (const image of sourceImages) {
-    if (image.width !== undefined && image.height !== undefined && image.width > 0 && image.height > 0) {
-      aspects.set(image.url, image.width / image.height);
+    const width = image.width ?? imageFacts?.get(image.url)?.width;
+    const height = image.height ?? imageFacts?.get(image.url)?.height;
+    if (width !== undefined && height !== undefined && width > 0 && height > 0) {
+      aspects.set(image.url, width / height);
+    }
+  }
+  for (const src of siblingPhotos) {
+    const facts = imageFacts?.get(src);
+    if (facts?.width !== undefined && facts.height !== undefined && facts.width > 0 && facts.height > 0) {
+      aspects.set(src, facts.width / facts.height);
     }
   }
   const pool = buildAgentImagePool({
     draftDoc: createEmptyDocument(),
     sources: {
-      libraryImages,
-      brandImageUrls: sourceImages.map((image) => image.url),
+      libraryImages: photoLibraryImages,
+      brandImageUrls: [
+        ...sourceImages.map((image) => image.url),
+        ...siblingPhotos.filter((src) => isPhotoForPool({ url: src, facts: imageFacts?.get(src), logoUrls })),
+      ],
       brandLogoUrl: logoUrl,
       imageAspects: aspects,
-      imageDescriptions: buildImageDescriptions({ sourceImages, libraryImages }),
+      imageDescriptions: buildImageDescriptions({ sourceImages, libraryImages: photoLibraryImages }),
+      ...(imageFacts === undefined
+        ? {}
+        : {
+            imageFingerprints: new Map(
+              [...imageFacts].flatMap(([url, facts]) => (facts.fingerprint === undefined ? [] : [[url, facts.fingerprint] as const])),
+            ),
+          }),
       ...(brandKit === null ? {} : { brandName: brandKit.name }),
     },
   });
@@ -262,10 +374,169 @@ function dropEmptiedSections({ before, after }: { before: readonly Operation[]; 
   });
 }
 
+/*
+  A SECTION OF TILES IS RE-CUT TO THE PHOTOS IT HAS. Three product or
+  feature tiles where one photo was left out (no photo in the pool matched
+  its caption, and no neutral one was left) read as broken: batch 03 showed
+  one shoe over three captions and a gap beside two photos. Removing the
+  photos that were found instead cost the email its images. So the section
+  is re-cut around what it has, and every photo stays with its own caption:
+  - tiles side by side in one row: the tiles with photos form the photo
+    row, and the rest follow as a row of text tiles; a single photo sits
+    beside the other tiles' copy as a short text list;
+  - tiles stacked as photo-and-copy rows: the rows with photos come first
+    and the rest follow as text rows.
+  The fill already offers a tile every neutral brand photo before leaving it
+  empty. Tiles are the photo slots of a section that each carry their own
+  title (a trio, image rows, a product grid), the reading the caption
+  matcher uses.
+*/
+const ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+
+function allocateBlockId({ prefix, seed, takenIds }: { prefix: string; seed: string; takenIds: Set<string> }): string {
+  let suffix = seed.slice(-4).padStart(4, "0");
+  for (let attempt = 0; takenIds.has(`${prefix}_${suffix}`); attempt += 1) {
+    suffix = suffix.slice(1) + ID_ALPHABET[(attempt * 7 + suffix.charCodeAt(0)) % ID_ALPHABET.length];
+  }
+  takenIds.add(`${prefix}_${suffix}`);
+  return `${prefix}_${suffix}`;
+}
+
+function splitWidths(count: number): number[] {
+  const base = Math.floor(100 / count);
+  return Array.from({ length: count }, (_, index) => (index === count - 1 ? 100 - base * (count - 1) : base));
+}
+
+function recutSection({
+  op,
+  takenIds,
+}: {
+  op: Extract<Operation, { name: "addSection" }>;
+  takenIds: Set<string>;
+}): Operation {
+  const children = op.children ?? [];
+  const tiles = children.filter(
+    (block): block is ImageBlock =>
+      block.type === "image" &&
+      !isLogoSlot(block) &&
+      !isRendererAssetImage(block) &&
+      readImageSlotCopy({ image: block, section: op.section, children }).title.length > 0,
+  );
+  const emptyTiles = tiles.filter((tile) => isSampleImageSrc(tile.properties.src));
+  if (tiles.length < 2 || emptyTiles.length === 0 || emptyTiles.length === tiles.length) {
+    return op;
+  }
+  const byId = new Map<string, Block>(children.map((block) => [block.id, block]));
+  const columnOf = (tile: ImageBlock): Block | undefined => (tile.parentId === null ? undefined : byId.get(tile.parentId));
+  const rowOf = (tile: ImageBlock): Block | undefined => {
+    const column = columnOf(tile);
+    return column?.parentId === null || column === undefined ? undefined : byId.get(column.parentId);
+  };
+  const rows = tiles.map(rowOf);
+  if (rows.some((row) => row?.type !== "row")) {
+    return op;
+  }
+  const isOneRow = rows.every((row) => row!.id === rows[0]!.id);
+  const replaced = new Map<string, Block>();
+  const added: Block[] = [];
+  const removed = new Set<string>();
+  let sectionChildrenIds = [...op.section.childrenIds] as string[];
+
+  if (isOneRow) {
+    const row = rows[0]! as Extract<Block, { type: "row" }>;
+    const tileColumns = tiles.map((tile) => columnOf(tile)!);
+    if (tileColumns.some((column) => column.type !== "column") || new Set(tileColumns.map((column) => column.id)).size !== tiles.length) {
+      return op;
+    }
+    const isFilled = (column: Block): boolean => !emptyTiles.some((tile) => tile.parentId === column.id);
+    const filledColumns = row.childrenIds.map((id) => byId.get(id)!).filter((column) => column !== undefined && isFilled(column));
+    const emptyColumns = row.childrenIds.map((id) => byId.get(id)!).filter((column) => column !== undefined && !isFilled(column));
+    const withWidth = ({ column, widthPercent, verticalAlign }: { column: Block; widthPercent: number; verticalAlign?: "top" | "middle" }): Block =>
+      ({
+        ...column,
+        properties: { ...column.properties, widthPercent, ...(verticalAlign === undefined ? {} : { verticalAlign }) },
+      }) as Block;
+    if (filledColumns.length >= 2) {
+      const photoWidths = splitWidths(filledColumns.length);
+      filledColumns.forEach((column, index) => replaced.set(column.id, withWidth({ column, widthPercent: photoWidths[index]! })));
+      const textRowId = allocateBlockId({ prefix: "row", seed: row.id, takenIds });
+      const spacerId = allocateBlockId({ prefix: "spc", seed: row.id, takenIds });
+      const textWidths = splitWidths(emptyColumns.length);
+      emptyColumns.forEach((column, index) =>
+        replaced.set(column.id, { ...withWidth({ column, widthPercent: textWidths[index]! }), parentId: textRowId } as Block),
+      );
+      replaced.set(row.id, { ...row, childrenIds: filledColumns.map((column) => column.id) } as Block);
+      added.push(
+        { id: spacerId, type: "spacer", parentId: row.parentId, childrenIds: [], properties: { height: 16 } } as unknown as Block,
+        { id: textRowId, type: "row", parentId: row.parentId, childrenIds: emptyColumns.map((column) => column.id), properties: { ...row.properties } } as unknown as Block,
+      );
+      sectionChildrenIds = sectionChildrenIds.flatMap((id) => (id === row.id ? [id, spacerId, textRowId] : [id]));
+    } else {
+      const photoColumn = filledColumns[0]!;
+      const listColumnId = allocateBlockId({ prefix: "col", seed: photoColumn.id, takenIds });
+      const listIds: string[] = [];
+      for (const column of emptyColumns) {
+        removed.add(column.id);
+        for (const id of "childrenIds" in column ? column.childrenIds : []) {
+          const child = byId.get(id);
+          if (child === undefined) continue;
+          if (child.type === "image") {
+            removed.add(child.id);
+            continue;
+          }
+          listIds.push(child.id);
+          replaced.set(child.id, { ...child, parentId: listColumnId } as Block);
+        }
+      }
+      replaced.set(photoColumn.id, withWidth({ column: photoColumn, widthPercent: 45, verticalAlign: "middle" }));
+      added.push({
+        id: listColumnId,
+        type: "column",
+        parentId: row.id,
+        childrenIds: listIds,
+        properties: { widthPercent: 55, verticalAlign: "middle" },
+      } as unknown as Block);
+      replaced.set(row.id, { ...row, childrenIds: [photoColumn.id, listColumnId] } as Block);
+    }
+  } else {
+    if (rows.some((row) => row!.parentId !== op.section.id)) {
+      return op;
+    }
+    const tileRowIds = tiles.map((_, index) => rows[index]!.id);
+    const filledRowIds = tileRowIds.filter((id, index) => !isSampleImageSrc(tiles[index]!.properties.src));
+    const emptyRowIds = tileRowIds.filter((id, index) => isSampleImageSrc(tiles[index]!.properties.src));
+    const ordered = [...filledRowIds, ...emptyRowIds];
+    let next = 0;
+    sectionChildrenIds = sectionChildrenIds.map((id) => (tileRowIds.includes(id) ? ordered[next++]! : id));
+  }
+
+  const nextChildren = [
+    ...children.filter((block) => !removed.has(block.id)).map((block) => replaced.get(block.id) ?? block),
+    ...added,
+  ];
+  return {
+    ...op,
+    section: { ...op.section, childrenIds: sectionChildrenIds } as typeof op.section,
+    children: nextChildren,
+  } as Operation;
+}
+
+function recutPartialTileSections(ops: readonly Operation[]): Operation[] {
+  const takenIds = new Set<string>();
+  for (const op of ops) {
+    if (op.name !== "addSection") continue;
+    takenIds.add(op.section.id);
+    for (const block of op.children ?? []) takenIds.add(block.id);
+  }
+  return ops.map((op) => (op.name === "addSection" && op.children !== undefined ? recutSection({ op, takenIds }) : op));
+}
+
 export function fillBrandImagesInOps({
   ops,
   brandKit,
   libraryImages = [],
+  imageFacts,
+  siblingPhotos,
   contentBackgroundColor,
 }: {
   ops: Operation[];
@@ -274,9 +545,17 @@ export function fillBrandImagesInOps({
     really sits on.
   */
   contentBackgroundColor?: string;
+  imageFacts?: ReadonlyMap<string, ImageHeaderSize & { fingerprint?: ImageFingerprint }>;
+  siblingPhotos?: readonly string[];
 } & BrandImageSources): Operation[] {
-  const pool = buildMcpImagePool({ ops, brandKit, libraryImages });
-  const filled = fillOperationImages({ ops, pool }).ops;
+  const pool = buildMcpImagePool({
+    ops,
+    brandKit,
+    libraryImages,
+    ...(imageFacts === undefined ? {} : { imageFacts }),
+    ...(siblingPhotos === undefined ? {} : { siblingPhotos }),
+  });
+  const filled = recutPartialTileSections(fillOperationImages({ ops, pool }).ops);
   const withLogos = settleLogoSlots({
     ops: filled,
     brandKit,

@@ -17,9 +17,9 @@ vi.mock("../search-web", () => ({ searchPublicWeb: vi.fn().mockResolvedValue({ s
 
 import { attachImagesToSections, ingestPage } from "../ingest-page";
 import { extractPage } from "../extract-page";
-import { isLogoCandidate, logoKeyOf } from "../logo-guard";
-import type { ClassifyFn } from "../classify-page";
-import type { ImageCandidate } from "../page-scrape";
+import { applyLogoGuard, isLogoCandidate, logoKeyOf } from "../logo-guard";
+import type { ClassifyFn, PageClassification } from "../classify-page";
+import type { ImageCandidate, PageScrape } from "../page-scrape";
 
 const PAGE_URL = "https://fernway.example/products/wool-runner-mizzle";
 const HTML = readFileSync(join(__dirname, "fixtures", "shoe-brand-page.html"), "utf8");
@@ -183,5 +183,69 @@ describe("attachImagesToSections", () => {
       ],
     });
     expect(sections[0].params.imageSrc).toBe("https://store.test/photo.jpg");
+  });
+});
+
+describe("the fallback lead is a photo, not a map or a screenshot (batch 03)", () => {
+  const SQUARESPACE = "https://images.squarespace-cdn.com/content/v1/5228";
+  const candidates: ImageCandidate[] = [
+    { id: "img_1", sourceUrl: `${SQUARESPACE}/favicon.ico`, documentOrder: 1, origin: "link-icon", hints: ["icon-ish"] },
+    {
+      id: "img_2",
+      sourceUrl: "http://static1.squarespace.com/static/5228/t/648a/Screen+Shot+2018-09-18+at+2.08.38+AM.png?format=1500w",
+      documentOrder: 2,
+      origin: "og-image",
+      hints: [],
+    },
+    { id: "img_5", sourceUrl: `${SQUARESPACE}/EmptyWolfLogo_sm.png`, alt: "Sea Wolf", documentOrder: 5, origin: "inline", hints: ["in-header"] },
+    { id: "img_7", sourceUrl: `${SQUARESPACE}/IMG_1019.JPG`, alt: "IMG_1019.JPG", documentOrder: 7, origin: "inline", hints: [] },
+    { id: "img_8", sourceUrl: `${SQUARESPACE}/_87A1476.jpg`, alt: "_87A1476.jpg", documentOrder: 8, origin: "inline", hints: [] },
+    { id: "img_9", sourceUrl: `${SQUARESPACE}/store-map.png`, alt: "Map of our stores", documentOrder: 9, origin: "inline", hints: [] },
+  ];
+  const scrape = { siteName: "Sea Wolf", imageCandidates: candidates } as unknown as PageScrape;
+  const reading = (images: PageClassification["images"]) =>
+    ({ pageType: "other", confidence: "high", sourceSummary: "", isPlanUsable: true, images, sections: [] }) as unknown as PageClassification;
+
+  it("promotes a supporting photo over the page's screenshot of a map", () => {
+    const result = applyLogoGuard({
+      classification: reading([
+        { candidateId: "img_5", role: "lead" },
+        { candidateId: "img_2", role: "supporting" },
+        { candidateId: "img_7", role: "supporting" },
+        { candidateId: "img_8", role: "supporting" },
+      ]),
+      scrape,
+    });
+    expect(result.images.find((image) => image.role === "lead")?.candidateId).toBe("img_7");
+  });
+
+  it("passes over a map when it picks the lead from the whole page", () => {
+    const result = applyLogoGuard({
+      classification: reading([{ candidateId: "img_5", role: "lead" }]),
+      scrape: { ...scrape, imageCandidates: candidates.filter((candidate) => candidate.id !== "img_7" && candidate.id !== "img_8").concat([{ ...candidates[4]!, documentOrder: 10 }]) } as PageScrape,
+    });
+    expect(result.images.find((image) => image.role === "lead")?.candidateId).toBe("img_8");
+  });
+
+  it("takes a photo from the page over a supporting screenshot", () => {
+    const result = applyLogoGuard({
+      classification: reading([
+        { candidateId: "img_5", role: "lead" },
+        { candidateId: "img_2", role: "supporting" },
+      ]),
+      scrape,
+    });
+    expect(result.images.find((image) => image.role === "lead")?.candidateId).toBe("img_7");
+  });
+
+  it("still takes a map when nothing else is left", () => {
+    const result = applyLogoGuard({
+      classification: reading([
+        { candidateId: "img_5", role: "lead" },
+        { candidateId: "img_2", role: "supporting" },
+      ]),
+      scrape: { ...scrape, imageCandidates: candidates.filter((candidate) => !["img_7", "img_8"].includes(candidate.id)) } as PageScrape,
+    });
+    expect(result.images.find((image) => image.role === "lead")?.candidateId).toBe("img_2");
   });
 });

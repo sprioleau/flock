@@ -12,6 +12,19 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## Unreleased
+
+Batch 03 fixes. No tool inputs or outputs change.
+
+- `create_email_drafts` no longer rejects a working logo whose server answers a HEAD request compressed (the compressed length is not the file size), so SVG logos on such hosts render again.
+- A header with no usable logo shows the brand name the caller gave the header (not the kit's full site title) at a size that keeps it on one line.
+- The photo pool leaves out the kit's logo and its variants, SVGs, icons, badges, social network images and anything smaller than 300 by 150. Each kit and caller photo is read once per call (cached) for its size and visual fingerprint.
+- A section of tiles that only some photos fit is re-cut to the photos it has: the tiles with photos form a photo row and the rest follow as text tiles, or a lone photo sits beside the other tiles' copy. A tile with no matching photo takes a neutral brand photo first (photos described only by a camera file name such as `IMG_1019.JPG` now count as neutral). Text tiles become photo tiles when the unused photos cover every tile.
+- The same picture stored twice (read_web_page's copy and the brand scan's) is recognised by its visual fingerprint and never shown twice in a draft.
+- A photo whose product name only shares a word with a caption (espresso glasses under "Espresso Series 1") is no longer taken for that product.
+- Drafts with no photo slot get one whenever any photo is available, including the caller's photos from sibling drafts, and a caller's banner-shaped lead photo is cropped to 16:9 once its size is measured.
+- `read_web_page` no longer falls back to a map, diagram, illustration or screenshot as the lead image when the page has a photo.
+
 ## 1.20.1 (2026-12-15)
 
 Batch 02 fixes. No tool inputs change; `read_web_page` gains an optional `logos` output.
