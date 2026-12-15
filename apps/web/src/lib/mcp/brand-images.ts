@@ -266,12 +266,23 @@ export function fillBrandImagesInOps({
   ops,
   brandKit,
   libraryImages = [],
+  contentBackgroundColor,
 }: {
   ops: Operation[];
+  /*
+    The theme's content background, so a logo is judged against the band it
+    really sits on.
+  */
+  contentBackgroundColor?: string;
 } & BrandImageSources): Operation[] {
   const pool = buildMcpImagePool({ ops, brandKit, libraryImages });
   const filled = fillOperationImages({ ops, pool }).ops;
-  const withLogos = settleLogoSlots({ ops: filled, brandKit, logoUrl: pool.logo });
+  const withLogos = settleLogoSlots({
+    ops: filled,
+    brandKit,
+    logoUrl: pool.logo,
+    ...(contentBackgroundColor === undefined ? {} : { contentBackgroundColor }),
+  });
   const cleaned = withLogos.map((op): Operation | null =>
     op.name === "addSection" ? removeSampleImages(op) : op,
   );

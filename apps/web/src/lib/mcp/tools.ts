@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import {
   buildComposedDrafts,
+  keepLeadImageProportion,
   checkDocumentIntegrity,
   emailDocumentSchema,
   getSectionTemplate,
@@ -29,6 +30,7 @@ import { readDefaultBrandThemeGlobals } from "@/components/studio/drafts/theme-c
 import type { McpCaller } from "./caller";
 import { McpToolError } from "./errors";
 import { fillBrandImagesInOps } from "./brand-images";
+import { prepareBrandKitLogo } from "./brand-logo-check";
 import { silentProgress, type ToolProgress } from "./progress";
 import { captureEmailScreenshot, type EmailScreenshot, type EmailScreenshotWidth } from "./email-screenshot";
 
@@ -497,7 +499,7 @@ export async function createDrafts({
   }
   const resolvedKit = await caller.convex.query(api.brandKits.getBrandKitForCanvas, { canvasId });
   if (resolvedKit !== null) {
-    brandKit = resolvedKit.kit as unknown as BrandKit;
+    brandKit = await prepareBrandKitLogo({ brandKit: resolvedKit.kit as unknown as BrandKit });
     if (brandKit.notes !== undefined && brandKit.notes.length > 0) {
       notes.push(
         `Brand notes for ${brandKit.name} apply to these drafts. If a draft breaks one, fix it with edit_email:\n${brandKit.notes}`,
@@ -510,10 +512,23 @@ export async function createDrafts({
   const themeGlobals =
     brandKit === null ? undefined : (readDefaultBrandThemeGlobals({ brandKit, sourceGlobals: null }) ?? undefined);
   const brandTreatment = brandKit === null ? null : deriveBrandCompositionTreatment(brandKit);
+  /*
+    Source proportions of the brand's photos, so a banner-shaped lead photo
+    is cropped to a hero proportion instead of a letterbox strip.
+  */
+  const brandPhotos = brandKit?.sourceImages ?? [];
+  const imageAspects = new Map(
+    brandPhotos.flatMap((image) =>
+      image.width !== undefined && image.height !== undefined && image.width > 0 && image.height > 0
+        ? [[image.url, image.width / image.height] as const]
+        : [],
+    ),
+  );
   const composed = buildComposedDrafts({
     sourceDoc: seedDoc,
     command,
     shouldCarryOverSourceCopy: false,
+    hasBrandPhotos: brandPhotos.length > 0,
     ...(themeGlobals === undefined ? {} : { themeGlobals }),
     ...(brandTreatment === null ? {} : { brandTreatment }),
   });
@@ -563,7 +578,17 @@ export async function createDrafts({
     }
     const applied = await backend.applyOperations({
       documentId,
-      ops: fillBrandImagesInOps({ ops: plan.ops, brandKit, libraryImages }),
+      ops: keepLeadImageProportion({
+        ops: fillBrandImagesInOps({
+          ops: plan.ops,
+          brandKit,
+          libraryImages,
+          ...(themeGlobals?.contentBackgroundColor === undefined
+            ? {}
+            : { contentBackgroundColor: themeGlobals.contentBackgroundColor }),
+        }),
+        imageAspects,
+      }),
       context: {
         authorId: caller.userId,
         undoOwnerId: caller.sessionId,

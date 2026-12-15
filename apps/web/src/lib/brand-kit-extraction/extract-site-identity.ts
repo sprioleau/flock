@@ -588,7 +588,7 @@ function hasDarkContext(openingTag: string): boolean {
   `currentColor` fills defer to the context (a dark band or a light text
   color on the svg/anchor); no explicit fills at all reveals nothing.
 */
-function readSvgBackground({ svgMarkup, contextTags }: { svgMarkup: string; contextTags: string[] }): LogoBackground | null {
+export function readSvgBackground({ svgMarkup, contextTags }: { svgMarkup: string; contextTags: string[] }): LogoBackground | null {
   const fills = [...svgMarkup.matchAll(/\bfill\s*(?:=\s*["']|:\s*)([^"';>]+)/gi)].map((match) =>
     match[1].trim().toLowerCase(),
   );

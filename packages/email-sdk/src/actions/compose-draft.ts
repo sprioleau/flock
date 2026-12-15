@@ -4,6 +4,7 @@ import {
   insertAutoDividers,
   resolveAutoDividerStyle,
 } from "../dividers/auto-dividers";
+import { dropStackedHairlinesFromOps } from "../dividers/hairlines";
 import { PAGE_THEME_REFERENCE, themeReferenceSchema } from "./theme-target";
 import type { Operation } from "../operations/ops";
 import { getSectionTemplate, SECTION_TEMPLATES } from "../sections/catalog";
@@ -920,6 +921,12 @@ export interface BuildComposedDraftsInput {
   */
   imageColors?: readonly string[];
   /*
+    Whether the host has brand photos to fill image slots with after
+    composing. True turns on composition rule 7: no draft is text alone.
+    Absent or false: a plan with no image slot stays that way.
+  */
+  hasBrandPhotos?: boolean;
+  /*
     Randomness source for the new blocks' ids — injectable for tests.
   */
   random?: RandomFn;
@@ -1212,6 +1219,7 @@ export function buildComposedDrafts({
   themeGlobals,
   brandTreatment,
   imageColors,
+  hasBrandPhotos = false,
   random = Math.random,
 }: BuildComposedDraftsInput): ComposedDraft[] {
   if (command.drafts === undefined || command.drafts.length === 0) {
@@ -1251,7 +1259,7 @@ export function buildComposedDrafts({
     The composition rules re-cut sections in place and never move one, so
     `isRequestedByDraft` still lines up by position afterwards.
   */
-  const diversified = applyCompositionRules(diversifyDraftSections(completedSections));
+  const diversified = applyCompositionRules(diversifyDraftSections(completedSections), { hasBrandPhotos });
 
   return command.drafts.map((plan, draftIndex) => {
     const plannedSections = diversified[draftIndex]!;
@@ -1430,7 +1438,7 @@ export function buildComposedDrafts({
     });
     return {
       ...(plan.name === undefined ? {} : { name: plan.name }),
-      ops: withDividers.ops,
+      ops: dropStackedHairlinesFromOps(withDividers.ops),
       composition,
     };
   });

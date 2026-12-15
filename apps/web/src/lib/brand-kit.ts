@@ -1,7 +1,8 @@
 import { DEFAULT_GLOBAL_STYLES, type GlobalStyles } from "@flock/email-sdk";
 import { MAX_IMAGE_STYLE_DOC_LENGTH } from "./brand-kit-extraction/assemble-image-style-doc";
-import { getRelativeLuminance, parseHexColor } from "./brand-kit-extraction/color-utils";
+import { getWcagContrastRatio, parseHexColor } from "./brand-kit-extraction/color-utils";
 import { validateBrandAssetUrl } from "./brand-asset-url";
+import { getLogoFormatRank, isFaviconClassUrl, type LogoCandidate } from "./brand-logo-selection";
 import type { BrandSocialLink } from "./social-links";
 
 /**
@@ -621,14 +622,7 @@ export function getContrastRatio({
   foreground: string;
   background: string;
 }): number | null {
-  const fg = getRelativeLuminance(foreground);
-  const bg = getRelativeLuminance(background);
-  if (fg === null || bg === null) {
-    return null;
-  }
-  const lighter = Math.max(fg, bg);
-  const darker = Math.min(fg, bg);
-  return (lighter + 0.05) / (darker + 0.05);
+  return getWcagContrastRatio({ foreground, background });
 }
 
 /*
@@ -1166,10 +1160,14 @@ export function getBrandAssetUrlForDocuments({
   brandKit: Pick<
     BrandKit,
     "logoUrl" | "logoConfirmedAtMs" | "socialImageUrl" | "socialImageConfirmedAtMs"
-  >;
+  > &
+    Partial<Pick<BrandKit, "logoVariants">>;
   kind: BrandKitAssetKind;
 }): string | null {
-  const url = kind === "logo" ? brandKit.logoUrl : brandKit.socialImageUrl;
+  if (kind === "logo") {
+    return listBrandLogoCandidatesForDocuments({ brandKit })[0]?.url ?? null;
+  }
+  const url = brandKit.socialImageUrl;
   if (url === undefined) {
     return null;
   }
@@ -1177,6 +1175,80 @@ export function getBrandAssetUrlForDocuments({
     return url;
   }
   return isPublicHttpsImageAddress(url) ? url : null;
+}
+
+/*
+  Every logo a document may use, best first, from what the scan stored.
+
+  The kit's own logo leads (the durable storage copy once rehosted). When it
+  is not usable (a favicon-class .ico file, or not a public https address) the
+  next candidate leads instead, so a kit whose scraped logo is an empty
+  favicon still gets its real logo from the variants. After the leader:
+  full-logo variants (SVG before PNG before other raster), then marks. Site
+  icons and .ico files are never candidates: they are tiny and blur at logo
+  size. `background` rides along so a caller can pick the variant that reads
+  on the band it sits on.
+
+  Variants are the site's own public https addresses, not storage copies:
+  they enter a document the way the kit's logo did before it was rehosted.
+*/
+export function listBrandLogoCandidatesForDocuments({
+  brandKit,
+}: {
+  brandKit: Pick<BrandKit, "logoUrl" | "logoConfirmedAtMs"> & Partial<Pick<BrandKit, "logoVariants">>;
+}): LogoCandidate[] {
+  const variants = brandKit.logoVariants ?? [];
+  const toCandidate = ({
+    url,
+    background,
+    isMark,
+  }: {
+    url: string;
+    background: "light" | "dark" | undefined;
+    isMark: boolean;
+  }): LogoCandidate => ({
+    url,
+    ...(background === undefined ? {} : { background }),
+    ...(isMark ? { isMark } : {}),
+  });
+  const candidates: LogoCandidate[] = [];
+  const primaryUrl = brandKit.logoUrl;
+  if (primaryUrl !== undefined) {
+    const isSaved = brandKit.logoConfirmedAtMs !== undefined;
+    if (isSaved || (!isFaviconClassUrl(primaryUrl) && isPublicHttpsImageAddress(primaryUrl))) {
+      /*
+        Once rehosted the kit's logo is a storage copy, so the scan's note
+        about it sits on the primary variant under the original address.
+      */
+      const evidence =
+        variants.find((variant) => variant.url === primaryUrl) ??
+        variants.find((variant) => variant.kind === "primary");
+      candidates.push(toCandidate({ url: primaryUrl, background: evidence?.background, isMark: false }));
+    }
+  }
+  const others = variants
+    .filter(
+      (variant) =>
+        variant.url !== primaryUrl &&
+        variant.kind !== "primary" &&
+        variant.source !== "icon" &&
+        !isFaviconClassUrl(variant.url) &&
+        isPublicHttpsImageAddress(variant.url),
+    )
+    .map((variant) => toCandidate({ url: variant.url, background: variant.background, isMark: variant.kind === "mark" }));
+  const ranked = [...others].sort(
+    (first, second) =>
+      Number(first.isMark === true) - Number(second.isMark === true) ||
+      getLogoFormatRank(first.url) - getLogoFormatRank(second.url),
+  );
+  const seenUrls = new Set<string>();
+  return [...candidates, ...ranked].filter((candidate) => {
+    if (seenUrls.has(candidate.url)) {
+      return false;
+    }
+    seenUrls.add(candidate.url);
+    return true;
+  });
 }
 
 /*
