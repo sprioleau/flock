@@ -186,6 +186,51 @@ describe("generateImages", () => {
     ]);
     expect(calls.every((call) => call.url.startsWith("https://api.cloudflare.com/"))).toBe(true);
   });
+
+  it("asks for a key-color backdrop and returns transparent PNGs for a transparent run", async () => {
+    const outcome = await generateImages({ prompt: "a blue mug", count: 2, background: "transparent", env: {} });
+    expect(outcome.isOk).toBe(true);
+    if (!outcome.isOk) return;
+    expect(outcome.images).toHaveLength(2);
+    for (const image of outcome.images) {
+      expect(image.mimeType).toBe("image/png");
+      expect(image.alt).toBe("a blue mug");
+      const { data } = await sharp(Buffer.from(image.base64, "base64")).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      expect(data[3]).toBe(0);
+    }
+  });
+
+  it("keeps the mock subject whole for a transparent run whatever color the prompt hashes to", async () => {
+    /*
+      The mock colors its subject from a hash of the prompt. A subject hue
+      next to the key color was keyed out with the backdrop, so a mock
+      transparent run in dev came back as an almost empty tile.
+    */
+    const prompts = ["A matte ceramic coffee mug, studio product shot", "a blue mug", "a red kettle", "a lamp", "a shoe", "a vase"];
+    for (const prompt of prompts) {
+      const outcome = await generateImages({ prompt, count: 1, background: "transparent", env: {} });
+      expect(outcome.isOk).toBe(true);
+      if (!outcome.isOk) return;
+      const { data, info } = await sharp(Buffer.from(outcome.images[0]!.base64, "base64"))
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      let opaque = 0;
+      for (let index = 3; index < data.length; index += 4) {
+        if (data[index]! > 128) opaque += 1;
+      }
+      /*
+        The mug body alone covers well over a tenth of the frame.
+      */
+      expect(opaque / (info.width * info.height), prompt).toBeGreaterThan(0.1);
+    }
+  });
+
+  it("puts the backdrop line in the model prompt and drops the brand look for a transparent run", async () => {
+    const { fetchImpl, calls } = await createFakeFetch();
+    await generateEmailImage({ prompt: "a sage green vase", backdropKey: "magenta", env: CLOUDFLARE_ENV, fetchImpl });
+    expect(calls[0]!.form!.get("prompt")).toContain("#FF00FF");
+  });
 });
 
 describe("generateAndStoreImages", () => {

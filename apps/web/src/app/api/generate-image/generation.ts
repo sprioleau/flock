@@ -19,7 +19,14 @@ import {
   MOCK_IMAGE_MODEL_ID,
   type ImageAspectRatio,
 } from "./constants";
-import { createMockImagePng } from "./mock-image";
+import { createMockCutoutSource, createMockImagePng } from "./mock-image";
+import {
+  buildBackdropPromptLine,
+  isUsableCutout,
+  keyOutBackground,
+  pickBackdropKey,
+  type BackdropKey,
+} from "@/lib/images/background-removal";
 import { buildBrandedImagePrompt } from "@/lib/brand-image-prompt";
 import type { BrandGenerationContext } from "@/lib/brand-generation-context";
 
@@ -197,6 +204,12 @@ export interface GenerateEmailImageInput {
   */
   variation?: number;
   /*
+    Paint the subject on this solid key color, for a transparent cutout
+    (see lib/images/background-removal.ts). The brand look is left out:
+    its scene language fights an isolated subject.
+  */
+  backdropKey?: BackdropKey;
+  /*
     Env source, overridable in tests.
   */
   env?: Record<string, string | undefined>;
@@ -213,14 +226,16 @@ export async function generateEmailImage({
   referenceImages = [],
   isMockForced = false,
   variation = 0,
+  backdropKey,
   env = process.env,
   fetchImpl = fetch,
 }: GenerateEmailImageInput): Promise<GenerateEmailImageOutcome> {
-  const modelPrompt = buildImageModelPrompt({
+  const basePrompt = buildImageModelPrompt({
     prompt,
-    brandGenerationContext,
+    brandGenerationContext: backdropKey === undefined ? brandGenerationContext : null,
     referenceImageCount: isMockForced ? 0 : referenceImages.length,
   });
+  const modelPrompt = backdropKey === undefined ? basePrompt : `${basePrompt}\n\n${buildBackdropPromptLine(backdropKey)}`;
   const startMs = performance.now();
   const config = readCloudflareImageConfig(env);
   const isUsingMock = isMockForced || config === null;
@@ -250,6 +265,11 @@ export async function generateEmailImage({
     });
   }
 
+  if ((isUsingMock || config === null) && backdropKey !== undefined) {
+    const mockCutout = await createMockCutoutSource({ prompt: `${prompt} #${variation + 1}`, aspectRatio, backdropKey });
+    logRequest({ isOk: true, outputBytes: Math.round(mockCutout.base64.length * 0.75) });
+    return { isGenerated: true, base64: mockCutout.base64, mimeType: mockCutout.mimeType, alt, modelId };
+  }
   if (isUsingMock || config === null) {
     const mockImage = createMockImagePng({
       prompt: variation === 0 ? modelPrompt : `${modelPrompt} #${variation + 1}`,
@@ -440,6 +460,11 @@ export interface GenerateImagesInput {
   aspectRatio?: ImageAspectRatio;
   isMockForced?: boolean;
   brandGenerationContext?: BrandGenerationContext | null;
+  /*
+    "transparent" paints each subject on a key color and keys it out, so
+    every image comes back as a PNG with a transparent background.
+  */
+  background?: "transparent";
   env?: Record<string, string | undefined>;
   fetchImpl?: typeof fetch;
 }
@@ -455,9 +480,11 @@ export async function generateImages({
   aspectRatio,
   isMockForced = false,
   brandGenerationContext = null,
+  background,
   env = process.env,
   fetchImpl = fetch,
 }: GenerateImagesInput): Promise<GenerateImagesOutcome> {
+  const backdropKey = background === "transparent" ? pickBackdropKey(prompt) : undefined;
   const imageCount = Math.min(Math.max(1, Math.floor(count)), MAX_IMAGES_PER_GENERATION);
   const isMocked = isImageGenerationMocked({ isMockForced, env });
   let referenceImages: Blob[] = [];
@@ -480,11 +507,15 @@ export async function generateImages({
         env,
         fetchImpl,
         ...(aspectRatio === undefined ? {} : { aspectRatio }),
+        ...(backdropKey === undefined ? {} : { backdropKey }),
       });
       if (!generation.isGenerated) {
         return generation.message;
       }
-      return { base64: generation.base64, mimeType: generation.mimeType, alt: generation.alt };
+      if (backdropKey === undefined) {
+        return { base64: generation.base64, mimeType: generation.mimeType, alt: generation.alt };
+      }
+      return cutOut({ base64: generation.base64, alt: generation.alt });
     }),
   );
 
@@ -494,6 +525,23 @@ export async function generateImages({
     return { isOk: false, message: firstMessage ?? "The image didn't finish. Try again." };
   }
   return { isOk: true, images, failedCount: results.length - images.length };
+}
+
+/*
+  Key out the backdrop of a transparent-background generation. A cut that
+  found no subject counts as a failed image rather than an empty PNG.
+*/
+async function cutOut({ base64, alt }: { base64: string; alt: string }): Promise<UnstoredImage | string> {
+  try {
+    const cutout = await keyOutBackground(base64ToUint8Array(base64), { method: "chroma" });
+    if (!isUsableCutout(cutout)) {
+      return "The background couldn't be separated from the subject. Try again.";
+    }
+    return { base64: cutout.png.toString("base64"), mimeType: "image/png", alt };
+  } catch (error) {
+    logFailure({ tag: "flock.image.cutoutFailed", message: summarizeError(error).message });
+    return "The background couldn't be removed. Try again.";
+  }
 }
 
 export type GenerateAndStoreImagesOutcome =

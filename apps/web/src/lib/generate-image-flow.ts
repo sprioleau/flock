@@ -1,5 +1,6 @@
 "use client";
 
+import type { AnimationFit } from "@/lib/images/animation-limits";
 import type { ConvexReactClient } from "convex/react";
 import type { BlockId } from "@flock/email-sdk";
 import { api } from "@convex/_generated/api";
@@ -9,6 +10,17 @@ import {
   type GenerateImageErrorResponseBody,
   type GenerateImageResponseBody,
 } from "@/app/api/generate-image/contract";
+import {
+  REMOVE_BACKGROUND_API_PATH,
+  type RemoveBackgroundErrorResponseBody,
+  type RemoveBackgroundMethod,
+  type RemoveBackgroundResponseBody,
+} from "@/app/api/remove-background/contract";
+import {
+  ANIMATE_IMAGES_API_PATH,
+  type AnimateImagesErrorResponseBody,
+  type AnimateImagesResponseBody,
+} from "@/app/api/animate-images/contract";
 import { useEditorStore } from "@/lib/editor-store";
 import { useImagePreviewStore } from "@/lib/image-preview-store";
 import { getOrCreateSessionId } from "@/lib/session";
@@ -71,6 +83,10 @@ export interface GenerateImageFlowInput {
   count: number;
   referenceImageUrls: readonly string[];
   documentId?: string | null;
+  /*
+    "transparent" cuts each image out of its background (a PNG).
+  */
+  background?: "transparent";
 }
 
 export async function runGenerateImageFlow({
@@ -79,6 +95,7 @@ export async function runGenerateImageFlow({
   count,
   referenceImageUrls,
   documentId = null,
+  background,
 }: GenerateImageFlowInput): Promise<void> {
   const store = useImagePreviewStore.getState();
   store.clearResults(blockId);
@@ -94,6 +111,7 @@ export async function runGenerateImageFlow({
         count,
         ...(referenceImageUrls.length === 0 ? {} : { referenceImageUrls }),
         ...(documentId === null ? {} : { documentId }),
+        ...(background === undefined ? {} : { background }),
       }),
     });
     const json = (await response.json()) as GenerateImageResponseBody | GenerateImageErrorResponseBody;
@@ -187,4 +205,137 @@ export async function applyGeneratedImage({
       .getState()
       .markError(blockId, "The image couldn't be saved. Try Apply again.");
   }
+}
+
+export interface RemoveBackgroundFlowInput {
+  blockId: BlockId;
+  imageUrl: string;
+  alt: string;
+  /*
+    True once the person agreed to pay for a redraw of a busy photo.
+  */
+  shouldAllowRedraw?: boolean;
+  documentId?: string | null;
+}
+
+export type RemoveBackgroundFlowOutcome =
+  | { status: "done"; method: RemoveBackgroundMethod }
+  | { status: "needs_redraw"; credits: number }
+  | { status: "failed" };
+
+/*
+  The image panel's Remove background: the cutout comes back unstored and
+  previews on the canvas like a generated image, so Apply and Discard work
+  the same way. A busy photo answers needs_redraw first, so the panel can
+  ask before spending credits.
+*/
+export async function runRemoveBackgroundFlow({
+  blockId,
+  imageUrl,
+  alt,
+  shouldAllowRedraw = false,
+  documentId = null,
+}: RemoveBackgroundFlowInput): Promise<RemoveBackgroundFlowOutcome> {
+  const prompt = "Background removed";
+  const store = useImagePreviewStore.getState();
+  store.clearResults(blockId);
+  store.beginGenerating(blockId, { prompt, count: 1, tool: "remove-background" });
+
+  let body: RemoveBackgroundResponseBody;
+  try {
+    const response = await fetch(REMOVE_BACKGROUND_API_PATH, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        imageUrl,
+        alt,
+        ...(shouldAllowRedraw ? { shouldAllowRedraw } : {}),
+        ...(documentId === null ? {} : { documentId }),
+      }),
+    });
+    const json = (await response.json()) as RemoveBackgroundResponseBody | RemoveBackgroundErrorResponseBody;
+    if (!response.ok || "error" in json) {
+      const message =
+        "error" in json && json.message.length > 0 ? json.message : "The background couldn't be removed.";
+      useImagePreviewStore.getState().markError(blockId, message);
+      return { status: "failed" };
+    }
+    body = json;
+  } catch {
+    useImagePreviewStore
+      .getState()
+      .markError(blockId, "The image service couldn't be reached. Check your connection and try again.");
+    return { status: "failed" };
+  }
+
+  if (body.status === "needs_redraw") {
+    useImagePreviewStore.getState().clearPreview(blockId);
+    return { status: "needs_redraw", credits: body.credits };
+  }
+  useImagePreviewStore.getState().setResults(blockId, {
+    prompt,
+    images: [{ ...body.image, dataUri: toDataUri(body.image.base64, body.image.mimeType) }],
+    selectedIndex: 0,
+    failedCount: 0,
+    tool: "remove-background",
+  });
+  useImagePreviewStore.getState().clearPreview(blockId);
+  return { status: "done", method: body.method };
+}
+
+export interface AnimateImagesFlowInput {
+  blockId: BlockId;
+  frameUrls: readonly string[];
+  frameMs: number;
+  shouldLoop: boolean;
+  fit: AnimationFit;
+  alt: string;
+}
+
+/*
+  The image panel's Animate: the frames become one GIF on the server, which
+  previews on the canvas and is saved only on Apply. Resolves to the GIF's
+  size in bytes, or null when it failed (the error is in the store).
+*/
+export async function runAnimateImagesFlow({
+  blockId,
+  frameUrls,
+  frameMs,
+  shouldLoop,
+  fit,
+  alt,
+}: AnimateImagesFlowInput): Promise<number | null> {
+  const prompt = `Animation of ${frameUrls.length} images`;
+  const store = useImagePreviewStore.getState();
+  store.clearResults(blockId);
+  store.beginGenerating(blockId, { prompt, count: 1, tool: "animate" });
+  let body: AnimateImagesResponseBody;
+  try {
+    const response = await fetch(ANIMATE_IMAGES_API_PATH, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ frameUrls, frameMs, shouldLoop, fit, alt }),
+    });
+    const json = (await response.json()) as AnimateImagesResponseBody | AnimateImagesErrorResponseBody;
+    if (!response.ok || "error" in json) {
+      const message = "error" in json && json.message.length > 0 ? json.message : "The animation couldn't be made.";
+      useImagePreviewStore.getState().markError(blockId, message);
+      return null;
+    }
+    body = json;
+  } catch {
+    useImagePreviewStore
+      .getState()
+      .markError(blockId, "The image service couldn't be reached. Check your connection and try again.");
+    return null;
+  }
+  useImagePreviewStore.getState().setResults(blockId, {
+    prompt,
+    images: [{ ...body.image, dataUri: toDataUri(body.image.base64, body.image.mimeType) }],
+    selectedIndex: 0,
+    failedCount: 0,
+    tool: "animate",
+  });
+  useImagePreviewStore.getState().clearPreview(blockId);
+  return body.bytes;
 }
