@@ -29,6 +29,7 @@ import { readDefaultBrandThemeGlobals } from "@/components/studio/drafts/theme-c
 import type { McpCaller } from "./caller";
 import { McpToolError } from "./errors";
 import { fillBrandImagesInOps } from "./brand-images";
+import { prepareBrandKitLogo } from "./brand-logo-check";
 import { silentProgress, type ToolProgress } from "./progress";
 import { captureEmailScreenshot, type EmailScreenshot, type EmailScreenshotWidth } from "./email-screenshot";
 
@@ -497,7 +498,7 @@ export async function createDrafts({
   }
   const resolvedKit = await caller.convex.query(api.brandKits.getBrandKitForCanvas, { canvasId });
   if (resolvedKit !== null) {
-    brandKit = resolvedKit.kit as unknown as BrandKit;
+    brandKit = await prepareBrandKitLogo({ brandKit: resolvedKit.kit as unknown as BrandKit });
     if (brandKit.notes !== undefined && brandKit.notes.length > 0) {
       notes.push(
         `Brand notes for ${brandKit.name} apply to these drafts. If a draft breaks one, fix it with edit_email:\n${brandKit.notes}`,
@@ -555,7 +556,14 @@ export async function createDrafts({
     }
     const applied = await backend.applyOperations({
       documentId,
-      ops: fillBrandImagesInOps({ ops: plan.ops, brandKit, libraryImages }),
+      ops: fillBrandImagesInOps({
+        ops: plan.ops,
+        brandKit,
+        libraryImages,
+        ...(themeGlobals?.contentBackgroundColor === undefined
+          ? {}
+          : { contentBackgroundColor: themeGlobals.contentBackgroundColor }),
+      }),
       context: {
         authorId: caller.userId,
         undoOwnerId: caller.sessionId,
