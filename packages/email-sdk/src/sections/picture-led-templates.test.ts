@@ -185,3 +185,52 @@ describe("quote-portrait", () => {
     expect(hasContentForTemplate({ template, params: { quote: "Great.", attribution: "Ana" } })).toBe(true);
   });
 });
+
+/*
+  On phones. A column that stacks carries the "flock-stack" class; rows that
+  stay side by side carry none.
+*/
+function stackedColumnCount(html: string): number {
+  return (html.match(/class="flock-stack[" ]/g) ?? []).length;
+}
+
+describe("picture-led templates on phones", () => {
+  it("stacks the arch hero, photo first, even with short copy", async () => {
+    const html = await renderBuilt(
+      buildFrom("hero-arch", { headline: "Slow mornings", body: "Roasted Tuesdays.", ctaLabel: "Shop the collection", ctaHref: "https://example.com" }),
+    );
+    expect(stackedColumnCount(html)).toBe(2);
+    expect(html.indexOf('class="flock-stack')).toBeLessThan(html.indexOf("Slow mornings"));
+    expect(html.indexOf("<img")).toBeLessThan(html.indexOf("Slow mornings"));
+  });
+
+  it("stacks a row of arch-topped photos with captions", async () => {
+    const html = await renderBuilt(
+      buildFrom("image-trio", {
+        features: [
+          { title: "One", body: "Short." },
+          { title: "Two", body: "Short." },
+          { title: "Three", body: "Short." },
+        ],
+      }),
+    );
+    expect(stackedColumnCount(html)).toBe(3);
+  });
+
+  it("keeps short alternating photo rows and the collage side by side", async () => {
+    const rows = await renderBuilt(
+      buildFrom("image-rows", { features: [{ title: "One", body: "Short." }, { title: "Two", body: "Short." }] }),
+    );
+    expect(stackedColumnCount(rows)).toBe(0);
+    expect(stackedColumnCount(await renderBuilt(buildFrom("hero-collage")))).toBe(0);
+  });
+
+  it("leaves other short rows beside a photo side by side", async () => {
+    const product = await renderBuilt(
+      buildFrom("product-grid", {
+        products: [1, 2, 3].map((n) => ({ name: `P${n}`, price: "$9", imageAlt: `P${n}`, href: "https://example.com" })),
+      }),
+    );
+    expect(stackedColumnCount(product)).toBe(0);
+  });
+});

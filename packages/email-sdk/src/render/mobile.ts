@@ -231,8 +231,51 @@ export function shouldStackRowOnMobile(row: EmailTreeNode): boolean {
   const columns = row.children.filter((child) => child.block.type === "column");
   return (
     columns.length > 1 &&
-    (columns.some((column) => textLengthOf(column) >= STACKING_TEXT_LENGTH) || getIsMosaicRow(columns))
+    (columns.some((column) => textLengthOf(column) >= STACKING_TEXT_LENGTH) ||
+      getIsMosaicRow(columns) ||
+      getIsArchedPhotoRow(columns))
   );
+}
+
+function isArchImage(node: EmailTreeNode): boolean {
+  return (
+    node.block.type === "image" &&
+    (node.block.properties.shape === "arch-top" || node.block.properties.shape === "arch-bottom")
+  );
+}
+
+function hasBlockOfType(node: EmailTreeNode, type: EmailTreeNode["block"]["type"]): boolean {
+  return node.block.type === type || node.children.some((child) => hasBlockOfType(child, type));
+}
+
+/*
+  Rows built around an arch-cut photo stack on phones whatever their copy
+  length: short copy never reaches STACKING_TEXT_LENGTH, yet at phone width
+  the pieces get too narrow to read.
+    - An arch beside its copy and button (the hero-arch lead): side by side
+      at 390px the headline breaks every word and the button label wraps
+      inside a cramped button. Stacked, the photo leads and the copy gets
+      the full width.
+    - Three or more arch-topped photos, each over its caption (the
+      image-trio row): a third of a phone leaves four-line captions about
+      100px wide. Stacked, each photo keeps its own display width, centred,
+      over a caption that reads in two lines.
+  Photos with other shapes keep the general rule, so alternating photo rows
+  (leaf shapes) and product grids stay side by side.
+*/
+function getIsArchedPhotoRow(columns: EmailTreeNode[]): boolean {
+  const isArchBesideAction = columns.some(
+    (column) =>
+      column.children.length === 1 &&
+      isArchImage(column.children[0]!) &&
+      columns.some((other) => other !== column && hasBlockOfType(other, "button")),
+  );
+  const isArchTrio =
+    columns.length >= 3 &&
+    columns.every(
+      (column) => column.children.some((child) => isArchImage(child)) && hasBlockOfType(column, "text"),
+    );
+  return isArchBesideAction || isArchTrio;
 }
 
 /*
