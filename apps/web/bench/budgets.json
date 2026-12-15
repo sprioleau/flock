@@ -1,13 +1,13 @@
 {
   "staticInstructionTokens": 3654,
   "toolDeclarationTokensCore": 667,
-  "toolDeclarationTokensWorstCase": 9216,
-  "repairRoundWorstCaseInputTokens": 5210,
+  "toolDeclarationTokensWorstCase": 8893,
+  "repairRoundWorstCaseInputTokens": 5097,
   "meanMarkupDocumentTokens": 2494,
   "meanBrandBlockTokens": 1161,
-  "conversationCumulativeInputTokens": 83910,
-  "conversationUncachedInputTokens": 44306,
+  "conversationCumulativeInputTokens": 83237,
+  "conversationUncachedInputTokens": 44263,
   "staticInstructionTokensLevel2": 3634,
   "meanMarkupDocumentTokensLevel2": 1489,
-  "conversationCumulativeInputTokensLevel2": 77082
+  "conversationCumulativeInputTokensLevel2": 76409
 }

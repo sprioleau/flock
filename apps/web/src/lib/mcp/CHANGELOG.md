@@ -12,6 +12,13 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.20.0 (2026-12-15)
+
+Four more section templates from the Email Love audit. Additive: new `templateId` values only.
+
+- New templates: `image-mosaic-flip` (the mosaic with its large photo on the right), `numbered-grid` (2 to 4 staggered photos with numbers and a legend), `stats-grid` (2 to 4 numbers as a two-by-two grid) and `deadline-cards` (2 to 4 cut-off dates).
+- A second mosaic in an email becomes `image-mosaic-flip`, and a second stats band becomes `stats-grid`.
+
 ## 1.19.0 (2026-12-15)
 
 Five more section templates from the Email Love audit of 55 real emails. Additive: new `templateId` values only.

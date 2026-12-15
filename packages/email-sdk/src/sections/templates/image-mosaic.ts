@@ -8,6 +8,8 @@ import {
   type ImageGutter,
   type LeafSpec,
 } from "../build-helpers";
+import type { ColumnSpec } from "../build-columns";
+import type { RandomFn } from "../../schema/ids";
 import { defineSectionTemplate } from "../types";
 
 /*
@@ -48,17 +50,12 @@ const MOSAIC_IMAGES_DESCRIPTION =
 const MOSAIC_HEADING_DESCRIPTION =
   "Optional short heading above the mosaic (a few words, rendered as a level-2 heading). Omit for images only.";
 
-const IMAGE_MOSAIC_PARAMS_DESCRIPTION =
-  "Image-mosaic content: an optional heading and three images' alt texts.";
+const IMAGE_MOSAIC_PARAMS_DESCRIPTION = "Image-mosaic content: an optional heading and three images' alt texts.";
 
 export const imageMosaicParamsSchema = z
   .strictObject({
     heading: z.string().min(1).optional().describe(MOSAIC_HEADING_DESCRIPTION),
-    images: z
-      .array(mosaicImageSchema)
-      .length(3)
-      .default(DEFAULT_MOSAIC_IMAGES)
-      .describe(MOSAIC_IMAGES_DESCRIPTION),
+    images: z.array(mosaicImageSchema).length(3).default(DEFAULT_MOSAIC_IMAGES).describe(MOSAIC_IMAGES_DESCRIPTION),
   })
   .describe(IMAGE_MOSAIC_PARAMS_DESCRIPTION);
 
@@ -85,6 +82,81 @@ const MOSAIC_GUTTER = 10;
 */
 const MOSAIC_CLOSING_SPACE = 24;
 
+/*
+  One build for both sides: the lead sits left (image-mosaic) or right
+  (image-mosaic-flip), so two mosaics in one email answer each other
+  instead of repeating.
+*/
+function buildMosaic({
+  params,
+  random,
+  isMirrored,
+}: {
+  params: z.output<typeof imageMosaicParamsSchema>;
+  random: RandomFn | undefined;
+  isMirrored: boolean;
+}) {
+  const composer = createSectionComposer(random);
+  if (params.heading !== undefined) {
+    composer.addLeaf({
+      kind: "text",
+      text: textDocOf([headingNode({ level: 2, content: params.heading })]),
+      textAlign: "center",
+    });
+  }
+  const [leadImage, topImage, bottomImage] = params.images;
+  /*
+      One gap G between all three pictures, across and down. The two stacked
+      tiles are fixed 4:3 crops, so their column's height is known at any
+      width; the lead fills the row (fillRow), so it is cut to exactly that
+      height and the two sides end level whatever the email's width or the
+      source photos' proportions. The lead's column carries the gap as its
+      right padding (a phone's stacking row drops it), and the tiles carry
+      no side padding of their own, so the gap across is G and not G plus
+      the row's default gutter. Both sides end on the theme's own space
+      below the mosaic.
+    */
+  function tileLeaf({ image, gutter }: { image: z.output<typeof mosaicImageSchema>; gutter: ImageGutter }): LeafSpec {
+    return {
+      kind: "image",
+      src: resolveImageSrc({ src: image.src, width: 600, height: 450 }),
+      alt: image.alt,
+      aspect: "4:3",
+      gutter,
+    };
+  }
+  const leadColumn: ColumnSpec = {
+    widthPercent: 60,
+    verticalAlign: "top",
+    paddingLeft: isMirrored ? MOSAIC_GUTTER : 0,
+    paddingRight: isMirrored ? 0 : MOSAIC_GUTTER,
+    leaves: [
+      {
+        kind: "image",
+        src: resolveImageSrc({ src: leadImage!.src, width: 600, height: 600 }),
+        alt: leadImage!.alt,
+        isFillingRow: true,
+      },
+    ],
+  };
+  const stackColumn: ColumnSpec = {
+    widthPercent: 40,
+    verticalAlign: "top",
+    paddingLeft: 0,
+    paddingRight: 0,
+    leaves: [
+      tileLeaf({ image: topImage!, gutter: { paddingBottom: MOSAIC_GUTTER } }),
+      tileLeaf({
+        image: bottomImage!,
+        gutter: { paddingTop: 0, paddingBottom: 0 },
+      }),
+    ],
+  };
+  composer.addColumns(isMirrored ? [stackColumn, leadColumn] : [leadColumn, stackColumn]);
+  composer.addLeaf({ kind: "spacer", height: MOSAIC_CLOSING_SPACE });
+  return composer.finish();
+}
+
 export const imageMosaicTemplate = defineSectionTemplate({
   id: "image-mosaic",
   name: "Image mosaic",
@@ -110,69 +182,27 @@ export const imageMosaicTemplate = defineSectionTemplate({
     the content-ingestion pipeline) — never for the model.
   */
   modelFacingParamsSchema: imageMosaicModelFacingParamsSchema,
-  build: ({ params, random }) => {
-    const composer = createSectionComposer(random);
-    if (params.heading !== undefined) {
-      composer.addLeaf({
-        kind: "text",
-        text: textDocOf([headingNode({ level: 2, content: params.heading })]),
-        textAlign: "center",
-      });
-    }
-    const [leadImage, topImage, bottomImage] = params.images;
-    /*
-      One gap G between all three pictures, across and down. The two stacked
-      tiles are fixed 4:3 crops, so their column's height is known at any
-      width; the lead fills the row (fillRow), so it is cut to exactly that
-      height and the two sides end level whatever the email's width or the
-      source photos' proportions. The lead's column carries the gap as its
-      right padding (a phone's stacking row drops it), and the tiles carry
-      no side padding of their own, so the gap across is G and not G plus
-      the row's default gutter. Both sides end on the theme's own space
-      below the mosaic.
-    */
-    function tileLeaf({
-      image,
-      gutter,
-    }: {
-      image: z.output<typeof mosaicImageSchema>;
-      gutter: ImageGutter;
-    }): LeafSpec {
-      return {
-        kind: "image",
-        src: resolveImageSrc({ src: image.src, width: 600, height: 450 }),
-        alt: image.alt,
-        aspect: "4:3",
-        gutter,
-      };
-    }
-    composer.addColumns([
-      {
-        widthPercent: 60,
-        verticalAlign: "top",
-        paddingLeft: 0,
-        paddingRight: MOSAIC_GUTTER,
-        leaves: [
-          {
-            kind: "image",
-            src: resolveImageSrc({ src: leadImage!.src, width: 600, height: 600 }),
-            alt: leadImage!.alt,
-            isFillingRow: true,
-          },
-        ],
-      },
-      {
-        widthPercent: 40,
-        verticalAlign: "top",
-        paddingLeft: 0,
-        paddingRight: 0,
-        leaves: [
-          tileLeaf({ image: topImage!, gutter: { paddingBottom: MOSAIC_GUTTER } }),
-          tileLeaf({ image: bottomImage!, gutter: { paddingTop: 0, paddingBottom: 0 } }),
-        ],
-      },
-    ]);
-    composer.addLeaf({ kind: "spacer", height: MOSAIC_CLOSING_SPACE });
-    return composer.finish();
+  build: ({ params, random }) => buildMosaic({ params, random, isMirrored: false }),
+});
+
+/*
+  `image-mosaic-flip` — the same mosaic with the large picture on the right.
+  The Email Love audit's image-led emails (Moss, Nathan James, Waterstones)
+  repeat one module with its sides flipped as a rhythm; a second mosaic in
+  an email takes this side.
+*/
+export const imageMosaicFlipTemplate = defineSectionTemplate({
+  id: "image-mosaic-flip",
+  name: "Image mosaic, flipped",
+  category: "content",
+  useWhen: "The mosaic with its large shot on the right.",
+  paramsSchema: imageMosaicParamsSchema,
+  contentRequirements: {
+    copyParams: [],
+    listParams: [{ param: "images", minimumCount: 3 }],
+    imageCount: 3,
   },
+  previewParams: { heading: "Fresh from the studio" },
+  modelFacingParamsSchema: imageMosaicModelFacingParamsSchema,
+  build: ({ params, random }) => buildMosaic({ params, random, isMirrored: true }),
 });

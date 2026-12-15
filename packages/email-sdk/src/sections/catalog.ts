@@ -19,7 +19,10 @@ import { heroInsetTemplate } from "./templates/hero-inset";
 import { heroTypeTemplate } from "./templates/hero-type";
 import { heroSplitTemplate } from "./templates/hero-split";
 import { imageGalleryTemplate } from "./templates/image-gallery";
-import { imageMosaicTemplate } from "./templates/image-mosaic";
+import { imageMosaicFlipTemplate, imageMosaicTemplate } from "./templates/image-mosaic";
+import { numberedGridTemplate } from "./templates/numbered-grid";
+import { statsGridTemplate } from "./templates/stats-grid";
+import { deadlineCardsTemplate } from "./templates/deadline-cards";
 import { imageRowsTemplate } from "./templates/image-rows";
 import { imageTrioTemplate } from "./templates/image-trio";
 import { circleListTemplate } from "./templates/circle-list";
@@ -50,7 +53,10 @@ import type { SectionTemplate } from "./types";
   shaped photos, color panels and corner-anchored type. The 2026-12-15
   Email Love audit set (hero-inset, hero-type, circle-list, steps,
   link-index) adds a matted photo lead, a type-only lead, round-photo
-  lists and the text structures that keep image-light emails full.
+  lists and the text structures that keep image-light emails full. Its
+  second batch (image-mosaic-flip, numbered-grid, stats-grid, deadline-cards)
+  adds image rhythm, a numbered photo grid, report-style numbers and
+  shipping cut-offs.
 
   Listed in typical email composition order (header → hero → content →
   social proof → footer), variations grouped beside their base template; the
@@ -72,13 +78,16 @@ export const SECTION_TEMPLATES: readonly SectionTemplate[] = [
   featureColumnsTemplate,
   featureListTemplate,
   stepsTemplate,
+  deadlineCardsTemplate,
   articleTemplate,
   letterTemplate,
   imageGalleryTemplate,
   imageMosaicTemplate,
+  imageMosaicFlipTemplate,
   imageTrioTemplate,
   imageRowsTemplate,
   circleListTemplate,
+  numberedGridTemplate,
   ctaTemplate,
   linkIndexTemplate,
   offerTemplate,
@@ -92,6 +101,7 @@ export const SECTION_TEMPLATES: readonly SectionTemplate[] = [
   quoteBandTemplate,
   quotePortraitTemplate,
   statsTemplate,
+  statsGridTemplate,
   footerTemplate,
   footerSocialTemplate,
   footerDetailedTemplate,

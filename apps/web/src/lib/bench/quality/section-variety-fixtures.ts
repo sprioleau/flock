@@ -10,7 +10,8 @@ import type { BenchDocument } from "../fixtures";
 
 /*
   Quality-only bench fixtures for the 2026-12-15 Email Love audit set
-  (hero-inset, hero-type, circle-list, steps, link-index). Each is a whole
+  (hero-inset, hero-type, circle-list, steps, link-index, then
+  image-mosaic-flip, numbered-grid, stats-grid and deadline-cards). Each is a whole
   email composed from catalog templates on the Starbucks demo theme with
   the demo brand's real photos, so the judge sees the new sections the way a
   reader would: inside an email, not alone.
@@ -191,9 +192,126 @@ const giftCardHowTo: PlannedSection[] = [
   footer,
 ];
 
+
+/*
+  The second audit batch, image-led: a numbered gift grid, shipping
+  cut-offs and the flipped mosaic, every photo used once.
+*/
+const giftGuide: PlannedSection[] = [
+  header,
+  {
+    templateId: "hero-type",
+    params: {
+      eyebrow: "Gift guide",
+      headline: "Wrapped by Friday",
+      body: "Three gifts for the coffee people on your list, all in stores now.",
+      ctaLabel: "Shop the gift guide",
+      ctaHref: SHOP_URL,
+    },
+  },
+  {
+    templateId: "numbered-grid",
+    params: {
+      headline: "Three to wrap",
+      features: [
+        { title: "Holiday Blend", body: "Maple and spice, whole bean.", imageAlt: "Holiday Blend bag", imageSrc: photo("detail-holiday-blend.jpg") },
+        { title: "Snowcap drinks", body: "A card for the new menu.", imageAlt: "Snowcap drinks", imageSrc: photo("hero-snowcap-collection.jpg") },
+        { title: "Holiday treats", body: "Cookies and cake pops.", imageAlt: "Holiday treats on a tray", imageSrc: photo("product-holiday-treats.jpg") },
+      ],
+    },
+  },
+  {
+    templateId: "deadline-cards",
+    params: {
+      headline: "Order in time",
+      features: [
+        { title: "Dec 18", body: "Standard shipping" },
+        { title: "Dec 21", body: "Express shipping" },
+        { title: "Dec 24", body: "eGifts, any time" },
+      ],
+    },
+  },
+  {
+    templateId: "image-mosaic-flip",
+    params: {
+      heading: "Or let them choose",
+      images: [
+        { alt: "Holiday eGift cards", src: photo("detail-egift-cards.jpg") },
+        { alt: "A bear cold cup carried on the go", src: photo("lifestyle-starbucks-shop.jpg") },
+        { alt: "Holiday drinks in red cups", src: photo("hero-holiday-cups.jpg") },
+      ],
+    },
+  },
+  footer,
+];
+
+/*
+  The second audit batch, numbers-led: a year in review with a grid of
+  figures under a matted lead.
+*/
+const yearInCoffee: PlannedSection[] = [
+  header,
+  {
+    templateId: "hero-inset",
+    params: {
+      eyebrow: "Your year in coffee",
+      headline: "212 cups and counting",
+      body: "Here is what you ordered this year, and a little something to start the next one.",
+      imageAlt: "Holiday drinks in red cups",
+      imageSrc: photo("hero-holiday-cups.jpg"),
+      ctaLabel: "See your rewards",
+      ctaHref: "https://www.starbucks.com/rewards",
+    },
+  },
+  {
+    templateId: "stats-grid",
+    params: {
+      headline: "2026 by the numbers",
+      stats: [
+        { value: "212", label: "drinks ordered" },
+        { value: "38", label: "Stars to your next reward" },
+        { value: "14", label: "stores visited" },
+        { value: "6", label: "holiday drinks tried" },
+      ],
+    },
+  },
+  {
+    templateId: "image-mosaic",
+    params: {
+      heading: "Your favorites",
+      images: [
+        { alt: "A bear cold cup carried on the go", src: photo("lifestyle-starbucks-shop.jpg") },
+        { alt: "Holiday treats on a tray", src: photo("product-holiday-treats.jpg") },
+        { alt: "Holiday Blend bag", src: photo("detail-holiday-blend.jpg") },
+      ],
+    },
+  },
+  {
+    templateId: "article",
+    params: {
+      headline: "A note from your barista",
+      body: "Thank you for every early order, every name spelled right on the cup and every time you tried something new with us. Your Stars carry into January, and your next reward is a few visits away. We will have the first pot of the new year ready.",
+    },
+  },
+  {
+    templateId: "link-index",
+    params: {
+      headline: "Start next year",
+      links: [
+        { label: "Your rewards", href: "https://www.starbucks.com/rewards" },
+        { label: "The holiday menu", href: SHOP_URL },
+        { label: "Send an eGift", href: "https://www.starbucks.com/gift" },
+      ],
+    },
+  },
+  footer,
+];
+
 export function buildSectionVarietyDocuments(): BenchDocument[] {
   return [
     { name: "section-variety/holiday-menu", doc: composeEmail({ seed: 3, sections: holidayMenu }) },
     { name: "section-variety/egift-how-to", doc: composeEmail({ seed: 5, sections: giftCardHowTo }) },
+    { name: "section-variety/gift-guide", doc: composeEmail({ seed: 7, sections: giftGuide }) },
+    { name: "section-variety/year-in-coffee", doc: composeEmail({ seed: 11, sections: yearInCoffee }) },
   ];
 }
