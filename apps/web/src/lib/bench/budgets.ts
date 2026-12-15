@@ -21,6 +21,7 @@ export interface Budgets {
   meanBrandBlockTokens: number;
   conversationCumulativeInputTokens: number;
   conversationUncachedInputTokens: number;
+  conversationUncachedInputTokensToolsFirst: number;
   staticInstructionTokensLevel2: number;
   meanMarkupDocumentTokensLevel2: number;
   conversationCumulativeInputTokensLevel2: number;
@@ -87,6 +88,12 @@ export const BUDGET_METRICS: readonly BudgetMetric[] = [
     label: "Conversation input outside the stable prefix (tokens)",
     direction: "lower",
     read: (scoreboard) => scoreboard.conversation.cumulativeUncachedInputTokens,
+  },
+  {
+    key: "conversationUncachedInputTokensToolsFirst",
+    label: "Conversation input outside the stable prefix, tools before system as Gemini caches (tokens)",
+    direction: "lower",
+    read: (scoreboard) => scoreboard.conversation.cumulativeUncachedInputTokensToolsFirst,
   },
   {
     key: "staticInstructionTokensLevel2",
