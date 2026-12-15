@@ -29,11 +29,13 @@ import type { DraftSectionPlan } from "./compose-draft";
      plan wrote it, since nothing else can hold that copy.
   3. ONE ACTION. The lead's call to action is the email's main one. Where it
      has a vague label ("Learn more") and a later button to the same place
-     says something specific, the specific label wins everywhere. A later
-     button to the same place repeats that exact label, and a closing `cta`
-     section always repeats the main action as a real button. A button in a
-     content section with another verb to another place is a secondary
-     action and is set as a text link.
+     says something specific, the specific label replaces every vague label
+     for that place. A label the caller wrote that names its action, and
+     every destination, is never rewritten: a closing `cta` that sends
+     readers somewhere else ("Shop Men" after "Shop Women") keeps its words
+     and its link and stays a real button. A button in a content section
+     with another verb to another place is a secondary action and is set as
+     a text link.
   4. SURFACE. At most two band sections, never two in a row; the rest sit on
      the ground. One calm ground or one or two purposeful bands, never a
      stripe pattern.
@@ -45,6 +47,13 @@ import type { DraftSectionPlan } from "./compose-draft";
   6. NO ECHO. A closing call to action never repeats the lead's headline:
      its own support line takes the headline's place, and one with nothing
      else to say is left out, since the lead already said it.
+
+  7. A PHOTO IN EVERY DRAFT. When the brand has photos, no draft goes out
+     as text alone, however short. A draft with no image slot has its lead
+     re-cut as a picture-led layout its siblings have not used (a photo
+     matted on a band, a split, headline then product), or failing that a
+     text section re-cut as its picture-led sibling. Nothing is added: the
+     draft stays as short as it was planned.
 
   Eyebrows come only from the plan. A display headline whose plan wrote none
   shows none: the sender's name would only repeat the logo above it.
@@ -451,14 +460,15 @@ export interface PrimaryActionResult {
 const CLOSING_ACTION_TEMPLATE_ID = "cta";
 
 /*
-  Rule 3: one primary action, repeated. The lead's button is the primary
-  action: it is the one the email opens on, and it often sits on a photo,
-  where a text link would not read. A later button to the same destination
-  repeats the primary label word for word, and a closing `cta` section takes
-  the primary label and destination whatever it planned, so the email ends
-  on the one action as a real button. In a content section, a button with
-  the primary verb keeps its own object ("Shop the Cruiser"); anything else
-  is a secondary action.
+  Rule 3: one primary action. The lead's button is the primary action: it
+  is the one the email opens on, and it often sits on a photo, where a text
+  link would not read. The caller's own call to action is never rewritten:
+  every destination stays as planned, and a label is replaced only when it
+  names no action ("Learn more") and the plan wrote a specific label for the
+  same destination, which then reads the same on every button to it. A
+  closing `cta` section keeps whatever it planned and always stays a real
+  button. In a content section, a button with the primary verb keeps its
+  own object ("Shop the Cruiser"); anything else is a secondary action.
 */
 export function unifyPrimaryAction(sections: DraftSectionPlan[]): PrimaryActionResult {
   const actions = sections.flatMap((section, index) => {
@@ -481,22 +491,20 @@ export function unifyPrimaryAction(sections: DraftSectionPlan[]): PrimaryActionR
   const primary =
     specificLabel === undefined ? lead : { ...lead, label: specificLabel, verb: readActionVerb(specificLabel) };
   const unified = [...sections];
-  if (specificLabel !== undefined) {
-    const leadSection = unified[lead.index]!;
-    unified[lead.index] = {
-      ...leadSection,
-      params: { ...readParams(leadSection), ctaLabel: specificLabel },
+  for (const action of actions) {
+    if (specificLabel === undefined || action.href !== primary.href || !isVagueActionLabel(action.label)) {
+      continue;
+    }
+    const section = unified[action.index]!;
+    unified[action.index] = {
+      ...section,
+      params: { ...readParams(section), ctaLabel: specificLabel },
     } as DraftSectionPlan;
   }
   const secondaryActionIndexes = new Set<number>();
   for (const action of actions.slice(1)) {
-    const section = unified[action.index]!;
-    const isClosingAction = readTemplateId(section) === CLOSING_ACTION_TEMPLATE_ID;
+    const isClosingAction = readTemplateId(unified[action.index]!) === CLOSING_ACTION_TEMPLATE_ID;
     if (isClosingAction || action.href === primary.href) {
-      unified[action.index] = {
-        ...section,
-        params: { ...readParams(section), ctaLabel: primary.label, ctaHref: primary.href },
-      } as DraftSectionPlan;
       continue;
     }
     if (action.verb !== primary.verb) {
@@ -632,8 +640,111 @@ export function limitBandSurfaces(
 }
 
 /*
+  Lead layouts that carry a photo, in the order rule 7 tries them on a
+  draft that has none: the inset keeps short copy short and crops any photo
+  to a sensible 3:2, the split takes long copy, headline-product sets the
+  type first.
+*/
+const PHOTO_LEAD_TEMPLATE_IDS = ["hero-inset", "hero-split", "headline-product"] as const;
+
+/*
+  Whether a section has a place for a photo. A custom section is built
+  from text, buttons, links and rules only.
+*/
+function getHasPhotoSlot(section: DraftSectionPlan): boolean {
+  const templateId = readTemplateId(section);
+  const template = templateId === undefined ? undefined : getSectionTemplate(templateId);
+  if (template === undefined || template.category === "header" || template.category === "footer") {
+    return false;
+  }
+  return template.contentRequirements.imageCount > 0;
+}
+
+function getHasPhotoSlotTemplate(templateId: string): boolean {
+  return (getSectionTemplate(templateId)?.contentRequirements.imageCount ?? 0) > 0;
+}
+
+/*
+  Rule 7 for one draft: the draft with one section re-cut to carry a photo,
+  or the draft as planned when it already has one or nothing can be re-cut
+  without losing copy. `siblingLeadTemplateIds` are the leads the other
+  drafts of the set open on, tried last so the set still differs.
+*/
+function ensurePhotoSlot({
+  sections,
+  siblingLeadTemplateIds,
+}: {
+  sections: DraftSectionPlan[];
+  siblingLeadTemplateIds: ReadonlySet<string>;
+}): DraftSectionPlan[] {
+  if (sections.some(getHasPhotoSlot)) {
+    return sections;
+  }
+  const leadIndex = findLeadIndex(sections);
+  const lead = leadIndex === -1 ? undefined : sections[leadIndex];
+  if (lead !== undefined && getCategory(lead) === "hero") {
+    const ladder = [
+      ...PHOTO_LEAD_TEMPLATE_IDS.filter((templateId) => !siblingLeadTemplateIds.has(templateId)),
+      ...PHOTO_LEAD_TEMPLATE_IDS.filter((templateId) => siblingLeadTemplateIds.has(templateId)),
+    ];
+    for (const templateId of ladder) {
+      const recast = recastSection({ section: lead, templateId });
+      if (readTemplateId(recast) === templateId) {
+        return sections.map((section, index) => (index === leadIndex ? recast : section));
+      }
+    }
+  }
+  for (let index = 0; index < sections.length; index += 1) {
+    const section = sections[index]!;
+    const templateId = readTemplateId(section);
+    const category = getCategory(section);
+    if (templateId === undefined || category === "header" || category === "footer") {
+      continue;
+    }
+    for (const alternative of (NEIGHBOUR_ALTERNATIVES[templateId] ?? []).filter(getHasPhotoSlotTemplate)) {
+      const recast = recastSection({ section, templateId: alternative });
+      if (readTemplateId(recast) === alternative) {
+        return sections.map((candidate, candidateIndex) => (candidateIndex === index ? recast : candidate));
+      }
+    }
+  }
+  return sections;
+}
+
+/*
+  Rule 7 over a set of sibling drafts.
+*/
+export function ensurePhotoInEveryDraft(plans: DraftSectionPlan[][]): DraftSectionPlan[][] {
+  const result = [...plans];
+  result.forEach((sections, draftIndex) => {
+    const siblingLeadTemplateIds = new Set(
+      result.flatMap((sibling, siblingIndex) => {
+        const leadIndex = siblingIndex === draftIndex ? -1 : findLeadIndex(sibling);
+        const templateId = leadIndex === -1 ? undefined : readTemplateId(sibling[leadIndex]!);
+        return templateId === undefined ? [] : [templateId];
+      }),
+    );
+    result[draftIndex] = ensurePhotoSlot({ sections, siblingLeadTemplateIds });
+  });
+  return result;
+}
+
+export interface CompositionRulesOptions {
+  /*
+    Whether the brand has photos to fill image slots with. Only then does
+    rule 7 give a text-only draft a photo; without photos an image slot
+    would only be removed again or show a placeholder.
+  */
+  hasBrandPhotos?: boolean;
+}
+
+/*
   Every plan-level rule for one set of sibling drafts, in order.
 */
-export function applyCompositionRules(plans: DraftSectionPlan[][]): DraftSectionPlan[][] {
-  return diversifyBodies(diversifyLeads(plans.map(applyLeadRule))).map(separateAdjacentLayouts);
+export function applyCompositionRules(
+  plans: DraftSectionPlan[][],
+  { hasBrandPhotos = false }: CompositionRulesOptions = {},
+): DraftSectionPlan[][] {
+  const diversified = diversifyBodies(diversifyLeads(plans.map(applyLeadRule)));
+  return (hasBrandPhotos ? ensurePhotoInEveryDraft(diversified) : diversified).map(separateAdjacentLayouts);
 }

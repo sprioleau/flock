@@ -3801,7 +3801,8 @@ exports[`template hero-inset > renders default-params HTML that matches its snap
                                     <img
                                       alt="Hero photograph"
                                       src="https://placehold.co/1200x800.png"
-                                      style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1.5;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto;border-radius:66px" />
+                                      style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1.5;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto;border-radius:66px"
+                                      width="552" />
                                   </td>
                                 </tr>
                               </tbody>

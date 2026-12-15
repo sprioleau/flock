@@ -1,5 +1,6 @@
 import {
   buildComposedDrafts,
+  keepLeadImageProportion,
   resolveThemeReference,
   type ComposedDraft,
   type BrandCompositionTreatment,
@@ -266,6 +267,7 @@ export async function createAgentDrafts({
     sourceDoc,
     command,
     shouldCarryOverSourceCopy: !hasIngestedSource,
+    hasBrandPhotos: (imagePool?.photos.length ?? 0) > 0,
     ...(effectiveThemeGlobals === undefined ? {} : { themeGlobals: effectiveThemeGlobals }),
     ...(brandCompositionTreatment === null ? {} : { brandTreatment: brandCompositionTreatment }),
   });
@@ -338,7 +340,10 @@ export async function createAgentDrafts({
           ops:
             imagePool === undefined
               ? composed.ops
-              : fillOperationImages({ ops: composed.ops, pool: imagePool }).ops,
+              : keepLeadImageProportion({
+                  ops: fillOperationImages({ ops: composed.ops, pool: imagePool }).ops,
+                  imageAspects: imagePool.aspects ?? new Map(),
+                }),
           context: {
             authorId,
             /*

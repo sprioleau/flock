@@ -14,6 +14,13 @@ UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 
 ## Unreleased
 
+Composition fixes for `create_email_drafts`. No tool or input changes.
+
+- A closing call to action keeps the caller's own label and link (a "Shop Men" closing button after a "Shop Women" lead is no longer rewritten). Only a vague label such as "Learn more" still takes the specific label written for the same link.
+- Two plain rules never stack: a section that ends on a rule above a footer that opens on one gives up its own.
+- A banner-shaped lead photo (height under 0.4 of its width) is cropped to 16:9 instead of showing as a thin strip.
+- When the brand has photos no draft is text alone: a short draft's type-only lead becomes a photo lead (inset, split or headline then product) without adding sections.
+
 Logo fixes in `create_email_drafts`. No tool inputs or descriptions change.
 
 - A kit logo that is an empty, non-image or stub-sized file (such as a 0-byte favicon) is skipped: the next logo variant is used, then the brand name as text.
