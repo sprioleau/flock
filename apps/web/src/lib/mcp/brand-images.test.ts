@@ -12,7 +12,7 @@ import {
 } from "@flock/email-sdk";
 import { MOCK_BRAND_KIT, type BrandKit } from "@/lib/brand-kit";
 import { isSampleImageSrc } from "@/components/studio/add-blocks/preview-image-fill";
-import { buildMcpImagePool, fillBrandImagesInOps, type DescribedLibraryImage } from "./brand-images";
+import { buildMcpImagePool, fillBrandImagesInOps, isPhotoForPool, type DescribedLibraryImage } from "./brand-images";
 
 const LOGO = "https://cdn.acme.test/brand/logo.png";
 const PHOTO_A = "https://cdn.acme.test/photos/a.jpg";
@@ -232,12 +232,134 @@ describe("fillBrandImagesInOps: photos match their captions", () => {
     expect(JSON.stringify(Object.values(doc))).toContain("Espresso Series 1");
   });
 
-  it("lines a tile that has no matching photo up with its neighbours' names", () => {
+  function applyOps(ops: Operation[]): EmailDocument {
+    const result = applyOperations(createEmptyDocument(), ops);
+    if (!result.isOk) throw new Error(JSON.stringify(result).slice(0, 600));
+    return result.doc;
+  }
+
+  /*
+    Three tiles side by side in one row, each a photo slot over its title,
+    the way the composer lays out a product grid.
+  */
+  function trioOps({ brandKit, titles }: { brandKit: BrandKit; titles: string[] }): Operation[] {
+    const ids = ["a1a1", "b2b2", "c3c3"];
+    const columns = titles.map((_, index) => `col_${ids[index]}`);
+    const children = [
+      { id: "row_r0w0", type: "row", parentId: "sec_t1le", childrenIds: columns, properties: {} },
+      ...titles.flatMap((title, index) => [
+        { id: columns[index], type: "column", parentId: "row_r0w0", childrenIds: [`img_${ids[index]}`, `txt_${ids[index]}`], properties: { widthPercent: index === 0 ? 34 : 33, verticalAlign: "top" } },
+        { id: `img_${ids[index]}`, type: "image", parentId: columns[index], childrenIds: [], properties: { src: "https://placehold.co/400x500.png", alt: title, width: 160, align: "center" } },
+        {
+          id: `txt_${ids[index]}`,
+          type: "text",
+          parentId: columns[index],
+          childrenIds: [],
+          properties: {
+            text: {
+              type: "doc",
+              content: [
+                { type: "heading", attrs: { level: 3 }, content: [{ type: "text", text: title }] },
+                { type: "paragraph", content: [{ type: "text", text: `About ${title}.` }] },
+              ],
+            },
+          },
+        },
+      ]),
+    ];
+    const op = {
+      name: "addSection",
+      index: 0,
+      section: { id: "sec_t1le", type: "section", parentId: "root", childrenIds: ["row_r0w0"], properties: {} },
+      children,
+    } as unknown as Operation;
+    return fillBrandImagesInOps({ ops: [op], brandKit });
+  }
+
+  function rowsOf(doc: EmailDocument): { photos: string[]; titles: string[] }[] {
+    const blocks = Object.values(doc);
+    const section = blocks.find((block) => block.type === "section")!;
+    return section.childrenIds
+      .map((id) => blocks.find((block) => block.id === id)!)
+      .filter((block) => block.type === "row")
+      .map((row) => {
+        const inRow = (block: { parentId: string | null }): boolean => {
+          const parent = blocks.find((candidate) => candidate.id === block.parentId);
+          return parent !== undefined && (parent.id === row.id || parent.parentId === row.id);
+        };
+        return {
+          photos: blocks.filter((block): block is ImageBlock => block.type === "image" && inRow(block)).map((image) => image.properties.src),
+          titles: blocks
+            .filter((block) => block.type === "text" && inRow(block))
+            .map((block) => JSON.stringify(block.properties).match(/"text":"([^"]+)"/)?.[1] ?? ""),
+        };
+      });
+  }
+
+  it("re-cuts three tiles with two matching photos into a photo row and a text row (batch 03 rows looked lopsided)", () => {
     const kit = kitWith({
       name: "Fellow",
       sourceImages: [
         { url: "https://cdn.fellow.test/kettle.jpg", alt: "Corvo EKG Electric Kettle" },
         { url: "https://cdn.fellow.test/mug.jpg", alt: "Carter Move Mug" },
+      ],
+    });
+    const doc = applyOps(trioOps({ brandKit: kit, titles: ["Corvo EKG Electric Kettle", "Carter Move Mug", "Atmos Vacuum Canister"] }));
+    const rows = rowsOf(doc);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.photos).toEqual(["https://cdn.fellow.test/kettle.jpg", "https://cdn.fellow.test/mug.jpg"]);
+    expect(rows[0]!.titles).toEqual(["Corvo EKG Electric Kettle", "Carter Move Mug"]);
+    expect(rows[1]!.photos).toEqual([]);
+    expect(rows[1]!.titles).toEqual(["Atmos Vacuum Canister"]);
+    const columns = Object.values(doc).filter((block) => block.type === "column");
+    expect(columns.some((column) => column.type === "column" && column.properties.verticalAlign === "bottom")).toBe(false);
+  });
+
+  it("sets a lone matching photo beside the other tiles' copy", () => {
+    const kit = kitWith({ name: "Fellow", sourceImages: [{ url: "https://cdn.fellow.test/kettle.jpg", alt: "Corvo EKG Electric Kettle" }] });
+    const doc = applyOps(trioOps({ brandKit: kit, titles: ["Corvo EKG Electric Kettle", "Carter Move Mug", "Atmos Vacuum Canister"] }));
+    const rows = rowsOf(doc);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.photos).toEqual(["https://cdn.fellow.test/kettle.jpg"]);
+    expect(rows[0]!.titles).toEqual(["Corvo EKG Electric Kettle", "Carter Move Mug", "Atmos Vacuum Canister"]);
+    const columns = Object.values(doc).filter((block) => block.type === "column");
+    expect(columns).toHaveLength(2);
+  });
+
+  it("never re-cuts a wrong product under a caption", () => {
+    const kit = kitWith({ name: "Fellow", sourceImages: [{ url: "https://cdn.fellow.test/glasses.jpg", alt: "Two green Pirch Espresso Glasses by Fellow" }] });
+    const doc = applyOps(trioOps({ brandKit: kit, titles: ["Espresso Series 1", "Opus 2 Conical Burr Grinder", "Tally Pro Studio Edition"] }));
+    expect(imagesOf(doc)).toHaveLength(0);
+  });
+
+  it("puts photo rows first when stacked rows only partly have photos", () => {
+    const kit = kitWith({ name: "Fellow", sourceImages: [{ url: "https://cdn.fellow.test/mug.jpg", alt: "Carter Move Mug" }] });
+    const command = resolveCreateDraftCommand({
+      drafts: [
+        {
+          sections: [
+            {
+              templateId: "image-trio",
+              params: { features: ["Corvo EKG Electric Kettle", "Carter Move Mug", "Atmos Vacuum Canister"].map((title) => ({ title, body: `About ${title}.`, imageAlt: title })) },
+            },
+          ],
+        },
+      ],
+    });
+    const [composed] = buildComposedDrafts({ sourceDoc: createEmptyDocument(), command, shouldCarryOverSourceCopy: false, hasBrandPhotos: true });
+    const doc = applyOps(fillBrandImagesInOps({ ops: composed!.ops, brandKit: kit }));
+    const rows = rowsOf(doc);
+    expect(rows[0]!.photos).toEqual(["https://cdn.fellow.test/mug.jpg"]);
+    expect(rows.slice(1).every((row) => row.photos.length === 0)).toBe(true);
+  });
+
+  it("fills a tile no product photo matches with a neutral brand photo before giving up on the row", () => {
+    const kit = kitWith({
+      name: "Fellow",
+      sourceImages: [
+        { url: "https://cdn.fellow.test/kettle.jpg", alt: "Corvo EKG Electric Kettle" },
+        { url: "https://cdn.fellow.test/mug.jpg", alt: "Carter Move Mug" },
+        { url: "https://cdn.fellow.test/IMG_1019.jpg", alt: "IMG_1019.JPG" },
       ],
     });
     const picks: Section = {
@@ -251,13 +373,11 @@ describe("fillBrandImagesInOps: photos match their captions", () => {
       },
     };
     const doc = compose({ brandKit: kit, sections: [picks] });
-    const blocks = Object.values(doc);
-    const text = blocks.find((block) => block.type === "text" && JSON.stringify(block.properties).includes("Atmos"));
-    const column = blocks.find((block) => block.id === text?.parentId);
-    expect(column?.type === "column" && column.properties.verticalAlign).toBe("bottom");
-    const kettleText = blocks.find((block) => block.type === "text" && JSON.stringify(block.properties).includes("Corvo"));
-    const kettleColumn = blocks.find((block) => block.id === kettleText?.parentId);
-    expect(kettleColumn?.type === "column" && kettleColumn.properties.verticalAlign).not.toBe("bottom");
+    expect(imagesOf(doc).map((image) => image.properties.src).sort()).toEqual([
+      "https://cdn.fellow.test/IMG_1019.jpg",
+      "https://cdn.fellow.test/kettle.jpg",
+      "https://cdn.fellow.test/mug.jpg",
+    ]);
   });
 
   it("prefers a neutral brand photo over a different product for a named slot", () => {
@@ -326,7 +446,7 @@ describe("fillBrandImagesInOps: no repeats in a sent email", () => {
 
   it("never repeats a hero photo the caller set", () => {
     const doc = compose({
-      brandKit: kitWith({ sourceImages: [{ url: PHOTO_A }] }),
+      brandKit: kitWith({ sourceImages: [{ url: PHOTO_A }, { url: PHOTO_B }, { url: PHOTO_C }] }),
       sections: [{ templateId: "hero-split", params: { ...COPY, imageSrc: CALLER_PHOTO } }, TOPO_ROWS],
     });
     const srcs = imagesOf(doc).map((image) => image.properties.src);
@@ -380,5 +500,60 @@ describe("buildMcpImagePool", () => {
     expect(pool.photos).toEqual([PHOTO_A, "https://lib.test/g.jpg"]);
     expect(pool.logo).toBe(LOGO);
     expect(pool.aspects?.get(PHOTO_A)).toBe(2);
+  });
+});
+
+describe("buildMcpImagePool: only photos are photos (batch 03)", () => {
+  const WOLF = "https://store.test/api/storage/wolf";
+  const SPOTIFY = "https://store.test/api/storage/spotify";
+
+  it("leaves out the logo, its variants, icons, social badges and SVGs", () => {
+    const pool = buildMcpImagePool({
+      ops: [],
+      brandKit: kitWith({
+        logoUrl: LOGO,
+        logoVariants: [{ url: "https://cdn.acme.test/brand/mark.png", kind: "mark" }],
+        sourceImages: [
+          { url: PHOTO_A, alt: "Two loaves on a board" },
+          { url: LOGO },
+          { url: "https://cdn.acme.test/brand/mark.png" },
+          { url: SPOTIFY, alt: "spotify" },
+          { url: "https://cdn.acme.test/icons/cart-icon.png" },
+          { url: "https://cdn.acme.test/art/badge.svg" },
+        ],
+      }),
+    });
+    expect(pool.photos).toEqual([PHOTO_A]);
+  });
+
+  it("leaves out an image too small to be a photo, from its stored or its measured size", () => {
+    const pool = buildMcpImagePool({
+      ops: [],
+      brandKit: kitWith({
+        sourceImages: [{ url: PHOTO_A }, { url: WOLF }, { url: PHOTO_B, width: 120, height: 90 }, { url: PHOTO_C }],
+      }),
+      imageFacts: new Map([
+        [WOLF, { format: "png" as const, width: 250, height: 164, hasAlpha: true }],
+        [PHOTO_C, { format: "svg" as const }],
+        [PHOTO_A, { format: "jpeg" as const, width: 1500, height: 1000 }],
+      ]),
+    });
+    expect(pool.photos).toEqual([PHOTO_A]);
+    expect(pool.aspects?.get(PHOTO_A)).toBe(1.5);
+  });
+
+  it("offers the caller's photos from sibling drafts after the kit's, never this draft's own again", () => {
+    const pool = buildMcpImagePool({
+      ops: [],
+      brandKit: kitWith({ sourceImages: [{ url: PHOTO_A }] }),
+      siblingPhotos: [CALLER_PHOTO, PHOTO_A],
+    });
+    expect(pool.photos).toEqual([PHOTO_A, CALLER_PHOTO]);
+  });
+
+  it("judges a single address the same way", () => {
+    expect(isPhotoForPool({ url: PHOTO_A, alt: "A loaf" })).toBe(true);
+    expect(isPhotoForPool({ url: SPOTIFY, alt: "Spotify" })).toBe(false);
+    expect(isPhotoForPool({ url: "https://cdn.acme.test/favicon.ico" })).toBe(false);
   });
 });

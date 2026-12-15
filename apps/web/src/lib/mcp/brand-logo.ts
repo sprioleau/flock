@@ -45,12 +45,70 @@ function isPlaceholderLogo(block: Block): block is ImageBlock {
   return block.type === "image" && isLogoSlot(block) && isSampleImageSrc(block.properties.src);
 }
 
-function readBrandName({ block, brandKit }: { block: ImageBlock; brandKit: BrandKit | null }): string {
-  const fromKit = brandKit?.name.trim() ?? "";
-  if (fromKit.length > 0) {
-    return fromKit;
+/*
+  Words a kit's scanned name carries after the brand itself ("Patagonia
+  Outdoor Clothing & Gear", "Starbucks Coffee Company"): what the site
+  sells or what kind of company it is, never part of the name a header
+  shows.
+*/
+const BRAND_NAME_DESCRIPTORS: ReadonlySet<string> = new Set([
+  "&", "and", "outdoor", "outdoors", "clothing", "apparel", "gear", "coffee", "company", "co", "inc", "llc", "ltd",
+  "official", "site", "website", "store", "shop", "online", "products", "brand", "goods", "supply", "clothes",
+]);
+
+/*
+  A kit's name trimmed to the brand: the part before a title separator,
+  less trailing descriptor words. Never trimmed to nothing.
+*/
+export function shortenBrandName(name: string): string {
+  const head = name.split(/\s+[|–—:-]\s+|\s*[|,]\s*/)[0]?.trim() ?? "";
+  const words = head.split(/\s+/).filter((word) => word.length > 0);
+  while (words.length > 1 && BRAND_NAME_DESCRIPTORS.has(words[words.length - 1]!.toLowerCase().replace(/\.$/, ""))) {
+    words.pop();
   }
-  return (block.properties.alt ?? "").replace(/\s*logo\s*$/i, "").trim();
+  return words.join(" ");
+}
+
+/*
+  The name to set in place of a logo: the brand name the caller gave the
+  header (its logo's alt text), else the kit's name trimmed to the brand.
+  The kit's scanned name is often the site's title ("Patagonia Outdoor
+  Clothing & Gear"), which wrapped to three lines in batch 03.
+*/
+function readBrandName({ block, brandKit }: { block: ImageBlock; brandKit: BrandKit | null }): string {
+  const fromHeader = (block.properties.alt ?? "").replace(/\s*logo\s*$/i, "").trim();
+  if (fromHeader.length > 0) {
+    return fromHeader;
+  }
+  return shortenBrandName(brandKit?.name.trim() ?? "");
+}
+
+/*
+  The brand name stays on one line: its size shrinks with its length so it
+  fits the width of the column it sits in. A bold sans letter averages
+  about 0.62 of its size.
+*/
+const EMAIL_WIDTH_PX = 600;
+const COLUMN_PADDING_PX = 32;
+const MIN_FALLBACK_FONT_SIZE = 14;
+const MAX_FALLBACK_FONT_SIZE = Number.parseInt(FALLBACK_FONT_SIZE, 10);
+const AVERAGE_BOLD_CHARACTER_WIDTH = 0.62;
+
+function fitBrandNameFontSize({ brandName, availableWidthPx }: { brandName: string; availableWidthPx: number }): string {
+  const fitting = Math.floor(availableWidthPx / (Math.max(brandName.length, 1) * AVERAGE_BOLD_CHARACTER_WIDTH));
+  return `${Math.max(MIN_FALLBACK_FONT_SIZE, Math.min(MAX_FALLBACK_FONT_SIZE, fitting))}px`;
+}
+
+function readAvailableWidthPx({ block, blocksById }: { block: Block; blocksById: ReadonlyMap<string, Block> }): number {
+  let share = 1;
+  let current = block.parentId === null ? undefined : blocksById.get(block.parentId);
+  while (current !== undefined && current.type !== "section") {
+    if (current.type === "column" && current.properties.widthPercent !== undefined) {
+      share *= current.properties.widthPercent / 100;
+    }
+    current = current.parentId === null ? undefined : blocksById.get(current.parentId);
+  }
+  return EMAIL_WIDTH_PX * share - COLUMN_PADDING_PX;
 }
 
 function allocateTextId({ imageId, takenIds }: { imageId: string; takenIds: Set<string> }): TextBlock["id"] {
@@ -68,10 +126,12 @@ function buildBrandNameBlock({
   brandName,
   id,
   textColor,
+  availableWidthPx = EMAIL_WIDTH_PX - COLUMN_PADDING_PX,
 }: {
   block: ImageBlock;
   brandName: string;
   id: TextBlock["id"];
+  availableWidthPx?: number;
   /*
     Set when the band the name sits on is not the page's default light one.
   */
@@ -96,7 +156,7 @@ function buildBrandNameBlock({
                   { type: "bold" },
                   {
                     type: "textStyle",
-                    attrs: { fontSize: FALLBACK_FONT_SIZE, ...(textColor === undefined ? {} : { color: textColor }) },
+                    attrs: { fontSize: fitBrandNameFontSize({ brandName, availableWidthPx }), ...(textColor === undefined ? {} : { color: textColor }) },
                   },
                 ],
               },
@@ -242,7 +302,13 @@ export function settleLogoSlots({
           if (brandName.length > 0) {
             const id = allocateTextId({ imageId: block.id, takenIds });
             swappedIds.set(block.id, id);
-            return buildBrandNameBlock({ block, brandName, id, textColor: getTextColorForBand(bandColor) });
+            return buildBrandNameBlock({
+              block,
+              brandName,
+              id,
+              textColor: getTextColorForBand(bandColor),
+              availableWidthPx: readAvailableWidthPx({ block, blocksById }),
+            });
           }
         }
         return block;
@@ -258,6 +324,7 @@ export function settleLogoSlots({
             block,
             brandName,
             id,
+            availableWidthPx: readAvailableWidthPx({ block, blocksById }),
             ...(isDefaultBand || bandColor === null ? {} : { textColor: getTextColorForBand(bandColor) }),
           });
         }

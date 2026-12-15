@@ -927,6 +927,11 @@ export interface BuildComposedDraftsInput {
   */
   hasBrandPhotos?: boolean;
   /*
+    How many distinct photos the host can fill slots with (composition
+    rule 8, photo tiles from spare photos). Absent: the rule is off.
+  */
+  photoCount?: number;
+  /*
     Randomness source for the new blocks' ids — injectable for tests.
   */
   random?: RandomFn;
@@ -1220,6 +1225,7 @@ export function buildComposedDrafts({
   brandTreatment,
   imageColors,
   hasBrandPhotos = false,
+  photoCount,
   random = Math.random,
 }: BuildComposedDraftsInput): ComposedDraft[] {
   if (command.drafts === undefined || command.drafts.length === 0) {
@@ -1259,7 +1265,10 @@ export function buildComposedDrafts({
     The composition rules re-cut sections in place and never move one, so
     `isRequestedByDraft` still lines up by position afterwards.
   */
-  const diversified = applyCompositionRules(diversifyDraftSections(completedSections), { hasBrandPhotos });
+  const diversified = applyCompositionRules(diversifyDraftSections(completedSections), {
+    hasBrandPhotos,
+    ...(photoCount === undefined ? {} : { photoCount }),
+  });
 
   return command.drafts.map((plan, draftIndex) => {
     const plannedSections = diversified[draftIndex]!;

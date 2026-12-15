@@ -189,6 +189,35 @@ export function findLogoCandidateIds({
 }
 
 /*
+  A map, diagram, chart, illustration or screenshot: an image, but not the
+  photograph a lead should be. Read from the address and alt text only (no
+  pixels on this path). Sea Wolf's page offered "Screen Shot 2018-09-18 at
+  2.08.38 AM.png", a grey map of Seattle, as its og:image, and the fallback
+  made it the email's hero because it came first.
+*/
+const GRAPHIC_WORD_PATTERN =
+  /(^|[^a-z])(map|maps|mapa|diagram|chart|graph|infographic|illustration|illustrated|screen ?shot|screenshot|screencap|vector|clipart|drawing|floorplan|floor plan)(?![a-z])/i;
+
+export function isGraphicCandidate(candidate: ImageCandidate): boolean {
+  const address = decodeURIComponent(pathOf(candidate.sourceUrl)).replace(/[+_-]+/g, " ");
+  if (/(^|\.)maps\.(googleapis|google|apple|mapbox)\.|staticmap/i.test(candidate.sourceUrl)) return true;
+  return GRAPHIC_WORD_PATTERN.test(address) || GRAPHIC_WORD_PATTERN.test(candidate.alt ?? "");
+}
+
+/*
+  Lead order for a fallback: photographs before graphics, then the larger,
+  then the earlier on the page. A graphic still leads when nothing else is
+  left.
+*/
+function compareLeadCandidates(left: ImageCandidate, right: ImageCandidate): number {
+  return (
+    Number(isGraphicCandidate(left)) - Number(isGraphicCandidate(right)) ||
+    areaOf(right) - areaOf(left) ||
+    left.documentOrder - right.documentOrder
+  );
+}
+
+/*
   The largest photograph on the page that is not a mark, an icon or a speck.
   Known area wins; with no sizes at all, the earliest candidate does.
 */
@@ -211,9 +240,7 @@ function pickContentLead({
       (candidate.width === undefined || candidate.width >= MIN_LEAD_SIDE) &&
       (candidate.height === undefined || candidate.height >= MIN_LEAD_SIDE),
   );
-  return [...eligible].sort(
-    (left, right) => areaOf(right) - areaOf(left) || left.documentOrder - right.documentOrder,
-  )[0];
+  return [...eligible].sort(compareLeadCandidates)[0];
 }
 
 /*
@@ -252,14 +279,20 @@ export function applyLogoGuard({
       .filter((image) => image.role === "supporting")
       .map((image) => candidatesById.get(image.candidateId))
       .filter((candidate): candidate is ImageCandidate => candidate !== undefined)
-      .sort((left, right) => areaOf(right) - areaOf(left) || left.documentOrder - right.documentOrder)[0];
+      .sort(compareLeadCandidates)[0];
+    const fromPage =
+      supporting === undefined || isGraphicCandidate(supporting)
+        ? pickContentLead({
+            candidates: scrape.imageCandidates,
+            logoIds,
+            excludedIds: new Set(images.map((image) => image.candidateId)),
+          })
+        : undefined;
+    /*
+      A photograph elsewhere on the page beats a supporting graphic.
+    */
     const promoted =
-      supporting ??
-      pickContentLead({
-        candidates: scrape.imageCandidates,
-        logoIds,
-        excludedIds: new Set(images.map((image) => image.candidateId)),
-      });
+      supporting !== undefined && (fromPage === undefined || isGraphicCandidate(fromPage)) ? supporting : (fromPage ?? supporting);
     if (promoted !== undefined) {
       const existing = images.findIndex((image) => image.candidateId === promoted.id);
       if (existing >= 0) {

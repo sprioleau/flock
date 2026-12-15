@@ -8,7 +8,7 @@ import {
   type ImageBlock,
 } from "@flock/email-sdk";
 import { MOCK_BRAND_KIT, type BrandKit } from "@/lib/brand-kit";
-import { fillBrandLogoInOps, resolveBrandLogoUrl } from "./brand-logo";
+import { fillBrandLogoInOps, resolveBrandLogoUrl, shortenBrandName } from "./brand-logo";
 
 const LOGO = "https://cdn.acme.test/brand/logo.png";
 
@@ -211,5 +211,74 @@ describe("logo contrast against its band", () => {
     expect(imageSources(result.doc)).toContain(CREAM);
     const section = Object.values(result.doc).find((block) => block.type === "section");
     expect(section?.type === "section" && section.properties.innerBackgroundColor).toBe("#1a1a1a");
+  });
+});
+
+describe("the brand name in place of a logo (batch 03)", () => {
+  function headerDoc({ brandName, kitName }: { brandName: string; kitName: string }): EmailDocument {
+    const [composed] = buildComposedDrafts({
+      sourceDoc: createEmptyDocument(),
+      command: resolveCreateDraftCommand({
+        drafts: [
+          {
+            sections: [
+              {
+                templateId: "header",
+                params: {
+                  brandName,
+                  navLinks: [
+                    { label: "Gift Guide", href: "https://acme.test/gifts" },
+                    { label: "Worn Wear", href: "https://acme.test/worn" },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      }),
+      shouldCarryOverSourceCopy: false,
+    });
+    const result = applyOperations(
+      createEmptyDocument(),
+      fillBrandLogoInOps({ ops: composed!.ops, brandKit: kitWith({ name: kitName }) }),
+    );
+    if (!result.isOk) {
+      throw new Error("compose failed");
+    }
+    return result.doc;
+  }
+
+  function nameMark(doc: EmailDocument): { text: string; fontSize: number; columnPercent: number } {
+    const block = Object.values(doc).find((candidate) => candidate.type === "text" && JSON.stringify(candidate.properties).includes("bold"));
+    const node = JSON.parse(JSON.stringify(block!.properties)).text.content[0].content[0];
+    const column = Object.values(doc).find((candidate) => candidate.id === block!.parentId);
+    return {
+      text: node.text,
+      fontSize: Number.parseInt(node.marks.find((mark: { type: string }) => mark.type === "textStyle").attrs.fontSize, 10),
+      columnPercent: column?.type === "column" ? (column.properties.widthPercent ?? 100) : 100,
+    };
+  }
+
+  it("uses the header's short brand name, not the kit's full name", () => {
+    const mark = nameMark(headerDoc({ brandName: "Patagonia", kitName: "Patagonia Outdoor Clothing & Gear" }));
+    expect(mark.text).toBe("Patagonia");
+  });
+
+  it("sizes a long name to stay on one line in the logo column", () => {
+    const mark = nameMark(headerDoc({ brandName: "Driftwood Oven Pizzeria", kitName: "Driftwood Oven" }));
+    /*
+      A bold sans letter averages about 0.62 of its size; the logo column is
+      its share of a 600px email less its padding.
+    */
+    expect(mark.text.length * 0.62 * mark.fontSize).toBeLessThanOrEqual((600 * mark.columnPercent) / 100 - 32);
+    expect(mark.fontSize).toBeGreaterThanOrEqual(14);
+  });
+
+  it("trims a kit's descriptive name down to the brand", () => {
+    expect(shortenBrandName("Patagonia Outdoor Clothing & Gear")).toBe("Patagonia");
+    expect(shortenBrandName("Starbucks Coffee Company")).toBe("Starbucks");
+    expect(shortenBrandName("Allbirds | Sustainable Shoes")).toBe("Allbirds");
+    expect(shortenBrandName("Sea Wolf Bakers")).toBe("Sea Wolf Bakers");
+    expect(shortenBrandName("Rancho Gordo")).toBe("Rancho Gordo");
   });
 });

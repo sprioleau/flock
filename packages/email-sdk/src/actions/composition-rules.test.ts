@@ -16,6 +16,7 @@ import {
   separateAdjacentLayouts,
   unifyPrimaryAction,
   isVagueActionLabel,
+  usePhotosToSpare,
 } from "./composition-rules";
 
 /*
@@ -513,5 +514,29 @@ describe("a short draft still shows a photo", () => {
     };
     const sections = applyCompositionRules([[header, letterLead, footer]], { hasBrandPhotos: true })[0]!;
     expect(templateIds(sections)[1]).not.toBe("feature-list");
+  });
+});
+
+describe("rule 8: photos to spare become photo tiles", () => {
+  const lead: DraftSectionPlan = {
+    templateId: "hero",
+    params: { headline: "Pre-order. Pick up. Done.", body: "A pre-order is the way to guarantee your loaf.", imageAlt: "Bakery", ctaLabel: "Pre-order", ctaHref: SITE },
+  };
+  const list: DraftSectionPlan = {
+    templateId: "feature-list",
+    params: { features: [{ title: "Pre-order bread", body: "Skip the line." }, { title: "Or subscribe", body: "A loaf every week." }] },
+  };
+
+  it("re-cuts a text tile list as photo tiles when unused photos cover every tile", () => {
+    const sections = usePhotosToSpare({ sections: [header, lead, list, footer], photoCount: 4 });
+    expect((sections[2] as { templateId: string }).templateId).toBe("image-rows");
+    const copy = JSON.stringify(sections[2]);
+    expect(copy).toContain("Pre-order bread");
+    expect(copy).toContain("Or subscribe");
+  });
+
+  it("leaves the text tiles alone when the photos left over cannot cover them", () => {
+    const sections = usePhotosToSpare({ sections: [header, lead, list, footer], photoCount: 2 });
+    expect((sections[2] as { templateId: string }).templateId).toBe("feature-list");
   });
 });

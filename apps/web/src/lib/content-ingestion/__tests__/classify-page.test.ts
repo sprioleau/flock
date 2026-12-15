@@ -538,6 +538,24 @@ describe("buildDeterministicFloor", () => {
     */
     expect(floor.pageTypeNote).toContain("not interpreted");
   });
+
+  it("leads with a page photo rather than an og:image screenshot of a map", () => {
+    const floor = buildDeterministicFloor(
+      makeScrape({
+        imageCandidates: [
+          {
+            id: "img_1",
+            sourceUrl: "https://studio.example/Screen+Shot+2018-09-18+at+2.08.38+AM.png",
+            documentOrder: 0,
+            origin: "og-image",
+            hints: [],
+          },
+          { id: "img_2", sourceUrl: "https://studio.example/bakery.jpg", documentOrder: 1, origin: "inline", hints: [] },
+        ],
+      }),
+    );
+    expect(floor.images).toEqual([{ candidateId: "img_2", role: "lead" }]);
+  });
 });
 
 /*

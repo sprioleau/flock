@@ -9,7 +9,7 @@ vi.mock("./url-guard", () => ({
   guardUrl: vi.fn(async (rawUrl: string) => ({ isAllowed: true, url: new URL(rawUrl) })),
 }));
 
-import { fetchPage } from "./fetch-page";
+import { fetchLeadingBytes, fetchPage, probeAssetUrl } from "./fetch-page";
 
 const PAGE_URL = "https://blocked.example.com/";
 
@@ -125,5 +125,64 @@ describe("fetchPage: an origin-wide bot challenge vs. an ordinary per-page block
     const result = await fetchPage(PAGE_URL);
 
     expect(result).toMatchObject({ isOk: false, reason: "blocked_by_bot_challenge", status: 200, finalUrl: PAGE_URL });
+  });
+});
+
+describe("probeAssetUrl: the declared length is the file's size only when uncompressed", () => {
+  /*
+    Measured on Convex storage behind Cloudflare: a HEAD for a 1,186-byte SVG
+    logo answers content-encoding gzip with content-length 20 (the gzipped
+    empty body). Read as the file size, that rejected two working logos as
+    empty files.
+  */
+  it("drops the length of a compressed response", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, {
+        status: 200,
+        headers: { "content-type": "image/svg+xml", "content-encoding": "gzip", "content-length": "20" },
+      })),
+    );
+
+    const result = await probeAssetUrl({ url: "https://cdn.example.com/logo", method: "HEAD", timeoutMs: 1000 });
+
+    expect(result).toMatchObject({ isOk: true, status: 200, contentType: "image/svg+xml" });
+    expect(result.isOk && result.contentLength).toBeUndefined();
+  });
+
+  it("keeps the length of an uncompressed response", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, {
+        status: 200,
+        headers: { "content-type": "image/png", "content-length": "0" },
+      })),
+    );
+
+    const result = await probeAssetUrl({ url: "https://cdn.example.com/logo.png", method: "HEAD", timeoutMs: 1000 });
+
+    expect(result.isOk && result.contentLength).toBe(0);
+  });
+});
+
+describe("fetchLeadingBytes", () => {
+  it("returns only the first bytes of a larger file, with its type", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(new Uint8Array(5000).fill(7), { status: 200, headers: { "content-type": "image/jpeg" } })),
+    );
+
+    const result = await fetchLeadingBytes({ url: "https://cdn.example.com/photo.jpg", maxBytes: 100, timeoutMs: 1000 });
+
+    expect(result).toMatchObject({ isOk: true, contentType: "image/jpeg" });
+    expect(result.isOk && result.bytes.byteLength).toBe(100);
+  });
+
+  it("fails on an error status", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("missing", { status: 404 })));
+
+    const result = await fetchLeadingBytes({ url: "https://cdn.example.com/gone.jpg", maxBytes: 100, timeoutMs: 1000 });
+
+    expect(result.isOk).toBe(false);
   });
 });
