@@ -1,11 +1,11 @@
 {
-  "version": "1.19.0",
+  "version": "1.21.0",
   "tools": {
     "add_comment": "72eb798fd62d5dc1",
     "analyze_campaigns": "4996bdaf5e6d1feb",
     "apply_image": "3caf7de5fbc07031",
     "apply_theme": "4d58aab89a149e45",
-    "create_email_drafts": "a7494b98c811ac80",
+    "create_email_drafts": "7f3ea41f91f67d12",
     "create_flow": "c62d0c14b58aca48",
     "delete_draft": "f3d5492fa69be0e2",
     "delete_email": "a64c6efbe8095dad",

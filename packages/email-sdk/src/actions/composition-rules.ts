@@ -71,9 +71,9 @@ export const MAX_BAND_SECTIONS = 2;
 /*
   The lead layouts, in the order a set of variations works through them:
   a strong photo, an arch on a brand-color panel, a split (editorial),
-  headline-first (a sale), a two-photo collage, and only then type on a
-  photo (corner-anchored before centred), so a set of variations rarely
-  reaches it. The picture-led layouts sit early so three drafts of one
+  headline-first (a sale), a two-photo collage, a photo matted on a tinted
+  band, and only then type on a photo (corner-anchored before centred), so
+  a set of variations rarely reaches it. The picture-led layouts sit early so three drafts of one
   request look like three designs, not one design three times.
 */
 export const LEAD_TEMPLATE_LADDER = [
@@ -82,6 +82,7 @@ export const LEAD_TEMPLATE_LADDER = [
   "hero-split",
   "headline-product",
   "hero-collage",
+  "hero-inset",
   "hero-corner",
   "hero-overlay",
 ] as const;
@@ -99,17 +100,22 @@ const GENERIC_LEAD_TEMPLATE_IDS: ReadonlySet<string> = new Set(["hero"]);
   first fit wins.
 */
 const NEIGHBOUR_ALTERNATIVES: Readonly<Record<string, readonly string[]>> = {
-  hero: ["hero-split"],
+  hero: ["hero-split", "hero-inset"],
   "hero-split": ["hero"],
   "feature-columns": ["feature-list", "image-trio"],
-  "feature-list": ["feature-columns", "image-rows"],
+  "feature-list": ["feature-columns", "image-rows", "circle-list"],
   testimonial: ["quote-band", "testimonial-columns"],
   "testimonial-columns": ["testimonial"],
   "quote-band": ["testimonial"],
   "image-gallery": ["image-mosaic"],
-  "image-mosaic": ["image-gallery"],
-  "image-trio": ["image-rows", "feature-columns"],
-  "image-rows": ["image-trio", "feature-list"],
+  "image-mosaic": ["image-mosaic-flip", "image-gallery"],
+  "image-mosaic-flip": ["image-mosaic", "image-gallery"],
+  "image-trio": ["image-rows", "feature-columns", "numbered-grid"],
+  "image-rows": ["image-trio", "circle-list", "feature-list", "numbered-grid"],
+  "circle-list": ["image-rows", "feature-list", "numbered-grid"],
+  "numbered-grid": ["image-trio", "image-rows", "circle-list"],
+  stats: ["stats-grid"],
+  "stats-grid": ["stats"],
   "hero-overlay": ["hero-corner"],
   "hero-corner": ["hero-overlay"],
   "hero-arch": ["hero-split"],
@@ -365,6 +371,7 @@ const LEAD_BODY_TREATMENTS: Readonly<Record<string, Readonly<Record<string, stri
   "hero-arch": { "feature-columns": "image-trio", "feature-list": "image-trio", testimonial: "quote-band" },
   "hero-collage": { "feature-columns": "image-trio", "feature-list": "image-rows", testimonial: "quote-band" },
   "hero-corner": { "feature-columns": "image-trio", "feature-list": "image-rows" },
+  "hero-inset": { "feature-list": "circle-list", testimonial: "quote-band" },
 };
 
 /*

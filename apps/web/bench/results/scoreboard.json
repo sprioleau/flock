@@ -7,17 +7,17 @@
     "bySkill": {
       "web-reading": 323,
       "brand-and-style": 444,
-      "layout": 3751,
+      "layout": 3537,
       "images": 807,
       "review-and-send": 1050,
-      "drafts-and-versions": 1708,
+      "drafts-and-versions": 1592,
       "workspace": 487
     },
-    "worstCase": 9223
+    "worstCase": 8893
   },
   "repairRound": {
-    "beforeInputTokens": 82462,
-    "afterWorstCaseInputTokens": 5213,
+    "beforeInputTokens": 82132,
+    "afterWorstCaseInputTokens": 5097,
     "afterWorstCaseTool": "createDraft",
     "afterEditToolInputTokens": 3754
   },
@@ -122,9 +122,9 @@
     "requests": [
       {
         "request": 1,
-        "inputTokens": 13997,
+        "inputTokens": 13881,
         "systemTokens": 3654,
-        "toolTokens": 2694,
+        "toolTokens": 2578,
         "messageTokens": 7649,
         "activeToolCount": 9,
         "stablePrefixTokens": null,
@@ -132,43 +132,43 @@
       },
       {
         "request": 2,
-        "inputTokens": 14511,
+        "inputTokens": 14380,
         "systemTokens": 3654,
-        "toolTokens": 4416,
-        "messageTokens": 6441,
+        "toolTokens": 4202,
+        "messageTokens": 6524,
         "activeToolCount": 10,
         "stablePrefixTokens": 4324,
-        "stablePrefixShare": 0.298
+        "stablePrefixShare": 0.3007
       },
       {
         "request": 3,
-        "inputTokens": 14684,
+        "inputTokens": 14553,
         "systemTokens": 3654,
-        "toolTokens": 4416,
-        "messageTokens": 6614,
+        "toolTokens": 4202,
+        "messageTokens": 6697,
         "activeToolCount": 10,
-        "stablePrefixTokens": 10145,
-        "stablePrefixShare": 0.6909
+        "stablePrefixTokens": 9931,
+        "stablePrefixShare": 0.6824
       },
       {
         "request": 4,
-        "inputTokens": 14871,
+        "inputTokens": 14740,
         "systemTokens": 3654,
-        "toolTokens": 4416,
-        "messageTokens": 6801,
+        "toolTokens": 4202,
+        "messageTokens": 6884,
         "activeToolCount": 10,
-        "stablePrefixTokens": 10315,
-        "stablePrefixShare": 0.6936
+        "stablePrefixTokens": 10101,
+        "stablePrefixShare": 0.6853
       },
       {
         "request": 5,
-        "inputTokens": 15195,
+        "inputTokens": 15064,
         "systemTokens": 3654,
-        "toolTokens": 4416,
-        "messageTokens": 7125,
+        "toolTokens": 4202,
+        "messageTokens": 7208,
         "activeToolCount": 10,
-        "stablePrefixTokens": 10509,
-        "stablePrefixShare": 0.6916
+        "stablePrefixTokens": 10295,
+        "stablePrefixShare": 0.6834
       },
       {
         "request": 6,
@@ -181,9 +181,9 @@
         "stablePrefixShare": 0.4076
       }
     ],
-    "cumulativeInputTokens": 83865,
-    "cumulativeUncachedInputTokens": 44249,
-    "meanStablePrefixShare": 0.5563
+    "cumulativeInputTokens": 83225,
+    "cumulativeUncachedInputTokens": 44251,
+    "meanStablePrefixShare": 0.5519
   },
   "level2": {
     "staticInstructionTokens": 3634,
@@ -245,9 +245,9 @@
       "requests": [
         {
           "request": 1,
-          "inputTokens": 12897,
+          "inputTokens": 12781,
           "systemTokens": 3634,
-          "toolTokens": 2694,
+          "toolTokens": 2578,
           "messageTokens": 6569,
           "activeToolCount": 9,
           "stablePrefixTokens": null,
@@ -255,43 +255,43 @@
         },
         {
           "request": 2,
-          "inputTokens": 13411,
+          "inputTokens": 13280,
           "systemTokens": 3634,
-          "toolTokens": 4416,
-          "messageTokens": 5361,
+          "toolTokens": 4202,
+          "messageTokens": 5444,
           "activeToolCount": 10,
           "stablePrefixTokens": 4304,
-          "stablePrefixShare": 0.3209
+          "stablePrefixShare": 0.3241
         },
         {
           "request": 3,
-          "inputTokens": 13572,
+          "inputTokens": 13441,
           "systemTokens": 3634,
-          "toolTokens": 4416,
-          "messageTokens": 5522,
+          "toolTokens": 4202,
+          "messageTokens": 5605,
           "activeToolCount": 10,
-          "stablePrefixTokens": 10125,
-          "stablePrefixShare": 0.746
+          "stablePrefixTokens": 9911,
+          "stablePrefixShare": 0.7374
         },
         {
           "request": 4,
-          "inputTokens": 13728,
+          "inputTokens": 13597,
           "systemTokens": 3634,
-          "toolTokens": 4416,
-          "messageTokens": 5678,
+          "toolTokens": 4202,
+          "messageTokens": 5761,
           "activeToolCount": 10,
-          "stablePrefixTokens": 10291,
-          "stablePrefixShare": 0.7496
+          "stablePrefixTokens": 10077,
+          "stablePrefixShare": 0.7411
         },
         {
           "request": 5,
-          "inputTokens": 14011,
+          "inputTokens": 13880,
           "systemTokens": 3634,
-          "toolTokens": 4416,
-          "messageTokens": 5961,
+          "toolTokens": 4202,
+          "messageTokens": 6044,
           "activeToolCount": 10,
-          "stablePrefixTokens": 10454,
-          "stablePrefixShare": 0.7461
+          "stablePrefixTokens": 10240,
+          "stablePrefixShare": 0.7378
         },
         {
           "request": 6,
@@ -304,9 +304,9 @@
           "stablePrefixShare": 0.4569
         }
       ],
-      "cumulativeInputTokens": 77037,
-      "cumulativeUncachedInputTokens": 37560,
-      "meanStablePrefixShare": 0.6039
+      "cumulativeInputTokens": 76397,
+      "cumulativeUncachedInputTokens": 37562,
+      "meanStablePrefixShare": 0.5995
     }
   }
 }

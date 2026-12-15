@@ -120,12 +120,22 @@ const MAX_CLUE_LENGTH = 300;
   ---------------------------------------------------------------------------
 */
 
-const templateIdValues = SECTION_TEMPLATES.map((template) => template.id);
+/*
+  The template id is a string checked against the catalog, not an enum: the
+  catalog listing already names every id once, and an enum here repeated all
+  of them in every createDraft and rebuildEmail declaration, so each new
+  template cost three times its name in tokens on every turn. The check
+  keeps an unknown id a repairable error that lists the valid ones.
+*/
+const templateIdValues: ReadonlySet<string> = new Set(SECTION_TEMPLATES.map((template) => template.id));
 
 const catalogSectionPlanSchema = z
   .strictObject({
     templateId: z
-      .enum(templateIdValues as [string, ...string[]])
+      .string()
+      .refine((templateId) => templateIdValues.has(templateId), {
+        message: `Not a catalog templateId. Valid templateIds: ${[...templateIdValues].join(", ")}.`,
+      })
       .describe(
         "A section catalog templateId (see the section catalog listing in your instructions).",
       ),
@@ -133,7 +143,7 @@ const catalogSectionPlanSchema = z
       .looseObject({})
       .optional()
       .describe(
-        "The template's CONTENT params (headline, body, ctaLabel, ctaHref, brandName, …), exactly as scaffoldSection takes them — pass the copy this draft should actually say. WRITE EVERY PARAM YOURSELF whenever you are building from something outside this draft (a page you fetched, a person you looked up, a brief the user typed): a section you leave empty is NOT filled with sample text, it is rebuilt as a different template or left out of the draft entirely. Leave params out only when you are making another version of the draft the user is already looking at — there, and only there, its own copy fills the gaps.",
+        "The template's CONTENT params, as scaffoldSection takes them — pass the copy this draft should actually say. WRITE EVERY PARAM YOURSELF whenever you are building from something outside this draft (a page you fetched, a person you looked up, a brief the user typed): a section you leave empty is NOT filled with sample text, it is rebuilt as a different template or left out of the draft entirely. Leave params out only when you are making another version of the draft the user is already looking at — there, and only there, its own copy fills the gaps.",
       ),
   })
   .describe("One section of a new draft: which catalog template, and its copy.");

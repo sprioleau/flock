@@ -38,5 +38,21 @@
   "sdk-demo": {
     "minScore": 4,
     "maxBlockers": 2
+  },
+  "section-variety/holiday-menu": {
+    "minScore": 97,
+    "maxBlockers": 0
+  },
+  "section-variety/egift-how-to": {
+    "minScore": 97,
+    "maxBlockers": 0
+  },
+  "section-variety/gift-guide": {
+    "minScore": 97,
+    "maxBlockers": 0
+  },
+  "section-variety/year-in-coffee": {
+    "minScore": 97,
+    "maxBlockers": 0
   }
 }
