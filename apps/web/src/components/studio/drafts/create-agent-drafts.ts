@@ -286,17 +286,23 @@ export async function createAgentDrafts({
     ),
     safeZones,
   });
-  const finishedDraftOps = filledDraftOps.map((ops) =>
-    imagePool === undefined
-      ? settleImageMasks({ ops, safeZones })
+  const finishedDraftOps = filledDraftOps.map((ops, index) => {
+    /*
+      hero-arch, circle-list and quote-portrait keep their shape wherever it
+      fits, as on the MCP path (sdk actions/image-masks).
+    */
+    const sectionTemplateIds = composedDrafts[index]?.sectionTemplateIds ?? {};
+    return imagePool === undefined
+      ? settleImageMasks({ ops, safeZones, sectionTemplateIds })
       : guardOperationImageCrops({
           ops: settleImageMasks({
             ops: keepLeadImageProportion({ ops, imageAspects: imagePool.aspects ?? new Map(), safeZones }),
             safeZones,
+            sectionTemplateIds,
           }),
           safeZones,
-        }),
-  );
+        });
+  });
   const isComposed = composedDrafts.length > 0;
   const requestedCount = isComposed ? composedDrafts.length : command.count;
   const createdDocumentIds: Id<"documents">[] = [];

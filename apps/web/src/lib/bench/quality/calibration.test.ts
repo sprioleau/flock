@@ -130,6 +130,32 @@ describe("mask-overuse", () => {
     );
     expect(rulesIn(email(section(grid)))).not.toContain("mask-overuse");
   });
+  /*
+    Batch 04: circle-list stacks a small circle beside each item's copy.
+    The circles run down one side of one section like a grid's tiles run
+    across a row, so the list is one treatment, not three.
+  */
+  test("a stacked list of circle thumbnails in one section is one place", () => {
+    const list = [1, 2, 3]
+      .map((index) =>
+        columns([
+          { width: 28, inner: block(photo(`thumb-${index}`, { radius: "50%" }), 0) },
+          { width: 72, inner: block(`${heading(`Item ${index}`)}${text(SHORT)}`, 0) },
+        ]),
+      )
+      .join("");
+    expect(rulesIn(email(section(list)))).not.toContain("mask-overuse");
+  });
+  test("the same circle thumbnails in three sections are still flagged", () => {
+    const thumb = (index: number) =>
+      section(
+        columns([
+          { width: 28, inner: block(photo(`thumb-${index}`, { radius: "50%" }), 0) },
+          { width: 72, inner: block(`${heading(`Item ${index}`)}${text(SHORT)}`, 0) },
+        ]),
+      );
+    expect(rulesIn(email(thumb(1), thumb(2), thumb(3)))).toContain("mask-overuse");
+  });
   test("an arch in two places is moderation, not overuse", () => {
     const html = email(
       section(block(photo("hero", { radius: "200px 200px 0px 0px" }))),

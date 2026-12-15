@@ -508,8 +508,10 @@ export async function createDrafts({
   const seedDoc = emailDocumentSchema.parse(seedPayload?.doc);
 
   /*
-    The caller's own uploads and generated images join the photo pool after
-    the brand kit's (see brand-images.ts). A failed lookup only narrows the pool.
+    The caller's library rows that belong to the active brand join the photo
+    pool after the brand kit's; another brand's never do (see
+    selectBrandLibraryImages in brand-images.ts). A failed lookup only
+    narrows the pool.
   */
   const libraryRows = await caller.convex
     .query(api.assets.listForSession, { sessionId: caller.sessionId })
@@ -529,6 +531,7 @@ export async function createDrafts({
     name: row.name,
     ...(row.alt === undefined ? {} : { alt: row.alt }),
     ...(row.prompt === undefined ? {} : { prompt: row.prompt }),
+    ...(row.sourceUrl === undefined ? {} : { sourceUrl: row.sourceUrl }),
   }));
   const composed = await composeMcpDrafts({ seedDoc, drafts, brandKit, libraryImages, safeZones });
 

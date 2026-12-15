@@ -492,7 +492,7 @@
     },
     {
       "name": "section-variety/holiday-menu",
-      "score": 84,
+      "score": 87,
       "blockers": 0,
       "meetsBar": true,
       "defects": [
@@ -501,12 +501,6 @@
           "severity": "minor",
           "message": "The email has no hidden preheader text.",
           "locator": "body"
-        },
-        {
-          "rule": "mask-overuse",
-          "severity": "minor",
-          "message": "The circle mask is used on 3 images in 3 places; vary the shapes or keep one to a single grid.",
-          "locator": "<img alt=\"Snowcap collection\" src=\"https://flockto.email/demo-brands/starbucks/hero-snowcap-...\" style=\"display:block;outline:none;border..."
         },
         {
           "rule": "sparse-text-rows",
@@ -524,7 +518,7 @@
         "1col.noimg.nobtn.nohead.base"
       ],
       "maskPlaces": {
-        "circle": 3
+        "circle": 1
       },
       "reference": {
         "screens": 1.9324074074074071,
@@ -653,7 +647,7 @@
       }
     }
   ],
-  "meanScore": 83.9,
+  "meanScore": 84.1,
   "meetsBarCount": 13,
   "variety": {
     "documents": 14,
@@ -803,19 +797,19 @@
     "imagelessHeroShare": 0.42857142857142855,
     "masks": [
       {
-        "signature": "circle",
-        "count": 3,
+        "signature": "arch",
+        "count": 2,
         "share": 0.5
       },
       {
-        "signature": "arch",
-        "count": 2,
-        "share": 0.3333333333333333
+        "signature": "circle",
+        "count": 1,
+        "share": 0.25
       },
       {
         "signature": "pill",
         "count": 1,
-        "share": 0.16666666666666666
+        "share": 0.25
       }
     ],
     "dominantMask": null

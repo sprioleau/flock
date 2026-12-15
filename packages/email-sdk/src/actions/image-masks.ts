@@ -1,7 +1,7 @@
 import type { Operation } from "../operations/ops";
 import type { Block, ImageBlock, ImageShape, TextBlock } from "../schema/blocks";
 import type { RandomFn } from "../schema/ids";
-import { getIsOverlaySafe, getMaskVerdicts, type ImageSafeZone, type SuitabilityMask } from "../render/safe-zone";
+import { assessImageFit, getIsOverlaySafe, getMaskVerdicts, type ImageSafeZone, type SuitabilityMask } from "../render/safe-zone";
 import { getShapeCropAspect } from "../render/shape-crop";
 import { heroOverlayTemplate } from "../sections/templates/hero-overlay";
 import { SHORT_BODY_MAX_CHARS, SHORT_HEADLINE_MAX_CHARS } from "./composition-rules";
@@ -20,8 +20,16 @@ import { FALLBACK_CORNER_RADIUS } from "./safe-zone-guard";
   1. A mask stays only where the analysis says it suits every picture it
      cuts (getMaskVerdicts: an arch for a tall centred bottle, a circle for
      one compact subject). A picture with no analysis gets no mask.
-  2. At most one section of the email keeps a mask, so one shape at most.
-  3. The brand's own picture treatment wins when one is known: see
+  2. A template whose shape is the template (SHAPE_TEMPLATE_IDS: hero-arch,
+     circle-list, quote-portrait) keeps its shape wherever it fits every
+     picture, that is cuts no face, words or logo (assessImageFit), even
+     when the shape is not the one the picture would suit best. Without
+     its shape it is only a plainer copy of another template: batch 04's
+     hero-arch and circle-list drafts never showed an arch or a circle.
+  3. At most one section of the email keeps a mask, so one shape at most.
+     The shape templates are offered it first, in reading order, then
+     every other masked section.
+  4. The brand's own picture treatment wins when one is known: see
      BrandImageTreatment.
 
   A picture that loses its mask keeps the proportion the mask cropped it to
@@ -69,18 +77,23 @@ export function getIsMaskedImage(properties: ImageBlock["properties"]): boolean 
   return properties.shapeCorners !== undefined || (properties.shape !== undefined && properties.shape !== "soft");
 }
 
+export const SHAPE_TEMPLATE_IDS: ReadonlySet<string> = new Set(["hero-arch", "circle-list", "quote-portrait"]);
+
 function getDoesMaskSuit({
   properties,
   safeZone,
   treatment,
+  isShapeTemplate,
 }: {
   properties: ImageBlock["properties"];
   safeZone: ImageSafeZone | undefined;
   treatment: BrandImageTreatment | undefined;
+  isShapeTemplate: boolean;
 }): boolean {
   const mask = properties.shape === undefined ? undefined : SHAPE_MASKS[properties.shape];
   if (mask === undefined || properties.shapeCorners !== undefined || safeZone === undefined) return false;
   if (treatment?.mask === "none" || (treatment?.mask !== undefined && treatment.mask !== mask)) return false;
+  if (isShapeTemplate) return assessImageFit({ properties, safeZone }).fit !== "clips";
   return getMaskVerdicts(safeZone)[mask].suits;
 }
 
@@ -105,27 +118,35 @@ export function settleImageMasks({
   ops,
   safeZones,
   treatment,
+  sectionTemplateIds = {},
 }: {
   ops: readonly Operation[];
   safeZones: ReadonlyMap<string, ImageSafeZone>;
   treatment?: BrandImageTreatment;
+  /*
+    ComposedDraft.sectionTemplateIds: which sections are shape templates.
+  */
+  sectionTemplateIds?: Readonly<Record<string, string>>;
 }): Operation[] {
-  let hasKeptMaskedSection = false;
+  const maskedOf = (op: Operation): ImageBlock[] =>
+    op.name === "addSection" && op.children !== undefined
+      ? op.children.filter((block): block is ImageBlock => isContentImage(block) && getIsMaskedImage(block.properties))
+      : [];
+  const isShapeSection = (op: AddSectionOp): boolean => SHAPE_TEMPLATE_IDS.has(sectionTemplateIds[op.section.id] ?? "");
+  const sectionOps = ops.filter((op): op is AddSectionOp => op.name === "addSection" && maskedOf(op).length > 0);
+  const candidates = [...sectionOps.filter(isShapeSection), ...sectionOps.filter((op) => !isShapeSection(op))];
+  const keptOp = candidates.find((op) =>
+    maskedOf(op).every((block) =>
+      getDoesMaskSuit({
+        properties: block.properties,
+        safeZone: safeZones.get(block.properties.src),
+        treatment,
+        isShapeTemplate: isShapeSection(op),
+      }),
+    ),
+  );
   return ops.map((op) => {
-    if (op.name !== "addSection" || op.children === undefined) return op;
-    const masked = op.children.filter(
-      (block): block is ImageBlock => isContentImage(block) && getIsMaskedImage(block.properties),
-    );
-    if (masked.length === 0) return op;
-    const isKept =
-      !hasKeptMaskedSection &&
-      masked.every((block) =>
-        getDoesMaskSuit({ properties: block.properties, safeZone: safeZones.get(block.properties.src), treatment }),
-      );
-    if (isKept) {
-      hasKeptMaskedSection = true;
-      return op;
-    }
+    if (op.name !== "addSection" || op.children === undefined || op === keptOp || maskedOf(op).length === 0) return op;
     const children = op.children.map((block) =>
       isContentImage(block) && getIsMaskedImage(block.properties)
         ? ({ ...block, properties: unmask(block.properties) } as Block)

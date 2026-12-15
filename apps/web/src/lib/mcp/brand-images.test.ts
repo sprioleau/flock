@@ -104,19 +104,48 @@ describe("fillBrandImagesInOps", () => {
     expect(srcs.some(isSampleImageSrc)).toBe(false);
   });
 
-  it("takes the caller's uploaded and generated library images but not scraped ones", () => {
+  it("takes the brand's own uploaded library images but not scraped ones", () => {
     const doc = compose({
-      brandKit: kitWith({}),
+      brandKit: kitWith({ sourceUrl: "https://acme.test" }),
       sections: [HERO_SPLIT, PRODUCT],
       libraryImages: [
-        { url: "https://lib.test/scraped.jpg", kind: "scraped" },
-        { url: "https://lib.test/uploaded.jpg", kind: "uploaded" },
+        { url: "https://lib.test/scraped.jpg", kind: "scraped", sourceUrl: "https://acme.test/shop" },
+        { url: "https://lib.test/uploaded.jpg", kind: "uploaded", sourceUrl: "https://www.acme.test/about" },
       ],
     });
     const srcs = imagesOf(doc).map((image) => image.properties.src);
     expect(srcs).toContain("https://lib.test/uploaded.jpg");
     expect(srcs).not.toContain("https://lib.test/scraped.jpg");
     expect(srcs.some(isSampleImageSrc)).toBe(false);
+  });
+
+  /*
+    Batch 04: the caller's library held every brand's photos, so a Driftwood
+    Oven draft with no photos of its own took a Sea Wolf loaf and a Fellow
+    kettle. A library row fills a slot only when it is the active brand's.
+  */
+  it("never fills a slot with another brand's library photo", () => {
+    const doc = compose({
+      brandKit: kitWith({ name: "Driftwood Oven", sourceUrl: "https://driftwoodoven.com" }),
+      sections: [HERO_SPLIT, PRODUCT],
+      libraryImages: [
+        { url: "https://lib.test/shoe.jpg", kind: "uploaded", name: "bench04 allbirds", sourceUrl: "https://www.allbirds.com" },
+        { url: "https://lib.test/kettle.jpg", kind: "uploaded", name: "bench04 fellow" },
+        { url: "https://lib.test/loaf.jpg", kind: "generated", prompt: "A sourdough loaf" },
+      ],
+    });
+    const srcs = imagesOf(doc).map((image) => image.properties.src);
+    expect(srcs.filter((src) => src.startsWith("https://lib.test/"))).toEqual([]);
+    expect(srcs.some(isSampleImageSrc)).toBe(false);
+  });
+
+  it("takes no library photo when no brand is active", () => {
+    const doc = compose({
+      brandKit: null,
+      sections: [HERO_SPLIT],
+      libraryImages: [{ url: "https://lib.test/shoe.jpg", kind: "uploaded", name: "Trail shoe" }],
+    });
+    expect(imagesOf(doc).map((image) => image.properties.src)).not.toContain("https://lib.test/shoe.jpg");
   });
 
   it("leaves no placeholder when the pool is empty: a split hero becomes a full-width text hero", () => {
@@ -410,7 +439,10 @@ describe("fillBrandImagesInOps: photos match their captions", () => {
 
   it("matches library photos by their alt text and name", () => {
     const doc = compose({
-      brandKit: kitWith({ name: "Graza" }),
+      brandKit: kitWith({
+        name: "Graza",
+        sourceImages: [{ url: "https://lib.test/a.jpg" }, { url: "https://lib.test/b.jpg" }, { url: "https://lib.test/c.jpg" }],
+      }),
       sections: [GRAZA_ROWS],
       libraryImages: [
         { url: "https://lib.test/a.jpg", kind: "uploaded", name: "frizzle-bottle.jpg" },
@@ -496,10 +528,14 @@ describe("buildMcpImagePool", () => {
   it("orders kit photos, then library photos, and never takes a logo for a photo", () => {
     const pool = buildMcpImagePool({
       ops: [],
-      brandKit: kitWith({ logoUrl: LOGO, sourceImages: [{ url: PHOTO_A, width: 1200, height: 600 }, { url: "data:image/png;base64,AAAA" }] }),
+      brandKit: kitWith({
+        logoUrl: LOGO,
+        sourceUrl: "https://acme.test",
+        sourceImages: [{ url: PHOTO_A, width: 1200, height: 600 }, { url: "data:image/png;base64,AAAA" }],
+      }),
       libraryImages: [
-        { url: "https://lib.test/g.jpg", kind: "generated" },
-        { url: "https://lib.test/logo.png", kind: "logo" },
+        { url: "https://lib.test/g.jpg", kind: "generated", sourceUrl: "https://acme.test/new" },
+        { url: "https://lib.test/logo.png", kind: "logo", sourceUrl: "https://acme.test" },
       ],
     });
     expect(pool.photos).toEqual([PHOTO_A, "https://lib.test/g.jpg"]);

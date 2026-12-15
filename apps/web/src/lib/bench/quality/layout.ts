@@ -120,6 +120,29 @@ export function placeOf(parsed: Parsed, image: El): El {
   );
 }
 
+/*
+  A STACKED LIST is one place too. circle-list sets a small circle beside
+  each item's copy, one row per item: the circles run down one side of one
+  section the way a grid's tiles run across one row. An image counts as a
+  list thumbnail when its column is narrow (at most LIST_THUMBNAIL_PERCENT
+  of the row) and it is not the only one of its shape in that column
+  position of the section. A zigzag of wide pictures (left, right, left)
+  stays one place per row.
+*/
+const LIST_THUMBNAIL_PERCENT = 40;
+
+function listPlaceKey({ parsed, image, place }: { parsed: Parsed; image: El; place: El }): string | null {
+  if (place.name !== "tr") return null;
+  const cells = columnCells(place);
+  const cell = cells.find((candidate) => candidate === image || ancestors(image).includes(candidate));
+  if (cell === undefined) return null;
+  const width = Number.parseFloat(styleOf(cell)["width"] ?? "");
+  if (Number.isNaN(width) || width > LIST_THUMBNAIL_PERCENT) return null;
+  const section = ancestors(place).find((el) => findSections(parsed).includes(el));
+  if (section === undefined) return null;
+  return `${parsed.elements.indexOf(section)}:${cells.indexOf(cell)}`;
+}
+
 export interface MaskUse {
   shape: MaskShape;
   images: El[];
@@ -133,11 +156,16 @@ export function maskUses(parsed: Parsed, images: readonly El[]): MaskUse[] {
     if (shape === null) continue;
     byShape.set(shape, [...(byShape.get(shape) ?? []), image]);
   }
-  return [...byShape].map(([shape, shaped]) => ({
-    shape,
-    images: shaped,
-    places: new Set(shaped.map((image) => placeOf(parsed, image))).size,
-  }));
+  return [...byShape].map(([shape, shaped]) => {
+    const places = shaped.map((image) => placeOf(parsed, image));
+    const listKeys = shaped.map((image, index) => listPlaceKey({ parsed, image, place: places[index]! }));
+    const keys = shaped.map((_, index) => {
+      const listKey = listKeys[index];
+      const isList = listKey !== null && listKeys.filter((key) => key === listKey).length >= 2;
+      return isList ? `list:${listKey}` : places[index]!;
+    });
+    return { shape, images: shaped, places: new Set(keys).size };
+  });
 }
 
 /*

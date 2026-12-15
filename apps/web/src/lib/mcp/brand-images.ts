@@ -30,8 +30,10 @@ import { resolveBrandLogoUrl, settleLogoSlots } from "./brand-logo";
      replaced; they count as already placed, so no other slot repeats one.
   2. The brand kit's scraped source images, with their stored sizes, so a wide
      screenshot is not cropped into a fill-row slot.
-  3. The caller's uploaded and generated library images, newest first.
-  Scraped library rows are skipped (they span every brand the person scanned).
+  3. The caller's library images that belong to the active brand (see
+     selectBrandLibraryImages), newest first. A library spans every brand
+     the person works on, so a row with nothing tying it to this brand
+     never fills a slot. Scraped library rows are skipped as well.
   The logo is the kit's logo only, never another brand's.
 
   WHICH PHOTO GOES WHERE. The kit's scraped alt text and the library rows'
@@ -60,6 +62,56 @@ export interface DescribedLibraryImage extends LibraryImageSource {
   alt?: string;
   name?: string;
   prompt?: string;
+  /*
+    The page the row was taken from (logos and social cards a brand scan
+    saved). The only record on a row of which brand it came from.
+  */
+  sourceUrl?: string;
+}
+
+function readSiteHost(url: string | undefined): string | null {
+  if (url === undefined) {
+    return null;
+  }
+  try {
+    return new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+}
+
+/*
+  WHOSE PHOTO. The library is the person's, not the brand's: batch 04's
+  library held eleven brands' uploads, and a Driftwood Oven draft with no
+  photos of its own was filled with a Sea Wolf loaf and a Fellow kettle.
+  A library row may fill a slot only when something ties it to the active
+  brand:
+  - it is one of the kit's own images (its photos, logo, logo variants,
+    social card or favicon), stored in the library too;
+  - it was taken from the brand's own site (its sourceUrl is on the kit's
+    site host).
+  Library rows carry no brand id, so an upload or a generated image is
+  never taken on its own, and without an active brand no row is.
+*/
+export function selectBrandLibraryImages({
+  libraryImages,
+  brandKit,
+}: {
+  libraryImages: readonly DescribedLibraryImage[];
+  brandKit: BrandKit | null;
+}): DescribedLibraryImage[] {
+  if (brandKit === null) {
+    return [];
+  }
+  const kitUrls = new Set([
+    ...(brandKit.sourceImages ?? []).map((image) => image.url),
+    ...(brandKit.logoVariants ?? []).map((variant) => variant.url),
+    ...[brandKit.logoUrl, brandKit.socialImageUrl, brandKit.faviconUrl].filter((url): url is string => url !== undefined),
+  ]);
+  const siteHost = readSiteHost(brandKit.sourceUrl);
+  return libraryImages.filter(
+    (image) => kitUrls.has(image.url) || (siteHost !== null && readSiteHost(image.sourceUrl) === siteHost),
+  );
 }
 
 export interface BrandImageSources {
@@ -187,7 +239,7 @@ export function buildMcpImagePool({
   const sourceImages = (brandKit?.sourceImages ?? []).filter((image) =>
     isPhotoForPool({ ...image, facts: imageFacts?.get(image.url), logoUrls }),
   );
-  const photoLibraryImages = libraryImages.filter(
+  const photoLibraryImages = selectBrandLibraryImages({ libraryImages, brandKit }).filter(
     (image) =>
       image.kind === "logo" ||
       isPhotoForPool({ url: image.url, alt: image.alt ?? image.name, facts: imageFacts?.get(image.url), logoUrls }),
@@ -415,13 +467,7 @@ function recutSection({
   takenIds: Set<string>;
 }): Operation {
   const children = op.children ?? [];
-  const tiles = children.filter(
-    (block): block is ImageBlock =>
-      block.type === "image" &&
-      !isLogoSlot(block) &&
-      !isRendererAssetImage(block) &&
-      readImageSlotCopy({ image: block, section: op.section, children }).title.length > 0,
-  );
+  const tiles = getTiles(op);
   const emptyTiles = tiles.filter((tile) => isSampleImageSrc(tile.properties.src));
   if (tiles.length < 2 || emptyTiles.length === 0 || emptyTiles.length === tiles.length) {
     return op;
@@ -521,6 +567,64 @@ function recutSection({
   } as Operation;
 }
 
+/*
+  A SECTION THE CALLER WROTE AS TEXT STAYS TEXT unless every tile gets a
+  photo. Composition re-cuts text tiles as photo tiles when photos are left
+  over (rules 7 and 8), before the fill knows which photo fits which
+  caption. Batch 04's Starbucks feature row got photos on two of its three
+  tiles in every draft and left the third alone on a row under them: the
+  re-cut above makes sense for a photo section the caller asked for, not
+  for copy the caller wrote without photos. So when a re-cut section's
+  tiles are only partly filled, every tile goes back to its sample and the
+  sample removal leaves the caller's text tiles.
+*/
+function getTiles(op: Extract<Operation, { name: "addSection" }>): ImageBlock[] {
+  const children = op.children ?? [];
+  return children.filter(
+    (block): block is ImageBlock =>
+      block.type === "image" &&
+      !isLogoSlot(block) &&
+      !isRendererAssetImage(block) &&
+      readImageSlotCopy({ image: block, section: op.section, children }).title.length > 0,
+  );
+}
+
+function keepPartlyFilledTextSections({
+  before,
+  after,
+  addedPhotoSectionIds,
+}: {
+  before: readonly Operation[];
+  after: readonly Operation[];
+  addedPhotoSectionIds: ReadonlySet<string>;
+}): Operation[] {
+  if (addedPhotoSectionIds.size === 0) {
+    return [...after];
+  }
+  const sampleSrcById = new Map<string, string>();
+  for (const op of before) {
+    if (op.name !== "addSection" || !addedPhotoSectionIds.has(op.section.id)) continue;
+    for (const block of op.children ?? []) {
+      if (isSampleImage(block)) sampleSrcById.set(block.id, block.properties.src);
+    }
+  }
+  return after.map((op) => {
+    if (op.name !== "addSection" || !addedPhotoSectionIds.has(op.section.id)) return op;
+    const tiles = getTiles(op);
+    if (tiles.length < 2 || tiles.every((tile) => !isSampleImageSrc(tile.properties.src))) return op;
+    const tileIds = new Set(tiles.map((tile) => tile.id));
+    return {
+      ...op,
+      children: (op.children ?? []).map((block): Block => {
+        const sample = sampleSrcById.get(block.id);
+        return block.type === "image" && tileIds.has(block.id) && sample !== undefined
+          ? { ...block, properties: { ...block.properties, src: sample } }
+          : block;
+      }),
+    };
+  });
+}
+
 function recutPartialTileSections(ops: readonly Operation[]): Operation[] {
   const takenIds = new Set<string>();
   for (const op of ops) {
@@ -538,8 +642,14 @@ export function fillBrandImagesInOps({
   imageFacts,
   siblingPhotos,
   contentBackgroundColor,
+  addedPhotoSectionIds = [],
 }: {
   ops: Operation[];
+  /*
+    ComposedDraft.addedPhotoSectionIds: sections the caller wrote without
+    photos that composition re-cut to carry them.
+  */
+  addedPhotoSectionIds?: readonly string[];
   /*
     The theme's content background, so a logo is judged against the band it
     really sits on.
@@ -555,7 +665,13 @@ export function fillBrandImagesInOps({
     ...(imageFacts === undefined ? {} : { imageFacts }),
     ...(siblingPhotos === undefined ? {} : { siblingPhotos }),
   });
-  const filled = recutPartialTileSections(fillOperationImages({ ops, pool }).ops);
+  const filled = recutPartialTileSections(
+    keepPartlyFilledTextSections({
+      before: ops,
+      after: fillOperationImages({ ops, pool }).ops,
+      addedPhotoSectionIds: new Set(addedPhotoSectionIds),
+    }),
+  );
   const withLogos = settleLogoSlots({
     ops: filled,
     brandKit,

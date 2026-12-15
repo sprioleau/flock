@@ -1,5 +1,5 @@
 import sharp from "sharp";
-import type { CreateDraftInput } from "@flock/email-sdk";
+import type { CreateDraftInput, ImageSafeZone } from "@flock/email-sdk";
 import type { BrandKit } from "@/lib/brand-kit";
 import { fetchBinaryResource, fetchLeadingBytes } from "@/lib/brand-kit-extraction/fetch-page";
 import { readImageHeaderSize, type ImageHeaderSize } from "@/lib/image-header-size";
@@ -171,4 +171,47 @@ export function buildImageAspects({
     }
   }
   return aspects;
+}
+
+/*
+  PLAIN BACKDROP. A product shot on a studio backdrop (batch 04's Allbirds
+  shoes on white) is a small product and a lot of empty frame. Two readings
+  have to agree before a photo counts as one:
+  - its safe zone has a product box and no face, and the box leaves at
+    least half the frame empty;
+  - its fingerprint finds few pixels that stand out from the border color
+    (subjectCoverage), no more than the product box itself covers. A busy
+    scene or a flat lay of beans stands out almost everywhere.
+  A photo with either reading missing is not counted.
+*/
+const PLAIN_BACKDROP_MAX_SUBJECT_AREA = 0.5;
+const PLAIN_BACKDROP_MAX_COVERAGE = 0.35;
+const PLAIN_BACKDROP_COVERAGE_SLACK = 0.05;
+
+export function listPlainBackdropPhotos({
+  imageFacts,
+  safeZones,
+}: {
+  imageFacts: ReadonlyMap<string, PhotoFacts>;
+  safeZones: ReadonlyMap<string, ImageSafeZone>;
+}): Set<string> {
+  const plain = new Set<string>();
+  for (const [url, safeZone] of safeZones) {
+    const fingerprint = imageFacts.get(url)?.fingerprint;
+    const subject = safeZone.regions.subject;
+    if (fingerprint === undefined || subject.length === 0 || safeZone.regions.faces.length > 0) continue;
+    const left = Math.min(...subject.map((box) => box.x));
+    const top = Math.min(...subject.map((box) => box.y));
+    const right = Math.max(...subject.map((box) => box.x + box.width));
+    const bottom = Math.max(...subject.map((box) => box.y + box.height));
+    const area = (right - left) * (bottom - top);
+    if (
+      area <= PLAIN_BACKDROP_MAX_SUBJECT_AREA &&
+      fingerprint.subjectCoverage <= PLAIN_BACKDROP_MAX_COVERAGE &&
+      fingerprint.subjectCoverage <= area + PLAIN_BACKDROP_COVERAGE_SLACK
+    ) {
+      plain.add(url);
+    }
+  }
+  return plain;
 }
