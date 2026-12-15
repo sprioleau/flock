@@ -9,6 +9,11 @@ export interface VarietyInput {
   name: string;
   heroSignature: string;
   sectionSignatures: string[];
+  /*
+    Places (rows of columns or sections) each non-rectangular image mask is
+    used in, by shape. Optional so older inputs still read.
+  */
+  maskPlaces?: Readonly<Record<string, number>>;
 }
 
 export interface VarietyRow {
@@ -32,6 +37,54 @@ export interface VarietyReport {
     Share of documents whose hero holds no image.
   */
   imagelessHeroShare: number;
+  /*
+    Places per mask shape across the set; share is of all masked places.
+  */
+  masks: VarietyRow[];
+  /*
+    A mask shape holding more than DOMINANT_MASK_SHARE of every masked place
+    in the set, used by at least DOMINANT_MASK_MIN_DOCUMENTS emails: the same
+    cut again and again across the batch.
+  */
+  dominantMask: { shape: string; share: number; documents: number } | null;
+}
+
+/*
+  Owner, calibration round 2: "leaf shape over and over across emails". A
+  place is where a reader meets the shape (a grid row of arches is one), so
+  a shape cut onto picture after picture dominates by places, not by emails.
+*/
+export const DOMINANT_MASK_SHARE = 0.5;
+export const DOMINANT_MASK_MIN_DOCUMENTS = 3;
+
+function maskRows(inputs: readonly VarietyInput[]): VarietyRow[] {
+  const places = new Map<string, number>();
+  for (const input of inputs)
+    for (const [shape, count] of Object.entries(input.maskPlaces ?? {}))
+      places.set(shape, (places.get(shape) ?? 0) + count);
+  const total = [...places.values()].reduce((sum, count) => sum + count, 0);
+  return [...places]
+    .map(([signature, count]) => ({
+      signature,
+      count,
+      share: total === 0 ? 0 : count / total,
+    }))
+    .sort(
+      (a, b) => b.count - a.count || a.signature.localeCompare(b.signature),
+    );
+}
+
+export function findDominantMask(
+  inputs: readonly VarietyInput[],
+): VarietyReport["dominantMask"] {
+  const top = maskRows(inputs)[0];
+  if (top === undefined || top.share <= DOMINANT_MASK_SHARE) return null;
+  const documents = inputs.filter(
+    (input) => (input.maskPlaces?.[top.signature] ?? 0) > 0,
+  ).length;
+  return documents >= DOMINANT_MASK_MIN_DOCUMENTS
+    ? { shape: top.signature, share: top.share, documents }
+    : null;
 }
 
 function tally(values: readonly string[]): VarietyRow[] {
@@ -70,6 +123,8 @@ export function computeVarietyReport(
         ? 0
         : inputs.filter((input) => input.heroSignature.includes(".noimg."))
             .length / inputs.length,
+    masks: maskRows(inputs),
+    dominantMask: findDominantMask(inputs),
   };
 }
 
@@ -100,6 +155,18 @@ function table({
   return `${title}\n\n| Shape | Count | Share |\n| --- | ---: | ---: |\n${body}${more}\n`;
 }
 
+function formatMasks(report: VarietyReport): string {
+  if (report.masks.length === 0) return "- Image masks: none\n";
+  const shares = report.masks
+    .map((row) => `${row.signature} ${row.count} (${percent(row.share)})`)
+    .join(", ");
+  const warning =
+    report.dominantMask === null
+      ? ""
+      : `\n- **Mask dominance:** the ${report.dominantMask.shape} mask holds ${percent(report.dominantMask.share)} of all masked places across ${report.dominantMask.documents} emails; vary the cuts across the set.`;
+  return `- Image mask places by shape: ${shares}${warning}\n`;
+}
+
 export function formatVarietyReport(report: VarietyReport): string {
   if (report.documents === 0) return "";
   return `## Variety across the set
@@ -112,6 +179,7 @@ Shape key: columns . image . button . heading . surface (base is the email's own
 - Documents whose hero shape is the most common hero shape: ${percent(report.topHeroShare)}${report.topHeroSignature === null ? "" : ` (\`${report.topHeroSignature}\`)`}
 - Documents whose hero holds no image: ${percent(report.imagelessHeroShare)}
 
+${formatMasks(report)}
 ${table({ title: "### Hero shapes", rows: report.heroes, limit: 10 })}
 ${table({ title: "### Section shapes", rows: report.sections, limit: 12 })}`;
 }

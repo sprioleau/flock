@@ -27,6 +27,7 @@
         "3col.noimg.nobtn.nohead.base",
         "1col.noimg.nobtn.nohead.base"
       ],
+      "maskPlaces": {},
       "reference": {
         "screens": 2.1081481481481483,
         "contentImages": 3,
@@ -69,6 +70,9 @@
         "1col.noimg.btn.head.base",
         "1col.noimg.nobtn.nohead.base"
       ],
+      "maskPlaces": {
+        "arch": 1
+      },
       "reference": {
         "screens": 2.4235185185185184,
         "contentImages": 3,
@@ -112,6 +116,7 @@
         "1col.noimg.btn.head.base",
         "1col.noimg.nobtn.head.color"
       ],
+      "maskPlaces": {},
       "reference": {
         "screens": 2.4265555555555554,
         "contentImages": 4,
@@ -153,6 +158,7 @@
         "3col.noimg.nobtn.nohead.base",
         "1col.noimg.nobtn.nohead.base"
       ],
+      "maskPlaces": {},
       "reference": {
         "screens": 2.1931481481481483,
         "contentImages": 3,
@@ -195,6 +201,9 @@
         "1col.noimg.btn.head.base",
         "1col.noimg.nobtn.nohead.base"
       ],
+      "maskPlaces": {
+        "pill": 1
+      },
       "reference": {
         "screens": 2.785,
         "contentImages": 3,
@@ -244,6 +253,7 @@
         "1col.noimg.btn.head.base",
         "1col.noimg.nobtn.head.color"
       ],
+      "maskPlaces": {},
       "reference": {
         "screens": 2.543888888888889,
         "contentImages": 4,
@@ -291,6 +301,7 @@
         "3col.noimg.nobtn.nohead.base",
         "1col.noimg.nobtn.nohead.base"
       ],
+      "maskPlaces": {},
       "reference": {
         "screens": 2.789814814814815,
         "contentImages": 5,
@@ -333,6 +344,9 @@
         "1col.noimg.btn.head.base",
         "1col.noimg.nobtn.nohead.base"
       ],
+      "maskPlaces": {
+        "arch": 1
+      },
       "reference": {
         "screens": 2.425185185185185,
         "contentImages": 3,
@@ -382,6 +396,7 @@
         "1col.noimg.btn.head.base",
         "1col.noimg.nobtn.head.color"
       ],
+      "maskPlaces": {},
       "reference": {
         "screens": 2.533222222222222,
         "contentImages": 4,
@@ -398,7 +413,7 @@
     },
     {
       "name": "sdk-demo",
-      "score": 4,
+      "score": 1,
       "blockers": 2,
       "meetsBar": false,
       "defects": [
@@ -449,6 +464,12 @@
           "severity": "major",
           "message": "Low variety: 3 distinct section shape(s), want at least 4.",
           "locator": "document"
+        },
+        {
+          "rule": "weak-heading-contrast",
+          "severity": "minor",
+          "message": "The largest heading is 32px over 14px body text (2.29x, want 2.5x).",
+          "locator": "document"
         }
       ],
       "heroSignature": "1col.noimg.btn.head.base",
@@ -460,6 +481,7 @@
         "1col.noimg.btn.head.base",
         "1col.noimg.nobtn.nohead.base"
       ],
+      "maskPlaces": {},
       "reference": {
         "screens": 1.5318518518518516,
         "contentImages": 0,
@@ -476,7 +498,7 @@
     },
     {
       "name": "section-variety/holiday-menu",
-      "score": 97,
+      "score": 84,
       "blockers": 0,
       "meetsBar": true,
       "defects": [
@@ -485,6 +507,18 @@
           "severity": "minor",
           "message": "The email has no hidden preheader text.",
           "locator": "body"
+        },
+        {
+          "rule": "mask-overuse",
+          "severity": "minor",
+          "message": "The circle mask is used on 3 images in 3 places; vary the shapes or keep one to a single grid.",
+          "locator": "<img alt=\"Snowcap collection\" src=\"https://flockto.email/demo-brands/starbucks/hero-snowcap-...\" style=\"display:block;outline:none;border..."
+        },
+        {
+          "rule": "sparse-text-rows",
+          "severity": "major",
+          "message": "3 picture-and-text rows carry text covering 52%, 52%, 52% of the picture's height; short copy like this reads better as columns.",
+          "locator": "<tr style=\"width:100%\">Snowcap collectionA pillowy layer of mar"
         }
       ],
       "heroSignature": "1col.img.btn.head.color",
@@ -495,6 +529,9 @@
         "2col.noimg.nobtn.head.base",
         "1col.noimg.nobtn.nohead.base"
       ],
+      "maskPlaces": {
+        "circle": 3
+      },
       "reference": {
         "screens": 1.9324074074074071,
         "contentImages": 4,
@@ -530,6 +567,7 @@
         "2col.img.btn.head.base",
         "1col.noimg.nobtn.nohead.base"
       ],
+      "maskPlaces": {},
       "reference": {
         "screens": 1.8566709156575312,
         "contentImages": 4,
@@ -566,6 +604,7 @@
         "2col.img.nobtn.head.base",
         "1col.noimg.nobtn.nohead.base"
       ],
+      "maskPlaces": {},
       "reference": {
         "screens": 1.7555598045464202,
         "contentImages": 6,
@@ -603,6 +642,7 @@
         "2col.noimg.nobtn.head.base",
         "1col.noimg.nobtn.nohead.base"
       ],
+      "maskPlaces": {},
       "reference": {
         "screens": 2.1761153601019756,
         "contentImages": 4,
@@ -619,7 +659,7 @@
       }
     }
   ],
-  "meanScore": 84.8,
+  "meanScore": 83.6,
   "meetsBarCount": 13,
   "variety": {
     "documents": 14,
@@ -766,7 +806,25 @@
     "distinctSections": 21,
     "topHeroShare": 0.21428571428571427,
     "topHeroSignature": "1col.img.btn.head.photo",
-    "imagelessHeroShare": 0.42857142857142855
+    "imagelessHeroShare": 0.42857142857142855,
+    "masks": [
+      {
+        "signature": "circle",
+        "count": 3,
+        "share": 0.5
+      },
+      {
+        "signature": "arch",
+        "count": 2,
+        "share": 0.3333333333333333
+      },
+      {
+        "signature": "pill",
+        "count": 1,
+        "share": 0.16666666666666666
+      }
+    ],
+    "dominantMask": null
   },
   "reference": {
     "documents": 14,
