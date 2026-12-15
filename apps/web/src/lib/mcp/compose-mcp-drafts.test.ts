@@ -164,3 +164,108 @@ describe("composeMcpDrafts (batch 03 on the MCP path)", () => {
     expect(srcs).not.toContain(KIT_LOAVES);
   });
 });
+
+describe("composeMcpDrafts (batch 04)", () => {
+  const KETTLE = "https://kit.test/api/storage/kettle";
+  const MUG = "https://kit.test/api/storage/mug";
+  const GLASSES = "https://kit.test/api/storage/glasses";
+
+  function titledColumns(doc: EmailDocument, titles: readonly string[]) {
+    return titles.map((title) => {
+      const text = Object.values(doc).find((block) => block.type === "text" && JSON.stringify(block.properties).includes(title))!;
+      const column = doc[text.parentId!]!;
+      return { column, row: doc[column.parentId!]! };
+    });
+  }
+
+  /*
+    Starbucks: the caller wrote three text tiles, two spare photos matched
+    two of them, and the third tile sat alone on a row of its own under the
+    photos.
+  */
+  it("keeps the caller's text tiles as text when only some tiles get a photo", async () => {
+    const plans = await composeMcpDrafts({
+      seedDoc: createEmptyDocument(),
+      brandKit: kitWith({
+        name: "Fellow",
+        sourceImages: [
+          { url: KETTLE, alt: "Corvo EKG Electric Kettle", width: 800, height: 1000 },
+          { url: MUG, alt: "Carter Move Mug", width: 800, height: 1000 },
+          { url: GLASSES, alt: "Two green Pirch Espresso Glasses", width: 800, height: 1000 },
+        ],
+      }),
+      libraryImages: [],
+      measure: measureFrom({}),
+      drafts: [
+        {
+          sections: [
+            header,
+            { templateId: "hero", params: { headline: "Brew better", body: "Gifts for coffee people.", imageAlt: "Coffee", imageSrc: LEAD, ctaLabel: "Shop", ctaHref: "https://acme.test" } },
+            {
+              templateId: "feature-columns",
+              params: {
+                features: [
+                  { title: "Corvo EKG Electric Kettle", body: "Pour with control." },
+                  { title: "Carter Move Mug", body: "Hot for hours." },
+                  { title: "Atmos Vacuum Canister", body: "Fresh beans." },
+                ],
+              },
+            },
+            footer,
+          ],
+        },
+      ],
+    });
+    const [doc] = docs(plans);
+    const tiles = titledColumns(doc!, ["Corvo EKG Electric Kettle", "Carter Move Mug", "Atmos Vacuum Canister"]);
+    expect(new Set(tiles.map((tile) => tile.row.id)).size).toBe(1);
+    const srcs = photosOf(doc!).map((image) => image.properties.src);
+    expect(srcs).not.toContain(KETTLE);
+    expect(srcs).not.toContain(MUG);
+  });
+
+  /*
+    Allbirds: square shots of a shoe across the middle of a white backdrop
+    showed as a square hero that was two thirds white.
+  */
+  it("crops a product shot on a plain backdrop in to the product", async () => {
+    const SHOE = "https://kit.test/api/storage/shoe";
+    const rgba: number[] = [];
+    for (let y = 0; y < 32; y += 1) {
+      for (let x = 0; x < 36; x += 1) {
+        const isShoe = y >= 12 && y < 21 && x >= 4 && x < 32;
+        rgba.push(...(isShoe ? [110, 110, 112, 255] : [248, 248, 248, 255]));
+      }
+    }
+    const fingerprint = computeImageFingerprint({ rgba, width: 36, height: 32 });
+    const shoeZone = {
+      regions: { text: [], faces: [], logo: [], subject: [{ x: 0.075, y: 0.325, width: 0.85, height: 0.35 }] },
+      focalPoint: { x: 0.5, y: 0.5 },
+      width: 1024,
+      height: 1024,
+      isPhoto: true,
+    };
+    async function compose(isPlain: boolean) {
+      clearBrandPhotoFactsCache();
+      const plans = await composeMcpDrafts({
+        seedDoc: createEmptyDocument(),
+        brandKit: kitWith({ name: "Allbirds", sourceImages: [{ url: SHOE, alt: "Tree Runner", width: 1024, height: 1024 }] }),
+        libraryImages: [],
+        measure: measureFrom({
+          [SHOE]: {
+            format: "jpeg",
+            width: 1024,
+            height: 1024,
+            ...(isPlain ? { fingerprint } : { fingerprint: { ...fingerprint, subjectCoverage: 0.8 } }),
+          },
+        }),
+        safeZones: new Map([[SHOE, shoeZone]]),
+        drafts: [{ sections: [header, { templateId: "hero", params: { headline: "Gifts they will wear", body: "Natural materials.", imageAlt: "Shoe", ctaLabel: "Shop", ctaHref: "https://acme.test" } }, footer] }],
+      });
+      const [doc] = docs(plans);
+      return photosOf(doc!).find((image) => image.properties.src === SHOE);
+    }
+    expect((await compose(true))?.properties.aspect).toBe("16:9");
+    expect((await compose(false))?.properties.aspect).toBeUndefined();
+  });
+});

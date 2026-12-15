@@ -153,6 +153,74 @@ describe("masks follow the pictures", () => {
   });
 });
 
+/*
+  Batch 04: hero-arch and circle-list never showed their shapes. Their
+  shape is the whole template, so it is kept whenever it fits the pictures
+  (cuts no face, words or logo), and those sections take the one masked
+  section an email gets before any other.
+*/
+describe("templates whose shape is the template", () => {
+  const heroArch: DraftSectionPlan = {
+    templateId: "hero-arch",
+    params: { headline: "Pressed this week", body: "Fresh oil from the new harvest.", ctaLabel: "Shop", ctaHref: SITE },
+  };
+  const WIDE_FACES = zone({
+    subject: [{ x: 0, y: 0.3, width: 1, height: 0.5 }],
+    faces: [
+      { x: 0.02, y: 0.4, width: 0.08, height: 0.15 },
+      { x: 0.9, y: 0.4, width: 0.08, height: 0.15 },
+    ],
+    size: { width: 1600, height: 900 },
+  });
+
+  function composeDraft(sections: DraftSectionPlan[]) {
+    const [draft] = buildComposedDrafts({
+      sourceDoc: createEmptyDocument(),
+      command: resolveCreateDraftCommand({ drafts: [{ sections }] }),
+      shouldCarryOverSourceCopy: false,
+      random: createSeededRandom(3),
+    });
+    return { ops: fill(draft!.ops, "a"), sectionTemplateIds: draft!.sectionTemplateIds };
+  }
+
+  function zonesFor(ops: Operation[], pick: (index: number) => ImageSafeZone): Map<string, ImageSafeZone> {
+    const srcs = imagesBySection(ops)
+      .flat()
+      .filter((image) => image.properties.role !== "logo")
+      .map((image) => image.properties.src);
+    return new Map(srcs.map((src, index) => [src, pick(index)] as const));
+  }
+
+  it("keeps circle-list's circles on tall bottles the circles do not cut", () => {
+    const { ops, sectionTemplateIds } = composeDraft([header, circles, footer]);
+    const settled = settleImageMasks({ ops, safeZones: zonesFor(ops, () => BOTTLE), sectionTemplateIds });
+    const shapes = imagesBySection(settled).flat().map((image) => image.properties.shape);
+    expect(shapes.filter((shape) => shape === "circle")).toHaveLength(2);
+  });
+
+  it("keeps hero-arch's arch on a wide photo the arch does not cut", () => {
+    const { ops, sectionTemplateIds } = composeDraft([header, heroArch, footer]);
+    const settled = settleImageMasks({ ops, safeZones: zonesFor(ops, () => CROWD), sectionTemplateIds });
+    expect(imagesBySection(settled).flat().some((image) => image.properties.shape === "arch-top")).toBe(true);
+  });
+
+  it("gives the one masked section to the shaped template before a trio above it", () => {
+    const { ops, sectionTemplateIds } = composeDraft([header, trio, circles, footer]);
+    const settled = settleImageMasks({ ops, safeZones: zonesFor(ops, () => BOTTLE), sectionTemplateIds });
+    const sections = imagesBySection(settled).filter((images) => images.length > 0);
+    const trioTiles = sections.find((images) => images.length === 3)!;
+    expect(trioTiles.some((image) => getIsMaskedImage(image.properties))).toBe(false);
+    expect(sections.flat().filter((image) => image.properties.shape === "circle")).toHaveLength(2);
+    expect(maskedSectionCount(settled)).toBe(1);
+  });
+
+  it("still drops the shape when it would cut a face", () => {
+    const { ops, sectionTemplateIds } = composeDraft([header, circles, footer]);
+    const settled = settleImageMasks({ ops, safeZones: zonesFor(ops, () => WIDE_FACES), sectionTemplateIds });
+    expect(maskedSectionCount(settled)).toBe(0);
+  });
+});
+
 describe("type on the lead photo when the photo allows it", () => {
   const hero: DraftSectionPlan = {
     templateId: "hero",

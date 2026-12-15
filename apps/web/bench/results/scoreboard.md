@@ -54,7 +54,7 @@ A tool call that fails validation costs one extra request: the system prompt plu
 | --- | --- | --- | --- | --- |
 | patagonia/Hero launch | 4,644 | 2,400 | 1,016 | 6,893 |
 | patagonia/Field journal | 5,064 | 2,739 | 1,118 | 7,771 |
-| patagonia/Season sale | 4,744 | 2,467 | 1,059 | 7,096 |
+| patagonia/Season sale | 4,744 | 2,467 | 1,059 | 7,184 |
 | starbucks/Hero launch | 4,985 | 2,594 | 994 | 7,322 |
 | starbucks/Field journal | 5,178 | 2,783 | 1,053 | 7,816 |
 | starbucks/Season sale | 5,014 | 2,599 | 1,012 | 7,444 |
@@ -62,7 +62,7 @@ A tool call that fails validation costs one extra request: the system prompt plu
 | allbirds/Field journal | 5,392 | 2,863 | 1,091 | 8,103 |
 | allbirds/Season sale | 5,021 | 2,581 | 1,002 | 7,406 |
 | sdk-demo | 1,546 | 800 | 316 | 3,966 |
-| **Mean** | 4,773 | 2,494 | 991 | 7,269 |
+| **Mean** | 4,773 | 2,494 | 991 | 7,278 |
 
 ## Markup breakdown (mean document)
 

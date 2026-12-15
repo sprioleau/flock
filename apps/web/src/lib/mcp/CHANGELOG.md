@@ -14,6 +14,13 @@ UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 
 ## Unreleased
 
+Batch 04 fixes. No tool inputs or outputs change.
+
+- `create_email_drafts` fills empty photo slots only from library images that belong to the active brand (one of the kit's own images, or taken from the brand's site). Another brand's uploads and generated images never fill a slot, and without a brand no library image does.
+- Feature tiles the caller wrote without photos stay text unless every tile gets a photo, so a row never shows photos over a lone text tile.
+- hero-arch, circle-list and quote-portrait keep their shape wherever it cuts no face, words or logo, and they take the one masked section per draft before any other section.
+- A product shot on a plain backdrop is cropped in to the product (the tightest aspect that keeps it whole) instead of showing a frame of empty backdrop.
+
 Batch 03 fixes. No tool inputs or outputs change.
 
 - `create_email_drafts` no longer rejects a working logo whose server answers a HEAD request compressed (the compressed length is not the file size), so SVG logos on such hosts render again.

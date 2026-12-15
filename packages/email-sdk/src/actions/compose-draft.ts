@@ -846,6 +846,19 @@ export interface ComposedDraft {
   ops: Operation[];
   /** What this draft's copy actually came from. See {@link ComposedDraftComposition}. */
   composition: ComposedDraftComposition;
+  /*
+    The catalog template each section was built from, by section id.
+    Custom sections and dividers have no entry. Passes after the fill read
+    it (actions/image-masks: a hero-arch's arch is the template itself).
+  */
+  sectionTemplateIds: Readonly<Record<string, string>>;
+  /*
+    Sections the caller planned with no photo slot (feature columns, an
+    article) that the composition rules re-cut to carry photos (rules 7
+    and 8). The fill keeps such a section text unless every one of its
+    photo slots gets a photo.
+  */
+  addedPhotoSectionIds: readonly string[];
 }
 
 /*
@@ -1308,6 +1321,7 @@ export function buildComposedDrafts({
       sections have none), for the color rule.
     */
     const sectionTemplateIds: (string | undefined)[] = [];
+    const addedPhotoSectionIds: string[] = [];
     /*
       One resolution per planned section, in plan order, so the model's own
       params for section i are still `plannedSections[i]`. The document index
@@ -1408,6 +1422,16 @@ export function buildComposedDrafts({
             children: built.children,
           });
           sectionTemplateIds.push(template.id);
+          const callerSection = completedSections[draftIndex]![sectionIndex];
+          const callerTemplateId =
+            callerSection === undefined || isCustomSectionPlan(callerSection) ? undefined : callerSection.templateId;
+          if (
+            callerTemplateId !== undefined &&
+            (getSectionTemplate(callerTemplateId)?.contentRequirements.imageCount ?? 0) === 0 &&
+            template.contentRequirements.imageCount > 0
+          ) {
+            addedPhotoSectionIds.push(built.section.id);
+          }
           documentIndex += 1;
           if (resolution.outcome === "substituted" && isRequested) {
             composition.substitutedSectionCount += 1;
@@ -1446,10 +1470,19 @@ export function buildComposedDrafts({
       usedIds,
       random,
     });
+    const templateIdBySectionId: Record<string, string> = {};
+    ops
+      .flatMap((op) => (op.name === "addSection" ? [op.section.id] : []))
+      .forEach((sectionId, index) => {
+        const templateId = sectionTemplateIds[index];
+        if (templateId !== undefined) templateIdBySectionId[sectionId] = templateId;
+      });
     return {
       ...(plan.name === undefined ? {} : { name: plan.name }),
       ops: dropStackedHairlinesFromOps(withDividers.ops),
       composition,
+      sectionTemplateIds: templateIdBySectionId,
+      addedPhotoSectionIds,
     };
   });
 }

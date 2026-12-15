@@ -1,6 +1,7 @@
 import {
   buildComposedDrafts,
   chooseOverlayLeads,
+  cropPlainBackdropsToSubject,
   guardOperationImageCrops,
   keepLeadImageProportion,
   resolveCreateDraftCommand,
@@ -14,7 +15,13 @@ import type { BrandKit } from "@/lib/brand-kit";
 import { deriveBrandCompositionTreatment } from "@/components/studio/drafts/brand-composition-treatment";
 import { readDefaultBrandThemeGlobals } from "@/components/studio/drafts/theme-candidates";
 import { buildMcpImagePool, fillBrandImagesInOps, type DescribedLibraryImage } from "./brand-images";
-import { buildImageAspects, collectCallerPhotoUrls, measureBrandPhotos, type MeasureImageHeader } from "./brand-photo-facts";
+import {
+  buildImageAspects,
+  collectCallerPhotoUrls,
+  listPlainBackdropPhotos,
+  measureBrandPhotos,
+  type MeasureImageHeader,
+} from "./brand-photo-facts";
 
 /*
   The drafts create_email_drafts writes, composed and filled, without the
@@ -36,8 +43,11 @@ import { buildImageAspects, collectCallerPhotoUrls, measureBrandPhotos, type Mea
      the photo's safe zone allows it (one draft of the set at most).
   5. Crop a banner-shaped lead photo to a hero proportion, now that the
      caller's lead photo has a known size too.
-  6. Keep a mask only where it suits its photos, in one section at most
-     (sdk actions/image-masks), then guard every crop.
+  6. Keep a mask only where it suits its photos, in one section at most,
+     offering it first to the templates whose shape is the template
+     (hero-arch, circle-list, quote-portrait: sdk actions/image-masks).
+  7. Show a product shot on a plain backdrop cropped in to the product
+     (sdk actions/subject-crop), then guard every crop.
 */
 export interface McpDraftPlan {
   plan: ComposedDraft;
@@ -87,6 +97,7 @@ export async function composeMcpDrafts({
   });
   const imageAspects = buildImageAspects({ brandKit, imageFacts });
   const zones = safeZones ?? new Map();
+  const plainBackdropSrcs = listPlainBackdropPhotos({ imageFacts, safeZones: zones });
   const filled = chooseOverlayLeads({
     drafts: composed.map((plan) =>
       fillBrandImagesInOps({
@@ -95,6 +106,7 @@ export async function composeMcpDrafts({
         libraryImages,
         imageFacts,
         siblingPhotos: callerPhotos,
+        addedPhotoSectionIds: plan.addedPhotoSectionIds,
         ...(themeGlobals?.contentBackgroundColor === undefined
           ? {}
           : { contentBackgroundColor: themeGlobals.contentBackgroundColor }),
@@ -102,22 +114,22 @@ export async function composeMcpDrafts({
     ),
     safeZones: zones,
   });
-  return composed.map((plan, index) => ({
-    plan,
-    ops: guardOperationImageCrops({
+  return composed.map((plan, index) => {
+    const proportioned = keepLeadImageProportion({
+      ops: filled[index]!,
+      imageAspects,
+      ...(safeZones === undefined ? {} : { safeZones }),
+    });
+    const masked = settleImageMasks({
+      /*
+        No brand kit field records the brand's own picture treatment yet:
+        when one does, pass it here as `treatment` (BrandImageTreatment).
+      */
       safeZones: zones,
-      ops: settleImageMasks({
-        /*
-          No brand kit field records the brand's own picture treatment yet:
-          when one does, pass it here as `treatment` (BrandImageTreatment).
-        */
-        safeZones: zones,
-        ops: keepLeadImageProportion({
-          ops: filled[index]!,
-          imageAspects,
-          ...(safeZones === undefined ? {} : { safeZones }),
-        }),
-      }),
-    }),
-  }));
+      sectionTemplateIds: plan.sectionTemplateIds,
+      ops: proportioned,
+    });
+    const cropped = cropPlainBackdropsToSubject({ ops: masked, safeZones: zones, plainBackdropSrcs });
+    return { plan, ops: guardOperationImageCrops({ safeZones: zones, ops: cropped }) };
+  });
 }
