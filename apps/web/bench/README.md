@@ -126,3 +126,32 @@ Thresholds live in `QUALITY_THRESHOLDS` in `rules.ts`. `minWords` was calibrated
 - Score any folder of `.html` files, not ratcheted: `pnpm --filter web bench:quality --dir <folder>` prints a markdown table.
 
 The run writes `bench/results/quality.json` and `quality.md`. The script itself is `src/lib/bench/quality/run-quality.script.ts`, run through `vitest.quality.config.ts` so it can use the `@/` aliases.
+
+## Visual judge
+
+`pnpm --filter web bench:visual` is a pairwise judge over **rendered email images**: it asks a vision model (Gemini over REST, `gemma-4-31b-it` by default) which of two emails is better and why. It covers what the rules judge cannot see: image use, image shape, layout variety, hierarchy, brand presence (logo), color and text over faces or logos. The code is in `src/lib/bench/visual/`. It is a calibration and comparison tool, not a ratchet: it calls a model, so it never runs in `pnpm test`.
+
+```bash
+pnpm --filter web bench:visual left.jpg right.jpg          # prints the JSON verdict
+pnpm --filter web bench:visual --calibrate <labels folder> # agreement with hand labels
+pnpm --filter web bench:visual --batch <batch folder>      # AB, BC and AC per brand
+pnpm --filter web bench:visual --compare <batch> <batch>   # same drafts, two batches
+```
+
+Options: `--prompt <version>` (default `DEFAULT_PROMPT_VERSION` in `prompt.ts`), `--model <name>`, `--refs <folder>`, `--env-file <file>`, `--delay <ms>`, `--cache-only` (report from cached answers only and call nothing; use it to read a long run while it is still going).
+
+The verdict is JSON: `winner` (`left`, `right`, `same` or `both-bad`), `lean` (the side ahead even when both are bad), `confidence` (0 to 1), a `better` side and a short note per criterion, and a summary. Left and right are screen positions.
+
+- **References.** Each request also carries four crops of good brand email from the Email Love audit (`REFERENCE_CROPS` in `prompt.ts`): they set the bar for "both-bad". The crops folder is git-ignored, so the repo stores only the file names; pass the folder with `--refs` or `VISUAL_REFS` (the default is the owner's local audit folder).
+- **Images.** Emails are scaled to 700px wide and, past 1400px tall, cut into equal tiles with a 60px overlap, labeled "part 1 of 2" and so on (`tiling.ts`). References go at 360px wide. About 2,300 input tokens per call on Gemma and 7,000 on Gemini flash.
+- **Key.** `GOOGLE_GENERATIVE_AI_API_KEY` from the environment, else from `--env-file` (default `apps/web/.env.local`). It is never printed.
+- **Determinism and cost.** Temperature 0 and a fixed prompt. Every answer is cached in `bench/.visual-cache/` (git-ignored) by prompt version, prompt text, model, tile settings and image hashes, so a rerun is free. Calls are sequential with a 4 second gap and back off on 429 and 5xx, for the free tier.
+- **Prompt versions.** Every version used for a reported number stays in `PROMPT_VERSIONS`. Change the prompt by adding a version, never by editing one in place.
+
+`--calibrate <folder>` reads `<folder>/labels.json` (rows of `pair`, `slug`, `left`, `right` draft letters and the owner's `choice`) and `<folder>/jpg/<slug>-<letter>.jpg`, judges each pair in the labeled order and swapped, and writes `visual-calibration-<version>-<model>.json` and `.md` into that folder. `--calibrate` may repeat; each folder is reported and so is the union. It reports exact agreement on the 4-way choice, direction agreement (the judge's winner, or its lean when it says both-bad, matches the owner's side; both-bad matches both-bad), the both-bad versus has-a-winner split, how many topics of the owner's notes (logo, images, divider, grid, color, type, spacing, shape, overlay; keyword matched in `NOTE_TOPICS`) the judge's notes also raise, how often both orders give the same winner and how often each screen position wins. When the two drafts of a labeled pair came from different briefs, the winner is weak evidence: read the split and the note topics first.
+
+`--batch <folder>` judges AB, BC and AC for every `<slug>-<letter>.jpg` in `<folder>/jpg`, in both orders, and writes `visual.json` and `visual.md` there. A pair whose two orders disagree is `split` and counts for nobody; a brand's best draft is the one with the most wins, or none when every pair is both-bad.
+
+`--compare <first> <second>` is the like-for-like check between two generator versions: it judges every `<slug>-<letter>.jpg` present in both folders' `jpg/` once, with the side of each batch chosen by a hash of the draft name (mixed across drafts, stable across reruns), and writes `visual-vs-<first folder name>.json` and `.md` into the second folder.
+
+Model. The Gemini flash models allow 20 free requests per model per day, less than one calibration run in both orders, so the default is Gemma 4 31B on the same key and endpoint: vision capable, with a large free quota, at about a minute a call. The 26B A4B variant is faster but fell into repetition loops on most calls. A greedy answer that loops until the token limit is resampled at rising temperatures (the temperature is cached with the answer); a pair that never parses is skipped and named in the report. Pass `--model gemini-3.5-flash` on a paid key; a per-day 429 stops the run at once with the answers so far cached, and calibration reports the pairs it finished as partial.

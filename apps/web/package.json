@@ -10,6 +10,7 @@
     "test": "vitest run",
     "bench:tokens": "node scripts/bench-tokens.mjs",
     "bench:quality": "node scripts/bench-quality.mjs",
+    "bench:visual": "node scripts/bench-visual.mjs",
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
