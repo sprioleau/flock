@@ -128,7 +128,7 @@ const THEME_OWNED_PROPERTY_KEYS = [
 ] as const;
 
 describe("the section catalog", () => {
-  it("ships the thirty-seven templates, in composition order with variations beside their base", () => {
+  it("ships the forty-one templates, in composition order with variations beside their base", () => {
     expect(SECTION_TEMPLATE_IDS).toEqual([
       "header",
       "header-centered",
@@ -144,13 +144,16 @@ describe("the section catalog", () => {
       "feature-columns",
       "feature-list",
       "steps",
+      "deadline-cards",
       "article",
       "letter",
       "image-gallery",
       "image-mosaic",
+      "image-mosaic-flip",
       "image-trio",
       "image-rows",
       "circle-list",
+      "numbered-grid",
       "cta",
       "link-index",
       "offer",
@@ -164,6 +167,7 @@ describe("the section catalog", () => {
       "quote-band",
       "quote-portrait",
       "stats",
+      "stats-grid",
       "footer",
       "footer-social",
       "footer-detailed",

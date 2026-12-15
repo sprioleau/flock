@@ -46,5 +46,13 @@
   "section-variety/egift-how-to": {
     "minScore": 97,
     "maxBlockers": 0
+  },
+  "section-variety/gift-guide": {
+    "minScore": 97,
+    "maxBlockers": 0
+  },
+  "section-variety/year-in-coffee": {
+    "minScore": 97,
+    "maxBlockers": 0
   }
 }

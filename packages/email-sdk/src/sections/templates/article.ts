@@ -75,6 +75,11 @@ export const articleTemplate = defineSectionTemplate({
         headingNode({ level: 2, content: params.headline }),
         paragraphNode(params.body),
       ]),
+      /*
+        The heading follows its paragraph: a theme that centres level-2
+        headings would otherwise set a centred title over left-aligned copy.
+      */
+      textAlign: "left",
     });
     return composer.finish();
   },
