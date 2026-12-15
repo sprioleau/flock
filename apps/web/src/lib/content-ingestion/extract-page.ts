@@ -897,6 +897,11 @@ interface RawImageCandidate {
   hintSource: string;
   hasContext: boolean;
   /*
+    "in-nav" or "in-header" when an inline image sits inside that element —
+    the site's chrome, where logos live. Absent for everything else.
+  */
+  chromePlacement?: string;
+  /*
     What the element carrying this picture calls itself. Set only where a
     picture HAS a carrying element — a background — and it displaces the
     document-order heading rather than supplementing it.
@@ -1130,8 +1135,36 @@ function readImgTagUrl(tag: string): string | undefined {
   return src !== undefined && src.length > 0 ? src : undefined;
 }
 
+/*
+  Where in the document <header> and <nav> elements are open, so an image can
+  be asked whether it sits in the site's chrome. A single pass over the masked
+  document builds the answer; asking is then a lookup, not a rescan per image.
+*/
+function buildChromePlacement(maskedHtml: string): (index: number) => string | undefined {
+  const events: { index: number; tag: "header" | "nav"; delta: 1 | -1 }[] = [];
+  for (const match of maskedHtml.matchAll(/<(\/?)(header|nav)\b[^>]*>/gi)) {
+    if (match[0].endsWith("/>")) continue;
+    events.push({
+      index: match.index,
+      tag: match[2].toLowerCase() as "header" | "nav",
+      delta: match[1] === "/" ? -1 : 1,
+    });
+  }
+  return (index) => {
+    const depth = { header: 0, nav: 0 };
+    for (const event of events) {
+      if (event.index >= index) break;
+      depth[event.tag] = Math.max(0, depth[event.tag] + event.delta);
+    }
+    if (depth.nav > 0) return "in-nav";
+    if (depth.header > 0) return "in-header";
+    return undefined;
+  };
+}
+
 function collectRawImageCandidates(maskedHtml: string, html: string): RawImageCandidate[] {
   const raw: RawImageCandidate[] = [];
+  const readChromePlacement = buildChromePlacement(maskedHtml);
 
   const ogImageTag = findOgImageTag(html);
   if (ogImageTag !== undefined) {
@@ -1165,19 +1198,26 @@ function collectRawImageCandidates(maskedHtml: string, html: string): RawImageCa
         }
       }
     }
-    const urls: string[] = [];
+    const urls: { url: string; field: string }[] = [];
     for (const node of nodes) {
       for (const field of STRUCTURED_DATA_IMAGE_FIELDS) {
-        collectImageUrls({ value: node[field], into: urls });
+        const found: string[] = [];
+        collectImageUrls({ value: node[field], into: found });
+        for (const url of found) urls.push({ url, field });
       }
     }
-    for (const url of urls) {
+    for (const { url, field } of urls) {
       raw.push({
         sourceIndex: scriptMatch.index,
         tagLength: 0,
         rawUrl: url,
         origin: "structured-data",
-        hintSource: url,
+        /*
+          A schema.org logo field IS the publisher saying "this is our
+          mark", so the field name rides along as a hint source: the logo guard
+          then knows the image is a logo without reading its filename.
+        */
+        hintSource: field === "logo" ? `logo ${url}` : url,
         hasContext: false,
       });
     }
@@ -1226,6 +1266,7 @@ function collectRawImageCandidates(maskedHtml: string, html: string): RawImageCa
         getAttribute({ tag, name: "id" }) ?? ""
       } ${alt ?? ""} ${rawUrl}`,
       hasContext: true,
+      chromePlacement: readChromePlacement(imgMatch.index),
     });
   }
 
@@ -1275,13 +1316,16 @@ function readHints({
   origin,
   width,
   height,
+  chromePlacement,
 }: {
   hintSource: string;
   origin: ImageOrigin;
   width?: number;
   height?: number;
+  chromePlacement?: string;
 }): string[] {
   const hints: string[] = [];
+  if (chromePlacement !== undefined) hints.push(chromePlacement);
   if (PORTRAIT_HINT_PATTERN.test(hintSource)) hints.push("portrait-ish");
   if (LOGO_HINT_PATTERN.test(hintSource)) hints.push("logo-ish");
   if (origin === "link-icon" || ICON_HINT_PATTERN.test(hintSource)) hints.push("icon-ish");
@@ -1366,6 +1410,7 @@ function collectImageCandidates({
       origin: entry.origin,
       ...(entry.width === undefined ? {} : { width: entry.width }),
       ...(entry.height === undefined ? {} : { height: entry.height }),
+      ...(entry.chromePlacement === undefined ? {} : { chromePlacement: entry.chromePlacement }),
     });
 
     /*

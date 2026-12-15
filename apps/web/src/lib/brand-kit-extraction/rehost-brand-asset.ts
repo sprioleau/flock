@@ -10,6 +10,7 @@ import {
   prepareSvgBinary,
   type AssetBinary,
 } from "./confirm-asset";
+import { isLogoFileUsable } from "@/lib/brand-logo-selection";
 import { fetchBinaryResource } from "./fetch-page";
 
 /*
@@ -94,6 +95,13 @@ export async function obtainAssetBinary(assetUrl: string): Promise<ObtainBinaryO
   const fetched = await fetchBinaryResource({ url: assetUrl, maxBytes: MAX_ASSET_BYTES });
   if (!fetched.isOk) {
     return { isOk: false, status: 422, message: fetched.message };
+  }
+  if (!isLogoFileUsable({ byteLength: fetched.bytes.byteLength })) {
+    /*
+      A 200 with an empty body (an outage page's 0-byte favicon) would be
+      saved as a file that renders as nothing and then replace the scan's URL.
+    */
+    return { isOk: false, status: 422, message: "That file is empty, so there is no image to save." };
   }
   const contentType = normalizeImageContentType(fetched.contentType);
   if (contentType === null) {

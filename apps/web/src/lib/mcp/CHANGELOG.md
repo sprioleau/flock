@@ -21,6 +21,16 @@ Composition fixes for `create_email_drafts`. No tool or input changes.
 - A banner-shaped lead photo (height under 0.4 of its width) is cropped to 16:9 instead of showing as a thin strip.
 - When the brand has photos no draft is text alone: a short draft's type-only lead becomes a photo lead (inset, split or headline then product) without adding sections.
 
+Logo fixes in `create_email_drafts`. No tool inputs or descriptions change.
+
+- A kit logo that is an empty, non-image or stub-sized file (such as a 0-byte favicon) is skipped: the next logo variant is used, then the brand name as text.
+- A cream logo made for a dark band is swapped for the kit's dark variant on a light header, and a logo-only header takes a band color the logo reads on. With no variant that reads, the brand name shows as text in a readable color.
+
+`read_web_page` no longer returns a logo as the lead image or as a suggested hero `imageSrc`.
+
+- A logo (matched by filename, alt, SVG, header or nav placement, wide strips, the page's own schema.org logo or an og:image logo card) is now returned in a separate optional `logos` list, never in `images`.
+- When the reader's lead image was a logo, the largest content photo becomes the lead.
+
 ## 1.20.0 (2026-12-15)
 
 Four more section templates from the Email Love audit. Additive: new `templateId` values only.
