@@ -4,6 +4,7 @@ import { applyOperation } from "../operations/apply";
 import type { GlobalStyles } from "../schema/globals";
 import type { RandomFn } from "../schema/ids";
 import type { TextDoc } from "../schema/text";
+import { estimateFillRowRatios } from "../render/estimate-fill-row";
 import { renderToHTML } from "../render/render-to-html";
 import {
   BAND_MIN_CONTRAST,
@@ -211,15 +212,20 @@ describe.each(SECTION_TEMPLATES.map((template) => [template.id, template] as con
       if (surface !== undefined) expect(SECTION_SURFACES).toContain(surface);
       if (spacing !== undefined) expect(SECTION_SPACINGS).toContain(spacing);
       /*
-        The second: a fixed-aspect tile's gutters are part of its layout's
+        The second: a column's side padding and a fixed-aspect tile's gutters are part of its layout's
         geometry (a mosaic's sides only meet with known gaps), so an image
         with an aspect may set its own padding.
       */
       const isTileGutter = (block: Block, key: string): boolean =>
-        block.type === "image" && block.properties.aspect !== undefined && key.startsWith("padding");
+        block.type === "image" && (block.properties.aspect !== undefined || block.properties.fillRow !== undefined) && key.startsWith("padding");
+      const isColumnGutter = (block: Block, key: string): boolean =>
+        block.type === "column" && (key === "paddingLeft" || key === "paddingRight");
       for (const block of [built.section, ...built.children]) {
         const propertyKeys = Object.keys(block.properties).filter(
-          (key) => !(isOnScrim && block.type === "text" && key === "textColor") && !isTileGutter(block, key),
+          (key) =>
+            !(isOnScrim && block.type === "text" && key === "textColor") &&
+            !isTileGutter(block, key) &&
+            !isColumnGutter(block, key),
         );
         for (const themeOwnedKey of THEME_OWNED_PROPERTY_KEYS) {
           expect(propertyKeys).not.toContain(themeOwnedKey);
@@ -386,9 +392,10 @@ describe("template-specific structure", () => {
       random: createSeededRandom(),
     });
     /*
-      No heading was given, so the section holds only the mosaic row.
+      No heading was given, so the section holds the mosaic row and the
+      space closing it.
     */
-    expect(built.section.childrenIds).toHaveLength(1);
+    expect(built.section.childrenIds).toHaveLength(2);
     const blocksById = new Map(built.children.map((block) => [block.id, block]));
     const row = blocksById.get(built.section.childrenIds[0]!)!;
     expect(row.type).toBe("row");
@@ -401,44 +408,79 @@ describe("template-specific structure", () => {
     );
     expect(altsByColumn).toEqual([["Lead"], ["Top", "Bottom"]]);
     /*
-      A square lead at 60% is as tall as two 4:3 tiles stacked at 40%
-      (0.6 = 2 x 0.4 x 3/4), so the two sides meet whatever the photos are.
+      The two stacked tiles are fixed 4:3 crops; the lead fills the row, so
+      it is cut to the height of the stack and the sides meet.
     */
-    const aspectsByColumn = columns.map((column) =>
-      column.childrenIds.map((leafId) => (blocksById.get(leafId)!.properties as { aspect?: string }).aspect),
-    );
-    expect(aspectsByColumn).toEqual([["1:1"], ["4:3", "4:3"]]);
+    const imageAt = (columnIndex: number, leafIndex: number) =>
+      blocksById.get(columns[columnIndex]!.childrenIds[leafIndex]!)!.properties as {
+        aspect?: string;
+        fillRow?: object;
+        paddingTop?: number;
+        paddingBottom?: number;
+        paddingLeft?: number;
+        paddingRight?: number;
+      };
+    expect(imageAt(0, 0).fillRow).toBeDefined();
+    expect([imageAt(1, 0).aspect, imageAt(1, 1).aspect]).toEqual(["4:3", "4:3"]);
     /*
-      With its gutters, each side is exactly as tall as the other at any
-      content width and under any theme image padding the mosaic leaves to
-      the theme (here 24px and 0px).
+      One gap in every direction: across (the lead column's right padding
+      plus any side padding of the pictures) and down (between the tiles).
     */
-    const RATIOS: Record<string, number> = { "1:1": 1, "4:3": 4 / 3 };
-    function columnHeight({ column, width, themePadding }: { column: Block; width: number; themePadding: number }) {
-      const columnWidth = (width * (column.properties as { widthPercent: number }).widthPercent) / 100;
-      return column.childrenIds.reduce((total, leafId) => {
-        const image = blocksById.get(leafId)!.properties as {
-          aspect: string;
-          paddingTop?: number;
-          paddingRight?: number;
-          paddingBottom?: number;
-          paddingLeft?: number;
-        };
-        const imageWidth = columnWidth - (image.paddingLeft ?? themePadding) - (image.paddingRight ?? themePadding);
-        return (
-          total +
-          imageWidth / RATIOS[image.aspect]! +
-          (image.paddingTop ?? themePadding) +
-          (image.paddingBottom ?? themePadding)
-        );
-      }, 0);
+    const columnPadding = (index: number) =>
+      columns[index]!.properties as { paddingLeft?: number; paddingRight?: number };
+    const gapAcross =
+      (columnPadding(0).paddingRight ?? -1) +
+      (columnPadding(1).paddingLeft ?? -1) +
+      (imageAt(0, 0).paddingRight ?? 0) +
+      (imageAt(1, 0).paddingLeft ?? 0);
+    const gapDown = (imageAt(1, 0).paddingBottom ?? -1) + (imageAt(1, 1).paddingTop ?? 0);
+    expect(gapAcross).toBeGreaterThan(0);
+    expect(gapDown).toBe(gapAcross);
+    /*
+      Both sides end on the same space below, so neither runs lower.
+    */
+    expect(imageAt(0, 0).paddingBottom ?? 0).toBe(imageAt(1, 1).paddingBottom ?? 0);
+    /*
+      Laid out at several content widths, the lead (its estimated crop
+      included) is as tall as the stack, and the tiles are as wide as the
+      column leaves them.
+    */
+    const doc = scaffoldIntoEmptyDocument(mosaic);
+    const root = doc.root!;
+    const ratios = (width: number) => {
+      const sized = {
+        ...doc,
+        root: { ...root, properties: { ...root.properties, globals: { contentWidth: width } } },
+      } as EmailDocument;
+      return estimateFillRowRatios(sized);
+    };
+    const leadId = Object.values(doc).find((block) => block.type === "image" && block.properties.fillRow !== undefined)!.id;
+    for (const width of [600, 480, 360]) {
+      const ratio = ratios(width).get(leadId)!;
+      const innerWidth = width - 48;
+      const leadWidth = (innerWidth * 60) / 100 - gapAcross;
+      const tileWidth = (innerWidth * 40) / 100;
+      const stackHeight = 2 * (tileWidth * 3) / 4 + gapDown + (imageAt(1, 1).paddingBottom ?? 0);
+      expect(leadWidth / ratio + (imageAt(0, 0).paddingBottom ?? 0)).toBeCloseTo(stackHeight, 1);
     }
-    for (const width of [552, 320]) {
-      for (const themePadding of [24, 0]) {
-        const [lead, stack] = columns.map((column) => columnHeight({ column, width, themePadding }));
-        expect(stack).toBeCloseTo(lead!, 6);
-      }
-    }
+  });
+
+  it("image-mosaic: stacks on phones, so the lead and the tiles cannot end at different heights", async () => {
+    const mosaic = getSectionTemplate("image-mosaic")!;
+    const html = await renderToHTML(scaffoldIntoEmptyDocument(mosaic));
+    expect(html).toContain("@media only screen and (max-width:480px)");
+    /*
+      Both columns take the stacking class (full width on a phone).
+    */
+    expect(html.match(/class="flock-stack/g)?.length).toBeGreaterThanOrEqual(2);
+    /*
+      Stacked, the lead sits the same distance above the tiles as the tiles
+      sit from each other: the desktop gap, not the theme's 24px stack gap.
+    */
+    const stackedGap = Number(/\.flock-stack-tight\{margin-bottom:(\d+)px/.exec(html)?.[1]);
+    const tileGap = Number(/padding-bottom:(\d+)px[^"]*"[^>]*><img[^>]*aspect-ratio:1\.33/.exec(html)?.[1]);
+    expect(stackedGap).toBe(tileGap);
+    expect(stackedGap).toBeGreaterThan(0);
   });
 
   it("image-mosaic: an optional heading leads the section, and the mosaic needs exactly three images", () => {

@@ -323,3 +323,18 @@ describe("listExtraBrandLogoVariants", () => {
     expect(listExtraBrandLogoVariants({ logoUrl: "https://acme.example/logo.svg" })).toEqual([]);
   });
 });
+
+describe("MOCK_BRAND_KIT fonts", () => {
+  it("never sets a serif stack on any theme, so the fallback look is sans-serif", () => {
+    for (const variation of MOCK_BRAND_KIT.variations) {
+      for (const stack of [
+        variation.globals.heading1FontFamily,
+        variation.globals.heading2FontFamily,
+        variation.globals.heading3FontFamily,
+        variation.globals.paragraphFontFamily,
+      ]) {
+        expect(stack).toMatch(/sans-serif$/);
+      }
+    }
+  });
+});

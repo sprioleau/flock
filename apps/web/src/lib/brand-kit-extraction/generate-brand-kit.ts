@@ -651,6 +651,7 @@ function buildPrompt({
     `- Aim for strong text contrast: dark text on light backgrounds, light text on dark backgrounds. Contrast is verified and repaired downstream, so favor faithful brand colors over timid ones.`,
     `- Each variation should feel distinct (e.g. a clean light theme, a tinted theme, a dark theme).`,
     `- Map the site's fonts to the CLOSEST email-safe option (web fonts don't ship in email): geometric/grotesque sans → Helvetica or Arial; humanist sans → Verdana, Tahoma or Trebuchet MS; serif → Georgia or Times New Roman; monospace → Courier New.`,
+    `- When the site's fonts are unknown, custom, or you cannot tell what they are, use "Avenir Next" for headingFont and "Helvetica" for bodyFont. Never pick a serif unless the site's own font is clearly a serif.`,
     `- For "colors": copy hex values VERBATIM from the harvested palette above (anything else is discarded). Name each one from its declared CSS variable when that name means something to a person — a yellow declared as "--banana" is "Banana" — and otherwise describe the color plainly ("Deep Navy"). Never invent brand mythology like "Sunrise Optimism".`,
     `- For "toneOfVoice": describe how the copy sample ACTUALLY reads. If the sample is thin, stay generic rather than inventing a personality. "descriptors" must come from this list: ${VOICE_DESCRIPTORS.join(", ")}.`,
     `- For "emailDesign": draft the standing email-design.md a designer reads before building an email FOR THIS`,

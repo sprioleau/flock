@@ -21,6 +21,15 @@ Six picture-led section templates, and drafts that differ and carry color. Addit
 - A draft on a neutral ground from a brand with a real color gets one colored band, with readable text on it.
 - `create_email_drafts` guidance and the campaign prompt name the new templates.
 
+## 1.17.2 (2026-12-15)
+
+`create_email_drafts` fills photo slots from the brand kit. No tool inputs change.
+
+- Hero, product, feature, gallery and mosaic image slots now take the brand kit's scraped source images, then the caller's uploaded and generated library images, as the in-app agent does. Before, they kept the template's grey "600 x 600" sample. An `imageSrc` the caller passes is kept and is never replaced.
+- A slot that still has no real image is removed instead of shipped as a placeholder: a text-and-image hero becomes a full-width text hero, a product card keeps its name and price, and a section made only of images is left out.
+- A header-centered logo that became the brand name no longer leaves a stale child id on its section.
+- Preheader: drafts cannot carry one yet. The document model has no preheader field (the renderer only takes it as a send-time option), so no input was added.
+
 ## 1.17.1 (2026-12-15)
 
 `create_email_drafts` fills the brand logo. No tool inputs change.

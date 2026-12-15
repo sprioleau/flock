@@ -93,24 +93,24 @@ function buildBrandNameBlock({
 }
 
 /*
-  Fill the logo slots of composed ops from the brand kit.
+  Settle the logo slots of ops whose images were already filled from the pool.
 
-  - Kit with a usable logo: every logo slot still holding a placeholder gets
-    the logo, marked role "logo" so brand propagation keeps it current.
-  - No usable logo (no kit, no logoUrl, or an inline data: logo): the slot
-    becomes the brand name as bold text. No placeholder image is left behind.
+  - A logo slot that now holds the kit's logo is marked role "logo" so brand
+    propagation keeps it current.
+  - A logo slot still holding a placeholder becomes the brand name as bold
+    text, when a name is known.
   Logos a caller already set (a real src) are never touched.
 */
-export function fillBrandLogoInOps({
+export function settleLogoSlots({
   ops,
   brandKit,
+  logoUrl,
 }: {
   ops: Operation[];
   brandKit: BrandKit | null;
+  logoUrl: string | null;
 }): Operation[] {
-  const logoUrl = resolveBrandLogoUrl(brandKit);
-  const filled = fillOperationImages({ ops, pool: { photos: [], logo: logoUrl } }).ops;
-  return filled.map((op): Operation => {
+  return ops.map((op): Operation => {
     if (op.name !== "addSection" || op.children === undefined) {
       return op;
     }
@@ -141,6 +141,10 @@ export function fillBrandLogoInOps({
     }
     return {
       ...op,
+      section: {
+        ...op.section,
+        childrenIds: op.section.childrenIds.map((childId) => swappedIds.get(childId) ?? childId),
+      },
       children: swapped.map((block): Block =>
         "childrenIds" in block && block.childrenIds.some((childId) => swappedIds.has(childId))
           ? ({
@@ -151,4 +155,21 @@ export function fillBrandLogoInOps({
       ),
     };
   });
+}
+
+/*
+  Logo-only fill: the pool carries just the kit's logo, so photo slots are
+  left alone. `fillBrandImagesInOps` (brand-images.ts) is the full pass
+  create_email_drafts runs.
+*/
+export function fillBrandLogoInOps({
+  ops,
+  brandKit,
+}: {
+  ops: Operation[];
+  brandKit: BrandKit | null;
+}): Operation[] {
+  const logoUrl = resolveBrandLogoUrl(brandKit);
+  const filled = fillOperationImages({ ops, pool: { photos: [], logo: logoUrl } }).ops;
+  return settleLogoSlots({ ops: filled, brandKit, logoUrl });
 }
