@@ -1,7 +1,7 @@
-import { MARKUP_SKILLS, MARKUP_STATIC_INSTRUCTIONS } from "@/app/api/chat/markup-variant";
+import { getMarkupStaticInstructions, MARKUP_SKILLS, MARKUP_STATIC_INSTRUCTIONS } from "@/app/api/chat/markup-variant";
 import { generateDocumentOutline } from "@flock/agent";
 import { renderToHTML } from "@flock/email-sdk";
-import { toMarkup } from "@flock/markup";
+import { toMarkup, toMarkupLevel2, type MarkupLevel } from "@flock/markup";
 import { buildConversationRequests } from "./conversation-fixture";
 import { countTokens } from "./count-tokens";
 import { buildBenchBrands, buildBenchDocuments, getStarbucksHeroLaunch } from "./fixtures";
@@ -92,7 +92,27 @@ export interface Scoreboard {
     cumulativeUncachedInputTokens: number;
     meanStablePrefixShare: number;
   };
+  /*
+    The same measurements at markup level 2 (FLOCK_MARKUP_LEVEL=2, see
+    packages/markup/src/level2): the static instructions with the level 2
+    grammar and property sheet, every fixture document in the level 2
+    view, and the six-request conversation with the model writing level 2
+    scripts. Tool declarations are identical at both levels.
+  */
+  level2: {
+    staticInstructionTokens: number;
+    documentTokens: {
+      perDocument: Array<{ name: string; markup: number }>;
+      meanMarkup: number;
+    };
+    markupBreakdown: {
+      mean: MarkupBreakdown;
+    };
+    conversation: ConversationScore;
+  };
 }
+
+type ConversationScore = Scoreboard["conversation"];
 
 function mean(values: readonly number[]): number {
   return values.length === 0 ? 0 : values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -150,8 +170,12 @@ async function renderAllHtml(): Promise<Map<string, string>> {
   return new Map(entries);
 }
 
-function scoreMarkupBreakdown(): MarkupBreakdown {
-  const breakdowns = buildBenchDocuments().map(({ doc }) => breakDownMarkupTokens(toMarkup(doc)));
+function renderMarkup(doc: Parameters<typeof toMarkup>[0], level: MarkupLevel): string {
+  return level === 2 ? toMarkupLevel2(doc).markup : toMarkup(doc);
+}
+
+function scoreMarkupBreakdown(level: MarkupLevel = 1): MarkupBreakdown {
+  const breakdowns = buildBenchDocuments().map(({ doc }) => breakDownMarkupTokens(renderMarkup(doc, level)));
   const meanBreakdown = {} as MarkupBreakdown;
   for (const category of MARKUP_CATEGORIES) {
     meanBreakdown[category] = roundTokens(mean(breakdowns.map((breakdown) => breakdown[category])));
@@ -159,11 +183,11 @@ function scoreMarkupBreakdown(): MarkupBreakdown {
   return meanBreakdown;
 }
 
-function scoreConversation(): Scoreboard["conversation"] {
+function scoreConversation(markupLevel: MarkupLevel = 1): ConversationScore {
   const { doc } = getStarbucksHeroLaunch();
   const allDeclarations = buildAllMarkupToolDeclarations(doc);
   const serialized: string[] = [];
-  const requests = buildConversationRequests().map((request, index): ConversationRequestScore => {
+  const requests = buildConversationRequests({ markupLevel }).map((request, index): ConversationRequestScore => {
     const toolsJson = serializeToolDeclarations(pickActiveDeclarations(allDeclarations, request.activeToolNames));
     const text = serializeRequest({ system: request.system, toolsJson, messages: request.messages });
     serialized.push(text);
@@ -191,6 +215,19 @@ function scoreConversation(): Scoreboard["conversation"] {
       0,
     ),
     meanStablePrefixShare: roundShare(mean(shares)),
+  };
+}
+
+function scoreLevel2(): Scoreboard["level2"] {
+  const perDocument = buildBenchDocuments().map(({ name, doc }) => ({
+    name,
+    markup: countTokens(toMarkupLevel2(doc).markup),
+  }));
+  return {
+    staticInstructionTokens: countTokens(getMarkupStaticInstructions(2)),
+    documentTokens: { perDocument, meanMarkup: roundTokens(mean(perDocument.map((entry) => entry.markup))) },
+    markupBreakdown: { mean: scoreMarkupBreakdown(2) },
+    conversation: scoreConversation(2),
   };
 }
 
@@ -242,5 +279,6 @@ export async function computeScoreboard(): Promise<Scoreboard> {
     markupBreakdown: { mean: scoreMarkupBreakdown() },
     brandBlockTokens: { perKit, mean: roundTokens(mean(Object.values(perKit))) },
     conversation: scoreConversation(),
+    level2: scoreLevel2(),
   };
 }

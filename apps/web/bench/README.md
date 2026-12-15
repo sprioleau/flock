@@ -14,6 +14,8 @@ Tokens are counted with `gpt-tokenizer` (o200k_base) through one function, `coun
 - **Brand block.** The capped brand context (the image-style document is excluded; it is sent only when the images skill is used; the block rides the system prompt, not the trailing message) for each demo kit, built by the same formatter the pipeline uses.
 - **Conversation.** One scripted session on the Starbucks Hero launch draft: a new draft from a web page (readWebPage then createDraft), then five `edit` turns. Each of the six requests is assembled through `assembleMarkupPrompt` (the same function `pipeline.ts` calls) and its input tokens are counted: system, active tool declarations and messages, including the trailing document context. `stablePrefixShare` is the fraction of a request's input that is a byte-identical prefix of the previous request's serialized input (system, then tools, then messages). It approximates what provider prefix caching could hit.
 
+- **Level 2 markup.** The same static instructions, documents and conversation at markup level 2 (`FLOCK_MARKUP_LEVEL=2`, off by default; see `packages/markup/src/level2`): the level 2 grammar and property sheet, every fixture document in the level 2 view (with its own breakdown, where the `@style` and `@asset` header counts with the theme line and asset handles count as URLs), and the conversation with each edit written against the level 2 view. The fixture translates every level 2 script the way the level 2 edit tool does and throws unless it compiles to the same operations as the level 1 script of that turn.
+
 Skills in the conversation are routed by the regex fallback (`routeMarkupSkills`) because the Clef router is a network call. Every edit script in the fixture is compiled by the real edit compiler, so the fixture cannot drift from the grammar.
 
 ## Running it
@@ -26,7 +28,7 @@ This writes `bench/results/scoreboard.json` and `bench/results/scoreboard.md`. C
 
 ## The ratchet
 
-`bench/budgets.json` holds the current value of each headline metric: static instructions, core tool declarations, worst-case tool declarations, mean markup document, mean brand block and conversation cumulative input tokens. Every budget is a ceiling. The cache metric is the conversation input outside the stable prefix, in tokens. The prefix share is reported but not ratcheted, because it falls whenever the prefix itself shrinks.
+`bench/budgets.json` holds the current value of each headline metric: static instructions, core tool declarations, worst-case tool declarations, mean markup document, mean brand block and conversation cumulative input tokens, plus the level 2 static instructions, mean markup document and conversation cumulative input. Every budget is a ceiling. The cache metric is the conversation input outside the stable prefix, in tokens. The prefix share is reported but not ratcheted, because it falls whenever the prefix itself shrinks.
 
 The test `src/lib/bench/budgets.test.ts` runs in the normal `pnpm test` and fails with a message naming the metric when it is worse than its budget. The scoreboard is exact, so there is no slack.
 
