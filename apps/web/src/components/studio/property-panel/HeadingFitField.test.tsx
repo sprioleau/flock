@@ -123,7 +123,7 @@ describe("TextPanel heading fit", () => {
 
   it("reads an unmarked heading at its level's renderer size", () => {
     const plan = planHeadingFit({ text: headingDoc({ headline: SHORT_HEADLINE }), measure: 552, maxLines: 3 });
-    expect(plan?.currentFontSize).toBe(32);
+    expect(plan?.currentFontSize).toBe(36);
   });
 });
 

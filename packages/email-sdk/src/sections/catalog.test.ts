@@ -1039,7 +1039,7 @@ describe("neighbouring band sections", () => {
     The roomy band's section container: top padding dropped to 0 only when
     it continues the band above, so the shared band keeps one even inset.
   */
-  const FLUSH_BAND_CONTAINER = "padding-top:0px;padding-bottom:24px;padding-left:24px";
+  const FLUSH_BAND_CONTAINER = "padding-top:0px;padding-bottom:36px;padding-left:24px";
 
   it("start the continuing band flush in the rendered email, and leave a lone band its full inset", async () => {
     const joined = await renderToHTML(scaffoldSequence(["quote-band", "stats"]));

@@ -3,7 +3,7 @@ import { generateBlockId, type RandomFn } from "../schema/ids";
 import { getSectionTemplate } from "../sections/catalog";
 import { hasContentForTemplate, projectParamsOntoTemplate } from "../sections/content-fit";
 import { isCustomSectionPlan } from "../sections/custom-section";
-import type { SectionBuildResult } from "../sections/types";
+import { getTextFit, type SectionBuildResult, type TextFit } from "../sections/types";
 import type { DraftSectionPlan } from "./compose-draft";
 
 /*
@@ -54,6 +54,12 @@ import type { DraftSectionPlan } from "./compose-draft";
      matted on a band, a split, headline then product), or failing that a
      text section re-cut as its picture-led sibling. Nothing is added: the
      draft stays as short as it was planned.
+
+  9. TEXT FITS ITS LAYOUT. Every template declares how much copy its slots
+     hold (textLimits). Stacked photo rows whose copy is a fragment leave
+     half of each row empty, so they become columns; copy too long for a
+     column becomes rows. Rule 2 never re-cuts a section into a layout its
+     copy does not fit.
 
   Eyebrows come only from the plan. A display headline whose plan wrote none
   shows none: the sender's name would only repeat the logo above it.
@@ -434,7 +440,7 @@ export function separateAdjacentLayouts(sections: DraftSectionPlan[]): DraftSect
         continue;
       }
       const recast = recastSection({ section: result[index]!, templateId: alternative });
-      if (readTemplateId(recast) === alternative) {
+      if (readTemplateId(recast) === alternative && getSectionTextFit(recast) === "fits") {
         result[index] = recast;
         usedTemplateIds.add(alternative);
         break;
@@ -442,6 +448,40 @@ export function separateAdjacentLayouts(sections: DraftSectionPlan[]): DraftSect
     }
   }
   return result;
+}
+
+/*
+  Rule 9: where copy that misfits a layout goes, by which way it misfits.
+  The first sibling its copy fits wins; with none the section stays.
+*/
+const TEXT_FIT_ALTERNATIVES: Readonly<Record<string, Partial<Record<Exclude<TextFit, "fits">, readonly string[]>>>> = {
+  "image-rows": { "too-short": ["image-trio"] },
+  "image-trio": { "too-long": ["image-rows"] },
+  "feature-list": { "too-short": ["feature-columns"] },
+  "feature-columns": { "too-long": ["feature-list"] },
+};
+
+function getSectionTextFit(section: DraftSectionPlan): TextFit {
+  const templateId = readTemplateId(section);
+  const template = templateId === undefined ? undefined : getSectionTemplate(templateId);
+  return template === undefined ? "fits" : getTextFit({ template, params: readParams(section) });
+}
+
+export function fitTextToLayouts(sections: DraftSectionPlan[]): DraftSectionPlan[] {
+  return sections.map((section) => {
+    const fit = getSectionTextFit(section);
+    const templateId = readTemplateId(section);
+    if (fit === "fits" || templateId === undefined) {
+      return section;
+    }
+    for (const alternative of TEXT_FIT_ALTERNATIVES[templateId]?.[fit] ?? []) {
+      const recast = recastSection({ section, templateId: alternative });
+      if (readTemplateId(recast) === alternative && getSectionTextFit(recast) === "fits") {
+        return recast;
+      }
+    }
+    return section;
+  });
 }
 
 /*
@@ -802,5 +842,5 @@ export function applyCompositionRules(
   const withPhotos = hasBrandPhotos ? ensurePhotoInEveryDraft(diversified) : diversified;
   const withSpareTiles =
     photoCount === undefined ? withPhotos : withPhotos.map((sections) => usePhotosToSpare({ sections, photoCount }));
-  return withSpareTiles.map(separateAdjacentLayouts);
+  return withSpareTiles.map((sections) => separateAdjacentLayouts(fitTextToLayouts(sections)));
 }

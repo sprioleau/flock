@@ -413,7 +413,7 @@
     },
     {
       "name": "sdk-demo",
-      "score": 1,
+      "score": 4,
       "blockers": 2,
       "meetsBar": false,
       "defects": [
@@ -464,12 +464,6 @@
           "severity": "major",
           "message": "Low variety: 3 distinct section shape(s), want at least 4.",
           "locator": "document"
-        },
-        {
-          "rule": "weak-heading-contrast",
-          "severity": "minor",
-          "message": "The largest heading is 32px over 14px body text (2.29x, want 2.5x).",
-          "locator": "document"
         }
       ],
       "heroSignature": "1col.noimg.btn.head.base",
@@ -483,7 +477,7 @@
       ],
       "maskPlaces": {},
       "reference": {
-        "screens": 1.5318518518518516,
+        "screens": 1.5385185185185184,
         "contentImages": 0,
         "bodyFont": "sans",
         "hasShapedImage": false,
@@ -659,7 +653,7 @@
       }
     }
   ],
-  "meanScore": 83.6,
+  "meanScore": 83.9,
   "meetsBarCount": 13,
   "variety": {
     "documents": 14,

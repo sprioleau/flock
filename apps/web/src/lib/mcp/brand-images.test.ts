@@ -187,10 +187,15 @@ function srcUnderTitle(doc: EmailDocument, title: string): string | undefined {
   const text = blocks.find((block) => block.type === "text" && JSON.stringify(block.properties).includes(title));
   const column = blocks.find((block) => block.id === text?.parentId);
   const row = blocks.find((block) => block.id === column?.parentId);
+  /*
+    A photo in the caption's own column (a column of tiles) wins over one
+    beside it in the row (photo rows).
+  */
+  const inColumn = blocks.find((block): block is ImageBlock => block.type === "image" && block.parentId === column?.id);
   const images = blocks.filter(
     (block): block is ImageBlock => block.type === "image" && row !== undefined && blocks.find((parent) => parent.id === block.parentId)?.parentId === row.id,
   );
-  return images[0]?.properties.src;
+  return (inColumn ?? images[0])?.properties.src;
 }
 
 describe("fillBrandImagesInOps: photos match their captions", () => {
