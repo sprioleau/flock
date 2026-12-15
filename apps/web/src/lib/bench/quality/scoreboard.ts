@@ -5,6 +5,12 @@ import { judgeEmailHtml } from "./judge";
 import { parseHtml } from "./html";
 import { isButtonLike, isSampleImage } from "./rules";
 import { documentShape } from "./structure";
+import {
+  computeReferenceRanges,
+  describeReference,
+  type DocumentReference,
+  type ReferenceRanges,
+} from "./reference";
 import { computeVarietyReport, type VarietyReport } from "./variety";
 import type { Defect } from "./types";
 
@@ -23,6 +29,11 @@ export interface QualityEntry {
   */
   heroSignature: string;
   sectionSignatures: string[];
+  /*
+    Length, body font, image shape and transition facts for the reference
+    ranges report.
+  */
+  reference: DocumentReference;
 }
 
 export interface QualityScoreboard {
@@ -30,6 +41,7 @@ export interface QualityScoreboard {
   meanScore: number;
   meetsBarCount: number;
   variety: VarietyReport;
+  reference: ReferenceRanges;
 }
 
 export function judgeNamedHtml(name: string, html: string): QualityEntry {
@@ -46,6 +58,7 @@ export function judgeNamedHtml(name: string, html: string): QualityEntry {
     defects,
     heroSignature: shape.keys[shape.heroIndex] ?? "none",
     sectionSignatures: shape.keys,
+    reference: describeReference(html),
   };
 }
 
@@ -63,6 +76,7 @@ function summarize(entries: QualityEntry[]): QualityScoreboard {
     meanScore,
     meetsBarCount: entries.filter((entry) => entry.meetsBar).length,
     variety: computeVarietyReport(entries),
+    reference: computeReferenceRanges(entries.map((entry) => entry.reference)),
   };
 }
 
@@ -72,8 +86,8 @@ function summarize(entries: QualityEntry[]): QualityScoreboard {
 */
 export async function computeQualityScoreboard(): Promise<QualityScoreboard> {
   const entries = await Promise.all(
-    [...buildBenchDocuments(), ...buildSectionVarietyDocuments()].map(async ({ name, doc }) =>
-      judgeNamedHtml(name, await renderToHTML(doc)),
+    [...buildBenchDocuments(), ...buildSectionVarietyDocuments()].map(
+      async ({ name, doc }) => judgeNamedHtml(name, await renderToHTML(doc)),
     ),
   );
   return summarize(entries);

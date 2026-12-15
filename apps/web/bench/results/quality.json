@@ -26,7 +26,19 @@
         "3col.img.btn.head.photo",
         "3col.noimg.nobtn.nohead.base",
         "1col.noimg.nobtn.nohead.base"
-      ]
+      ],
+      "reference": {
+        "screens": 2.1081481481481483,
+        "contentImages": 3,
+        "bodyFont": "sans",
+        "hasShapedImage": false,
+        "transitions": [
+          "color",
+          "color",
+          "rule",
+          "rule"
+        ]
+      }
     },
     {
       "name": "patagonia/Field journal",
@@ -37,7 +49,7 @@
         {
           "rule": "image-poor",
           "severity": "major",
-          "message": "Image-poor: 3 real image(s) across 7 section(s), want at least 4.",
+          "message": "Image-poor: 3 real image(s) over about 2.4 screen(s), want at least 4 (target 5).",
           "locator": "document"
         },
         {
@@ -56,7 +68,21 @@
         "1col.noimg.nobtn.head.color",
         "1col.noimg.btn.head.base",
         "1col.noimg.nobtn.nohead.base"
-      ]
+      ],
+      "reference": {
+        "screens": 2.4235185185185184,
+        "contentImages": 3,
+        "bodyFont": "sans",
+        "hasShapedImage": true,
+        "transitions": [
+          "rule",
+          "none",
+          "rule",
+          "color",
+          "color",
+          "rule"
+        ]
+      }
     },
     {
       "name": "patagonia/Season sale",
@@ -85,7 +111,20 @@
         "5col.img.nobtn.head.photo",
         "1col.noimg.btn.head.base",
         "1col.noimg.nobtn.head.color"
-      ]
+      ],
+      "reference": {
+        "screens": 2.4265555555555554,
+        "contentImages": 4,
+        "bodyFont": "sans",
+        "hasShapedImage": false,
+        "transitions": [
+          "color",
+          "none",
+          "color",
+          "color",
+          "color"
+        ]
+      }
     },
     {
       "name": "starbucks/Hero launch",
@@ -113,7 +152,19 @@
         "3col.img.btn.head.photo",
         "3col.noimg.nobtn.nohead.base",
         "1col.noimg.nobtn.nohead.base"
-      ]
+      ],
+      "reference": {
+        "screens": 2.1931481481481483,
+        "contentImages": 3,
+        "bodyFont": "sans",
+        "hasShapedImage": false,
+        "transitions": [
+          "color",
+          "color",
+          "rule",
+          "rule"
+        ]
+      }
     },
     {
       "name": "starbucks/Field journal",
@@ -124,7 +175,7 @@
         {
           "rule": "image-poor",
           "severity": "major",
-          "message": "Image-poor: 3 real image(s) across 7 section(s), want at least 4.",
+          "message": "Image-poor: 3 real image(s) over about 2.8 screen(s), want at least 4 (target 6).",
           "locator": "document"
         },
         {
@@ -143,11 +194,25 @@
         "1col.noimg.nobtn.head.color",
         "1col.noimg.btn.head.base",
         "1col.noimg.nobtn.nohead.base"
-      ]
+      ],
+      "reference": {
+        "screens": 2.785,
+        "contentImages": 3,
+        "bodyFont": "sans",
+        "hasShapedImage": true,
+        "transitions": [
+          "rule",
+          "none",
+          "rule",
+          "color",
+          "color",
+          "rule"
+        ]
+      }
     },
     {
       "name": "starbucks/Season sale",
-      "score": 94,
+      "score": 91,
       "blockers": 0,
       "meetsBar": true,
       "defects": [
@@ -162,6 +227,12 @@
           "severity": "minor",
           "message": "The email has no hidden preheader text.",
           "locator": "body"
+        },
+        {
+          "rule": "no-image-shape",
+          "severity": "minor",
+          "message": "All 4 content images are hard rectangles over about 2.5 screens; real emails round, circle or arch at least one.",
+          "locator": "document"
         }
       ],
       "heroSignature": "1col.img.btn.head.photo",
@@ -172,11 +243,24 @@
         "5col.img.nobtn.head.photo",
         "1col.noimg.btn.head.base",
         "1col.noimg.nobtn.head.color"
-      ]
+      ],
+      "reference": {
+        "screens": 2.543888888888889,
+        "contentImages": 4,
+        "bodyFont": "sans",
+        "hasShapedImage": false,
+        "transitions": [
+          "color",
+          "none",
+          "color",
+          "color",
+          "color"
+        ]
+      }
     },
     {
       "name": "allbirds/Hero launch",
-      "score": 87,
+      "score": 84,
       "blockers": 0,
       "meetsBar": true,
       "defects": [
@@ -191,6 +275,12 @@
           "severity": "major",
           "message": "Every section sits on the same background color; no brand or accent color is used as a band.",
           "locator": "document"
+        },
+        {
+          "rule": "no-image-shape",
+          "severity": "minor",
+          "message": "All 5 content images are hard rectangles over about 2.8 screens; real emails round, circle or arch at least one.",
+          "locator": "document"
         }
       ],
       "heroSignature": "1col.img.btn.head.scrim",
@@ -200,7 +290,19 @@
         "3col.img.btn.head.photo",
         "3col.noimg.nobtn.nohead.base",
         "1col.noimg.nobtn.nohead.base"
-      ]
+      ],
+      "reference": {
+        "screens": 2.789814814814815,
+        "contentImages": 5,
+        "bodyFont": "sans",
+        "hasShapedImage": false,
+        "transitions": [
+          "color",
+          "color",
+          "rule",
+          "rule"
+        ]
+      }
     },
     {
       "name": "allbirds/Field journal",
@@ -211,7 +313,7 @@
         {
           "rule": "image-poor",
           "severity": "major",
-          "message": "Image-poor: 3 real image(s) across 7 section(s), want at least 4.",
+          "message": "Image-poor: 3 real image(s) over about 2.4 screen(s), want at least 4 (target 5).",
           "locator": "document"
         },
         {
@@ -230,11 +332,25 @@
         "1col.noimg.nobtn.head.color",
         "1col.noimg.btn.head.base",
         "1col.noimg.nobtn.nohead.base"
-      ]
+      ],
+      "reference": {
+        "screens": 2.425185185185185,
+        "contentImages": 3,
+        "bodyFont": "sans",
+        "hasShapedImage": true,
+        "transitions": [
+          "rule",
+          "none",
+          "rule",
+          "color",
+          "color",
+          "rule"
+        ]
+      }
     },
     {
       "name": "allbirds/Season sale",
-      "score": 94,
+      "score": 91,
       "blockers": 0,
       "meetsBar": true,
       "defects": [
@@ -249,6 +365,12 @@
           "severity": "minor",
           "message": "The email has no hidden preheader text.",
           "locator": "body"
+        },
+        {
+          "rule": "no-image-shape",
+          "severity": "minor",
+          "message": "All 4 content images are hard rectangles over about 2.5 screens; real emails round, circle or arch at least one.",
+          "locator": "document"
         }
       ],
       "heroSignature": "1col.img.btn.head.photo",
@@ -259,7 +381,20 @@
         "5col.img.nobtn.head.photo",
         "1col.noimg.btn.head.base",
         "1col.noimg.nobtn.head.color"
-      ]
+      ],
+      "reference": {
+        "screens": 2.533222222222222,
+        "contentImages": 4,
+        "bodyFont": "sans",
+        "hasShapedImage": false,
+        "transitions": [
+          "color",
+          "none",
+          "color",
+          "color",
+          "color"
+        ]
+      }
     },
     {
       "name": "sdk-demo",
@@ -324,7 +459,20 @@
         "2col.noimg.nobtn.head.base",
         "1col.noimg.btn.head.base",
         "1col.noimg.nobtn.nohead.base"
-      ]
+      ],
+      "reference": {
+        "screens": 1.5318518518518516,
+        "contentImages": 0,
+        "bodyFont": "sans",
+        "hasShapedImage": false,
+        "transitions": [
+          "none",
+          "none",
+          "none",
+          "rule",
+          "rule"
+        ]
+      }
     },
     {
       "name": "section-variety/holiday-menu",
@@ -346,7 +494,19 @@
         "2col.img.nobtn.head.base",
         "2col.noimg.nobtn.head.base",
         "1col.noimg.nobtn.nohead.base"
-      ]
+      ],
+      "reference": {
+        "screens": 1.9679629629629627,
+        "contentImages": 4,
+        "bodyFont": "sans",
+        "hasShapedImage": true,
+        "transitions": [
+          "color",
+          "color",
+          "none",
+          "rule"
+        ]
+      }
     },
     {
       "name": "section-variety/egift-how-to",
@@ -369,7 +529,20 @@
         "2col.img.nobtn.head.base",
         "2col.img.btn.head.base",
         "1col.noimg.nobtn.nohead.base"
-      ]
+      ],
+      "reference": {
+        "screens": 1.8566709156575312,
+        "contentImages": 4,
+        "bodyFont": "sans",
+        "hasShapedImage": false,
+        "transitions": [
+          "color",
+          "color",
+          "none",
+          "none",
+          "rule"
+        ]
+      }
     },
     {
       "name": "section-variety/gift-guide",
@@ -392,7 +565,20 @@
         "3col.noimg.nobtn.head.base",
         "2col.img.nobtn.head.base",
         "1col.noimg.nobtn.nohead.base"
-      ]
+      ],
+      "reference": {
+        "screens": 1.7555598045464202,
+        "contentImages": 6,
+        "bodyFont": "sans",
+        "hasShapedImage": false,
+        "transitions": [
+          "color",
+          "color",
+          "none",
+          "none",
+          "rule"
+        ]
+      }
     },
     {
       "name": "section-variety/year-in-coffee",
@@ -416,10 +602,24 @@
         "1col.noimg.nobtn.head.base",
         "2col.noimg.nobtn.head.base",
         "1col.noimg.nobtn.nohead.base"
-      ]
+      ],
+      "reference": {
+        "screens": 2.2116709156575314,
+        "contentImages": 4,
+        "bodyFont": "sans",
+        "hasShapedImage": true,
+        "transitions": [
+          "color",
+          "color",
+          "none",
+          "none",
+          "none",
+          "rule"
+        ]
+      }
     }
   ],
-  "meanScore": 85.4,
+  "meanScore": 84.8,
   "meetsBarCount": 13,
   "variety": {
     "documents": 14,
@@ -567,5 +767,19 @@
     "topHeroShare": 0.21428571428571427,
     "topHeroSignature": "1col.img.btn.head.photo",
     "imagelessHeroShare": 0.42857142857142855
+  },
+  "reference": {
+    "documents": 14,
+    "sansShare": 1,
+    "medianImagesPerScreen": 1.5790166235361203,
+    "imageLedDocuments": 13,
+    "shapedImageShare": 0.35714285714285715,
+    "transitionCount": 70,
+    "transitionShare": {
+      "rule": 0.3,
+      "color": 0.45714285714285713,
+      "shaped": 0,
+      "none": 0.24285714285714285
+    }
   }
 }

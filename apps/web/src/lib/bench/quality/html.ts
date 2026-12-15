@@ -226,3 +226,20 @@ export function locate(element: El, limit = 140): string {
   const snippet = text.length > 0 ? `${open}${text}` : open;
   return snippet.length > limit ? `${snippet.slice(0, limit - 3)}...` : snippet;
 }
+
+/*
+  The nearest value of a CSS property on the element or its ancestors (inline
+  styles only; this is the inheritance the email clients apply to text).
+*/
+export function chainValue(start: El, property: string): string | undefined {
+  for (const el of [start, ...ancestors(start)]) {
+    const value = styleOf(el)[property];
+    if (value !== undefined) return value;
+  }
+  return undefined;
+}
+
+export function pxOf(value: string | undefined): number | null {
+  const match = /^\s*(\d+(?:\.\d+)?)px/.exec(value ?? "");
+  return match?.[1] === undefined ? null : Number.parseFloat(match[1]);
+}
