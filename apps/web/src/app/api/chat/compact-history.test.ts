@@ -145,11 +145,10 @@ describe("compactHistory", () => {
     expect(JSON.stringify(history)).toBe(snapshot);
   });
 
-  test("loaded skills are still detected after stubbing", () => {
+  test("a loadSkill result keeps its instructions and loaded skills are still detected", () => {
     const history = buildHistory();
     const compacted = compactHistory(history);
-    const stub = (compacted[4] as { content: Array<{ output: { value: string } }> }).content[0].output.value;
-    expect(stub).toBe(`${STUB_PREFIX}skill images was loaded earlier; call loadSkill again if needed`);
+    expect(compacted[4]).toEqual(history[4]);
     expect(getMarkupSkillsLoadedByToolCalls(compacted)).toEqual(getMarkupSkillsLoadedByToolCalls(history));
     expect(getMarkupSkillsLoadedByToolCalls(compacted)).toEqual(["images"]);
   });

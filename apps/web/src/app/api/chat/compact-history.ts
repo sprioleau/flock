@@ -14,7 +14,8 @@ import type { ModelMessage } from "ai";
     input is kept in shape (still an object) with long strings cut to
     MAX_KEPT_STRING_LENGTH characters and a marker. The `loadSkill` call input
     is never touched: `getMarkupSkillsLoadedByToolCalls` derives loaded skills
-    from its `names`, so detection still works after compaction.
+    from its `names`, so detection still works after compaction. A `loadSkill`
+    RESULT is kept whole too, because it carries the skill's instructions.
   - Error results, execution denials, approval parts and every providerOptions
     field are left exactly as they were.
   - Messages are never removed here. The one exception is the turn cap: when the
@@ -165,33 +166,25 @@ function readReturnedError(payload: unknown): string | null {
   return typeof error === "string" ? error : null;
 }
 
-function loadSkillNames(payload: unknown, callInput: unknown): string[] {
-  const fromInput = (callInput as { names?: unknown } | undefined)?.names;
-  if (Array.isArray(fromInput)) return fromInput.filter((name): name is string => typeof name === "string");
-  const fromResult = (payload as { loaded?: unknown } | undefined)?.loaded;
-  return Array.isArray(fromResult) ? fromResult.filter((name): name is string => typeof name === "string") : [];
-}
-
 function buildResultStub({
   toolName,
   output,
-  callInput,
 }: {
   toolName: string;
   output: OutputLike;
-  callInput: unknown;
 }): OutputLike | null {
   if (isErrorOutput(output) || isStubbedOutput(output)) return null;
   const payload = outputPayload(output);
   const serialized = typeof payload === "string" ? payload : JSON.stringify(payload ?? null);
   const returnedError = readReturnedError(payload);
 
-  if (toolName === "loadSkill" && returnedError === null) {
-    const names = loadSkillNames(payload, callInput);
-    const label = names.length === 0 ? "skills" : names.length === 1 ? `skill ${names[0]}` : `skills ${names.join(", ")}`;
-    const text = `${STUB_PREFIX}${label} ${names.length > 1 ? "were" : "was"} loaded earlier; call loadSkill again if needed`;
-    return { type: "text", value: text };
-  }
+  /*
+    A loadSkill result is the ONLY place a tool-loaded skill's instructions
+    live (the per-request context repeats instructions for router-picked
+    skills only), so it is kept whole. Its tools stay on, and so must its
+    guidance.
+  */
+  if (toolName === "loadSkill") return null;
 
   if (serialized.length <= SMALL_RESULT_LENGTH) return null;
 
@@ -229,7 +222,7 @@ function compactAssistantMessage(message: ModelMessage): ModelMessage {
   return changed ? ({ ...message, content } as ModelMessage) : message;
 }
 
-function compactToolMessage(message: ModelMessage, callInputs: Map<string, unknown>): ModelMessage {
+function compactToolMessage(message: ModelMessage): ModelMessage {
   if (message.role !== "tool") return message;
   let changed = false;
   const content = message.content.map((part) => {
@@ -237,7 +230,6 @@ function compactToolMessage(message: ModelMessage, callInputs: Map<string, unkno
     const stub = buildResultStub({
       toolName: part.toolName,
       output: part.output as OutputLike,
-      callInput: callInputs.get(part.toolCallId),
     });
     if (stub === null) return part;
     changed = true;
@@ -260,19 +252,10 @@ export function compactHistory(messages: readonly ModelMessage[]): ModelMessage[
   const currentTurnStart = bounded.findLastIndex((message) => message.role === "user");
   if (currentTurnStart <= 0) return bounded;
 
-  // Original (pre-compaction) inputs, so a result stub can name its call's skills.
-  const callInputs = new Map<string, unknown>();
-  for (const message of bounded.slice(0, currentTurnStart)) {
-    if (message.role !== "assistant" || typeof message.content === "string") continue;
-    for (const part of message.content) {
-      if (part.type === "tool-call") callInputs.set(part.toolCallId, part.input);
-    }
-  }
-
   return bounded.map((message, index) => {
     if (index >= currentTurnStart) return message;
     if (message.role === "assistant") return compactAssistantMessage(message);
-    if (message.role === "tool") return compactToolMessage(message, callInputs);
+    if (message.role === "tool") return compactToolMessage(message);
     return message;
   });
 }
