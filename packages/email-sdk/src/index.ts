@@ -617,7 +617,11 @@ export {
 } from "./dividers/divider-spec";
 export type { DividerSpec, DividerShape, DividerDirection } from "./dividers/divider-spec";
 export { buildDividerSvg, buildDividerEdge } from "./dividers/divider-svg";
-export { dropEdgeHairlinesFromOp, suppressHairlinesAtShapedDividers } from "./dividers/hairlines";
+export {
+  dropEdgeHairlinesFromOp,
+  dropStackedHairlinesFromOps,
+  suppressHairlinesAtShapedDividers,
+} from "./dividers/hairlines";
 export {
   buildDividerSection,
   buildDividerSpec,
@@ -685,6 +689,11 @@ export {
   resolveSectionsToAvailableContent,
   buildComposedDrafts,
 } from "./actions/compose-draft";
+export {
+  keepLeadImageProportion,
+  MAX_LEAD_IMAGE_ASPECT,
+  LEAD_IMAGE_ASPECT,
+} from "./actions/lead-image-proportion";
 export type {
   SectionContentResolution,
   DraftPlan,

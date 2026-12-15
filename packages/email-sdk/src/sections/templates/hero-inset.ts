@@ -87,6 +87,13 @@ export const heroInsetTemplate = defineSectionTemplate({
       kind: "image",
       src: resolveImageSrc({ src: params.imageSrc, width: 1200, height: 800 }),
       alt: params.imageAlt,
+      /*
+        As wide as the band's copy (600 less the 24px margins), so a small
+        source still fills the mat instead of sitting as a thumbnail under
+        a full-width headline. A fixed width also keeps Outlook, which
+        ignores max-width, inside the band.
+      */
+      width: 552,
       aspect: "3:2",
       shape: "soft",
     });

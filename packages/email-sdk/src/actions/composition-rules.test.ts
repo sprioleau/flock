@@ -187,9 +187,9 @@ describe("rule 3: one primary action", () => {
     },
   };
 
-  it("repeats the lead's label for every button to the same place", () => {
+  it("keeps a specific label the caller wrote, even for the lead's destination", () => {
     const { sections } = unifyPrimaryAction([header, hero({}), features, sameDestination, footer]);
-    expect((sections[3] as { params: Record<string, unknown> }).params.ctaLabel).toBe("Shop the boots");
+    expect((sections[3] as { params: Record<string, unknown> }).params.ctaLabel).toBe("Buy now");
   });
 
   it("gives every button to the main place the specific label when the lead's says nothing", () => {
@@ -209,27 +209,50 @@ describe("rule 3: one primary action", () => {
     expect(isVagueActionLabel("Shop the boots")).toBe(false);
   });
 
-  it("closes on the primary action as a real button, not a text link", () => {
+  it("keeps the caller's closing call to action word for word and link for link", () => {
+    /*
+      Batch 02, Allbirds C: the lead said "Shop Women" and the closing
+      section "Shop Men" to the men's collection; the closing button came
+      out as "Shop Women" to the women's collection.
+    */
+    const women = hero({ imageSrc: PHOTO, ctaLabel: "Shop Women", ctaHref: `${SITE}/collections/womens` });
+    const men: DraftSectionPlan = {
+      templateId: "cta",
+      params: { headline: "Shopping for him?", ctaLabel: "Shop Men", ctaHref: `${SITE}/collections/mens` },
+    };
+    const [doc] = compose([{ sections: [header, women, features, men, footer] }]);
+    expect(blocksOfType(doc!, "button").map((button) => [button.properties.label, button.properties.href])).toEqual([
+      ["Shop Women", `${SITE}/collections/womens`],
+      ["Shop Men", `${SITE}/collections/mens`],
+    ]);
+  });
+
+  it("keeps a closing call to action with another verb as a real button", () => {
     const [doc] = compose([{ sections: [header, hero({ imageSrc: PHOTO }), features, closing, footer] }]);
     const buttons = blocksOfType(doc!, "button").map((button) => button.properties);
-    expect(buttons).toHaveLength(2);
-    expect(buttons.every((button) => button.label === "Shop the boots" && button.href === SITE)).toBe(true);
+    expect(buttons.map((button) => [button.label, button.href])).toEqual([
+      ["Shop the boots", SITE],
+      ["Explore the range", `${SITE}/range`],
+    ]);
     expect(blocksOfType(doc!, "link").map((link) => link.properties.text)).not.toContain("Explore the range");
   });
 
-  it("closes on the primary button in every sibling, even where variation re-cut the closing section", () => {
+  it("keeps the closing button in every sibling, even where variation re-cut the closing section", () => {
     const plan = [header, hero({ imageSrc: PHOTO }), features, closing, footer];
     for (const doc of compose([{ sections: plan }, { sections: plan }])) {
       expect(blocksOfType(doc, "button").map((button) => button.properties.label)).toEqual([
         "Shop the boots",
-        "Shop the boots",
+        "Explore the range",
       ]);
-      expect(blocksOfType(doc, "link").map((link) => link.properties.text)).not.toContain("Explore the range");
     }
   });
 
   it("sets a content section's other action as a text link, leaving one button verb", () => {
-    const [doc] = compose([{ sections: [header, hero({ imageSrc: PHOTO }), productCard, closing, footer] }]);
+    const repeat: DraftSectionPlan = {
+      templateId: "cta",
+      params: { headline: "Find your pair", ctaLabel: "Shop the boots", ctaHref: SITE },
+    };
+    const [doc] = compose([{ sections: [header, hero({ imageSrc: PHOTO }), productCard, repeat, footer] }]);
     const verbs = new Set(blocksOfType(doc!, "button").map((button) => button.properties.label.split(" ")[0]));
     expect(verbs).toEqual(new Set(["Shop"]));
     expect(blocksOfType(doc!, "link").map((link) => link.properties)).toContainEqual(
@@ -335,5 +358,160 @@ describe("rule 6: eyebrows", () => {
     const eyebrow = blocksOfType(doc!, "text").find((text) => text.properties.textTransform === "uppercase");
     expect(JSON.stringify(eyebrow?.properties.text)).toContain("New season");
     expect(eyebrow?.properties.letterSpacing).toBeGreaterThan(0);
+  });
+});
+
+describe("no stacked rules", () => {
+  /*
+    Batch 02, Fellow A to C: with "separate sections" on, the closing cta
+    ended on its own rule and the footer opened on another, so two plain
+    rules sat on top of each other with a blank band between them.
+  */
+  function composeSeparated(sections: DraftSectionPlan[]): EmailDocument {
+    const [draft] = buildComposedDrafts({
+      sourceDoc: createEmptyDocument(),
+      command: resolveCreateDraftCommand({ drafts: [{ sections, dividers: "none" }] }),
+      shouldCarryOverSourceCopy: false,
+      brandTreatment: { shouldOutlineButtons: false, shouldFrameImages: false, shouldSeparateSections: true },
+      random: createSeededRandom(11),
+    });
+    const applied = applyOperations(createEmptyDocument(), draft!.ops);
+    if (!applied.isOk) {
+      throw new Error(JSON.stringify(applied.errors));
+    }
+    return applied.doc;
+  }
+
+  function readSectionEdges(doc: EmailDocument): { first?: string; last?: string }[] {
+    const root = doc.root;
+    if (root === undefined || root.type !== "root") {
+      return [];
+    }
+    return root.childrenIds.map((sectionId) => {
+      const childIds = doc[sectionId]?.childrenIds ?? [];
+      return {
+        first: doc[childIds[0] ?? ""]?.type,
+        last: doc[childIds[childIds.length - 1] ?? ""]?.type,
+      };
+    });
+  }
+
+  it("never ends a section on a rule when the next one opens on a rule", () => {
+    const closing: DraftSectionPlan = {
+      templateId: "cta",
+      params: { headline: "Everyday magic, wrapped", ctaLabel: "Shop the boots", ctaHref: SITE },
+    };
+    const doc = composeSeparated([header, hero({ imageSrc: PHOTO }), features, closing, footer]);
+    const edges = readSectionEdges(doc);
+    const stacked = edges.filter(
+      (edge, index) => edge.last === "divider" && edges[index + 1]?.first === "divider",
+    );
+    expect(stacked).toEqual([]);
+    expect(edges[edges.length - 1]?.first).toBe("divider");
+  });
+
+  it("still separates body sections that meet without a rule of their own", () => {
+    const quote: DraftSectionPlan = { templateId: "testimonial", params: { quote: "They lasted ten years.", attribution: "Ana" } };
+    const doc = composeSeparated([header, hero({ imageSrc: PHOTO }), features, quote, footer]);
+    const edges = readSectionEdges(doc);
+    expect(edges[2]?.last).toBe("divider");
+    expect(edges[3]?.last).not.toBe("divider");
+  });
+});
+
+describe("a short draft still shows a photo", () => {
+  /*
+    Batch 02, PERC C and Patagonia C: the short "Compact" drafts led with
+    type alone and carried only text sections, so a brand with photos sent
+    an email with none.
+  */
+  const typeLead: DraftSectionPlan = {
+    templateId: "hero-type",
+    params: { headline: "Holiday Havoc just dropped!", body: "Fresh roasted in Savannah.", ctaLabel: "Shop now", ctaHref: SITE },
+  };
+  const visit: DraftSectionPlan = {
+    templateId: "cta",
+    params: { headline: "In Savannah or Atlanta?", body: "Visit our shops!", ctaLabel: "Find a shop", ctaHref: `${SITE}/shops` },
+  };
+
+  function composeWith({ plans, hasBrandPhotos }: { plans: DraftSectionPlan[][]; hasBrandPhotos?: boolean }) {
+    return buildComposedDrafts({
+      sourceDoc: createEmptyDocument(),
+      command: resolveCreateDraftCommand({ drafts: plans.map((sections) => ({ sections })) }),
+      shouldCarryOverSourceCopy: false,
+      ...(hasBrandPhotos === undefined ? {} : { hasBrandPhotos }),
+      random: createSeededRandom(11),
+    }).map((draft) => {
+      const applied = applyOperations(createEmptyDocument(), draft.ops);
+      if (!applied.isOk) {
+        throw new Error(JSON.stringify(applied.errors));
+      }
+      return applied.doc;
+    });
+  }
+
+  function countPhotoSlots(doc: EmailDocument): number {
+    return blocksOfType(doc, "image").filter(
+      (image) =>
+        image.properties.divider === undefined &&
+        image.properties.role !== "logo" &&
+        !/logo$/i.test(image.properties.alt ?? ""),
+    ).length;
+  }
+
+  it("gives an all-text draft an image slot when the brand has photos, keeping every word", () => {
+    const [doc] = composeWith({ plans: [[header, typeLead, visit, footer]], hasBrandPhotos: true });
+    expect(countPhotoSlots(doc!)).toBeGreaterThanOrEqual(1);
+    const copy = blocksOfType(doc!, "text").map((text) => JSON.stringify(text.properties.text)).join(" ");
+    expect(copy).toContain("Holiday Havoc just dropped!");
+    expect(copy).toContain("Fresh roasted in Savannah.");
+    expect(copy).toContain("Visit our shops!");
+  });
+
+  it("sets the new photo across the full width, however small the source", () => {
+    /*
+      PERC's only photo is 300 pixels wide: shown at its own size it sat as
+      a small square under a full-width headline.
+    */
+    const [doc] = composeWith({ plans: [[header, typeLead, visit, footer]], hasBrandPhotos: true });
+    const photo = blocksOfType(doc!, "image").find((image) => image.properties.divider === undefined && !/logo$/i.test(image.properties.alt ?? ""));
+    expect(photo?.properties.width).toBeGreaterThanOrEqual(552);
+  });
+
+  it("keeps the draft short: no section is added", () => {
+    const [withPhoto] = composeWith({ plans: [[header, typeLead, visit, footer]], hasBrandPhotos: true });
+    const [textOnly] = composeWith({ plans: [[header, typeLead, visit, footer]] });
+    expect(blocksOfType(withPhoto!, "section")).toHaveLength(blocksOfType(textOnly!, "section").length);
+  });
+
+  it("leaves a type-only draft alone when the brand has no photos to show", () => {
+    const [doc] = composeWith({ plans: [[header, typeLead, visit, footer]], hasBrandPhotos: false });
+    expect(countPhotoSlots(doc!)).toBe(0);
+  });
+
+  it("gives the short sibling a photo lead its siblings did not use", () => {
+    const docs = composeWith({
+      plans: [
+        [header, hero({}), features, footer],
+        [header, typeLead, visit, footer],
+      ],
+      hasBrandPhotos: true,
+    });
+    expect(countPhotoSlots(docs[1]!)).toBeGreaterThanOrEqual(1);
+  });
+
+  it("re-cuts a text body section as a picture-led sibling when the lead cannot take a photo", () => {
+    const letterLead: DraftSectionPlan = {
+      templateId: "feature-list",
+      params: {
+        headline: "Why they last",
+        features: [
+          { title: "Waxed leather", body: "Sheds rain all day." },
+          { title: "Resoleable", body: "A new sole, not new boots." },
+        ],
+      },
+    };
+    const sections = applyCompositionRules([[header, letterLead, footer]], { hasBrandPhotos: true })[0]!;
+    expect(templateIds(sections)[1]).not.toBe("feature-list");
   });
 });
