@@ -28,7 +28,7 @@ import { deriveBrandCompositionTreatment } from "@/components/studio/drafts/bran
 import { readDefaultBrandThemeGlobals } from "@/components/studio/drafts/theme-candidates";
 import type { McpCaller } from "./caller";
 import { McpToolError } from "./errors";
-import { fillBrandLogoInOps } from "./brand-logo";
+import { fillBrandImagesInOps } from "./brand-images";
 import { silentProgress, type ToolProgress } from "./progress";
 import { captureEmailScreenshot, type EmailScreenshot, type EmailScreenshotWidth } from "./email-screenshot";
 
@@ -518,6 +518,15 @@ export async function createDrafts({
     ...(brandTreatment === null ? {} : { brandTreatment }),
   });
 
+  /*
+    The caller's own uploads and generated images join the photo pool after
+    the brand kit's (see brand-images.ts). A failed lookup only narrows the pool.
+  */
+  const libraryImages = await caller.convex
+    .query(api.assets.listForSession, { sessionId: caller.sessionId })
+    .then((rows) => rows.map((row) => ({ url: row.url, kind: row.kind })))
+    .catch(() => []);
+
   const existingNames = [firstName];
   const backend = createConvexBackend(caller);
   const previews: DraftPreview[] = [];
@@ -546,7 +555,7 @@ export async function createDrafts({
     }
     const applied = await backend.applyOperations({
       documentId,
-      ops: fillBrandLogoInOps({ ops: plan.ops, brandKit }),
+      ops: fillBrandImagesInOps({ ops: plan.ops, brandKit, libraryImages }),
       context: {
         authorId: caller.userId,
         undoOwnerId: caller.sessionId,
