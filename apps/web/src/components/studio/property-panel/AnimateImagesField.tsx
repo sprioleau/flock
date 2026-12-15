@@ -87,14 +87,19 @@ export function AnimateImagesField({ blockId, currentSrc, currentAlt, onClose }:
   const [frameMs, setFrameMs] = useState(DEFAULT_FRAME_MS);
   const [shouldLoop, setShouldLoop] = useState(true);
   const [fit, setFit] = useState<AnimationFit>(DEFAULT_ANIMATION_FIT);
-  const [firstFrameRatio, setFirstFrameRatio] = useState<{ url: string; ratio: number } | null>(null);
+  /*
+    Each frame's shape, kept as its tile loads, so the tiles follow
+    whichever frame is first after a reorder or a removal (an image that
+    is already loaded fires no new load event when it moves).
+  */
+  const [ratiosByUrl, setRatiosByUrl] = useState<Record<string, number>>({});
   const [gifBytes, setGifBytes] = useState<number | null>(null);
 
   const isRunning = preview?.status === "generating" || preview?.status === "applying";
   const hasRoom = frames.length < MAX_ANIMATION_FRAMES;
   const canAddCurrent = isRealImageSrc(currentSrc) && !frames.includes(currentSrc) && hasRoom;
   const missingFrames = Math.max(0, MIN_ANIMATION_FRAMES - frames.length);
-  const tileRatio = firstFrameRatio !== null && firstFrameRatio.url === frames[0] ? firstFrameRatio.ratio : null;
+  const tileRatio = frames[0] === undefined ? null : (ratiosByUrl[frames[0]] ?? null);
   const tileWidth = frameTileWidth(tileRatio);
 
   function addFrame(url: string) {
@@ -166,16 +171,12 @@ export function AnimateImagesField({ blockId, currentSrc, currentAlt, onClose }:
                         ? "size-full rounded-md border bg-white object-contain"
                         : "size-full rounded-md border object-cover"
                     }
-                    onLoad={
-                      index === 0
-                        ? (event) => {
-                            const { naturalWidth, naturalHeight } = event.currentTarget;
-                            if (naturalWidth > 0 && naturalHeight > 0) {
-                              setFirstFrameRatio({ url, ratio: naturalWidth / naturalHeight });
-                            }
-                          }
-                        : undefined
-                    }
+                    onLoad={(event) => {
+                      const { naturalWidth, naturalHeight } = event.currentTarget;
+                      if (naturalWidth > 0 && naturalHeight > 0) {
+                        setRatiosByUrl((current) => ({ ...current, [url]: naturalWidth / naturalHeight }));
+                      }
+                    }}
                   />
                   <span className="absolute top-0.5 left-0.5 flex size-4 items-center justify-center rounded-sm bg-background/90 text-[10px] font-medium tabular-nums leading-none">
                     {index + 1}
