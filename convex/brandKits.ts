@@ -57,6 +57,7 @@ import {
   planBrandKitSavePatch,
 } from "./model/brandKitAssets";
 import { commitVersions, loadDocumentState, type CommitEntry } from "./model/emailDocuments";
+import { imageAnalysisFields } from "./model/imageRegions";
 
 /*
   Brand kit persistence (brand kit panel): ONE active kit per anonymous
@@ -199,6 +200,14 @@ const sourceImageValidator = v.object({
   alt: v.optional(v.string()),
   width: v.optional(v.number()),
   height: v.optional(v.number()),
+  /*
+    The safe zone (convex/model/imageRegions.ts). Accepted here so a kit read
+    with its analysis can be saved back unchanged.
+  */
+  regions: imageAnalysisFields.regions,
+  focalPoint: imageAnalysisFields.focalPoint,
+  isPhoto: imageAnalysisFields.isPhoto,
+  analysisVersion: imageAnalysisFields.analysisVersion,
 });
 
 /*

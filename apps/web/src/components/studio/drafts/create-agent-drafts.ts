@@ -1,6 +1,10 @@
 import {
   buildComposedDrafts,
+  chooseOverlayLeads,
+  guardOperationImageCrops,
+  keepLeadImageProportion,
   resolveThemeReference,
+  settleImageMasks,
   type ComposedDraft,
   type BrandCompositionTreatment,
   type CreateDraftCommand,
@@ -266,8 +270,38 @@ export async function createAgentDrafts({
     sourceDoc,
     command,
     shouldCarryOverSourceCopy: !hasIngestedSource,
+    hasBrandPhotos: (imagePool?.photos.length ?? 0) > 0,
     ...(effectiveThemeGlobals === undefined ? {} : { themeGlobals: effectiveThemeGlobals }),
     ...(brandCompositionTreatment === null ? {} : { brandTreatment: brandCompositionTreatment }),
+  });
+  /*
+    The fill puts real photos in the slots; then the lead may take its type
+    on its photo, masks stay only where they suit their photos (one section
+    at most, sdk actions/image-masks) and every crop is guarded.
+  */
+  const safeZones = imagePool?.safeZones ?? new Map();
+  const filledDraftOps = chooseOverlayLeads({
+    drafts: composedDrafts.map((composed) =>
+      imagePool === undefined ? composed.ops : fillOperationImages({ ops: composed.ops, pool: imagePool }).ops,
+    ),
+    safeZones,
+  });
+  const finishedDraftOps = filledDraftOps.map((ops, index) => {
+    /*
+      hero-arch, circle-list and quote-portrait keep their shape wherever it
+      fits, as on the MCP path (sdk actions/image-masks).
+    */
+    const sectionTemplateIds = composedDrafts[index]?.sectionTemplateIds ?? {};
+    return imagePool === undefined
+      ? settleImageMasks({ ops, safeZones, sectionTemplateIds })
+      : guardOperationImageCrops({
+          ops: settleImageMasks({
+            ops: keepLeadImageProportion({ ops, imageAspects: imagePool.aspects ?? new Map(), safeZones }),
+            safeZones,
+            sectionTemplateIds,
+          }),
+          safeZones,
+        });
   });
   const isComposed = composedDrafts.length > 0;
   const requestedCount = isComposed ? composedDrafts.length : command.count;
@@ -335,10 +369,7 @@ export async function createAgentDrafts({
         */
         const result = await convexClient.mutation(api.documents.applyOperations, {
           documentId,
-          ops:
-            imagePool === undefined
-              ? composed.ops
-              : fillOperationImages({ ops: composed.ops, pool: imagePool }).ops,
+          ops: finishedDraftOps[index] ?? composed.ops,
           context: {
             authorId,
             /*

@@ -260,6 +260,43 @@ export {
   resolveFocalPoint,
 } from "./render/focal-crop";
 export type { FocalCropRect } from "./render/focal-crop";
+export {
+  assessImageFit,
+  findClippedRegion,
+  formatImageFitHint,
+  getHasKeepRegions,
+  getImageHasText,
+  getIsOverlaySafe,
+  getIsPointInsideMask,
+  getMaskCorners,
+  getMaskVerdicts,
+  KEEP_BOX_INSET,
+  KEEP_REGION_KINDS,
+  OVERLAY_TEXT_AREA,
+  SUITABILITY_MASKS,
+} from "./render/safe-zone";
+export type {
+  CornerRadius,
+  ImageFit,
+  ImageRegions,
+  MaskCorners,
+  ImageSafeZone,
+  KeepRegionKind,
+  MaskVerdict,
+  RegionBox,
+  SuitabilityMask,
+} from "./render/safe-zone";
+export {
+  FALLBACK_CORNER_RADIUS,
+  guardDocumentImageCrops,
+  guardImageCrop,
+  guardOperationImageCrops,
+} from "./actions/safe-zone-guard";
+export type { GuardedImage, ImageGuardOutcome } from "./actions/safe-zone-guard";
+export { chooseOverlayLeads, getIsMaskedImage, settleImageMasks, SHAPE_TEMPLATE_IDS } from "./actions/image-masks";
+export { cropPlainBackdropsToSubject } from "./actions/subject-crop";
+export type { BrandImageTreatment } from "./actions/image-masks";
+export { balanceAlignment, countAlignmentZigzags } from "./actions/alignment-rhythm";
 export type { ShapeCropAspect, ShapeCropPreset, ShapeCropSrcResolver } from "./render/shape-crop";
 export type { RenderToHTMLOptions } from "./render/render-to-html";
 export { normalizePlainText, renderToPlainText } from "./render/render-to-plain-text";
@@ -549,8 +586,13 @@ export {
   getContentRequirements,
   getPreviewParams,
   getTemplateParamKeys,
+  getSlotTextLimits,
+  getTextFit,
+  readSlotTexts,
 } from "./sections/types";
 export type {
+  SlotTextLimit,
+  TextFit,
   SectionCategory,
   SectionTemplate,
   SectionBuildInput,
@@ -617,7 +659,11 @@ export {
 } from "./dividers/divider-spec";
 export type { DividerSpec, DividerShape, DividerDirection } from "./dividers/divider-spec";
 export { buildDividerSvg, buildDividerEdge } from "./dividers/divider-svg";
-export { dropEdgeHairlinesFromOp, suppressHairlinesAtShapedDividers } from "./dividers/hairlines";
+export {
+  dropEdgeHairlinesFromOp,
+  dropStackedHairlinesFromOps,
+  suppressHairlinesAtShapedDividers,
+} from "./dividers/hairlines";
 export {
   buildDividerSection,
   buildDividerSpec,
@@ -685,6 +731,11 @@ export {
   resolveSectionsToAvailableContent,
   buildComposedDrafts,
 } from "./actions/compose-draft";
+export {
+  keepLeadImageProportion,
+  MAX_LEAD_IMAGE_ASPECT,
+  LEAD_IMAGE_ASPECT,
+} from "./actions/lead-image-proportion";
 export type {
   SectionContentResolution,
   DraftPlan,

@@ -1,9 +1,11 @@
+import { balanceAlignment } from "./alignment-rhythm";
 import { z } from "zod";
 import {
   AUTO_DIVIDER_CHOICES,
   insertAutoDividers,
   resolveAutoDividerStyle,
 } from "../dividers/auto-dividers";
+import { dropStackedHairlinesFromOps } from "../dividers/hairlines";
 import { PAGE_THEME_REFERENCE, themeReferenceSchema } from "./theme-target";
 import type { Operation } from "../operations/ops";
 import { getSectionTemplate, SECTION_TEMPLATES } from "../sections/catalog";
@@ -844,6 +846,19 @@ export interface ComposedDraft {
   ops: Operation[];
   /** What this draft's copy actually came from. See {@link ComposedDraftComposition}. */
   composition: ComposedDraftComposition;
+  /*
+    The catalog template each section was built from, by section id.
+    Custom sections and dividers have no entry. Passes after the fill read
+    it (actions/image-masks: a hero-arch's arch is the template itself).
+  */
+  sectionTemplateIds: Readonly<Record<string, string>>;
+  /*
+    Sections the caller planned with no photo slot (feature columns, an
+    article) that the composition rules re-cut to carry photos (rules 7
+    and 8). The fill keeps such a section text unless every one of its
+    photo slots gets a photo.
+  */
+  addedPhotoSectionIds: readonly string[];
 }
 
 /*
@@ -919,6 +934,17 @@ export interface BuildComposedDraftsInput {
     rule 7, actions/composition-color). Absent: the brand colors alone.
   */
   imageColors?: readonly string[];
+  /*
+    Whether the host has brand photos to fill image slots with after
+    composing. True turns on composition rule 7: no draft is text alone.
+    Absent or false: a plan with no image slot stays that way.
+  */
+  hasBrandPhotos?: boolean;
+  /*
+    How many distinct photos the host can fill slots with (composition
+    rule 8, photo tiles from spare photos). Absent: the rule is off.
+  */
+  photoCount?: number;
   /*
     Randomness source for the new blocks' ids — injectable for tests.
   */
@@ -1212,6 +1238,8 @@ export function buildComposedDrafts({
   themeGlobals,
   brandTreatment,
   imageColors,
+  hasBrandPhotos = false,
+  photoCount,
   random = Math.random,
 }: BuildComposedDraftsInput): ComposedDraft[] {
   if (command.drafts === undefined || command.drafts.length === 0) {
@@ -1251,7 +1279,10 @@ export function buildComposedDrafts({
     The composition rules re-cut sections in place and never move one, so
     `isRequestedByDraft` still lines up by position afterwards.
   */
-  const diversified = applyCompositionRules(diversifyDraftSections(completedSections));
+  const diversified = applyCompositionRules(diversifyDraftSections(completedSections), {
+    hasBrandPhotos,
+    ...(photoCount === undefined ? {} : { photoCount }),
+  });
 
   return command.drafts.map((plan, draftIndex) => {
     const plannedSections = diversified[draftIndex]!;
@@ -1290,6 +1321,7 @@ export function buildComposedDrafts({
       sections have none), for the color rule.
     */
     const sectionTemplateIds: (string | undefined)[] = [];
+    const addedPhotoSectionIds: string[] = [];
     /*
       One resolution per planned section, in plan order, so the model's own
       params for section i are still `plannedSections[i]`. The document index
@@ -1390,6 +1422,16 @@ export function buildComposedDrafts({
             children: built.children,
           });
           sectionTemplateIds.push(template.id);
+          const callerSection = completedSections[draftIndex]![sectionIndex];
+          const callerTemplateId =
+            callerSection === undefined || isCustomSectionPlan(callerSection) ? undefined : callerSection.templateId;
+          if (
+            callerTemplateId !== undefined &&
+            (getSectionTemplate(callerTemplateId)?.contentRequirements.imageCount ?? 0) === 0 &&
+            template.contentRequirements.imageCount > 0
+          ) {
+            addedPhotoSectionIds.push(built.section.id);
+          }
           documentIndex += 1;
           if (resolution.outcome === "substituted" && isRequested) {
             composition.substitutedSectionCount += 1;
@@ -1418,7 +1460,7 @@ export function buildComposedDrafts({
     */
     const withDividers = insertAutoDividers({
       ops: colorDraftBands({
-        ops: limitDraftBands(ops),
+        ops: limitDraftBands(balanceAlignment({ ops, globals: newDraftGlobals })),
         templateIds: sectionTemplateIds,
         globals: newDraftGlobals,
         ...(imageColors === undefined ? {} : { imageColors }),
@@ -1428,10 +1470,19 @@ export function buildComposedDrafts({
       usedIds,
       random,
     });
+    const templateIdBySectionId: Record<string, string> = {};
+    ops
+      .flatMap((op) => (op.name === "addSection" ? [op.section.id] : []))
+      .forEach((sectionId, index) => {
+        const templateId = sectionTemplateIds[index];
+        if (templateId !== undefined) templateIdBySectionId[sectionId] = templateId;
+      });
     return {
       ...(plan.name === undefined ? {} : { name: plan.name }),
-      ops: withDividers.ops,
+      ops: dropStackedHairlinesFromOps(withDividers.ops),
       composition,
+      sectionTemplateIds: templateIdBySectionId,
+      addedPhotoSectionIds,
     };
   });
 }

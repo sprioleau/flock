@@ -23,6 +23,7 @@ import { extractPage } from "./extract-page";
 import type { PageScrape } from "./page-scrape";
 import { rehostImageToStorage } from "./rehost-image";
 import { createPageClassifier } from "./classify-page-model";
+import { applyLogoGuard } from "./logo-guard";
 import { isFetchAllowedByRobots } from "./robots";
 import { searchPublicWeb } from "./search-web";
 
@@ -114,7 +115,13 @@ export const PAGE_ROBOTS_REFUSAL: ReadWebPageResult = {
 */
 const MAX_REHOSTED_IMAGES = 12;
 
-const IMAGE_ROLE_PRIORITY: readonly ImageRole[] = ["portrait", "logo", "lead", "supporting"];
+const IMAGE_ROLE_PRIORITY: readonly ImageRole[] = ["portrait", "lead", "supporting", "logo"];
+
+/*
+  A page's logo is returned for reference, never as content. One copy is
+  plenty, and it is taken last so it can never use up a content image's slot.
+*/
+const MAX_REHOSTED_LOGOS = 1;
 
 /*
   Copy the images the reader gave a role to, best roles first, up to the cap.
@@ -145,9 +152,16 @@ async function rehostAssignedImages({
   );
 
   const images: ReadWebPageImage[] = [];
+  let logoCount = 0;
   for (const assignment of ordered) {
     if (images.length >= MAX_REHOSTED_IMAGES) {
       break;
+    }
+    if (assignment.role === "logo") {
+      if (logoCount >= MAX_REHOSTED_LOGOS) {
+        continue;
+      }
+      logoCount += 1;
     }
     const candidate = candidatesById.get(assignment.candidateId);
     if (candidate === undefined) {
@@ -184,12 +198,14 @@ function toPayload({
   scrape,
   classification,
   images,
+  logos,
   searchClaims,
   theme,
 }: {
   scrape: PageScrape;
   classification: PageClassification;
   images: ReadWebPageImage[];
+  logos: ReadWebPageImage[];
   searchClaims?: ReadWebPageSearchClaim[];
   theme: PageTheme | null;
 }): ReadWebPagePayload {
@@ -210,6 +226,7 @@ function toPayload({
     lists,
     structuredData: scrape.structuredData,
     images,
+    ...(logos.length === 0 ? {} : { logos }),
     isTruncated: scrape.isTruncated,
     /*
       An absent theme means the page gave nothing worth applying — never an
@@ -273,7 +290,11 @@ export function attachImagesToSections({
   sections: MappedSection[];
   images: ReadWebPageImage[];
 }): MappedSection[] {
-  const ordered = [...images];
+  /*
+    A logo is never section content. Even when a caller passes one in, it is
+    filtered here, so no hero can end up with a mark as its photo.
+  */
+  const ordered = images.filter((image) => image.role !== "logo");
   return sections.map((section) => {
     const params = { ...(section.params as Record<string, unknown>) };
     delete params.imageSrc;
@@ -338,6 +359,12 @@ export interface IngestPageInput {
     rather than an error.
   */
   classify?: ClassifyFn | null;
+  /*
+    Addresses already known to be the brand's logo (its brand kit's logo and
+    variants). Any page image that matches one is a logo, whatever the reader
+    called it.
+  */
+  knownLogoUrls?: string[];
 }
 
 /*
@@ -355,6 +382,7 @@ export async function ingestPage({
   url,
   sessionId = null,
   classify = null,
+  knownLogoUrls = [],
 }: IngestPageInput): Promise<ReadWebPageResult> {
   if (!(await isFetchAllowedByRobots(url))) {
     return PAGE_ROBOTS_REFUSAL;
@@ -401,7 +429,11 @@ export async function ingestPage({
     fetchCss: (cssUrl) => fetchTextResource({ url: cssUrl }),
   });
 
-  const classification = await classifyPage({ scrape, classify });
+  const classification = applyLogoGuard({
+    classification: await classifyPage({ scrape, classify }),
+    scrape,
+    knownLogoUrls,
+  });
 
   /*
     Search runs on the reader's own optional `searchSubject`, and on nothing
@@ -422,7 +454,9 @@ export async function ingestPage({
           query: classification.searchSubject,
           isMockRun: classify === null,
         });
-  const images = await rehostAssignedImages({ classification, scrape, sessionId });
+  const rehosted = await rehostAssignedImages({ classification, scrape, sessionId });
+  const images = rehosted.filter((image) => image.role !== "logo");
+  const logos = rehosted.filter((image) => image.role === "logo");
   const sections = attachImagesToSections({ sections: classification.sections, images });
 
   const searchClaims =
@@ -434,6 +468,7 @@ export async function ingestPage({
       scrape,
       classification: { ...classification, sections },
       images,
+      logos,
       searchClaims,
       theme,
     }),

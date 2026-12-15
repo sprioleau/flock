@@ -1,3 +1,5 @@
+import { formatImageFitHint } from "@flock/email-sdk";
+import { toImageSafeZone, type StoredImageAnalysis } from "@/lib/image-regions/safe-zone-map";
 import { api } from "@convex/_generated/api";
 import { formatBrandNotesContextLine, sanitizeBrandNotes } from "@/lib/brand-notes";
 import { formatBrandVoiceContextLine } from "@/lib/brand-voice";
@@ -145,7 +147,7 @@ export interface BrandKitContextInput {
   colors?: BrandGenerationContext["colors"];
   imageStyleDoc?: BrandGenerationContext["imageStyleDoc"];
   notes?: string;
-  sourceImages?: { url: string; alt?: string; width?: number; height?: number }[];
+  sourceImages?: (StoredImageAnalysis & { alt?: string })[];
   logoUrl?: string;
   logoConfirmedAtMs?: number;
   socialImageUrl?: string;
@@ -156,13 +158,18 @@ export function toBrandGenerationContext(brandKit: BrandKitContextInput): BrandG
   const assets: BrandGenerationAsset[] = (brandKit.sourceImages ?? [])
     .filter((image) => image.url.startsWith("https://"))
     .slice(0, 5)
-    .map((image, index) => ({
-      name: safeContextText(image.alt ?? `Brand image ${index + 1}`, 80),
-      kind: "scraped",
-      url: image.url,
-      ...(image.width === undefined ? {} : { width: image.width }),
-      ...(image.height === undefined ? {} : { height: image.height }),
-    }));
+    .map((image, index) => {
+      const safeZone = toImageSafeZone(image);
+      const fitHint = safeZone === undefined ? "" : formatImageFitHint(safeZone);
+      return {
+        name: safeContextText(image.alt ?? `Brand image ${index + 1}`, 80),
+        kind: "scraped",
+        url: image.url,
+        ...(image.width === undefined ? {} : { width: image.width }),
+        ...(image.height === undefined ? {} : { height: image.height }),
+        ...(fitHint === "" ? {} : { fitHint }),
+      };
+    });
   /*
     The logo and social card are in use as soon as the scan saved them — no
     confirm step (see getBrandAssetUrlForDocuments for what stays out).
@@ -234,7 +241,13 @@ function formatBrandAssetCatalogContextLine({
         asset.width !== undefined && asset.height !== undefined
           ? `${Math.round(asset.width)}x${Math.round(asset.height)}`
           : "unknown dimensions";
-      return `- ${safeContextText(asset.name, 80)} | ${safeContextText(asset.kind, 40)} | ${dimensions} | ${asset.url}`;
+      /*
+        The fit hint is a handful of tokens ("ok circle/16:9; arch cuts
+        face; has text") so the model can pick masks and keep captions off
+        pictures that already carry words.
+      */
+      const fit = asset.fitHint === undefined ? "" : ` | ${asset.fitHint}`;
+      return `- ${safeContextText(asset.name, 80)} | ${safeContextText(asset.kind, 40)} | ${dimensions} | ${asset.url}${fit}`;
     }),
   ].join("\n");
 }

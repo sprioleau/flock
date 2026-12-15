@@ -45,7 +45,7 @@ describe("font size summary", () => {
     expect(summarizeFontSize(textDocFontSizeRuns(headingAndParagraph))).toEqual({
       value: undefined,
       effective: undefined,
-      largest: 32,
+      largest: 36,
     });
   });
 
@@ -103,7 +103,7 @@ describe("proseMirrorFontSizeRuns (a selection in the open editor)", () => {
   it("reads only the selected runs", () => {
     expect(summarizeFontSize(proseMirrorFontSizeRuns(doc, { from: 15, to: 17 }))).toMatchObject({ value: 28, effective: 28 });
     expect(summarizeFontSize(proseMirrorFontSizeRuns(doc, { from: 8, to: 12 }))).toMatchObject({ value: undefined, effective: 14 });
-    expect(summarizeFontSize(proseMirrorFontSizeRuns(doc, { from: 2, to: 4 }))).toMatchObject({ effective: 32 });
+    expect(summarizeFontSize(proseMirrorFontSizeRuns(doc, { from: 2, to: 4 }))).toMatchObject({ effective: 36 });
   });
 
   it("reads a selection across sizes as mixed", () => {

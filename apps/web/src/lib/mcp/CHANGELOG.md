@@ -12,6 +12,61 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## Unreleased
+
+Batch 04 fixes. No tool inputs or outputs change.
+
+- `create_email_drafts` fills empty photo slots only from library images that belong to the active brand (one of the kit's own images, or taken from the brand's site). Another brand's uploads and generated images never fill a slot, and without a brand no library image does.
+- Feature tiles the caller wrote without photos stay text unless every tile gets a photo, so a row never shows photos over a lone text tile.
+- hero-arch, circle-list and quote-portrait keep their shape wherever it cuts no face, words or logo, and they take the one masked section per draft before any other section.
+- A product shot on a plain backdrop is cropped in to the product (the tightest aspect that keeps it whole) instead of showing a frame of empty backdrop.
+
+Batch 03 fixes. No tool inputs or outputs change.
+
+- `create_email_drafts` no longer rejects a working logo whose server answers a HEAD request compressed (the compressed length is not the file size), so SVG logos on such hosts render again.
+- A header with no usable logo shows the brand name the caller gave the header (not the kit's full site title) at a size that keeps it on one line.
+- The photo pool leaves out the kit's logo and its variants, SVGs, icons, badges, social network images and anything smaller than 300 by 150. Each kit and caller photo is read once per call (cached) for its size and visual fingerprint.
+- A section of tiles that only some photos fit is re-cut to the photos it has: the tiles with photos form a photo row and the rest follow as text tiles, or a lone photo sits beside the other tiles' copy. A tile with no matching photo takes a neutral brand photo first (photos described only by a camera file name such as `IMG_1019.JPG` now count as neutral). Text tiles become photo tiles when the unused photos cover every tile.
+- The same picture stored twice (read_web_page's copy and the brand scan's) is recognised by its visual fingerprint and never shown twice in a draft.
+- A photo whose product name only shares a word with a caption (espresso glasses under "Espresso Series 1") is no longer taken for that product.
+- Drafts with no photo slot get one whenever any photo is available, including the caller's photos from sibling drafts, and a caller's banner-shaped lead photo is cropped to 16:9 once its size is measured.
+- `read_web_page` no longer falls back to a map, diagram, illustration or screenshot as the lead image when the page has a photo.
+
+Safe zones. No tool inputs or descriptions change.
+
+- `create_email_drafts` keeps masks and crops off text baked into a photo, faces and logos when the photo has been analysed: a circle or arch slides its crop to keep them, or falls back to a rounded rectangle when no crop can, and a banner-shaped lead photo is left whole instead of cut to 16:9 when the crop would cut its text. Photos not analysed yet are analysed after the call, once per file, for later drafts.
+
+Composition round 2. No tool inputs change; `list_section_templates` shows each list template's copy length range in its item descriptions.
+
+- `create_email_drafts` picks the layout the copy fills: photo rows whose copy runs under 140 characters become photo columns, columns with longer copy become rows, and a stacked list of one-line items becomes text columns.
+- Masks follow the pictures: the leaf is no longer a default anywhere, a mask stays only where the photo analysis says it suits (an arch over a tall centred bottle), at most one section per email keeps one, and a photo with no analysis shows as a rounded rectangle at the same proportion.
+- A plain one-column photo lead with short copy is set as type on its photo when the photo is clear under the text area (no face, no main subject, no words in it), in one draft of a set at most.
+- No three neighbouring bands start on three different sides: a picture beside text is mirrored, or a centred band set on the left, to remove the zigzag.
+- More room between and inside sections (half a spacing unit more above and below each) and level-1 headings at 36px, over 2.5 times the body text.
+
+## 1.20.1 (2026-12-15)
+
+Batch 02 fixes. No tool inputs change; `read_web_page` gains an optional `logos` output.
+
+- `create_email_drafts` matches photos to their captions: a slot titled with a product takes the photo whose alt text, library name or file name names it, and never a photo of a different product (the photo is left out instead). No photo appears twice in a draft, so the hero is never repeated lower down. Shaped section dividers are no longer mistaken for the caller's photos, and a product tile left without a matching photo sits its copy level with its neighbours' names.
+
+Composition fixes for `create_email_drafts`. No tool or input changes.
+
+- A closing call to action keeps the caller's own label and link (a "Shop Men" closing button after a "Shop Women" lead is no longer rewritten). Only a vague label such as "Learn more" still takes the specific label written for the same link.
+- Two plain rules never stack: a section that ends on a rule above a footer that opens on one gives up its own.
+- A banner-shaped lead photo (height under 0.4 of its width) is cropped to 16:9 instead of showing as a thin strip.
+- When the brand has photos no draft is text alone: a short draft's type-only lead becomes a photo lead (inset, split or headline then product) without adding sections.
+
+Logo fixes in `create_email_drafts`. No tool inputs or descriptions change.
+
+- A kit logo that is an empty, non-image or stub-sized file (such as a 0-byte favicon) is skipped: the next logo variant is used, then the brand name as text.
+- A cream logo made for a dark band is swapped for the kit's dark variant on a light header, and a logo-only header takes a band color the logo reads on. With no variant that reads, the brand name shows as text in a readable color.
+
+`read_web_page` no longer returns a logo as the lead image or as a suggested hero `imageSrc`.
+
+- A logo (matched by filename, alt, SVG, header or nav placement, wide strips, the page's own schema.org logo or an og:image logo card) is now returned in a separate optional `logos` list, never in `images`.
+- When the reader's lead image was a logo, the largest content photo becomes the lead.
+
 ## 1.20.0 (2026-12-15)
 
 Four more section templates from the Email Love audit. Additive: new `templateId` values only.

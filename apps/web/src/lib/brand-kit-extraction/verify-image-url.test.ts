@@ -4,6 +4,7 @@ import {
   isImageUrlRenderable,
   keepRenderableLogoVariants,
   pickFirstRenderableImageUrl,
+  rankLogoCandidateUrls,
 } from "./verify-image-url";
 
 /*
@@ -29,6 +30,12 @@ const ok = (contentType: string, status = 200): AssetProbeResult => ({
   isOk: true,
   status,
   contentType,
+});
+const withLength = (contentType: string, contentLength: number): AssetProbeResult => ({
+  isOk: true,
+  status: 200,
+  contentType,
+  contentLength,
 });
 const timeoutFailure: AssetProbeResult = {
   isOk: false,
@@ -200,5 +207,43 @@ describe("keepRenderableLogoVariants", () => {
         probe,
       }),
     ).resolves.toEqual([]);
+  });
+});
+
+describe("empty and stub logo files", () => {
+  const EMPTY_ICO = "https://www.patagonia.test/media/outage/favicon.ico";
+
+  it("fails a 200 image/x-icon that declares a zero-byte body on both HEAD and GET", async () => {
+    const { probe } = makeProbe({
+      HEAD: withLength("image/x-icon", 0),
+      GET: withLength("image/x-icon", 0),
+    });
+    await expect(isImageUrlRenderable({ url: EMPTY_ICO, probe })).resolves.toBe(false);
+  });
+
+  it("lets GET overrule a HEAD that wrongly reports no body", async () => {
+    const { probe } = makeProbe({
+      HEAD: withLength("image/png", 0),
+      GET: withLength("image/png", 4200),
+    });
+    await expect(isImageUrlRenderable({ url: URL_UNDER_TEST, probe })).resolves.toBe(true);
+  });
+
+  it("falls through an empty .ico to the next logo candidate", async () => {
+    const REAL_LOGO = "https://www.patagonia.test/logo.svg";
+    const probe = vi.fn(async ({ url }: { url: string; method: AssetProbeMethod }) =>
+      url === EMPTY_ICO ? withLength("image/x-icon", 0) : withLength("image/svg+xml", 2400),
+    );
+    await expect(
+      pickFirstRenderableImageUrl({ candidateUrls: rankLogoCandidateUrls([EMPTY_ICO, REAL_LOGO]), probe }),
+    ).resolves.toBe(REAL_LOGO);
+  });
+
+  it("tries .ico files after every other candidate", () => {
+    expect(rankLogoCandidateUrls(["https://a.test/favicon.ico", null, "https://a.test/logo.png"])).toEqual([
+      null,
+      "https://a.test/logo.png",
+      "https://a.test/favicon.ico",
+    ]);
   });
 });

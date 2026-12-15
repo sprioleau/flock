@@ -135,3 +135,17 @@ describe("rehostBrandAsset", () => {
     ).toMatchObject({ isOk: false, status: 422 });
   });
 });
+
+describe("obtainAssetBinary", () => {
+  it("refuses a 200 response with an empty body instead of saving a file that renders as nothing", async () => {
+    const fetchPage = await import("./fetch-page");
+    vi.spyOn(fetchPage, "fetchBinaryResource").mockResolvedValueOnce({
+      isOk: true,
+      bytes: new Uint8Array(0),
+      contentType: "image/x-icon",
+    });
+    const { obtainAssetBinary } = await import("./rehost-brand-asset");
+    const outcome = await obtainAssetBinary("https://www.example.test/favicon.ico");
+    expect(outcome.isOk).toBe(false);
+  });
+});

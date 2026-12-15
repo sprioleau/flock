@@ -347,10 +347,49 @@ export async function fetchBinaryResource({
   return { isOk: true, bytes, contentType };
 }
 
+/*
+  The first bytes of a file through the same SSRF rails, the rest left
+  unread: enough of an image's header to read its size without downloading
+  the picture. Fails soft like the other auxiliary fetches.
+*/
+export async function fetchLeadingBytes({
+  url,
+  maxBytes,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+}: {
+  url: string;
+  maxBytes: number;
+  timeoutMs?: number;
+}): Promise<FetchBinaryResult> {
+  const fetchResult = await guardedFetch({ url, deadlineAtMs: Date.now() + timeoutMs });
+  if (!fetchResult.isOk) {
+    return fetchResult;
+  }
+  const { response } = fetchResult;
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    return failure({
+      reason: "http_error",
+      message: "We couldn't download that file (the site responded with an error).",
+    });
+  }
+  const bytes = await readBytesCapped({ response, maxBytes });
+  const contentType = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  return { isOk: true, bytes, contentType };
+}
+
 export type AssetProbeMethod = "GET" | "HEAD";
 
 export type AssetProbeResult =
-  | { isOk: true; status: number; contentType: string }
+  | {
+      isOk: true;
+      status: number;
+      contentType: string;
+      /*
+        The declared Content-Length, when the server sent one.
+      */
+      contentLength?: number;
+    }
   | FetchPageFailure;
 
 /*
@@ -380,8 +419,23 @@ export async function probeAssetUrl({
     .split(";")[0]
     .trim()
     .toLowerCase();
+  /*
+    A compressed response's length is the compressed size, not the file's:
+    a HEAD answered with content-encoding gzip reports the gzipped EMPTY
+    body (20 bytes from Convex storage behind Cloudflare), which once threw
+    out two working SVG logos as empty files. Only an uncompressed length
+    says how big the file is.
+  */
+  const encoding = (response.headers.get("content-encoding") ?? "").trim().toLowerCase();
+  const isCompressed = encoding.length > 0 && encoding !== "identity";
+  const declaredLength = isCompressed ? Number.NaN : Number.parseInt(response.headers.get("content-length") ?? "", 10);
   await response.body?.cancel().catch(() => undefined);
-  return { isOk: true, status: response.status, contentType };
+  return {
+    isOk: true,
+    status: response.status,
+    contentType,
+    ...(Number.isFinite(declaredLength) && declaredLength >= 0 ? { contentLength: declaredLength } : {}),
+  };
 }
 
 /*

@@ -144,9 +144,68 @@ export interface SectionTemplate<TSchema extends z.ZodType = z.ZodType> {
   */
   previewParams?: Record<string, unknown>;
   /*
+    How much text each slot holds well, declared with the layout that holds
+    it. Composition reads these to pick the variant the copy fills: rows of
+    a photo beside a sentence fragment leave half the row empty, so short
+    copy goes to columns, and copy too long for a narrow column goes to rows.
+    Soft limits: params outside them still build. Read through
+    `getSlotTextLimits` and `getTextFit`.
+  */
+  textLimits?: readonly SlotTextLimit[];
+  /*
     Pure builder: validated params (+ optional RandomFn) → one addSection payload.
   */
   build(input: SectionBuildInput<z.output<TSchema>>): SectionBuildResult;
+}
+
+/*
+  One slot's text range in characters. `slot` names a top-level string param
+  ("body") or a field of every item in a list param ("features[].body").
+*/
+export interface SlotTextLimit {
+  slot: string;
+  minChars?: number;
+  maxChars?: number;
+}
+
+export function getSlotTextLimits(template: SectionTemplate): readonly SlotTextLimit[] {
+  return template.textLimits ?? [];
+}
+
+/*
+  The text values one slot holds in these params, trimmed, empty ones left out.
+*/
+export function readSlotTexts({ slot, params }: { slot: string; params: Record<string, unknown> }): string[] {
+  const listMatch = /^([A-Za-z0-9_]+)\[\]\.([A-Za-z0-9_]+)$/.exec(slot);
+  const values: unknown[] =
+    listMatch === null
+      ? [params[slot]]
+      : (Array.isArray(params[listMatch[1]!]) ? (params[listMatch[1]!] as unknown[]) : []).map((item) =>
+          item !== null && typeof item === "object" ? (item as Record<string, unknown>)[listMatch[2]!] : undefined,
+        );
+  return values.flatMap((value) => (typeof value === "string" && value.trim().length > 0 ? [value.trim()] : []));
+}
+
+export type TextFit = "fits" | "too-short" | "too-long";
+
+/*
+  Whether params fill a template's slots as its limits want. A slot is too
+  short (or too long) when most of its values are: one long row among short
+  ones still leaves the others half empty.
+*/
+export function getTextFit({ template, params }: { template: SectionTemplate; params: Record<string, unknown> }): TextFit {
+  for (const limit of getSlotTextLimits(template)) {
+    const lengths = readSlotTexts({ slot: limit.slot, params }).map((text) => text.length);
+    if (lengths.length === 0) continue;
+    const majority = lengths.length / 2;
+    if (limit.minChars !== undefined && lengths.filter((length) => length < limit.minChars!).length > majority) {
+      return "too-short";
+    }
+    if (limit.maxChars !== undefined && lengths.filter((length) => length > limit.maxChars!).length > majority) {
+      return "too-long";
+    }
+  }
+  return "fits";
 }
 
 /*

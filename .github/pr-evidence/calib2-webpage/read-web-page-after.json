@@ -1,0 +1,71 @@
+{
+ "title": "Wool Runner Mizzles",
+ "sourceName": "Fernway",
+ "canonicalUrl": "https://fernway.example/products/wool-runner-mizzle",
+ "description": "Weather-ready wool sneakers.",
+ "blocks": [
+  {
+   "kind": "heading",
+   "text": "Wool Runner Mizzles"
+  },
+  {
+   "kind": "paragraph",
+   "text": "Water-repellent wool, made for puddles and long walks. The Wool Runner Mizzle keeps your feet dry without the plastic feel. Our Wool Runner Mizzle is built from responsibly sourced merino that sheds light rain, repels splashes and still breathes on warm days. Every pair is machine washable, ships in recycled packaging, and carries a carbon footprint figure on the box so you can see exactly what you are buying. Try a pair for thirty days and send them back if they do not fit your feet."
+  }
+ ],
+ "lists": [],
+ "structuredData": [
+  {
+   "@type": "Organization",
+   "name": "Fernway",
+   "logo": "https://cdn.fernway.example/brand/fernway-mark.png"
+  }
+ ],
+ "images": [
+  {
+   "url": "mizzle-side.jpg",
+   "role": "lead",
+   "alt": "Side view"
+  }
+ ],
+ "logos": [
+  {
+   "url": "fernway-logo-card_1200x630.png",
+   "role": "logo"
+  }
+ ],
+ "isTruncated": false,
+ "pageType": "product",
+ "confidence": "high",
+ "sections": [
+  {
+   "templateId": "hero",
+   "params": {
+    "headline": "Wool Runner Mizzles",
+    "body": "Water-repellent wool, made for puddles and long walks.",
+    "imageAlt": "Shoe",
+    "ctaLabel": "Shop now",
+    "ctaHref": "https://fernway.example/products/wool-runner-mizzle",
+    "imageSrc": "mizzle-side.jpg"
+   },
+   "sourceBlockIndices": [
+    0
+   ],
+   "rationale": "Opening."
+  },
+  {
+   "templateId": "product",
+   "params": {
+    "name": "The Mizzle",
+    "description": "Dry feet.",
+    "ctaHref": "https://fernway.example/products/wool-runner-mizzle"
+   },
+   "sourceBlockIndices": [
+    0
+   ],
+   "rationale": "Product."
+  }
+ ],
+ "sourceSummary": "A shoe page.",
+ "isPlanUsable": true
+}
