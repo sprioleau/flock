@@ -350,7 +350,15 @@ export async function fetchBinaryResource({
 export type AssetProbeMethod = "GET" | "HEAD";
 
 export type AssetProbeResult =
-  | { isOk: true; status: number; contentType: string }
+  | {
+      isOk: true;
+      status: number;
+      contentType: string;
+      /*
+        The declared Content-Length, when the server sent one.
+      */
+      contentLength?: number;
+    }
   | FetchPageFailure;
 
 /*
@@ -380,8 +388,14 @@ export async function probeAssetUrl({
     .split(";")[0]
     .trim()
     .toLowerCase();
+  const declaredLength = Number.parseInt(response.headers.get("content-length") ?? "", 10);
   await response.body?.cancel().catch(() => undefined);
-  return { isOk: true, status: response.status, contentType };
+  return {
+    isOk: true,
+    status: response.status,
+    contentType,
+    ...(Number.isFinite(declaredLength) && declaredLength >= 0 ? { contentLength: declaredLength } : {}),
+  };
 }
 
 /*

@@ -113,3 +113,103 @@ describe("fillBrandLogoInOps", () => {
     expect(imageSources(doc).filter((src) => src === LOGO)).toHaveLength(1);
   });
 });
+
+describe("logo file validity", () => {
+  const EMPTY_ICO = "https://www.acme.test/media/outage/favicon.ico";
+
+  it("never writes an empty-favicon logo; it takes the next variant", () => {
+    const brandKit = kitWith({
+      logoUrl: EMPTY_ICO,
+      logoVariants: [
+        { url: EMPTY_ICO, kind: "primary" },
+        { url: "https://cdn.acme.test/brand/wordmark.svg", kind: "wordmark" },
+      ],
+    });
+    const doc = composeWithKit({ brandKit });
+    expect(imageSources(doc)).toContain("https://cdn.acme.test/brand/wordmark.svg");
+    expect(imageSources(doc)).not.toContain(EMPTY_ICO);
+  });
+
+  it("falls back to the brand name as text when the only logo is a favicon", () => {
+    const doc = composeWithKit({ brandKit: kitWith({ logoUrl: EMPTY_ICO }) });
+    expect(imageSources(doc)).not.toContain(EMPTY_ICO);
+    expect(textOf(doc)).toContain("Acme");
+  });
+});
+
+describe("logo contrast against its band", () => {
+  const CREAM = "https://cdn.acme.test/brand/logo-cream.svg";
+  const INK = "https://cdn.acme.test/brand/logo-ink.svg";
+
+  it("swaps a cream logo for the dark variant on the default white header", () => {
+    const brandKit = kitWith({
+      logoUrl: CREAM,
+      logoVariants: [
+        { url: CREAM, kind: "primary", background: "dark" },
+        { url: INK, kind: "inverse", background: "light" },
+      ],
+    });
+    const doc = composeWithKit({ brandKit });
+    expect(imageSources(doc)).toContain(INK);
+    expect(imageSources(doc)).not.toContain(CREAM);
+  });
+
+  it("keeps the cream logo on a dark theme's content background", () => {
+    const brandKit = kitWith({
+      logoUrl: CREAM,
+      logoVariants: [
+        { url: CREAM, kind: "primary", background: "dark" },
+        { url: INK, kind: "inverse", background: "light" },
+      ],
+    });
+    const [composed] = buildComposedDrafts({
+      sourceDoc: createEmptyDocument(),
+      command: resolveCreateDraftCommand({
+        drafts: [{ sections: [{ templateId: "header", params: { brandName: "Acme" } }] }],
+      }),
+      shouldCarryOverSourceCopy: false,
+    });
+    const doc = applyOperations(
+      createEmptyDocument(),
+      fillBrandLogoInOps({ ops: composed!.ops, brandKit, contentBackgroundColor: "#151c2c" }),
+    );
+    if (!doc.isOk) {
+      throw new Error("compose failed");
+    }
+    expect(imageSources(doc.doc)).toContain(CREAM);
+  });
+
+  it("shows the brand name in dark text when only a cream logo exists and the header has nav links", () => {
+    const brandKit = kitWith({
+      logoUrl: CREAM,
+      logoVariants: [{ url: CREAM, kind: "primary", background: "dark" }],
+    });
+    const doc = composeWithKit({ brandKit });
+    expect(imageSources(doc)).not.toContain(CREAM);
+    expect(textOf(doc)).toContain("Acme");
+  });
+
+  it("puts a logo-only header on a band the cream logo reads on", () => {
+    const brandKit = kitWith({
+      logoUrl: CREAM,
+      logoVariants: [{ url: CREAM, kind: "primary", background: "dark" }],
+    });
+    const [composed] = buildComposedDrafts({
+      sourceDoc: createEmptyDocument(),
+      command: resolveCreateDraftCommand({
+        drafts: [{ sections: [{ templateId: "header", params: { brandName: "Acme", navLinks: [] } }] }],
+      }),
+      shouldCarryOverSourceCopy: false,
+    });
+    const result = applyOperations(
+      createEmptyDocument(),
+      fillBrandLogoInOps({ ops: composed!.ops, brandKit }),
+    );
+    if (!result.isOk) {
+      throw new Error("compose failed");
+    }
+    expect(imageSources(result.doc)).toContain(CREAM);
+    const section = Object.values(result.doc).find((block) => block.type === "section");
+    expect(section?.type === "section" && section.properties.innerBackgroundColor).toBe("#1a1a1a");
+  });
+});
