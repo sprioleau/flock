@@ -20,6 +20,13 @@ export interface ColumnSpec {
   */
   verticalAlign?: "top" | "middle" | "bottom";
   /*
+    The column's own side padding in px, structural like a mosaic's gap: an
+    explicit side (0 included) replaces the row's default gutter on that
+    side, so a layout whose pieces must meet can set the exact gap itself.
+  */
+  paddingLeft?: number;
+  paddingRight?: number;
+  /*
     The column's leaf blocks, top to bottom. May be empty: an empty column
     is a drop zone in the editor and is stripped from every export, so no
     filler block is needed to keep it alive.
@@ -119,6 +126,8 @@ export function buildColumns({ sectionId, columns, allocateId }: BuildColumnsInp
       properties: {
         widthPercent: widths[index] as number,
         ...(column.verticalAlign !== undefined ? { verticalAlign: column.verticalAlign } : {}),
+        ...(column.paddingLeft !== undefined ? { paddingLeft: column.paddingLeft } : {}),
+        ...(column.paddingRight !== undefined ? { paddingRight: column.paddingRight } : {}),
       },
     });
   }

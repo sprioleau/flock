@@ -613,6 +613,7 @@ export {
 } from "./dividers/divider-spec";
 export type { DividerSpec, DividerShape, DividerDirection } from "./dividers/divider-spec";
 export { buildDividerSvg, buildDividerEdge } from "./dividers/divider-svg";
+export { dropEdgeHairlinesFromOp, suppressHairlinesAtShapedDividers } from "./dividers/hairlines";
 export {
   buildDividerSection,
   buildDividerSpec,
