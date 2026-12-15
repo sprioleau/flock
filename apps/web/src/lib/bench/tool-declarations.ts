@@ -9,6 +9,7 @@ import {
   MARKUP_SKILLS,
   TOOLS_REPLACED_BY_EDIT,
   getMarkupActiveToolNames,
+  sortByMarkupToolOrder,
 } from "@/app/api/chat/markup-variant";
 import { EDIT_TOOL_NAME, READ_BLOCK_TOOL_NAME } from "@flock/markup";
 import { LOAD_SKILL_TOOL_NAME } from "@/app/api/chat/skills";
@@ -23,8 +24,9 @@ import { LOAD_SKILL_TOOL_NAME } from "@/app/api/chat/skills";
   come from the same two sources here: the registry's definitions through
   toModelInputSchema, plus the three tools the markup variant adds.
 
-  Order matters for prefix caching, so it mirrors pipeline.ts: registry
-  order minus the tools `edit` replaces, then edit, getBlock, loadSkill.
+  Order matters for prefix caching, so it mirrors pipeline.ts: the fixed
+  markup order (core tools, loadSkill, then skill tools; see
+  MARKUP_TOOL_ORDER).
 */
 
 export interface ToolDeclaration {
@@ -52,12 +54,28 @@ export function buildAllMarkupToolDeclarations(doc: EmailDocument): ToolDeclarat
       description: definition.description,
       parameters: toModelInputSchema(definition.inputSchema, { toolName: definition.name }).jsonSchema,
     }));
-  return [
-    ...registryDeclarations,
-    declarationFromTool(EDIT_TOOL_NAME, createEditTool()),
-    declarationFromTool(READ_BLOCK_TOOL_NAME, createReadBlockTool(doc)),
-    declarationFromTool(LOAD_SKILL_TOOL_NAME, createMarkupLoadSkillTool(new Set())),
-  ];
+  return sortByMarkupToolOrder(
+    [
+      ...registryDeclarations,
+      declarationFromTool(EDIT_TOOL_NAME, createEditTool()),
+      declarationFromTool(READ_BLOCK_TOOL_NAME, createReadBlockTool(doc)),
+      declarationFromTool(LOAD_SKILL_TOOL_NAME, createMarkupLoadSkillTool(new Set())),
+    ],
+    (declaration) => declaration.name,
+  );
+}
+
+/*
+  What a repair round declared BEFORE it was narrowed to the failed tool: every
+  registry action (buildChatTools' schemaOnlyTools), the markup-replaced ones
+  included. Kept so the scoreboard can show the saving.
+*/
+export function buildAllRegistryDeclarations(): ToolDeclaration[] {
+  return toAISDKToolDefinitions(chatActionRegistry).map((definition) => ({
+    name: definition.name,
+    description: definition.description,
+    parameters: toModelInputSchema(definition.inputSchema, { toolName: definition.name }).jsonSchema,
+  }));
 }
 
 /*

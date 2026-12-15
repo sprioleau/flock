@@ -17,6 +17,7 @@ import { createChatErrorLogger } from "./errors";
 import { createMockChatModel, readMockIntentText } from "./mock-model";
 import { runChatPipeline } from "./pipeline";
 import { resolveChatModel } from "./provider";
+import { buildTurnKey, isContinuationRequest, turnCreditLedger } from "./turn-credit-ledger";
 
 /*
   POST /api/chat — Phase 3.2/3.3: natural language in, streamed validated
@@ -174,7 +175,20 @@ export async function POST(request: Request) {
     opens, so a rejected turn never bills and a billed turn always runs. Mock
     runs spend no provider quota and are free (see lib/auth/credits.ts).
   */
-  const charge = await chargeCreditForRequest({ request, isMockRun: isUsingMockModel });
+  /*
+    One turn, one credit: a continuation POST of a turn this instance already
+    charged (tool results coming back, an approval resubmit) rides on that
+    charge. See turn-credit-ledger.ts for the bounds.
+  */
+  const turnKey = buildTurnKey({ sessionId, threadId, messages });
+  const isFreeContinuation =
+    turnKey !== null && isContinuationRequest(messages) && turnCreditLedger.consumeFreeContinuation(turnKey);
+  const charge = isFreeContinuation
+    ? ({ isAllowed: true, isUnlimited: false, remaining: null, message: "" } as const)
+    : await chargeCreditForRequest({ request, isMockRun: isUsingMockModel });
+  if (charge.isAllowed && !isFreeContinuation && !isUsingMockModel && turnKey !== null) {
+    turnCreditLedger.recordChargedTurn(turnKey);
+  }
   if (!charge.isAllowed) {
     /*
       resetAt (ISO) lets the chat card say when the allowance refills.

@@ -2,8 +2,9 @@
   "staticInstructionTokens": 3660,
   "toolDeclarationTokensCore": 667,
   "toolDeclarationTokensWorstCase": 9232,
+  "repairRoundWorstCaseInputTokens": 5225,
   "meanMarkupDocumentTokens": 2494,
   "meanBrandBlockTokens": 1161,
   "conversationCumulativeInputTokens": 83963,
-  "conversationUncachedInputTokens": 45639
+  "conversationUncachedInputTokens": 44308
 }

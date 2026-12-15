@@ -249,12 +249,44 @@ export function getMarkupSkillsLoadedByToolCalls(messages: readonly ModelMessage
   return [...loaded];
 }
 
+/*
+  The one order tool declarations are sent in: the always-on core tools first
+  (fixed), loadSkill next, then every skill's tools in MARKUP_SKILLS order.
+  The provider serializes declarations in the order given, so a fixed order
+  keeps the bytes through the core tools identical whatever skills the router
+  picked (or in whatever order), and skills turning on only append.
+*/
+export const MARKUP_TOOL_ORDER: readonly string[] = [
+  ...new Set([
+    ...MARKUP_CORE_TOOL_NAMES,
+    LOAD_SKILL_TOOL_NAME,
+    ...MARKUP_SKILLS.flatMap((skill) => skill.toolNames),
+  ]),
+];
+
+const markupToolRank = new Map(MARKUP_TOOL_ORDER.map((name, index) => [name, index]));
+
+/*
+  Sorts anything keyed or named by tool into MARKUP_TOOL_ORDER. Unknown names
+  (none today) go last in their given order. Never adds or drops an entry.
+*/
+export function sortByMarkupToolOrder<T>(items: readonly T[], getName: (item: T) => string): T[] {
+  return items
+    .map((item, index) => ({ item, index, rank: markupToolRank.get(getName(item)) ?? Infinity }))
+    .sort((a, b) => (a.rank === b.rank ? a.index - b.index : a.rank - b.rank))
+    .map((entry) => entry.item);
+}
+
+export function orderMarkupTools<TOOLS extends Record<string, unknown>>(tools: TOOLS): TOOLS {
+  return Object.fromEntries(sortByMarkupToolOrder(Object.entries(tools), ([name]) => name)) as TOOLS;
+}
+
 export function getMarkupActiveToolNames(loadedSkillNames: Iterable<string>): string[] {
   const names = new Set([...MARKUP_CORE_TOOL_NAMES, LOAD_SKILL_TOOL_NAME]);
   for (const skillName of loadedSkillNames) {
     for (const toolName of markupSkillsByName.get(skillName)?.toolNames ?? []) names.add(toolName);
   }
-  return [...names];
+  return sortByMarkupToolOrder([...names], (name) => name);
 }
 
 export function buildMarkupLoadedSkillsContext({

@@ -15,6 +15,12 @@
     },
     "worstCase": 9232
   },
+  "repairRound": {
+    "beforeInputTokens": 82477,
+    "afterWorstCaseInputTokens": 5225,
+    "afterWorstCaseTool": "createDraft",
+    "afterEditToolInputTokens": 3760
+  },
   "documentTokens": {
     "perDocument": [
       {
@@ -131,8 +137,8 @@
         "toolTokens": 4419,
         "messageTokens": 6452,
         "activeToolCount": 10,
-        "stablePrefixTokens": 3664,
-        "stablePrefixShare": 0.2522
+        "stablePrefixTokens": 4330,
+        "stablePrefixShare": 0.298
       },
       {
         "request": 3,
@@ -171,12 +177,12 @@
         "toolTokens": 1109,
         "messageTokens": 5844,
         "activeToolCount": 7,
-        "stablePrefixTokens": 3664,
-        "stablePrefixShare": 0.3452
+        "stablePrefixTokens": 4329,
+        "stablePrefixShare": 0.4079
       }
     ],
     "cumulativeInputTokens": 83963,
-    "cumulativeUncachedInputTokens": 45639,
-    "meanStablePrefixShare": 0.5345
+    "cumulativeUncachedInputTokens": 44308,
+    "meanStablePrefixShare": 0.5562
   }
 }

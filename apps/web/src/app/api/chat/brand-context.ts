@@ -363,12 +363,22 @@ export function buildBrandContextFromKit(brandKit: BrandContextKit): ResolvedBra
   Resolve the current canvas's kit first, then fall back to the caller's
   session kit only when no document identity is available.
 */
+type StoredDocumentRow = NonNullable<
+  Awaited<ReturnType<typeof fetchAuthQuery<typeof api.documents.getDocumentByKey>>>
+>;
+
 export async function resolveBrandContext({
   sessionId,
   documentId,
+  readDocument,
 }: {
   sessionId: string | null;
   documentId?: string | null;
+  /*
+    The turn's shared, already-in-flight read of the document row, so the
+    chat POST fetches it once. Falls back to its own read when absent.
+  */
+  readDocument?: () => Promise<{ canvasId: StoredDocumentRow["canvasId"] } | null>;
 }): Promise<ResolvedBrandContext | null> {
   if (sessionId === null && (documentId === undefined || documentId === null)) {
     return null;
@@ -377,7 +387,7 @@ export async function resolveBrandContext({
     const document =
       documentId === undefined || documentId === null
         ? null
-        : await fetchAuthQuery(api.documents.getDocumentByKey, { documentKey: documentId });
+        : await (readDocument ?? (() => fetchAuthQuery(api.documents.getDocumentByKey, { documentKey: documentId })))();
     const resolved =
       document !== null
         ? await fetchAuthQuery(api.brandKits.getBrandKitForCanvas, { canvasId: document.canvasId })

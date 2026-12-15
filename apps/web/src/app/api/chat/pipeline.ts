@@ -1,3 +1,5 @@
+import { api } from "@convex/_generated/api";
+import { fetchAuthQuery } from "@/lib/auth/auth-server";
 import type { ActionContext, BlockId, EmailDocument } from "@flock/email-sdk";
 import {
   convertToModelMessages,
@@ -61,6 +63,7 @@ import {
   createReadBlockTool,
   getMarkupActiveToolNames,
   getMarkupSkillsLoadedByToolCalls,
+  orderMarkupTools,
   routeMarkupSkills,
   TOOLS_REPLACED_BY_EDIT,
 } from "./markup-variant";
@@ -125,6 +128,8 @@ interface CreateToolCallRepairerInput {
   model: LanguageModel;
   /*
     Tools WITHOUT execute() — a repair round must not re-run side effects.
+    Only the failed call's own entry is ever sent to the model (see
+    pickRepairTools), so this may hold every tool the turn can call.
   */
   schemaOnlyTools: ToolSet;
   staticInstructions: string;
@@ -163,6 +168,34 @@ function toReplayableToolInput(rawInput: unknown): {
   }
   const rawText = typeof rawInput === "string" ? rawInput : JSON.stringify(rawInput);
   return { input: {}, unparseableRawText: rawText ?? "" };
+}
+
+/*
+  A repair only needs the schema of the tool that failed: the model is asked
+  to call THAT tool again. Sending the whole toolset made every repair round
+  cost the full declaration set (about 79k tokens worst case) on a free-tier
+  quota. Returns null when the tool is not declared (nothing to repair).
+*/
+export function pickRepairTools(schemaOnlyTools: ToolSet, toolName: string): ToolSet | null {
+  const failedTool = schemaOnlyTools[toolName];
+  return failedTool === undefined ? null : { [toolName]: failedTool };
+}
+
+/*
+  Schema-only copies of every tool the turn can call, for repair rounds. The
+  registry's own schema-only set (buildChatTools) is the base; tools the
+  markup variant adds on top (edit, getBlock, loadSkill) are added with their
+  execute stripped, so a failed `edit` call is repairable too.
+*/
+export function buildRepairToolSet(registrySchemaOnlyTools: ToolSet, tools: ToolSet): ToolSet {
+  const extras = Object.entries(tools)
+    .filter(([name]) => registrySchemaOnlyTools[name] === undefined)
+    .map(([name, definition]) => [name, { ...definition, execute: undefined }] as const);
+  return { ...registrySchemaOnlyTools, ...Object.fromEntries(extras) };
+}
+
+function readDocumentRow(documentId: string | undefined) {
+  return fetchAuthQuery(api.documents.getDocumentByKey, { documentKey: documentId ?? "" });
 }
 
 /*
@@ -235,6 +268,11 @@ export function createToolCallRepairer({
       logUnrepaired("repair_budget_exhausted");
       return null;
     }
+    const repairTools = pickRepairTools(schemaOnlyTools, toolCall.toolName);
+    if (repairTools === null) {
+      logUnrepaired("no_such_tool");
+      return null;
+    }
     repairAttemptCountsByToolCallId.set(toolCall.toolCallId, previousAttemptCount + 1);
     onRepairAttempt();
 
@@ -284,7 +322,7 @@ export function createToolCallRepairer({
         model,
         system: staticInstructions,
         messages: repairMessages,
-        tools: schemaOnlyTools,
+        tools: repairTools,
         maxRetries: MAX_MODEL_CALL_RETRIES,
         telemetry: {
           functionId: repairTelemetryContext.operation,
@@ -403,6 +441,14 @@ async function runStreamingPipeline(
     it is one more Convex read against the same deployment, and the tools are
     not built until every member of this batch has landed anyway.
   */
+  /*
+    ONE read of the document row for the whole POST: brand context (canvas id
+    for the kit) and the HTML import report both come off it. Lazy, so a turn
+    that names no document never reads, and shared, so two consumers cost one
+    Convex round trip. A failure rejects for both and each fails soft itself.
+  */
+  let documentRowRead: ReturnType<typeof readDocumentRow> | undefined;
+  const readSharedDocumentRow = () => (documentRowRead ??= readDocumentRow(documentId));
   const [
     resolvedBrandContext,
     savedSectionsContext,
@@ -411,11 +457,11 @@ async function runStreamingPipeline(
     htmlImportContextLine,
   ] =
     await Promise.all([
-      resolveBrandContext({ sessionId, documentId }),
+      resolveBrandContext({ sessionId, documentId, readDocument: readSharedDocumentRow }),
       buildSavedSectionsContext({ sessionId }),
       resolveGenerationBrief({ messages: sanitizedMessages, targetDoc: doc }),
       resolveVerifiedCaller(),
-      resolveHtmlImportContext({ documentId }),
+      resolveHtmlImportContext({ documentId, readDocument: readSharedDocumentRow }),
     ]);
 
   /*
@@ -464,14 +510,14 @@ async function runStreamingPipeline(
   */
   const loadedSkillNames = new Set<string>();
   const tools: ToolSet = isUsingMarkup
-    ? {
+    ? orderMarkupTools({
         ...Object.fromEntries(
           Object.entries(registryTools).filter(([name]) => !TOOLS_REPLACED_BY_EDIT.has(name)),
         ),
         [EDIT_TOOL_NAME]: createEditTool(),
         [READ_BLOCK_TOOL_NAME]: createReadBlockTool(doc),
         [LOAD_SKILL_TOOL_NAME]: createMarkupLoadSkillTool(loadedSkillNames),
-      }
+      })
     : isUsingSkills
       ? { ...registryTools, [LOAD_SKILL_TOOL_NAME]: createLoadSkillTool(loadedSkillNames) }
       : registryTools;
@@ -646,7 +692,7 @@ async function runStreamingPipeline(
     },
     repairToolCall: createToolCallRepairer({
       model: modelWithTransientOverloadRetry,
-      schemaOnlyTools,
+      schemaOnlyTools: buildRepairToolSet(schemaOnlyTools, tools),
       staticInstructions,
       telemetryContext,
       onRepairAttempt: () => {

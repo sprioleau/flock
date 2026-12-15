@@ -8,6 +8,7 @@ import { buildBenchBrands, buildBenchDocuments, getStarbucksHeroLaunch } from ".
 import { breakDownMarkupTokens, MARKUP_CATEGORIES, type MarkupBreakdown } from "./markup-breakdown";
 import {
   buildAllMarkupToolDeclarations,
+  buildAllRegistryDeclarations,
   getCoreToolNames,
   getSkillToolNames,
   pickActiveDeclarations,
@@ -54,6 +55,18 @@ export interface Scoreboard {
     core: number;
     bySkill: Record<string, number>;
     worstCase: number;
+  };
+  /*
+    One repair round (a tool call failed validation and the model is asked to
+    call that tool again): system prompt plus the tools declared. Before, every
+    registry tool was declared; now only the failed one, so the worst case is
+    the largest single tool.
+  */
+  repairRound: {
+    beforeInputTokens: number;
+    afterWorstCaseInputTokens: number;
+    afterWorstCaseTool: string;
+    afterEditToolInputTokens: number;
   };
   documentTokens: {
     perDocument: Array<{ name: string } & DocumentTokens>;
@@ -190,6 +203,15 @@ export async function computeScoreboard(): Promise<Scoreboard> {
   const bySkill: Record<string, number> = {};
   for (const skill of MARKUP_SKILLS) bySkill[skill.name] = countDeclarations(getSkillToolNames(skill.name));
 
+  const systemTokens = countTokens(MARKUP_STATIC_INSTRUCTIONS);
+  const registryTokens = countTokens(serializeToolDeclarations(buildAllRegistryDeclarations()));
+  const perToolTokens = allDeclarations.map((declaration) => ({
+    name: declaration.name,
+    tokens: countTokens(serializeToolDeclarations([declaration])),
+  }));
+  const worstTool = perToolTokens.reduce((worst, entry) => (entry.tokens > worst.tokens ? entry : worst));
+  const editTool = perToolTokens.find((entry) => entry.name === "edit");
+
   const perDocument = scoreDocuments(await renderAllHtml());
   const documentMean: DocumentTokens = {
     json: roundTokens(mean(perDocument.map((entry) => entry.json))),
@@ -209,6 +231,12 @@ export async function computeScoreboard(): Promise<Scoreboard> {
       core: countDeclarations(getCoreToolNames()),
       bySkill,
       worstCase: countDeclarations(getMarkupActiveToolNames(MARKUP_SKILLS.map((skill) => skill.name))),
+    },
+    repairRound: {
+      beforeInputTokens: systemTokens + registryTokens,
+      afterWorstCaseInputTokens: systemTokens + worstTool.tokens,
+      afterWorstCaseTool: worstTool.name,
+      afterEditToolInputTokens: systemTokens + (editTool?.tokens ?? 0),
     },
     documentTokens: { perDocument, mean: documentMean },
     markupBreakdown: { mean: scoreMarkupBreakdown() },

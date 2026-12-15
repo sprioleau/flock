@@ -51,6 +51,19 @@ export function formatScoreboardMarkdown(scoreboard: Scoreboard, budgets: Budget
         ["Worst case (all skills loaded)", formatNumber(toolDeclarationTokens.worstCase)],
       ],
     ),
+    "## Repair round",
+    "A tool call that fails validation costs one extra request: the system prompt plus the schema of the failed tool only (it used to carry every tool).",
+    table(
+      ["Input", "Tokens"],
+      [
+        ["Before: system plus every registry tool", formatNumber(scoreboard.repairRound.beforeInputTokens)],
+        [
+          `After, worst case (${scoreboard.repairRound.afterWorstCaseTool})`,
+          formatNumber(scoreboard.repairRound.afterWorstCaseInputTokens),
+        ],
+        ["After, a failed edit call", formatNumber(scoreboard.repairRound.afterEditToolInputTokens)],
+      ],
+    ),
     "## Documents",
     table(
       ["Document", "Compact JSON", "Markup", "Outline", "Final HTML"],
