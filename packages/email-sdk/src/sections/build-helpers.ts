@@ -228,7 +228,8 @@ export type LeafSpec =
       /*
         Gutters between fixed-aspect tiles, in px. Structural, not theme
         spacing: a mosaic's sides only meet when its gutters are part of its
-        geometry, so only a tile with an `aspect` may set them.
+        geometry, so only a tile with an `aspect` (or one that fills its row)
+        may set them.
       */
       gutter?: ImageGutter;
       /*
@@ -310,8 +311,9 @@ export function buildLeafBlock({ spec, parentId, allocateId }: BuildLeafBlockInp
           ...(spec.href !== undefined ? { href: spec.href } : {}),
           ...(spec.align !== undefined ? { align: spec.align } : {}),
           ...(spec.shape !== undefined ? { shape: spec.shape } : {}),
-          ...(spec.aspect !== undefined ? { aspect: spec.aspect, ...spec.gutter } : {}),
+          ...(spec.aspect !== undefined ? { aspect: spec.aspect } : {}),
           ...(spec.isFillingRow === true ? { fillRow: {} } : {}),
+          ...(spec.aspect !== undefined || spec.isFillingRow === true ? spec.gutter : {}),
         },
       };
       return block;

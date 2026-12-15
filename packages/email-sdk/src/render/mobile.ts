@@ -112,7 +112,15 @@ export const MOBILE_STACK_GAP_PX = 24;
               space (a button's 24px inset plus a 24px gap read as a hole).
     "last"    the final content column: full width, its own padding.
 */
-export type MobileColumnRole = "gutter" | "gap" | "flush" | "last";
+export type MobileColumnRole = "gutter" | "gap" | "flush" | "last" | "tight";
+
+/*
+  A stacked mosaic spaces its pieces by the one gap the mosaic uses on a
+  desktop (the template's gutter), so the lead sits the same distance above
+  the tiles as the tiles sit from each other. Role "tight".
+*/
+export const MOBILE_MOSAIC_GAP_PX = 10;
+export const MOBILE_STACK_TIGHT_CLASS = "flock-stack-tight";
 
 /*
   Spacers alone do not make a gutter: a column can paint a photo (or a color)
@@ -155,6 +163,9 @@ export function mobileColumnRoles(
     if (column.block.id === lastContentId) {
       return "last";
     }
+    if (getIsMosaicRow(columns)) {
+      return "tight";
+    }
     return trailingInsetOf(column) >= MOBILE_STACK_GAP_PX ? "flush" : "gap";
   }
   return new Map(columns.map((column) => [column.block.id, roleOf(column)]));
@@ -166,6 +177,8 @@ export function mobileColumnClass(role: MobileColumnRole): string {
       return MOBILE_GUTTER_CLASS;
     case "gap":
       return `${MOBILE_STACK_CLASS} ${MOBILE_STACK_GAP_CLASS}`;
+    case "tight":
+      return `${MOBILE_STACK_CLASS} ${MOBILE_STACK_TIGHT_CLASS}`;
     case "flush":
     case "last":
       return MOBILE_STACK_CLASS;
@@ -216,7 +229,27 @@ function textLengthOf(node: EmailTreeNode): number {
 */
 export function shouldStackRowOnMobile(row: EmailTreeNode): boolean {
   const columns = row.children.filter((child) => child.block.type === "column");
-  return columns.length > 1 && columns.some((column) => textLengthOf(column) >= STACKING_TEXT_LENGTH);
+  return (
+    columns.length > 1 &&
+    (columns.some((column) => textLengthOf(column) >= STACKING_TEXT_LENGTH) || getIsMosaicRow(columns))
+  );
+}
+
+/*
+  A mosaic: a column holding a fill-row picture beside a column of two or
+  more pictures. The picture is cut to the height of the stack for ONE
+  width, and the gaps between pieces are fixed pixels, so at any other
+  width the two sides end at different heights. Stacked on a phone there is
+  nothing left to misalign: the lead on top, then the tiles.
+*/
+function getIsMosaicRow(columns: EmailTreeNode[]): boolean {
+  const imageCount = (node: EmailTreeNode): number =>
+    node.children.filter((child) => child.block.type === "image").length;
+  return columns.some(
+    (column) =>
+      hasFillRowImage(column) &&
+      columns.some((other) => other !== column && imageCount(other) >= 2 && textLengthOf(other) === 0),
+  );
 }
 
 function collectDisplaySizes(node: EmailTreeNode, sizes: Set<number>): void {
@@ -241,6 +274,11 @@ function collectDisplaySizes(node: EmailTreeNode, sizes: Set<number>): void {
   for (const child of node.children) {
     collectDisplaySizes(child, sizes);
   }
+}
+
+function hasMosaicRow(node: EmailTreeNode): boolean {
+  const columns = node.children.filter((child) => child.block.type === "column");
+  return (node.block.type === "row" && getIsMosaicRow(columns)) || node.children.some((child) => hasMosaicRow(child));
 }
 
 function hasStackingRow(node: EmailTreeNode): boolean {
@@ -281,6 +319,9 @@ export function buildMobileStyles(root: EmailTreeNode): string | undefined {
       `.${MOBILE_STACK_GAP_CLASS}{margin-bottom:${MOBILE_STACK_GAP_PX}px!important}`,
       `.${MOBILE_GUTTER_CLASS}{display:none!important}`,
     );
+    if (hasMosaicRow(root)) {
+      rules.push(`.${MOBILE_STACK_TIGHT_CLASS}{margin-bottom:${MOBILE_MOSAIC_GAP_PX}px!important}`);
+    }
   }
   if (hasStackingFillRowImage(root)) {
     rules.push(

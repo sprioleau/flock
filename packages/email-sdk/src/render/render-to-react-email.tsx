@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { Body, Head, Html, Preview } from "react-email";
 import type { EmailDocument } from "../store/document";
+import { suppressHairlinesAtShapedDividers } from "../dividers/hairlines";
 import { stripEmptyColumnSlots } from "../store/empty-slots";
 import { checkDocumentIntegrity } from "../store/integrity";
 import { inflate, type EmailTreeNode } from "../store/tree";
@@ -334,7 +335,9 @@ export function renderToReactEmail(
     shown at the estimated one (./estimate-fill-row) until the editor
     measures the row.
   */
-  const tree = inflate(stripEmptyColumnSlots(withEstimatedFillRowRatios(document)));
+  const tree = inflate(
+    suppressHairlinesAtShapedDividers(stripEmptyColumnSlots(withEstimatedFillRowRatios(document))),
+  );
   const globals = tree.block.properties.globals;
   const rootStyles = resolveBlockStyles(globals, tree.block);
 

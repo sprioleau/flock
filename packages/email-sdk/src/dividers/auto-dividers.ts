@@ -8,6 +8,7 @@ import {
   getSeamColors,
   type DividerStyle,
 } from "./divider-section";
+import { dropEdgeHairlinesFromOp } from "./hairlines";
 
 /*
   Dividers a composed draft gets on its own. A new draft's sections arrive as
@@ -84,6 +85,7 @@ export function insertAutoDividers({
   const contentWidth = globals?.contentWidth ?? DEFAULT_GLOBAL_STYLES.contentWidth;
   const result: Operation[] = [];
   let previous: AddSectionOperation | undefined;
+  let previousResultIndex = -1;
   let dividerCount = 0;
   let documentIndex = 0;
   for (const op of ops) {
@@ -91,6 +93,7 @@ export function insertAutoDividers({
       result.push(op);
       continue;
     }
+    let current: AddSectionOperation = op;
     if (previous !== undefined && dividerCount < MAX_AUTO_DIVIDERS_PER_DRAFT) {
       const colors = getSeamColors({ globals, above: previous.section, below: op.section });
       const isEligible =
@@ -113,6 +116,21 @@ export function insertAutoDividers({
             for (const id of newIds) {
               usedIds.add(id);
             }
+            /*
+              A hairline touching the shape would cancel it: the section
+              above gives up its closing rule, this one its opening rule.
+            */
+            const trimmedPrevious = dropEdgeHairlinesFromOp({ op: previous, edge: "end" });
+            if (trimmedPrevious === null) {
+              result.splice(previousResultIndex, 1);
+              documentIndex -= 1;
+            } else {
+              result[previousResultIndex] = { ...trimmedPrevious, index: documentIndex - 1 };
+            }
+            const trimmedCurrent = dropEdgeHairlinesFromOp({ op: current, edge: "start" });
+            if (trimmedCurrent !== null) {
+              current = trimmedCurrent;
+            }
             result.push({
               name: "addSection",
               section: built.section,
@@ -126,9 +144,10 @@ export function insertAutoDividers({
         }
       }
     }
-    result.push({ ...op, index: documentIndex });
+    result.push({ ...current, index: documentIndex });
+    previousResultIndex = result.length - 1;
     documentIndex += 1;
-    previous = op;
+    previous = current;
   }
   return { ops: result, dividerCount };
 }
