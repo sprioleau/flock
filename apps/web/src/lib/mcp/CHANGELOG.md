@@ -29,6 +29,14 @@ Safe zones. No tool inputs or descriptions change.
 
 - `create_email_drafts` keeps masks and crops off text baked into a photo, faces and logos when the photo has been analysed: a circle or arch slides its crop to keep them, or falls back to a rounded rectangle when no crop can, and a banner-shaped lead photo is left whole instead of cut to 16:9 when the crop would cut its text. Photos not analysed yet are analysed after the call, once per file, for later drafts.
 
+Composition round 2. No tool inputs change; `list_section_templates` shows each list template's copy length range in its item descriptions.
+
+- `create_email_drafts` picks the layout the copy fills: photo rows whose copy runs under 140 characters become photo columns, columns with longer copy become rows, and a stacked list of one-line items becomes text columns.
+- Masks follow the pictures: the leaf is no longer a default anywhere, a mask stays only where the photo analysis says it suits (an arch over a tall centred bottle), at most one section per email keeps one, and a photo with no analysis shows as a rounded rectangle at the same proportion.
+- A plain one-column photo lead with short copy is set as type on its photo when the photo is clear under the text area (no face, no main subject, no words in it), in one draft of a set at most.
+- No three neighbouring bands start on three different sides: a picture beside text is mirrored, or a centred band set on the left, to remove the zigzag.
+- More room between and inside sections (half a spacing unit more above and below each) and level-1 headings at 36px, over 2.5 times the body text.
+
 ## 1.20.1 (2026-12-15)
 
 Batch 02 fixes. No tool inputs change; `read_web_page` gains an optional `logos` output.

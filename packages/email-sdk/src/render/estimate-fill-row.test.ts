@@ -83,17 +83,20 @@ describe("estimateFillRowRatios", () => {
     column's fill width over the height the copy column really reaches,
     the same model the editor canvas measures. Re-measured when a filling
     image stopped carrying the leaf's 24px space below it (it now runs to
-    the bottom of the row, so the same copy asks for a taller crop).
+    the bottom of the row, so the same copy asks for a taller crop), and
+    again when level-1 headings grew from 32px to 36px (scaled from a fresh
+    Chromium measure of both sizes, whose ratio to the old one held at 1.236
+    for both fixtures).
   */
   it("lands within 5% of the measured ratio beside a heading, three paragraphs and a link", () => {
-    const measuredRatio = 0.6498;
+    const measuredRatio = 0.5613;
     const estimate = estimateFillRowRatios(splitHero({ copy: HERO_COPY, extraLeft: [SHOP_LINK] })).get("img_rght");
     expect(estimate).toBeDefined();
     expect(Math.abs((estimate ?? 0) - measuredRatio) / measuredRatio).toBeLessThan(0.05);
   });
 
   it("lands within 5% of the measured ratio beside a heading, a paragraph and a button", () => {
-    const measuredRatio = 0.9578;
+    const measuredRatio = 0.7773;
     const button = { id: "btn_left", type: "button", properties: { label: "Get started", href: "https://shop.test" } };
     const copy = [
       heading("Ship email your whole team loves"),

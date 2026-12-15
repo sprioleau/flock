@@ -50,8 +50,9 @@ import { resolveSurfaceBackgroundColor } from "./surface";
   A section's `spacing` role scales its default top/bottom padding.
 
   Padding defaults derive from globals.baseSpacing:
-    section — top/left/right = baseSpacing, bottom = 0 (the last leaf's own
-              bottom padding closes the section symmetrically)
+    section — left/right = baseSpacing, top = 1.5 x baseSpacing, bottom =
+              0.5 x baseSpacing (plus the last leaf's own bottom padding,
+              which closes the section symmetrically)
     leaves  — bottom = baseSpacing (the "space between blocks"), others 0
     rows/columns — 0, except the gutter: neighbouring columns of a row sit
               baseSpacing apart (see resolveColumnStylesInRow)
@@ -422,7 +423,15 @@ function resolveSectionStyles(
   The bottom is one unit short of the top because the last leaf's own bottom
   padding (one unit) closes the section, so a role reads as equal space above
   and below the content.
+
+  Every role adds SECTION_BREATHING_UNITS on each side (owner, calibration
+  round 2: "give the email more breathing room"): a regular section reads as
+  1.5 units above and below, two neighbours sit three units apart, and a
+  picture flush with a section's edge still keeps two units from the text
+  of the next one.
 */
+const SECTION_BREATHING_UNITS = 0.5;
+
 const SECTION_SPACING_UNITS: Record<SectionSpacing, number> = { regular: 1, roomy: 2, spacious: 5 };
 
 function resolveSectionSpacing({
@@ -433,7 +442,10 @@ function resolveSectionSpacing({
   spacing: SectionSpacing | undefined;
 }): Pick<ResolvedPadding, "paddingTop" | "paddingBottom"> {
   const units = SECTION_SPACING_UNITS[spacing ?? "regular"];
-  return { paddingTop: baseSpacing * units, paddingBottom: baseSpacing * (units - 1) };
+  return {
+    paddingTop: Math.round(baseSpacing * (units + SECTION_BREATHING_UNITS)),
+    paddingBottom: Math.round(baseSpacing * (units - 1 + SECTION_BREATHING_UNITS)),
+  };
 }
 
 function resolveRowStyles(block: RowBlock): ResolvedRowStyles {

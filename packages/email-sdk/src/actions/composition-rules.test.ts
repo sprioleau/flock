@@ -130,7 +130,7 @@ describe("rule 2: rhythm", () => {
     const quote: DraftSectionPlan = { templateId: "testimonial", params: { quote: "They lasted ten years.", attribution: "Ana" } };
     const moreFeatures: DraftSectionPlan = {
       templateId: "feature-columns",
-      params: { features: [{ title: "Free repairs", body: "For life." }, { title: "Free returns", body: "Within 60 days." }] },
+      params: { features: [{ title: "Free repairs", body: "For life, at any of our stores or by post." }, { title: "Free returns", body: "Within 60 days, no questions asked, ever." }] },
     };
     const result = separateAdjacentLayouts([header, features, quote, moreFeatures, footer]);
     expect(templateIds(result)).toEqual(["header", "feature-columns", "testimonial", "feature-list", "footer"]);
@@ -151,7 +151,7 @@ describe("rule 2: rhythm", () => {
   it("never leaves two neighbouring sections on the same layout", () => {
     const secondFeatures: DraftSectionPlan = {
       templateId: "feature-columns",
-      params: { features: [{ title: "Free repairs", body: "For life." }, { title: "Free returns", body: "For 30 days." }] },
+      params: { features: [{ title: "Free repairs", body: "For life, at any of our stores or by post." }, { title: "Free returns", body: "For 30 days, no questions asked, ever." }] },
     };
     const result = separateAdjacentLayouts([header, hero({}), features, secondFeatures, footer]);
     const ids = templateIds(result);
@@ -538,5 +538,45 @@ describe("rule 8: photos to spare become photo tiles", () => {
   it("leaves the text tiles alone when the photos left over cannot cover them", () => {
     const sections = usePhotosToSpare({ sections: [header, lead, list, footer], photoCount: 2 });
     expect((sections[2] as { templateId: string }).templateId).toBe("feature-list");
+  });
+});
+
+describe("rule 9: copy picks the layout it fills", () => {
+  const SHORT = "Walk in and pick up.";
+  const LONG =
+    "Every loaf is shaped by hand the night before and baked at dawn, so the crust is still crackling when you pick it up on the way to work. We hold back nothing.";
+
+  function items(body: string) {
+    return [
+      { title: "Bread", body },
+      { title: "Pastry", body },
+      { title: "Coffee", body },
+    ];
+  }
+
+  it("sets photo rows with one-line copy as columns", () => {
+    const [fitted] = applyCompositionRules([[header, { templateId: "image-rows", params: { features: items(SHORT) } }, footer]]);
+    expect(fitted![1]).toEqual({ templateId: "image-trio", params: { features: items(SHORT) } });
+  });
+
+  it("sets columns whose copy runs long as photo rows", () => {
+    const [fitted] = applyCompositionRules([[header, { templateId: "image-trio", params: { features: items(LONG) } }, footer]]);
+    expect(fitted![1]).toEqual({ templateId: "image-rows", params: { features: items(LONG) } });
+  });
+
+  it("keeps rows whose copy fills them", () => {
+    const [fitted] = applyCompositionRules([[header, { templateId: "image-rows", params: { features: items(LONG) } }, footer]]);
+    expect(fitted![1]).toEqual({ templateId: "image-rows", params: { features: items(LONG) } });
+  });
+
+  it("turns a stacked list of fragments into text columns", () => {
+    const [fitted] = applyCompositionRules([[header, { templateId: "feature-list", params: { features: items(SHORT) } }, footer]]);
+    expect(fitted![1]!).toMatchObject({ templateId: "feature-columns" });
+  });
+
+  it("never re-cuts a repeated layout into one its copy misfits", () => {
+    const rows: DraftSectionPlan = { templateId: "image-rows", params: { features: items(LONG) } };
+    const [fitted] = applyCompositionRules([[header, rows, { templateId: "image-rows", params: { features: items(LONG) } }, footer]]);
+    expect(fitted!.map((section) => ("templateId" in section ? section.templateId : "custom"))).not.toContain("image-trio");
   });
 });

@@ -293,6 +293,9 @@ export {
   guardOperationImageCrops,
 } from "./actions/safe-zone-guard";
 export type { GuardedImage, ImageGuardOutcome } from "./actions/safe-zone-guard";
+export { chooseOverlayLeads, getIsMaskedImage, settleImageMasks } from "./actions/image-masks";
+export type { BrandImageTreatment } from "./actions/image-masks";
+export { balanceAlignment, countAlignmentZigzags } from "./actions/alignment-rhythm";
 export type { ShapeCropAspect, ShapeCropPreset, ShapeCropSrcResolver } from "./render/shape-crop";
 export type { RenderToHTMLOptions } from "./render/render-to-html";
 export { normalizePlainText, renderToPlainText } from "./render/render-to-plain-text";
@@ -582,8 +585,13 @@ export {
   getContentRequirements,
   getPreviewParams,
   getTemplateParamKeys,
+  getSlotTextLimits,
+  getTextFit,
+  readSlotTexts,
 } from "./sections/types";
 export type {
+  SlotTextLimit,
+  TextFit,
   SectionCategory,
   SectionTemplate,
   SectionBuildInput,

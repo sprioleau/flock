@@ -1,8 +1,10 @@
 import {
   buildComposedDrafts,
+  chooseOverlayLeads,
   guardOperationImageCrops,
   keepLeadImageProportion,
   resolveThemeReference,
+  settleImageMasks,
   type ComposedDraft,
   type BrandCompositionTreatment,
   type CreateDraftCommand,
@@ -272,6 +274,29 @@ export async function createAgentDrafts({
     ...(effectiveThemeGlobals === undefined ? {} : { themeGlobals: effectiveThemeGlobals }),
     ...(brandCompositionTreatment === null ? {} : { brandTreatment: brandCompositionTreatment }),
   });
+  /*
+    The fill puts real photos in the slots; then the lead may take its type
+    on its photo, masks stay only where they suit their photos (one section
+    at most, sdk actions/image-masks) and every crop is guarded.
+  */
+  const safeZones = imagePool?.safeZones ?? new Map();
+  const filledDraftOps = chooseOverlayLeads({
+    drafts: composedDrafts.map((composed) =>
+      imagePool === undefined ? composed.ops : fillOperationImages({ ops: composed.ops, pool: imagePool }).ops,
+    ),
+    safeZones,
+  });
+  const finishedDraftOps = filledDraftOps.map((ops) =>
+    imagePool === undefined
+      ? settleImageMasks({ ops, safeZones })
+      : guardOperationImageCrops({
+          ops: settleImageMasks({
+            ops: keepLeadImageProportion({ ops, imageAspects: imagePool.aspects ?? new Map(), safeZones }),
+            safeZones,
+          }),
+          safeZones,
+        }),
+  );
   const isComposed = composedDrafts.length > 0;
   const requestedCount = isComposed ? composedDrafts.length : command.count;
   const createdDocumentIds: Id<"documents">[] = [];
@@ -338,17 +363,7 @@ export async function createAgentDrafts({
         */
         const result = await convexClient.mutation(api.documents.applyOperations, {
           documentId,
-          ops:
-            imagePool === undefined
-              ? composed.ops
-              : guardOperationImageCrops({
-                  ops: keepLeadImageProportion({
-                    ops: fillOperationImages({ ops: composed.ops, pool: imagePool }).ops,
-                    imageAspects: imagePool.aspects ?? new Map(),
-                    safeZones: imagePool.safeZones ?? new Map(),
-                  }),
-                  safeZones: imagePool.safeZones ?? new Map(),
-                }),
+          ops: finishedDraftOps[index] ?? composed.ops,
           context: {
             authorId,
             /*

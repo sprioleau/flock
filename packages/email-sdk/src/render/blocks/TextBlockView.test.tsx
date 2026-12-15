@@ -4,6 +4,7 @@ import type { TextBlock } from "../../schema/blocks";
 import type { TextDoc } from "../../schema/text";
 import { resolveBlockStyles } from "../styles";
 import { TextBlockView } from "./TextBlockView";
+import { PARAGRAPH_FONT_SIZE_PX } from "./shared";
 
 function textBlockWithDoc(doc: TextDoc): TextBlock {
   return {
@@ -39,6 +40,22 @@ describe("TextBlockView", () => {
     expect(html).toContain("<h2");
     expect(html).toContain("<h3");
     expect(html).toMatch(/<h2[^>]*color:#22aa22/);
+  });
+
+  /*
+    Owner, calibration round 2: "more heading vs body size contrast". The
+    level-1 heading stands at least two and a half times the 14px body.
+  */
+  it("sets a level-1 heading at least 2.5 times the paragraph size", async () => {
+    const html = await renderDoc({
+      type: "doc",
+      content: [
+        { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Head" }] },
+        { type: "paragraph", content: [{ type: "text", text: "Body" }] },
+      ],
+    });
+    const headingPx = Number(/<h1[^>]*font-size:(\d+)px/.exec(html)?.[1]);
+    expect(headingPx / PARAGRAPH_FONT_SIZE_PX).toBeGreaterThanOrEqual(2.5);
   });
 
   it("applies a node's textAlign attr as inline text-align, over the block default", async () => {

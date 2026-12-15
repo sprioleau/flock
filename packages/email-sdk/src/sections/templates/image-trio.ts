@@ -8,10 +8,12 @@ import {
   textDocOf,
 } from "../build-helpers";
 import { defineSectionTemplate } from "../types";
+import { ROW_BODY_MIN_CHARS } from "./image-rows";
 
 /*
   `image-trio` — two to four short points side by side, each under its own
-  arch-topped photo: the picture-led sibling of `feature-columns`. Its list
+  photo (arch-topped when composition finds the pictures suit an arch, see
+  actions/image-masks): the picture-led sibling of `feature-columns`. Its list
   is named `features` and each item keeps `title` and `body`, so a
   feature-columns section can be re-cut as this one without losing a word.
 
@@ -24,10 +26,18 @@ import { defineSectionTemplate } from "../types";
 */
 const TRIO_IMAGE_WIDTH_PX = 160;
 
+/*
+  A column a third of the email wide holds about this much copy before it
+  runs taller than its photo. The same line as image-rows' minimum, so copy
+  on either side of it has exactly one home: shorter in columns, longer in
+  rows (composition-rules fitTextToLayouts).
+*/
+export const TRIO_BODY_MAX_CHARS = ROW_BODY_MIN_CHARS;
+
 const modelFacingTrioItemSchema = z
   .strictObject({
     title: z.string().min(1).describe("The item's short title (a few words)."),
-    body: z.string().min(1).describe("One short sentence under the title."),
+    body: z.string().min(1).describe(`One short sentence (under ${TRIO_BODY_MAX_CHARS} chars).`),
     imageAlt: z
       .string()
       .min(1)
@@ -71,13 +81,14 @@ export const imageTrioTemplate = defineSectionTemplate({
   id: "image-trio",
   name: "Arched photo row",
   category: "content",
-  useWhen: "Show 2–4 points side by side, each under an arch-topped photo.",
+  useWhen: "Show 2–4 short points side by side, each under its photo.",
   paramsSchema: imageTrioParamsSchema,
   contentRequirements: {
     copyParams: [],
     listParams: [{ param: "features", minimumCount: 2 }],
     imageCount: 2,
   },
+  textLimits: [{ slot: "features[].body", maxChars: TRIO_BODY_MAX_CHARS }],
   modelFacingParamsSchema: imageTrioModelFacingParamsSchema,
   build: ({ params, random }) => {
     const composer = createSectionComposer(random);

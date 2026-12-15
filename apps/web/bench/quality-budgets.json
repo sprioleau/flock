@@ -36,7 +36,7 @@
     "maxBlockers": 0
   },
   "sdk-demo": {
-    "minScore": 1,
+    "minScore": 4,
     "maxBlockers": 2
   },
   "section-variety/holiday-menu": {

@@ -1,3 +1,4 @@
+import { balanceAlignment } from "./alignment-rhythm";
 import { z } from "zod";
 import {
   AUTO_DIVIDER_CHOICES,
@@ -1435,7 +1436,7 @@ export function buildComposedDrafts({
     */
     const withDividers = insertAutoDividers({
       ops: colorDraftBands({
-        ops: limitDraftBands(ops),
+        ops: limitDraftBands(balanceAlignment({ ops, globals: newDraftGlobals })),
         templateIds: sectionTemplateIds,
         globals: newDraftGlobals,
         ...(imageColors === undefined ? {} : { imageColors }),

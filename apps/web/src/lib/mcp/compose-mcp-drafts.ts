@@ -1,8 +1,10 @@
 import {
   buildComposedDrafts,
+  chooseOverlayLeads,
   guardOperationImageCrops,
   keepLeadImageProportion,
   resolveCreateDraftCommand,
+  settleImageMasks,
   type ComposedDraft,
   type CreateDraftInput,
   type EmailDocument,
@@ -30,8 +32,12 @@ import { buildImageAspects, collectCallerPhotoUrls, measureBrandPhotos, type Mea
      only although their sibling drafts carried the caller's photos.
   3. Compose, then fill each draft from that pool, with the caller's photos
      from sibling drafts offered after the kit's.
-  4. Crop a banner-shaped lead photo to a hero proportion, now that the
+  4. With the real photos in place, set the lead's type on its photo where
+     the photo's safe zone allows it (one draft of the set at most).
+  5. Crop a banner-shaped lead photo to a hero proportion, now that the
      caller's lead photo has a known size too.
+  6. Keep a mask only where it suits its photos, in one section at most
+     (sdk actions/image-masks), then guard every crop.
 */
 export interface McpDraftPlan {
   plan: ComposedDraft;
@@ -80,23 +86,37 @@ export async function composeMcpDrafts({
     ...(brandTreatment === null ? {} : { brandTreatment }),
   });
   const imageAspects = buildImageAspects({ brandKit, imageFacts });
-  return composed.map((plan) => ({
+  const zones = safeZones ?? new Map();
+  const filled = chooseOverlayLeads({
+    drafts: composed.map((plan) =>
+      fillBrandImagesInOps({
+        ops: plan.ops,
+        brandKit,
+        libraryImages,
+        imageFacts,
+        siblingPhotos: callerPhotos,
+        ...(themeGlobals?.contentBackgroundColor === undefined
+          ? {}
+          : { contentBackgroundColor: themeGlobals.contentBackgroundColor }),
+      }),
+    ),
+    safeZones: zones,
+  });
+  return composed.map((plan, index) => ({
     plan,
     ops: guardOperationImageCrops({
-      safeZones: safeZones ?? new Map(),
-      ops: keepLeadImageProportion({
-        ops: fillBrandImagesInOps({
-          ops: plan.ops,
-          brandKit,
-          libraryImages,
-          imageFacts,
-          siblingPhotos: callerPhotos,
-          ...(themeGlobals?.contentBackgroundColor === undefined
-            ? {}
-            : { contentBackgroundColor: themeGlobals.contentBackgroundColor }),
+      safeZones: zones,
+      ops: settleImageMasks({
+        /*
+          No brand kit field records the brand's own picture treatment yet:
+          when one does, pass it here as `treatment` (BrandImageTreatment).
+        */
+        safeZones: zones,
+        ops: keepLeadImageProportion({
+          ops: filled[index]!,
+          imageAspects,
+          ...(safeZones === undefined ? {} : { safeZones }),
         }),
-        imageAspects,
-        ...(safeZones === undefined ? {} : { safeZones }),
       }),
     }),
   }));
