@@ -8,11 +8,13 @@ import {
 import {
   ancestors,
   backgroundImageUrl,
+  chainValue,
   countWords,
   describeImages,
   findSections,
   isHidden,
   locate,
+  pxOf,
   styleOf,
   textOf,
   visibleTextNodes,
@@ -23,12 +25,15 @@ import {
 import {
   contentImages,
   dividerShapeOf,
+  hasImageShape,
   documentShape,
   findGridIssues,
   isSameColor,
+  documentLeaves,
   leafSequence,
   sectionColors,
 } from "./structure";
+import { estimateScreens } from "./screens";
 import type { Defect, Severity } from "./types";
 
 /*
@@ -69,7 +74,24 @@ export const QUALITY_THRESHOLDS = {
     three.
   */
   minContentImages: 3,
-  sectionsPerImage: 2,
+  /*
+    Email Love audit (55 emails): image-led emails carry about two content
+    images per screen of 900px (median 7 over 3.55 screens). That is the
+    target. The line a real email must clear is lower: three quarters of the
+    target (1.5 per screen) because the audit's minimum was 3 at every length
+    from 2.5 screens up, so the median is a goal and not a pass mark.
+  */
+  imagesPerScreenTarget: 2,
+  imagesPerScreenFloorShare: 0.75,
+  /*
+    Past this many screens an email needs at least minContentImages pictures.
+  */
+  shortScreens: 2.5,
+  /*
+    no-image-shape applies to an image-led email at least this long.
+  */
+  shapeMinScreens: 2.5,
+  shapeMinImages: 3,
   /*
     The logo belongs in the header: the first bands of the email.
   */
@@ -152,22 +174,38 @@ export function countRealImages(parsed: Parsed): number {
 }
 
 /*
+  How many content images an email of this length should carry: three quarters
+  of the audit's two-per-screen target (1.5 per screen, rounded), at least one,
+  and at least three once the email is longer than 2.5 screens (the audit's
+  minimum at every length from there up). See screens.ts for how length is
+  estimated and how far to trust it.
+*/
+export function requiredImages(screens: number): number {
+  const scaled = Math.round(
+    screens *
+      QUALITY_THRESHOLDS.imagesPerScreenTarget *
+      QUALITY_THRESHOLDS.imagesPerScreenFloorShare,
+  );
+  const floor =
+    screens > QUALITY_THRESHOLDS.shortScreens
+      ? QUALITY_THRESHOLDS.minContentImages
+      : 1;
+  return Math.max(floor, scaled);
+}
+
+/*
   Text-only is a blocker (the biggest visual lever is missing entirely); fewer
-  pictures than the email's length calls for is a major. This replaces the old
-  no-real-image rule so the text-only case is one defect, not two.
+  pictures than the email's rendered length calls for is a major.
 */
 const imagePoor: Rule = {
   id: "image-poor",
   severity: "major",
   summary:
-    "Too few real content images for the length of the email (blocker when there are none). Logos, icons, dividers and placeholders do not count.",
+    "Too few real content images for the estimated length of the email (about 2 per 900px screen is the audit target, 1.5 per screen is the line, at least 3 past 2.5 screens). Blocker when there are none. Logos, icons, dividers and placeholders do not count.",
   check: (parsed) => {
     const count = countRealImages(parsed);
-    const sections = findSections(parsed).length;
-    const required = Math.max(
-      QUALITY_THRESHOLDS.minContentImages,
-      Math.ceil(sections / QUALITY_THRESHOLDS.sectionsPerImage),
-    );
+    const screens = estimateScreens(parsed);
+    const required = requiredImages(screens);
     if (count === 0)
       return [
         defect("image-poor", {
@@ -181,7 +219,7 @@ const imagePoor: Rule = {
       ? [
           defect("image-poor", {
             severity: "major",
-            message: `Image-poor: ${count} real image(s) across ${sections} section(s), want at least ${required}.`,
+            message: `Image-poor: ${count} real image(s) over about ${screens.toFixed(1)} screen(s), want at least ${required} (target ${Math.round(screens * QUALITY_THRESHOLDS.imagesPerScreenTarget)}).`,
             locator: "document",
           }),
         ]
@@ -498,19 +536,6 @@ const noCta: Rule = {
         ],
 };
 
-function chainValue(start: El, property: string): string | undefined {
-  for (const el of [start, ...ancestors(start)]) {
-    const value = styleOf(el)[property];
-    if (value !== undefined) return value;
-  }
-  return undefined;
-}
-
-function pxOf(value: string | undefined): number | null {
-  const match = /^\s*(\d+(?:\.\d+)?)px/.exec(value ?? "");
-  return match?.[1] === undefined ? null : Number.parseFloat(match[1]);
-}
-
 function isBold(el: El): boolean {
   if (/^h[1-6]$/.test(el.name) || el.name === "strong" || el.name === "b")
     return true;
@@ -721,7 +746,7 @@ const htmlTooLarge: Rule = {
   <hr>. Both are readable from the HTML, so the signature is reliable. A
   "straight" shape is a flat seam, not a decorative one.
 */
-function isShapeDividerSection(parsed: Parsed, section: El): boolean {
+export function isShapeDividerSection(parsed: Parsed, section: El): boolean {
   const images = parsed.elements.filter(
     (el) => el.name === "img" && ancestors(el).includes(section),
   );
@@ -794,14 +819,21 @@ const flatColor: Rule = {
   id: "flat-color",
   severity: "major",
   summary:
-    "Every section has the same background color: no brand or accent band, so the email has no color variety.",
+    "Every section has the same background color: no brand or accent band, so the email has no color variety. A color change between adjacent sections is a valid transition; no shaped divider is required.",
   check: (parsed) => {
     const sections = findSections(parsed);
     if (sections.length < 2) return [];
+    /*
+      A background color change between sections is a valid transition (40 of
+      154 audited transitions), so any two distinct band colors end the rule.
+      The band is the section's own background, or the full-bleed wrapper
+      color around it when the section sets none. No shaped divider is ever
+      required.
+    */
     const colors = sections
       .map(sectionColors)
       .filter((item) => !item.hasBackgroundImage)
-      .map((item) => item.inner);
+      .map((item) => item.inner ?? item.outer);
     const known = colors.filter((color) => color !== null);
     const first = known[0];
     const isFlat =
@@ -843,33 +875,131 @@ export function fontClassOf(
   return "other";
 }
 
+/*
+  Web-safe serif stacks an email falls back to when nobody chose a face. When
+  the first family is one of these, the copy is in the generic fallback serif
+  (Georgia, Times and friends). When a named brand face comes first (Playfair
+  Display, a licensed face, anything not on this list) the serif was chosen on
+  purpose and is left alone.
+*/
+const GENERIC_SERIF_FIRST =
+  /^(?:georgia|times(?: new roman)?|palatino(?: linotype)?|book antiqua|cambria|serif)$/i;
+
+export function isGenericFallbackSerif(
+  fontFamily: string | undefined,
+): boolean {
+  if (fontFamily === undefined) return false;
+  const first = (fontFamily.split(",")[0] ?? "")
+    .trim()
+    .replace(/^["']|["']$/g, "");
+  return GENERIC_SERIF_FIRST.test(first);
+}
+
+/*
+  Words of body copy (headings excluded) by font class: a generic fallback
+  serif, any other serif, sans, other.
+*/
+export function bodyFontWords(parsed: Parsed): {
+  genericSerif: number;
+  serif: number;
+  sans: number;
+} {
+  const words = { genericSerif: 0, serif: 0, sans: 0 };
+  for (const { text, parent } of visibleTextNodes(parsed)) {
+    if ([parent, ...ancestors(parent)].some((el) => /^h[1-6]$/.test(el.name)))
+      continue;
+    const count = countWords(text);
+    if (count < 3) continue;
+    const family = chainValue(parent, "font-family");
+    const kind = fontClassOf(family);
+    if (kind === "serif") {
+      words.serif += count;
+      if (isGenericFallbackSerif(family)) words.genericSerif += count;
+    } else if (kind === "sans") words.sans += count;
+  }
+  return words;
+}
+
 const serifBody: Rule = {
   id: "serif-body",
   severity: "minor",
   summary:
-    "Body copy is set in a serif family. Sans serif is the default; a brand may call for serif, so this is only a minor.",
+    "Body copy is set in a generic fallback serif stack (Georgia or Times with no named brand face first). Sans is the default (89% of 55 audited emails); a named serif face is read as a deliberate brand choice and is not flagged.",
   check: (parsed) => {
-    let serif = 0;
-    let sans = 0;
-    for (const { text, parent } of visibleTextNodes(parsed)) {
-      if ([parent, ...ancestors(parent)].some((el) => /^h[1-6]$/.test(el.name)))
-        continue;
-      const words = countWords(text);
-      if (words < 3) continue;
-      const kind = fontClassOf(chainValue(parent, "font-family"));
-      if (kind === "serif") serif += words;
-      else if (kind === "sans") sans += words;
-    }
-    const total = serif + sans;
-    return total > 0 && serif / total > QUALITY_THRESHOLDS.maxSerifShare
+    const words = bodyFontWords(parsed);
+    const total = words.serif + words.sans;
+    return total > 0 &&
+      words.genericSerif / total > QUALITY_THRESHOLDS.maxSerifShare
       ? [
           defect("serif-body", {
             severity: "minor",
-            message: `${serif} of ${total} body words are set in a serif family.`,
+            message: `${words.genericSerif} of ${total} body words are set in a generic fallback serif (Georgia or Times with no brand face before it).`,
             locator: "document",
           }),
         ]
       : [];
+  },
+};
+
+/*
+  Real emails shape their pictures often (audit: rounded corners in 17 of 55,
+  circles 14, cut-outs 15, arches 4). A longer image-led email whose pictures
+  are all hard rectangles loses a little. The renderer writes every shape
+  (circle, pill, arches, leaf, tab, drop, soft and the corner radius) as a
+  non-zero border-radius on the <img> (see ImageBlockView), so that is the
+  signature; a radius or mask on the image's own cell counts too.
+*/
+const noImageShape: Rule = {
+  id: "no-image-shape",
+  severity: "minor",
+  summary:
+    "A longer image-led email (over 2.5 screens, 3 or more content images) where no content image has a rounded or shaped treatment (border-radius on the image or its cell, a circle, arch or mask).",
+  check: (parsed) => {
+    const images = contentImages(parsed, isSampleImage);
+    if (images.length < QUALITY_THRESHOLDS.shapeMinImages) return [];
+    const screens = estimateScreens(parsed);
+    if (screens <= QUALITY_THRESHOLDS.shapeMinScreens) return [];
+    if (images.some((image) => hasImageShape(image.element))) return [];
+    return [
+      defect("no-image-shape", {
+        severity: "minor",
+        message: `All ${images.length} content images are hard rectangles over about ${screens.toFixed(1)} screens; real emails round, circle or arch at least one.`,
+        locator: "document",
+      }),
+    ];
+  },
+};
+
+/*
+  Two plain rules with nothing but spacing between them. The audit found 36 of
+  154 transitions next to another divider, always one composed stack (an
+  ornament between hairlines, a band framed by rules); two unrelated plain
+  dividers never stacked. A composed stack has text, an image or a shape
+  between its rules, so it is not touched.
+*/
+const stackedDividers: Rule = {
+  id: "stacked-dividers",
+  severity: "major",
+  summary:
+    "Two plain horizontal rules with nothing but spacing between them (no text, image, button or shape divider).",
+  check: (parsed) => {
+    const out: Defect[] = [];
+    let previous: El | null = null;
+    for (const leaf of documentLeaves(parsed)) {
+      if (leaf.kind === "hr") {
+        if (previous !== null)
+          out.push(
+            defect("stacked-dividers", {
+              severity: "major",
+              message:
+                "Two plain dividers sit back to back with only spacing between them.",
+              locator: locate(leaf.element),
+            }),
+          );
+        previous = leaf.element;
+      } else previous = null;
+    }
+    return out;
   },
 };
 
@@ -928,5 +1058,7 @@ export const RULES: readonly Rule[] = [
   unevenGrid,
   flatColor,
   serifBody,
+  noImageShape,
+  stackedDividers,
   lowVariety,
 ];

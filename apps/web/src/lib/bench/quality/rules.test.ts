@@ -9,6 +9,14 @@ import {
 import { readClaimedCount } from "./rules";
 import { parseHtml } from "./html";
 import { documentShape } from "./structure";
+import { estimateScreens } from "./screens";
+import {
+  classifyTransitions,
+  computeReferenceRanges,
+  describeReference,
+  formatReferenceRanges,
+} from "./reference";
+import { requiredImages } from "./rules";
 import { computeVarietyReport } from "./variety";
 import { isButtonLike, isSampleImage } from "./rules";
 import type { Defect } from "./types";
@@ -614,5 +622,252 @@ describe("scoring", () => {
     expect(
       scoreDefects(Array.from({ length: 10 }, () => defect("blocker"))),
     ).toBe(0);
+  });
+});
+
+/*
+  A long email: the clean one plus four long paragraphs, so it runs well past
+  2.5 screens by the estimate in screens.ts.
+*/
+const LONG_PARAGRAPHS = Array.from(
+  { length: 4 },
+  () =>
+    `<p style="font-size:16px;color:#333333;${SANS}">${Array.from({ length: 10 }, () => WORDS).join(" ")}</p>`,
+).join("");
+const MANY_PHOTOS = Array.from(
+  { length: 12 },
+  (_, index) =>
+    `<img src="https://cdn.example.com/extra-${index}.jpg" alt="Extra ${index}" width="552"/>`,
+);
+
+function longEmail(
+  options: Options & { readonly extraPhotos?: number } = {},
+): string {
+  const extras = MANY_PHOTOS.slice(0, options.extraPhotos ?? 0).join("");
+  return goodEmail({
+    ...options,
+    sectionsAfterBand: `${section(LONG_PARAGRAPHS)}${extras.length > 0 ? section(extras) : ""}${options.sectionsAfterBand ?? ""}`,
+  });
+}
+
+describe("screens estimate", () => {
+  test("a short email is under 2.5 screens and a long one is over", () => {
+    expect(estimateScreens(parseHtml(goodEmail()))).toBeLessThan(2.5);
+    expect(estimateScreens(parseHtml(longEmail()))).toBeGreaterThan(2.5);
+  });
+  test("side-by-side columns do not add their heights", () => {
+    const column = (src: string) =>
+      `<td data-id="__react-email-column"><img src="${src}" alt="x" width="276" height="200"/></td>`;
+    const row = `<table><tbody><tr>${column("https://cdn.example.com/a.jpg")}${column("https://cdn.example.com/b.jpg")}</tr></tbody></table>`;
+    const one = `<table><tbody><tr>${column("https://cdn.example.com/a.jpg")}</tr></tbody></table>`;
+    const wide = estimateScreens(parseHtml(section(row)));
+    const single = estimateScreens(parseHtml(section(one)));
+    expect(wide).toBeCloseTo(single, 1);
+  });
+  test("the image target scales with length and floors at three past 2.5 screens", () => {
+    expect(requiredImages(0.5)).toBe(1);
+    expect(requiredImages(1)).toBe(2);
+    expect(requiredImages(1.8)).toBe(3);
+    expect(requiredImages(2.6)).toBe(4);
+    expect(requiredImages(4)).toBe(6);
+    expect(requiredImages(2.5)).toBe(4);
+  });
+});
+
+describe("image-poor scales with rendered length", () => {
+  test("three photos pass in a short email", () => {
+    expect(rulesIn(goodEmail())).not.toContain("image-poor");
+  });
+  test("three photos are too few for a long email", () => {
+    const found = judgeEmailHtml(longEmail()).defects.find(
+      (defect) => defect.rule === "image-poor",
+    );
+    expect(found?.severity).toBe("major");
+  });
+  test("a long email with about two images per screen passes", () => {
+    expect(rulesIn(longEmail({ extraPhotos: 12 }))).not.toContain("image-poor");
+  });
+  test("text-only stays a blocker however long", () => {
+    const found = judgeEmailHtml(
+      longEmail({ image: LOGO, otherImages: [] }).replace(
+        /<img[^>]*photo[^>]*>/g,
+        "",
+      ),
+    ).defects.find((defect) => defect.rule === "image-poor");
+    expect(found?.severity).toBe("blocker");
+  });
+});
+
+describe("serif-body with a named brand face", () => {
+  const brandSerif = "font-family:'Playfair Display', Georgia, serif;";
+  test("a named serif face first is a deliberate brand choice and passes", () => {
+    const html = goodEmail().replaceAll(SANS, brandSerif);
+    expect(rulesIn(html)).not.toContain("serif-body");
+  });
+  test("a generic Georgia stack with no brand face still fails", () => {
+    const html = goodEmail().replaceAll(SANS, "font-family:Georgia, serif;");
+    expect(rulesIn(html)).toContain("serif-body");
+  });
+  test("Times New Roman first is also the generic fallback", () => {
+    const html = goodEmail().replaceAll(
+      SANS,
+      "font-family:'Times New Roman', Times, serif;",
+    );
+    expect(rulesIn(html)).toContain("serif-body");
+  });
+});
+
+describe("no-image-shape", () => {
+  const rounded = (img: string, radius = "50%") =>
+    img.replace(' width="552"', ` width="552" style="border-radius:${radius}"`);
+  test("passes for a short email of hard rectangles", () => {
+    expect(rulesIn(goodEmail())).not.toContain("no-image-shape");
+  });
+  test("fails, as a minor, for a long image-led email of hard rectangles", () => {
+    const html = longEmail({ extraPhotos: 6 });
+    const found = judgeEmailHtml(html).defects.find(
+      (defect) => defect.rule === "no-image-shape",
+    );
+    expect(found?.severity).toBe("minor");
+  });
+  test("passes when one image is a circle", () => {
+    const html = longEmail({
+      otherImages: [rounded(PHOTO_2), PHOTO_3],
+      extraPhotos: 6,
+    });
+    expect(rulesIn(html)).not.toContain("no-image-shape");
+  });
+  test("passes with a plain corner radius or an arch radius", () => {
+    expect(
+      rulesIn(
+        longEmail({
+          otherImages: [rounded(PHOTO_2, "12px"), PHOTO_3],
+          extraPhotos: 6,
+        }),
+      ),
+    ).not.toContain("no-image-shape");
+    expect(
+      rulesIn(
+        longEmail({
+          otherImages: [rounded(PHOTO_2, "276px 276px 0px 0px"), PHOTO_3],
+          extraPhotos: 6,
+        }),
+      ),
+    ).not.toContain("no-image-shape");
+  });
+  test("passes when the radius sits on the image's cell", () => {
+    const html = longEmail({
+      extraPhotos: 6,
+      sectionsAfterBand: `<table style="max-width:600px"><tbody><tr><td style="border-radius:16px">${MANY_PHOTOS[0]?.replace("extra-0", "extra-cell")}</td></tr></tbody></table>`,
+    });
+    expect(rulesIn(html)).not.toContain("no-image-shape");
+  });
+  test("a zero radius is not a shape", () => {
+    const html = longEmail({
+      otherImages: [rounded(PHOTO_2, "0px"), PHOTO_3],
+      extraPhotos: 6,
+    });
+    expect(rulesIn(html)).toContain("no-image-shape");
+  });
+});
+
+describe("stacked-dividers", () => {
+  const hr = `<hr style="border:none;border-top:1px solid #dddddd;margin:0"/>`;
+  const wave = section(
+    `<img src="https://flockto.email/d/v1/wave-down-40-1-ffffff-1f3a5f.png" alt="" width="600"/>`,
+    BAND,
+  );
+  test("passes with one rule between content bands", () => {
+    expect(
+      rulesIn(goodEmail({ sectionsAfterBand: section(hr) })),
+    ).not.toContain("stacked-dividers");
+  });
+  test("fails, as a major, with two rules and only spacing between them", () => {
+    const stacked = `${section(hr)}<div style="height:24px"></div>${section(hr)}`;
+    const found = judgeEmailHtml(
+      goodEmail({ sectionsAfterBand: stacked }),
+    ).defects.find((defect) => defect.rule === "stacked-dividers");
+    expect(found?.severity).toBe("major");
+  });
+  test("fails when both rules sit in one section", () => {
+    expect(
+      rulesIn(goodEmail({ sectionsAfterBand: section(`${hr}${hr}`) })),
+    ).toContain("stacked-dividers");
+  });
+  test("passes for a composed stack with an ornament between the rules", () => {
+    const composed = section(
+      `${hr}<p style="${SANS}text-align:center">* * *</p>${hr}`,
+    );
+    expect(rulesIn(goodEmail({ sectionsAfterBand: composed }))).not.toContain(
+      "stacked-dividers",
+    );
+  });
+  test("passes with a shape divider between two rules", () => {
+    expect(
+      rulesIn(
+        goodEmail({ sectionsAfterBand: `${section(hr)}${wave}${section(hr)}` }),
+      ),
+    ).not.toContain("stacked-dividers");
+  });
+});
+
+describe("flat-color counts a color change as a transition", () => {
+  test("a band color change between adjacent sections passes with no shaped divider", () => {
+    const html = goodEmail();
+    expect(html).not.toMatch(/\/d\/v1\//);
+    expect(rulesIn(html)).not.toContain("flat-color");
+  });
+  test("a full-bleed wrapper color change counts too", () => {
+    const wrapped = (color: string, inner: string) =>
+      `<table style="width:100%;background-color:${color}"><tbody><tr><td>${inner}</td></tr></tbody></table>`;
+    const plain = (inner: string) =>
+      `<table style="max-width:600px;width:100%"><tbody><tr><td style="padding:24px">${inner}</td></tr></tbody></table>`;
+    const html = `<html><body>${wrapped("#ffffff", plain("<p>one</p>"))}${wrapped("#1f3a5f", plain("<p>two</p>"))}</body></html>`;
+    expect(rulesIn(html)).not.toContain("flat-color");
+    const same = `<html><body>${wrapped("#ffffff", plain("<p>one</p>"))}${wrapped("#ffffff", plain("<p>two</p>"))}</body></html>`;
+    expect(rulesIn(same)).toContain("flat-color");
+  });
+});
+
+describe("reference ranges", () => {
+  const hr = `<hr style="border:none;border-top:1px solid #dddddd;margin:0"/>`;
+  const wave = section(
+    `<img src="https://flockto.email/d/v1/wave-down-40-1-ffffff-1f3a5f.png" alt="" width="600"/>`,
+    BAND,
+  );
+  test("classifies rule, color and shaped transitions", () => {
+    const rule = parseHtml(
+      goodEmail({ bandColor: "#ffffff" }).replace("</body>", "</body>"),
+    );
+    expect(classifyTransitions(rule).every((kind) => kind !== "shaped")).toBe(
+      true,
+    );
+    const color = classifyTransitions(parseHtml(goodEmail()));
+    expect(color).toContain("color");
+    const shaped = classifyTransitions(
+      parseHtml(
+        goodEmail({ sectionsAfterBand: `${wave}${section("<p>x</p>")}` }),
+      ),
+    );
+    expect(shaped).toContain("shaped");
+    const ruled = classifyTransitions(
+      parseHtml(
+        goodEmail({
+          sectionsAfterBand: `${section(hr)}${section("<p>x</p>")}`,
+        }),
+      ),
+    );
+    expect(ruled).toContain("rule");
+  });
+  test("summarises a set against the audit", () => {
+    const set = [goodEmail(), longEmail()].map(describeReference);
+    const ranges = computeReferenceRanges(set);
+    expect(ranges.documents).toBe(2);
+    expect(ranges.sansShare).toBe(1);
+    expect(ranges.shapedImageShare).toBe(0);
+    const report = formatReferenceRanges(ranges);
+    expect(report).toContain("## Reference ranges");
+    expect(report).toContain("89%");
+    expect(report).toContain("34%");
   });
 });

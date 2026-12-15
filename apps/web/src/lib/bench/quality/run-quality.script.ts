@@ -17,6 +17,7 @@ import {
 } from "./files";
 import { formatQualityMarkdown, formatQualityTable } from "./format-markdown";
 import { computeQualityScoreboard, scoreHtmlFiles } from "./scoreboard";
+import { formatReferenceRanges } from "./reference";
 import { formatVarietyReport } from "./variety";
 
 /*
@@ -56,6 +57,7 @@ test("quality scoreboard", async () => {
       })),
     );
     say(formatQualityTable(scoreboard));
+    say(formatReferenceRanges(scoreboard.reference));
     say(formatVarietyReport(scoreboard.variety));
     return;
   }

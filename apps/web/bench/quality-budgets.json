@@ -20,11 +20,11 @@
     "maxBlockers": 0
   },
   "starbucks/Season sale": {
-    "minScore": 94,
+    "minScore": 91,
     "maxBlockers": 0
   },
   "allbirds/Hero launch": {
-    "minScore": 87,
+    "minScore": 84,
     "maxBlockers": 0
   },
   "allbirds/Field journal": {
@@ -32,7 +32,7 @@
     "maxBlockers": 0
   },
   "allbirds/Season sale": {
-    "minScore": 94,
+    "minScore": 91,
     "maxBlockers": 0
   },
   "sdk-demo": {
