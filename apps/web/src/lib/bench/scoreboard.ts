@@ -1,0 +1,206 @@
+import { MARKUP_SKILLS, MARKUP_STATIC_INSTRUCTIONS } from "@/app/api/chat/markup-variant";
+import { generateDocumentOutline } from "@flock/agent";
+import { renderToHTML } from "@flock/email-sdk";
+import { toMarkup } from "@flock/markup";
+import { buildConversationRequests } from "./conversation-fixture";
+import { countTokens } from "./count-tokens";
+import { buildBenchBrands, buildBenchDocuments, getStarbucksHeroLaunch } from "./fixtures";
+import { breakDownMarkupTokens, MARKUP_CATEGORIES, type MarkupBreakdown } from "./markup-breakdown";
+import {
+  buildAllMarkupToolDeclarations,
+  getCoreToolNames,
+  getSkillToolNames,
+  pickActiveDeclarations,
+  serializeToolDeclarations,
+} from "./tool-declarations";
+import { getMarkupActiveToolNames } from "@/app/api/chat/markup-variant";
+
+/*
+  The token scoreboard: deterministic, offline numbers for what the markup
+  chat copilot sends the model. See apps/web/bench/README.md.
+
+  Every number is a token count under countTokens (an o200k_base stand-in for
+  Gemini's tokenizer), so lower is better everywhere except
+  stablePrefixShare, which is a fraction where higher is better.
+*/
+
+export interface DocumentTokens {
+  json: number;
+  markup: number;
+  outline: number;
+  html: number;
+}
+
+export interface ConversationRequestScore {
+  request: number;
+  inputTokens: number;
+  systemTokens: number;
+  toolTokens: number;
+  messageTokens: number;
+  activeToolCount: number;
+  /*
+    Tokens of the prefix this request shares byte for byte with the
+    previous one. Null for the first request.
+  */
+  stablePrefixTokens: number | null;
+  stablePrefixShare: number | null;
+}
+
+export interface Scoreboard {
+  schemaVersion: 1;
+  tokenizer: string;
+  staticInstructionTokens: number;
+  toolDeclarationTokens: {
+    core: number;
+    bySkill: Record<string, number>;
+    worstCase: number;
+  };
+  documentTokens: {
+    perDocument: Array<{ name: string } & DocumentTokens>;
+    mean: DocumentTokens;
+  };
+  markupBreakdown: {
+    mean: MarkupBreakdown;
+  };
+  brandBlockTokens: {
+    perKit: Record<string, number>;
+    mean: number;
+  };
+  conversation: {
+    requests: ConversationRequestScore[];
+    cumulativeInputTokens: number;
+    meanStablePrefixShare: number;
+  };
+}
+
+function mean(values: readonly number[]): number {
+  return values.length === 0 ? 0 : values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+function roundTokens(value: number): number {
+  return Math.round(value);
+}
+
+function roundShare(value: number): number {
+  return Math.round(value * 10_000) / 10_000;
+}
+
+function getCommonPrefixLength(a: string, b: string): number {
+  const limit = Math.min(a.length, b.length);
+  let index = 0;
+  while (index < limit && a.charCodeAt(index) === b.charCodeAt(index)) index += 1;
+  return index;
+}
+
+/*
+  One request as the provider receives it, in the order the prefix is
+  compared: system text, then tool declarations, then messages.
+*/
+function serializeRequest({
+  system,
+  toolsJson,
+  messages,
+}: {
+  system: string;
+  toolsJson: string;
+  messages: readonly unknown[];
+}): string {
+  return [system, toolsJson, ...messages.map((message) => JSON.stringify(message))].join("\n");
+}
+
+function scoreDocuments(htmlByName: ReadonlyMap<string, string>) {
+  const perDocument = buildBenchDocuments().map(({ name, doc }) => {
+    const markup = toMarkup(doc);
+    return {
+      name,
+      json: countTokens(JSON.stringify(doc)),
+      markup: countTokens(markup),
+      outline: countTokens(generateDocumentOutline({ doc })),
+      html: countTokens(htmlByName.get(name) ?? ""),
+    };
+  });
+  return perDocument;
+}
+
+async function renderAllHtml(): Promise<Map<string, string>> {
+  const entries = await Promise.all(
+    buildBenchDocuments().map(async ({ name, doc }) => [name, await renderToHTML(doc)] as const),
+  );
+  return new Map(entries);
+}
+
+function scoreMarkupBreakdown(): MarkupBreakdown {
+  const breakdowns = buildBenchDocuments().map(({ doc }) => breakDownMarkupTokens(toMarkup(doc)));
+  const meanBreakdown = {} as MarkupBreakdown;
+  for (const category of MARKUP_CATEGORIES) {
+    meanBreakdown[category] = roundTokens(mean(breakdowns.map((breakdown) => breakdown[category])));
+  }
+  return meanBreakdown;
+}
+
+function scoreConversation(): Scoreboard["conversation"] {
+  const { doc } = getStarbucksHeroLaunch();
+  const allDeclarations = buildAllMarkupToolDeclarations(doc);
+  const serialized: string[] = [];
+  const requests = buildConversationRequests().map((request, index): ConversationRequestScore => {
+    const toolsJson = serializeToolDeclarations(pickActiveDeclarations(allDeclarations, request.activeToolNames));
+    const text = serializeRequest({ system: request.system, toolsJson, messages: request.messages });
+    serialized.push(text);
+    const inputTokens = countTokens(text);
+    const previous = index === 0 ? null : serialized[index - 1]!;
+    const stablePrefixTokens =
+      previous === null ? null : countTokens(text.slice(0, getCommonPrefixLength(previous, text)));
+    return {
+      request: index + 1,
+      inputTokens,
+      systemTokens: countTokens(request.system),
+      toolTokens: countTokens(toolsJson),
+      messageTokens: countTokens(request.messages.map((message) => JSON.stringify(message)).join("\n")),
+      activeToolCount: request.activeToolNames.length,
+      stablePrefixTokens,
+      stablePrefixShare: stablePrefixTokens === null ? null : roundShare(stablePrefixTokens / inputTokens),
+    };
+  });
+  const shares = requests.flatMap((request) => (request.stablePrefixShare === null ? [] : [request.stablePrefixShare]));
+  return {
+    requests,
+    cumulativeInputTokens: requests.reduce((sum, request) => sum + request.inputTokens, 0),
+    meanStablePrefixShare: roundShare(mean(shares)),
+  };
+}
+
+export async function computeScoreboard(): Promise<Scoreboard> {
+  const { doc: toolDoc } = getStarbucksHeroLaunch();
+  const allDeclarations = buildAllMarkupToolDeclarations(toolDoc);
+  const countDeclarations = (names: readonly string[]): number =>
+    countTokens(serializeToolDeclarations(pickActiveDeclarations(allDeclarations, names)));
+
+  const bySkill: Record<string, number> = {};
+  for (const skill of MARKUP_SKILLS) bySkill[skill.name] = countDeclarations(getSkillToolNames(skill.name));
+
+  const perDocument = scoreDocuments(await renderAllHtml());
+  const documentMean: DocumentTokens = {
+    json: roundTokens(mean(perDocument.map((entry) => entry.json))),
+    markup: roundTokens(mean(perDocument.map((entry) => entry.markup))),
+    outline: roundTokens(mean(perDocument.map((entry) => entry.outline))),
+    html: roundTokens(mean(perDocument.map((entry) => entry.html))),
+  };
+
+  const brands = buildBenchBrands();
+  const perKit = Object.fromEntries(brands.map((brand) => [brand.slug, countTokens(brand.brandBlock)]));
+
+  return {
+    schemaVersion: 1,
+    tokenizer: "o200k_base (stand-in for Gemini's tokenizer)",
+    staticInstructionTokens: countTokens(MARKUP_STATIC_INSTRUCTIONS),
+    toolDeclarationTokens: {
+      core: countDeclarations(getCoreToolNames()),
+      bySkill,
+      worstCase: countDeclarations(getMarkupActiveToolNames(MARKUP_SKILLS.map((skill) => skill.name))),
+    },
+    documentTokens: { perDocument, mean: documentMean },
+    markupBreakdown: { mean: scoreMarkupBreakdown() },
+    brandBlockTokens: { perKit, mean: roundTokens(mean(Object.values(perKit))) },
+    conversation: scoreConversation(),
+  };
+}

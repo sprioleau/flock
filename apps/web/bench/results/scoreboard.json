@@ -1,0 +1,181 @@
+{
+  "schemaVersion": 1,
+  "tokenizer": "o200k_base (stand-in for Gemini's tokenizer)",
+  "staticInstructionTokens": 3660,
+  "toolDeclarationTokens": {
+    "core": 667,
+    "bySkill": {
+      "web-reading": 323,
+      "brand-and-style": 444,
+      "layout": 3754,
+      "images": 807,
+      "review-and-send": 1050,
+      "drafts-and-versions": 1714,
+      "workspace": 487
+    },
+    "worstCase": 9232
+  },
+  "documentTokens": {
+    "perDocument": [
+      {
+        "name": "patagonia/Hero launch",
+        "json": 4644,
+        "markup": 2400,
+        "outline": 1016,
+        "html": 6893
+      },
+      {
+        "name": "patagonia/Field journal",
+        "json": 5064,
+        "markup": 2739,
+        "outline": 1118,
+        "html": 7771
+      },
+      {
+        "name": "patagonia/Season sale",
+        "json": 4744,
+        "markup": 2467,
+        "outline": 1059,
+        "html": 7096
+      },
+      {
+        "name": "starbucks/Hero launch",
+        "json": 4985,
+        "markup": 2594,
+        "outline": 994,
+        "html": 7322
+      },
+      {
+        "name": "starbucks/Field journal",
+        "json": 5178,
+        "markup": 2783,
+        "outline": 1053,
+        "html": 7816
+      },
+      {
+        "name": "starbucks/Season sale",
+        "json": 5014,
+        "markup": 2599,
+        "outline": 1012,
+        "html": 7444
+      },
+      {
+        "name": "allbirds/Hero launch",
+        "json": 6142,
+        "markup": 3109,
+        "outline": 1250,
+        "html": 8877
+      },
+      {
+        "name": "allbirds/Field journal",
+        "json": 5392,
+        "markup": 2863,
+        "outline": 1091,
+        "html": 8103
+      },
+      {
+        "name": "allbirds/Season sale",
+        "json": 5021,
+        "markup": 2581,
+        "outline": 1002,
+        "html": 7406
+      },
+      {
+        "name": "sdk-demo",
+        "json": 1546,
+        "markup": 800,
+        "outline": 316,
+        "html": 3966
+      }
+    ],
+    "mean": {
+      "json": 4773,
+      "markup": 2494,
+      "outline": 991,
+      "html": 7269
+    }
+  },
+  "markupBreakdown": {
+    "mean": {
+      "ids": 328,
+      "urls": 232,
+      "copy": 172,
+      "themeLine": 173,
+      "other": 1588
+    }
+  },
+  "brandBlockTokens": {
+    "perKit": {
+      "patagonia": 2437,
+      "starbucks": 2418,
+      "allbirds": 2202
+    },
+    "mean": 2352
+  },
+  "conversation": {
+    "requests": [
+      {
+        "request": 1,
+        "inputTokens": 15274,
+        "systemTokens": 3660,
+        "toolTokens": 2700,
+        "messageTokens": 8914,
+        "activeToolCount": 9,
+        "stablePrefixTokens": null,
+        "stablePrefixShare": null
+      },
+      {
+        "request": 2,
+        "inputTokens": 18087,
+        "systemTokens": 3660,
+        "toolTokens": 4419,
+        "messageTokens": 10008,
+        "activeToolCount": 10,
+        "stablePrefixTokens": 3664,
+        "stablePrefixShare": 0.2026
+      },
+      {
+        "request": 3,
+        "inputTokens": 18260,
+        "systemTokens": 3660,
+        "toolTokens": 4419,
+        "messageTokens": 10181,
+        "activeToolCount": 10,
+        "stablePrefixTokens": 11173,
+        "stablePrefixShare": 0.6119
+      },
+      {
+        "request": 4,
+        "inputTokens": 18447,
+        "systemTokens": 3660,
+        "toolTokens": 4419,
+        "messageTokens": 10368,
+        "activeToolCount": 10,
+        "stablePrefixTokens": 11343,
+        "stablePrefixShare": 0.6149
+      },
+      {
+        "request": 5,
+        "inputTokens": 18837,
+        "systemTokens": 3660,
+        "toolTokens": 4419,
+        "messageTokens": 10758,
+        "activeToolCount": 10,
+        "stablePrefixTokens": 11537,
+        "stablePrefixShare": 0.6125
+      },
+      {
+        "request": 6,
+        "inputTokens": 14235,
+        "systemTokens": 3660,
+        "toolTokens": 1109,
+        "messageTokens": 9466,
+        "activeToolCount": 7,
+        "stablePrefixTokens": 3664,
+        "stablePrefixShare": 0.2574
+      }
+    ],
+    "cumulativeInputTokens": 103140,
+    "meanStablePrefixShare": 0.4599
+  }
+}
