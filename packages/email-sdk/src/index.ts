@@ -192,8 +192,12 @@ export {
   getImageWidthHint,
 } from "./render/styles";
 export {
+  ACCENT_BAND_MIN_CONTRAST,
   BAND_MIN_CONTRAST,
   INVERSE_MIN_CONTRAST,
+  isChromaticColor,
+  pickAccentColor,
+  resolveAccentBandColors,
   SURFACE_TEXT_MIN_CONTRAST,
   getSurfaceContrast,
   pickReadableOnSurface,

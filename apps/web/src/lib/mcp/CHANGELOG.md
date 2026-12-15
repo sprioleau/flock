@@ -12,6 +12,15 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.18.0 (2026-12-15)
+
+Six picture-led section templates, and drafts that differ and carry color. Additive: new `templateId` values only.
+
+- New templates: `hero-arch` (arch photo on a brand-color panel), `hero-collage` (two-photo offset collage), `hero-corner` (full-bleed photo, type anchored bottom-left), `image-trio` (2 to 4 arch-topped photos with captions), `image-rows` (alternating photo and copy rows) and `quote-portrait` (quote with a round photo on a brand band).
+- Sibling drafts walk a wider set of leads and re-cut their bodies to match, and one email no longer repeats a body layout further down.
+- A draft on a neutral ground from a brand with a real color gets one colored band, with readable text on it.
+- `create_email_drafts` guidance and the campaign prompt name the new templates.
+
 ## 1.17.1 (2026-12-15)
 
 `create_email_drafts` fills the brand logo. No tool inputs change.

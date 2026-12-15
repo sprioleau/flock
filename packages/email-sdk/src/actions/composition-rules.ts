@@ -23,8 +23,10 @@ import type { DraftSectionPlan } from "./compose-draft";
      an approximation of that should stay occasional. An overlay with no photo
      becomes headline-first, because white type on a grey placeholder is not
      a design.
-  2. RHYTHM. Two neighbouring body sections never share one layout: the
-     second is re-cut as a sibling layout that its copy fills.
+  2. RHYTHM. Two body sections never share one layout, neighbours or not:
+     the later one is re-cut as a sibling layout that its copy fills. A
+     repeat with no such sibling (two product grids, say) is left as the
+     plan wrote it, since nothing else can hold that copy.
   3. ONE ACTION. The lead's call to action is the email's main one. Where it
      has a vague label ("Learn more") and a later button to the same place
      says something specific, the specific label wins everywhere. A later
@@ -37,8 +39,9 @@ import type { DraftSectionPlan } from "./compose-draft";
      stripe pattern.
   5. VARIATION. Sibling drafts never open on the same lead layout, and each
      sibling's body is re-cut to suit its lead: an editorial split gets a
-     mosaic, a headline-first sale gets a stacked list, and in both a lone
-     quote becomes a band.
+     mosaic, a headline-first sale gets a stacked list, a color-panel arch
+     or a collage turns its points into shaped photos, and a lone quote
+     becomes a band.
   6. NO ECHO. A closing call to action never repeats the lead's headline:
      its own support line takes the headline's place, and one with nothing
      else to say is left out, since the lead already said it.
@@ -67,10 +70,21 @@ export const MAX_BAND_SECTIONS = 2;
 
 /*
   The lead layouts, in the order a set of variations works through them:
-  a strong photo, headline-first (a sale), a split (editorial), and only
-  then type on a photo, so a set of variations rarely reaches it.
+  a strong photo, an arch on a brand-color panel, a split (editorial),
+  headline-first (a sale), a two-photo collage, and only then type on a
+  photo (corner-anchored before centred), so a set of variations rarely
+  reaches it. The picture-led layouts sit early so three drafts of one
+  request look like three designs, not one design three times.
 */
-export const LEAD_TEMPLATE_LADDER = ["hero", "headline-product", "hero-split", "hero-overlay"] as const;
+export const LEAD_TEMPLATE_LADDER = [
+  "hero",
+  "hero-arch",
+  "hero-split",
+  "headline-product",
+  "hero-collage",
+  "hero-corner",
+  "hero-overlay",
+] as const;
 
 export type LeadTemplateId = (typeof LEAD_TEMPLATE_LADDER)[number];
 
@@ -87,13 +101,19 @@ const GENERIC_LEAD_TEMPLATE_IDS: ReadonlySet<string> = new Set(["hero"]);
 const NEIGHBOUR_ALTERNATIVES: Readonly<Record<string, readonly string[]>> = {
   hero: ["hero-split"],
   "hero-split": ["hero"],
-  "feature-columns": ["feature-list"],
-  "feature-list": ["feature-columns"],
+  "feature-columns": ["feature-list", "image-trio"],
+  "feature-list": ["feature-columns", "image-rows"],
   testimonial: ["quote-band", "testimonial-columns"],
   "testimonial-columns": ["testimonial"],
   "quote-band": ["testimonial"],
   "image-gallery": ["image-mosaic"],
   "image-mosaic": ["image-gallery"],
+  "image-trio": ["image-rows", "feature-columns"],
+  "image-rows": ["image-trio", "feature-list"],
+  "hero-overlay": ["hero-corner"],
+  "hero-corner": ["hero-overlay"],
+  "hero-arch": ["hero-split"],
+  "quote-portrait": ["quote-band"],
   article: ["cta"],
   cta: ["article"],
   header: ["header-centered"],
@@ -184,8 +204,14 @@ export function chooseLeadTemplateId(params: Record<string, unknown>): LeadTempl
   photo needs a real photo and short copy.
 */
 function isLeadEligible({ templateId, params }: { templateId: string; params: Record<string, unknown> }): boolean {
-  if (templateId === "hero-overlay") {
+  if (templateId === "hero-overlay" || templateId === "hero-corner") {
     return hasSuppliedPhoto(params) && isShortLeadCopy(params);
+  }
+  /*
+    The arch's copy column is half the width, so it takes short copy only.
+  */
+  if (templateId === "hero-arch") {
+    return isShortLeadCopy(params);
   }
   if (templateId === "hero") {
     return hasSuppliedPhoto(params);
@@ -334,8 +360,11 @@ export function diversifyLeads(plans: DraftSectionPlan[][]): DraftSectionPlan[][
   launch) keeps the plan's body as written.
 */
 const LEAD_BODY_TREATMENTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  "hero-split": { "image-gallery": "image-mosaic", testimonial: "quote-band" },
+  "hero-split": { "image-gallery": "image-mosaic", testimonial: "quote-band", "feature-list": "image-rows" },
   "headline-product": { "feature-columns": "feature-list", testimonial: "quote-band" },
+  "hero-arch": { "feature-columns": "image-trio", "feature-list": "image-trio", testimonial: "quote-band" },
+  "hero-collage": { "feature-columns": "image-trio", "feature-list": "image-rows", testimonial: "quote-band" },
+  "hero-corner": { "feature-columns": "image-trio", "feature-list": "image-rows" },
 };
 
 /*
@@ -364,26 +393,34 @@ export function diversifyBodies(plans: DraftSectionPlan[][]): DraftSectionPlan[]
 }
 
 /*
-  Rule 2: no two neighbouring sections share a layout. The second of a pair
-  is re-cut as the first sibling layout its copy fills and that does not
-  repeat the section after it either; a pair with no such sibling stays.
+  Rule 2: no two body sections share a layout. A section whose layout
+  appeared earlier in the email is re-cut as the first sibling layout its
+  copy fills that the email has not used yet and that does not repeat the
+  section after it; a repeat with no such sibling stays as planned. Headers
+  and footers are frames, never repeats.
 */
 export function separateAdjacentLayouts(sections: DraftSectionPlan[]): DraftSectionPlan[] {
   const result = [...sections];
-  for (let index = 1; index < result.length; index += 1) {
-    const previousTemplateId = readTemplateId(result[index - 1]!);
+  const usedTemplateIds = new Set<string>();
+  for (let index = 0; index < result.length; index += 1) {
     const templateId = readTemplateId(result[index]!);
-    if (templateId === undefined || templateId !== previousTemplateId) {
+    const category = getCategory(result[index]!);
+    if (templateId === undefined || category === "header" || category === "footer") {
+      continue;
+    }
+    if (!usedTemplateIds.has(templateId)) {
+      usedTemplateIds.add(templateId);
       continue;
     }
     const nextTemplateId = index + 1 < result.length ? readTemplateId(result[index + 1]!) : undefined;
     for (const alternative of NEIGHBOUR_ALTERNATIVES[templateId] ?? []) {
-      if (alternative === nextTemplateId) {
+      if (alternative === nextTemplateId || usedTemplateIds.has(alternative)) {
         continue;
       }
       const recast = recastSection({ section: result[index]!, templateId: alternative });
       if (readTemplateId(recast) === alternative) {
         result[index] = recast;
+        usedTemplateIds.add(alternative);
         break;
       }
     }

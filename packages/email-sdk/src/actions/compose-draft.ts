@@ -23,6 +23,7 @@ import type { Block } from "../schema/blocks";
 import type { GlobalStyles } from "../schema/globals";
 import type { EmailDocument } from "../store/document";
 import type { SectionBuildResult } from "../sections/types";
+import { applyColorBand } from "./composition-color";
 import {
   applyCompositionRules,
   demoteButtonsToLinks,
@@ -204,7 +205,7 @@ const draftPlanSchema = z
       .min(1)
       .max(MAX_DRAFT_PLAN_SECTIONS)
       .describe(
-        "The draft's sections in reading order. Give a header, one or more body sections (hero, feature columns, article, call to action, testimonial, …), and a footer — a missing header, body, or footer is added for you.",
+        "The draft's sections in reading order: a header, four or more varied body sections when the content allows, and a footer (a missing one is added).",
       ),
     dividers: z
       .enum(AUTO_DIVIDER_CHOICES)
@@ -230,7 +231,7 @@ export const createDraftInputSchema = z
       .max(MAX_CREATE_DRAFT_COUNT)
       .optional()
       .describe(
-        `The drafts to compose, up to ${MAX_CREATE_DRAFT_COUNT} in one call. Give one entry per draft; when the user wants options, make the entries genuinely different (different section order, different templates, different copy) rather than variants of one layout. Omit only when the user asked for an empty starter draft to fill in themselves.`,
+        `The drafts to compose, up to ${MAX_CREATE_DRAFT_COUNT} in one call. One entry per draft; for options, make each genuinely different (its own hero, sections and copy). Omit only when the user asked for an empty starter draft to fill in themselves.`,
       ),
     count: z
       .int()
@@ -902,6 +903,13 @@ export interface BuildComposedDraftsInput {
   */
   brandTreatment?: BrandCompositionTreatment;
   /*
+    The lead photo's dominant colors as hex, most dominant first, when the
+    host measured them. The draft's color band is drawn from the first one
+    that is a real color, ahead of the theme's brand colors (composition
+    rule 7, actions/composition-color). Absent: the brand colors alone.
+  */
+  imageColors?: readonly string[];
+  /*
     Randomness source for the new blocks' ids — injectable for tests.
   */
   random?: RandomFn;
@@ -1149,6 +1157,40 @@ function limitDraftBands(ops: Operation[]): Operation[] {
 }
 
 /*
+  The color rule (composition-color) over one draft's finished ops.
+*/
+function colorDraftBands({
+  ops,
+  templateIds,
+  globals,
+  imageColors,
+}: {
+  ops: Operation[];
+  templateIds: readonly (string | undefined)[];
+  globals: GlobalStyles | undefined;
+  imageColors?: readonly string[];
+}): Operation[] {
+  const sectionOps = ops.flatMap((op) => (op.name === "addSection" ? [op] : []));
+  const colored = applyColorBand({
+    sections: sectionOps.map((op, index) => ({
+      ...(templateIds[index] === undefined ? {} : { templateId: templateIds[index] }),
+      properties: op.section.properties,
+    })),
+    globals,
+    ...(imageColors === undefined ? {} : { imageColors }),
+  });
+  let sectionIndex = 0;
+  return ops.map((op) => {
+    if (op.name !== "addSection") {
+      return op;
+    }
+    const properties = colored[sectionIndex]!.properties;
+    sectionIndex += 1;
+    return properties === op.section.properties ? op : { ...op, section: { ...op.section, properties } };
+  });
+}
+
+/*
   Turn a resolved createDraft command into the ops that build each draft.
   Returns an empty list for the empty-starter form (no `drafts` plan) — the
   host then falls back to its plain new-draft path, unchanged.
@@ -1159,6 +1201,7 @@ export function buildComposedDrafts({
   shouldCarryOverSourceCopy = true,
   themeGlobals,
   brandTreatment,
+  imageColors,
   random = Math.random,
 }: BuildComposedDraftsInput): ComposedDraft[] {
   if (command.drafts === undefined || command.drafts.length === 0) {
@@ -1233,6 +1276,11 @@ export function buildComposedDrafts({
     */
     const usedIds = new Set<string>([ROOT_BLOCK_ID]);
     /*
+      The template each addSection op was built from, in op order (custom
+      sections have none), for the color rule.
+    */
+    const sectionTemplateIds: (string | undefined)[] = [];
+    /*
       One resolution per planned section, in plan order, so the model's own
       params for section i are still `plannedSections[i]`. The document index
       is counted separately: dropped sections leave no gap in the new email.
@@ -1279,6 +1327,7 @@ export function buildComposedDrafts({
               index: documentIndex,
               children: built.children,
             });
+            sectionTemplateIds.push(undefined);
             documentIndex += 1;
             composition.plannedSectionCount += 1;
             return;
@@ -1330,6 +1379,7 @@ export function buildComposedDrafts({
             index: documentIndex,
             children: built.children,
           });
+          sectionTemplateIds.push(template.id);
           documentIndex += 1;
           if (resolution.outcome === "substituted" && isRequested) {
             composition.substitutedSectionCount += 1;
@@ -1357,7 +1407,12 @@ export function buildComposedDrafts({
       survive it.
     */
     const withDividers = insertAutoDividers({
-      ops: limitDraftBands(ops),
+      ops: colorDraftBands({
+        ops: limitDraftBands(ops),
+        templateIds: sectionTemplateIds,
+        globals: newDraftGlobals,
+        ...(imageColors === undefined ? {} : { imageColors }),
+      }),
       style: resolveAutoDividerStyle({ choice: plan.dividers, draftIndex }),
       globals: newDraftGlobals,
       usedIds,

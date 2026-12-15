@@ -186,10 +186,20 @@ describe("toModelInputSchema — scaffoldSection's flattened declaration", () =>
 
   it("still tells the model every template's param fields", () => {
     const paramsDescription = declaration.properties.params?.description ?? "";
-    for (const templateId of SECTION_TEMPLATE_IDS) {
-      expect(paramsDescription).toContain(`- ${templateId}: `);
-    }
-    expect(paramsDescription).toMatch(/- header: \{brandName\?, navLinks\?: \[\{label, href\}\]\}/);
+    const listedIds = paramsDescription
+      .split("\n")
+      .flatMap((line) => /^- ([^:]+): /.exec(line)?.[1]?.split(" | ") ?? []);
+    expect([...listedIds].sort()).toEqual([...SECTION_TEMPLATE_IDS].sort());
+    expect(paramsDescription).toMatch(/- header \| header-centered: \{brandName\?, navLinks\?: \[\{label, href\}\]\}/);
+  });
+
+  it("lists templates that share a param shape on one line", () => {
+    const paramsDescription = declaration.properties.params?.description ?? "";
+    const lineFor = (templateId: string) =>
+      paramsDescription.split("\n").find((line) => line.slice(2).split(":")[0]!.split(" | ").includes(templateId));
+    expect(lineFor("hero-arch")).toBe(lineFor("hero-overlay"));
+    expect(lineFor("testimonial")).toBe(lineFor("quote-band"));
+    expect(lineFor("hero")).not.toBe(lineFor("cta"));
   });
 
   it("keeps the saved-section option in the templateId description", () => {

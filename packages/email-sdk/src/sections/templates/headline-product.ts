@@ -58,8 +58,7 @@ export const headlineProductTemplate = defineSectionTemplate({
   id: "headline-product",
   name: "Headline then product",
   category: "hero",
-  useWhen:
-    "Lead with an oversized headline and let one large product image answer it, followed by a short line and a single CTA button.",
+  useWhen: "Lead with an oversized headline answered by one large product image, a short line and one CTA.",
   paramsSchema: headlineProductParamsSchema,
   contentRequirements: {
     copyParams: ["headline", "body"],

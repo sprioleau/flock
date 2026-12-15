@@ -71,8 +71,7 @@ export const heroOverlayTemplate = defineSectionTemplate({
   id: "hero-overlay",
   name: "Hero on photo",
   category: "hero",
-  useWhen:
-    "Occasionally lead with type set directly on a calm full-bleed photo under a dark scrim: an optional caps eyebrow, a short large headline, one support line and one CTA button, used sparingly since a strong photo above the headline (hero) is often better.",
+  useWhen: "Occasionally lead with short type centred on a calm full-bleed photo under a dark scrim.",
   paramsSchema: heroOverlayParamsSchema,
   /*
     As `hero`: the headline and its support line are the substance.

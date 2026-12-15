@@ -247,8 +247,7 @@ export const comparisonTemplate = defineSectionTemplate({
   id: "comparison",
   name: "Comparison",
   category: "content",
-  useWhen:
-    "Compare exactly two options side by side over 2–6 short rows of checks, crosses or short values, for two plans, two sizes or a product against the alternative, with one button under the table.",
+  useWhen: "Compare exactly two options side by side over 2–6 short rows of checks, crosses or values, with one button.",
   paramsSchema: comparisonParamsSchema,
   /*
     Every check and cross is a claim about a real product, and the rows are

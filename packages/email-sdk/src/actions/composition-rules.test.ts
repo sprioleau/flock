@@ -125,6 +125,28 @@ describe("rule 1: the lead", () => {
 });
 
 describe("rule 2: rhythm", () => {
+  it("never repeats a body layout further down the email either", () => {
+    const quote: DraftSectionPlan = { templateId: "testimonial", params: { quote: "They lasted ten years.", attribution: "Ana" } };
+    const moreFeatures: DraftSectionPlan = {
+      templateId: "feature-columns",
+      params: { features: [{ title: "Free repairs", body: "For life." }, { title: "Free returns", body: "Within 60 days." }] },
+    };
+    const result = separateAdjacentLayouts([header, features, quote, moreFeatures, footer]);
+    expect(templateIds(result)).toEqual(["header", "feature-columns", "testimonial", "feature-list", "footer"]);
+  });
+
+  it("keeps an intended repeat that no sibling layout can hold", () => {
+    const grid = (heading: string): DraftSectionPlan => ({
+      templateId: "product-grid",
+      params: {
+        heading,
+        products: [1, 2].map((n) => ({ name: `Boot ${n}`, price: "$90", imageAlt: `Boot ${n}` })),
+      },
+    });
+    const result = separateAdjacentLayouts([header, grid("For him"), features, grid("For her"), footer]);
+    expect(templateIds(result)).toEqual(["header", "product-grid", "feature-columns", "product-grid", "footer"]);
+  });
+
   it("never leaves two neighbouring sections on the same layout", () => {
     const secondFeatures: DraftSectionPlan = {
       templateId: "feature-columns",
@@ -265,11 +287,30 @@ describe("rule 5: variations differ in structure", () => {
     const plan = [header, hero({ imageSrc: PHOTO }), gallery, features, footer];
     const result = applyCompositionRules([plan, plan, plan]);
     const leads = result.map((sections) => templateIds(sections)[1]);
-    expect(new Set(leads)).toEqual(new Set(["hero", "headline-product", "hero-split"]));
+    expect(leads).toEqual(["hero", "hero-arch", "hero-split"]);
     const shapes = result.map((sections) => templateIds(sections).join(">"));
     expect(new Set(shapes).size).toBe(3);
     const editorial = result[leads.indexOf("hero-split")]!;
     expect(templateIds(editorial)).toContain("image-mosaic");
+    /*
+      The color-panel sibling turns its text-only points into shaped photos.
+    */
+    expect(templateIds(result[1]!)).toContain("image-trio");
+    expect(templateIds(result[0]!)).toContain("feature-columns");
+  });
+
+  it("reaches a picture-led lead for every sibling of a long set before repeating one", () => {
+    const plan = [header, hero({ imageSrc: PHOTO }), features, footer];
+    const leads = applyCompositionRules([plan, plan, plan, plan, plan]).map((sections) => templateIds(sections)[1]);
+    expect(new Set(leads).size).toBe(5);
+    expect(leads).toEqual(expect.arrayContaining(["hero-arch", "hero-collage"]));
+  });
+
+  it("anchors type in a corner only on a real photo with short copy", () => {
+    const plan = [header, hero({}), features, footer];
+    const leads = applyCompositionRules([plan, plan, plan, plan, plan]).map((sections) => templateIds(sections)[1]);
+    expect(leads).not.toContain("hero-corner");
+    expect(leads).not.toContain("hero-overlay");
   });
 
   it("does not put type on a placeholder to make a sibling differ", () => {

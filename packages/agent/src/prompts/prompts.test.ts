@@ -51,9 +51,10 @@ describe("SYSTEM_STATIC (layer a — cacheable)", () => {
     can, but the model picks the sections and writes the labels and voice).
   */
   it("teaches the lead choice, one repeated action, a deliberate surface and the brand's voice", () => {
-    expect(SYSTEM_STATIC).toMatch(/headline-product[\s\S]*hero-split[\s\S]*hero-overlay\) is an occasional choice/);
+    expect(SYSTEM_STATIC).toMatch(/hero-arch[\s\S]*headline-product[\s\S]*hero-split[\s\S]*hero-overlay\) only occasionally/);
     expect(SYSTEM_STATIC).toMatch(/"Learn more", "Discover more", "Read more"[^\n]*banned/);
-    expect(SYSTEM_STATIC).toContain("Never put two sections with the same layout next to each other");
+    expect(SYSTEM_STATIC).toContain("never repeating a layout");
+    expect(SYSTEM_STATIC).toMatch(/image-trio, image-rows, quote-portrait/);
     expect(SYSTEM_STATIC).toContain("One primary action, one verb, repeated");
     expect(SYSTEM_STATIC).toContain("Secondary actions are quiet text links");
     expect(SYSTEM_STATIC).toContain("Never alternate near-identical background colours");
