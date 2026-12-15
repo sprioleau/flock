@@ -80,22 +80,21 @@ const ITEMS = [
 ];
 
 describe("numbered-grid", () => {
-  it("sets four photos two by two and drops the second tile of each row", () => {
+  it("sets four photos two by two, every tile the same width with its number and caption under it", () => {
     const built = buildFrom("numbered-grid", { features: ITEMS });
     const rows = rowsOf(built);
     expect(rows).toHaveLength(2);
-    for (const row of rows) {
-      const [first, second] = columnsOfRow(built, row);
-      expect(byId(built.children, first!.childrenIds[0]!).type).toBe("image");
-      expect(byId(built.children, second!.childrenIds[0]!).type).toBe("spacer");
+    const columns = rows.flatMap((row) => columnsOfRow(built, row));
+    for (const column of columns) {
+      const padding = (column.properties.paddingLeft ?? 0) + (column.properties.paddingRight ?? 0);
+      expect(padding).toBe(6);
+      expect(column.childrenIds.map((id) => byId(built.children, id).type)).toEqual(["image", "text"]);
     }
+    expect(textOf(byId(built.children, columns[2]!.childrenIds[1]!))).toBe("3|Cookies|For the table.");
   });
 
-  it("keeps two or three photos in one row and numbers them in a legend", () => {
-    const built = buildFrom("numbered-grid", { features: ITEMS.slice(0, 3) });
-    expect(rowsOf(built)).toHaveLength(1);
-    const legend = byId(built.children, built.section.childrenIds.at(-1)!);
-    expect(textOf(legend)).toBe("1  Blend|  Maple and spice.|2  Tumbler|  Keeps it hot.|3  Cookies|  For the table.");
+  it("keeps two or three photos in one row", () => {
+    expect(rowsOf(buildFrom("numbered-grid", { features: ITEMS.slice(0, 3) }))).toHaveLength(1);
   });
 
   it("takes an image-rows list word for word", () => {
@@ -132,7 +131,7 @@ describe("stats-grid", () => {
 });
 
 describe("deadline-cards", () => {
-  it("puts each date above its label so the dates line up, on the ground", () => {
+  it("sets each date over its label in one block, so the two sit close, on the ground", () => {
     const built = buildFrom("deadline-cards", {
       features: [
         { title: "Dec 18", body: "Standard shipping" },
@@ -142,9 +141,8 @@ describe("deadline-cards", () => {
     expect(built.section.properties.surface).toBeUndefined();
     const [row] = rowsOf(built);
     for (const column of columnsOfRow(built, row!)) {
-      const [date, label] = column.childrenIds.map((id) => byId(built.children, id));
-      expect(textOf(date!)).toMatch(/^Dec \d+$/);
-      expect((label as TextBlock).properties.textTransform).toBe("uppercase");
+      expect(column.childrenIds).toHaveLength(1);
+      expect(textOf(byId(built.children, column.childrenIds[0]!))).toMatch(/^Dec \d+\|/);
     }
   });
 

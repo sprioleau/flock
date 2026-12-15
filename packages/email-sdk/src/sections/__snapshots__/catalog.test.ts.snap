@@ -1394,29 +1394,13 @@ exports[`template deadline-cards > renders default-params HTML that matches its 
                                             style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                             <h2
                                               style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:center;word-wrap:break-word;word-break:break-word;font-size:24px;line-height:1.3;font-weight:bold;margin:0">
-                                              <span style="font-size:32px"
+                                              <span style="font-size:28px"
                                                 >Dec 18</span
                                               >
                                             </h2>
-                                          </td>
-                                        </tr>
-                                      </tbody>
-                                    </table>
-                                    <table
-                                      align="center"
-                                      width="100%"
-                                      border="0"
-                                      cellpadding="0"
-                                      cellspacing="0"
-                                      role="presentation">
-                                      <tbody style="width:100%">
-                                        <tr style="width:100%">
-                                          <td
-                                            data-id="__react-email-column"
-                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                             <p
-                                              style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:center;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0;letter-spacing:3px;text-transform:uppercase">
-                                              <span style="font-size:12px"
+                                              style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:center;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0">
+                                              <span style="font-size:13px"
                                                 ><strong
                                                   >Standard shipping</strong
                                                 ></span
@@ -1444,29 +1428,13 @@ exports[`template deadline-cards > renders default-params HTML that matches its 
                                             style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                             <h2
                                               style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:center;word-wrap:break-word;word-break:break-word;font-size:24px;line-height:1.3;font-weight:bold;margin:0">
-                                              <span style="font-size:32px"
+                                              <span style="font-size:28px"
                                                 >Dec 21</span
                                               >
                                             </h2>
-                                          </td>
-                                        </tr>
-                                      </tbody>
-                                    </table>
-                                    <table
-                                      align="center"
-                                      width="100%"
-                                      border="0"
-                                      cellpadding="0"
-                                      cellspacing="0"
-                                      role="presentation">
-                                      <tbody style="width:100%">
-                                        <tr style="width:100%">
-                                          <td
-                                            data-id="__react-email-column"
-                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                             <p
-                                              style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:center;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0;letter-spacing:3px;text-transform:uppercase">
-                                              <span style="font-size:12px"
+                                              style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:center;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0">
+                                              <span style="font-size:13px"
                                                 ><strong
                                                   >Express shipping</strong
                                                 ></span
@@ -1494,29 +1462,13 @@ exports[`template deadline-cards > renders default-params HTML that matches its 
                                             style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                             <h2
                                               style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:center;word-wrap:break-word;word-break:break-word;font-size:24px;line-height:1.3;font-weight:bold;margin:0">
-                                              <span style="font-size:32px"
+                                              <span style="font-size:28px"
                                                 >Dec 24</span
                                               >
                                             </h2>
-                                          </td>
-                                        </tr>
-                                      </tbody>
-                                    </table>
-                                    <table
-                                      align="center"
-                                      width="100%"
-                                      border="0"
-                                      cellpadding="0"
-                                      cellspacing="0"
-                                      role="presentation">
-                                      <tbody style="width:100%">
-                                        <tr style="width:100%">
-                                          <td
-                                            data-id="__react-email-column"
-                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                             <p
-                                              style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:center;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0;letter-spacing:3px;text-transform:uppercase">
-                                              <span style="font-size:12px"
+                                              style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:center;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0">
+                                              <span style="font-size:13px"
                                                 ><strong
                                                   >In-store pickup</strong
                                                 ></span
@@ -5964,7 +5916,7 @@ exports[`template numbered-grid > renders default-params HTML that matches its s
                                 <tr style="width:100%">
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:33.34%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:6px">
+                                    style="width:33.34%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:8px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -5999,8 +5951,18 @@ exports[`template numbered-grid > renders default-params HTML that matches its s
                                             style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                             <h3
                                               style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:left;word-wrap:break-word;word-break:break-word;font-size:20px;line-height:1.3;font-weight:bold;margin:0">
-                                              1
+                                              <span style="font-size:28px"
+                                                >1</span
+                                              >
                                             </h3>
+                                            <p
+                                              style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:left;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0">
+                                              <strong>Holiday Blend</strong>
+                                            </p>
+                                            <p
+                                              style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:left;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0">
+                                              Sweet maple and spice, whole bean.
+                                            </p>
                                           </td>
                                         </tr>
                                       </tbody>
@@ -6008,24 +5970,7 @@ exports[`template numbered-grid > renders default-params HTML that matches its s
                                   </td>
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:33.33%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:6px;padding-right:6px">
-                                    <table
-                                      align="center"
-                                      width="100%"
-                                      border="0"
-                                      cellpadding="0"
-                                      cellspacing="0"
-                                      role="presentation">
-                                      <tbody style="width:100%">
-                                        <tr style="width:100%">
-                                          <td
-                                            data-id="__react-email-column"
-                                            style="height:32px;font-size:1px;line-height:32px">
-                                             
-                                          </td>
-                                        </tr>
-                                      </tbody>
-                                    </table>
+                                    style="width:33.33%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:4px;padding-right:4px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -6060,8 +6005,18 @@ exports[`template numbered-grid > renders default-params HTML that matches its s
                                             style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                             <h3
                                               style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:left;word-wrap:break-word;word-break:break-word;font-size:20px;line-height:1.3;font-weight:bold;margin:0">
-                                              2
+                                              <span style="font-size:28px"
+                                                >2</span
+                                              >
                                             </h3>
+                                            <p
+                                              style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:left;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0">
+                                              <strong>Red cup tumbler</strong>
+                                            </p>
+                                            <p
+                                              style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:left;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0">
+                                              Keeps it hot through the morning.
+                                            </p>
                                           </td>
                                         </tr>
                                       </tbody>
@@ -6069,7 +6024,7 @@ exports[`template numbered-grid > renders default-params HTML that matches its s
                                   </td>
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:33.33%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:6px;padding-right:0px">
+                                    style="width:33.33%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:8px;padding-right:0px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -6104,43 +6059,22 @@ exports[`template numbered-grid > renders default-params HTML that matches its s
                                             style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                             <h3
                                               style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:left;word-wrap:break-word;word-break:break-word;font-size:20px;line-height:1.3;font-weight:bold;margin:0">
-                                              3
+                                              <span style="font-size:28px"
+                                                >3</span
+                                              >
                                             </h3>
+                                            <p
+                                              style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:left;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0">
+                                              <strong>Cookie tin</strong>
+                                            </p>
+                                            <p
+                                              style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:left;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0">
+                                              Sugar cookies for the table.
+                                            </p>
                                           </td>
                                         </tr>
                                       </tbody>
                                     </table>
-                                  </td>
-                                </tr>
-                              </tbody>
-                            </table>
-                            <table
-                              align="center"
-                              width="100%"
-                              border="0"
-                              cellpadding="0"
-                              cellspacing="0"
-                              role="presentation">
-                              <tbody style="width:100%">
-                                <tr style="width:100%">
-                                  <td
-                                    data-id="__react-email-column"
-                                    style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
-                                    <p
-                                      style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:left;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0">
-                                      <strong>1 Holiday Blend</strong> Sweet
-                                      maple and spice, whole bean.
-                                    </p>
-                                    <p
-                                      style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:left;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0">
-                                      <strong>2 Red cup tumbler</strong> Keeps
-                                      it hot through the morning.
-                                    </p>
-                                    <p
-                                      style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:left;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0">
-                                      <strong>3 Cookie tin</strong> Sugar
-                                      cookies for the table.
-                                    </p>
                                   </td>
                                 </tr>
                               </tbody>

@@ -7,27 +7,26 @@ import {
   resolveImageSrc,
   textDocOf,
   textRun,
-  type LeafSpec,
 } from "../build-helpers";
+import type { ColumnSpec } from "../build-columns";
 import { defineSectionTemplate } from "../types";
 
 /*
-  `numbered-grid` — two to four photos in a staggered row, each tagged with
-  its number, then a legend that names each number: a gift guide, a menu or
-  a lookbook where the pictures lead and the words follow. The 2026-12-15
+  `numbered-grid` — two to four photos in a grid, each tagged with a large
+  number over its name and a short line: a gift guide, a menu or a lookbook
+  where the pictures lead and the words follow. The 2026-12-15
   Email Love audit saw it twice; it is the one grid that lets a row of
   photos stay large because the copy moves below.
 
   Same `features` list as image-trio and image-rows (title, body, an
-  optional alt), so either re-cuts as this one without losing a word. Every
-  other tile drops by a fixed offset, so the row reads as a layout rather
-  than a contact sheet; short numerals keep it side by side on phones.
+  optional alt), so either re-cuts as this one without losing a word. Short
+  captions keep it side by side on phones.
 */
 
 const modelFacingGridItemSchema = z
   .strictObject({
-    title: z.string().min(1).describe("The item's name (a few words), shown in the legend."),
-    body: z.string().min(1).describe("One short line after the name in the legend."),
+    title: z.string().min(1).describe("The item's name (a few words), under its number."),
+    body: z.string().min(1).describe("One short line under the name."),
     imageAlt: z
       .string()
       .min(1)
@@ -67,17 +66,17 @@ const numberedGridModelFacingParamsSchema = z
   })
   .describe(PARAMS_DESCRIPTION);
 
-/*
-  How far every other tile drops, in px: enough to read as a stagger.
-*/
-const STAGGER_OFFSET = 32;
 const TILE_GAP = 12;
+/*
+  The number over each caption: display-sized, so it reads as a tag.
+*/
+const NUMERAL_FONT_SIZE = 28;
 
 export const numberedGridTemplate = defineSectionTemplate({
   id: "numbered-grid",
   name: "Numbered grid",
   category: "content",
-  useWhen: "Staggered numbered photos with a legend.",
+  useWhen: "Numbered photos with captions.",
   paramsSchema: numberedGridParamsSchema,
   contentRequirements: {
     copyParams: [],
@@ -96,7 +95,9 @@ export const numberedGridTemplate = defineSectionTemplate({
     }
     /*
       Four photos sit two by two, so each stays large on a phone; two or
-      three share one row. In every row the second tile drops.
+      three share one row. Every column gives up the same share of the gaps,
+      so the photos are one width and the numbers share a baseline; each caption
+      sits under its own number.
     */
     const rowSize = params.features.length === 4 ? 2 : params.features.length;
     for (let start = 0; start < params.features.length; start += rowSize) {
@@ -105,13 +106,15 @@ export const numberedGridTemplate = defineSectionTemplate({
         composer.addLeaf({ kind: "spacer", height: TILE_GAP });
       }
       composer.addColumns(
-        row.map((item, offset) => {
-          const number = start + offset + 1;
-          const leaves: LeafSpec[] = [];
-          if (offset % 2 === 1) {
-            leaves.push({ kind: "spacer", height: STAGGER_OFFSET });
-          }
-          leaves.push(
+        row.map((item, offset): ColumnSpec => ({
+          verticalAlign: "top",
+          /*
+            The gap is shared so every column gives up the same width while
+            the outer photos stay flush with the content edges.
+          */
+          paddingLeft: (TILE_GAP * offset) / row.length,
+          paddingRight: (TILE_GAP * (row.length - 1 - offset)) / row.length,
+          leaves: [
             {
               kind: "image",
               src: resolveImageSrc({ src: item.imageSrc, width: 480, height: 600 }),
@@ -121,28 +124,22 @@ export const numberedGridTemplate = defineSectionTemplate({
             },
             {
               kind: "text",
-              text: textDocOf([headingNode({ level: 3, content: String(number) })]),
+              text: textDocOf([
+                headingNode({
+                  level: 3,
+                  content: [
+                    textRun(`${start + offset + 1}`, [{ type: "textStyle", attrs: { fontSize: `${NUMERAL_FONT_SIZE}px` } }]),
+                  ],
+                }),
+                paragraphNode([textRun(item.title, [{ type: "bold" }])]),
+                paragraphNode(item.body),
+              ]),
               textAlign: "left",
             },
-          );
-          return {
-            verticalAlign: "top" as const,
-            paddingLeft: offset === 0 ? 0 : TILE_GAP / 2,
-            paddingRight: offset === row.length - 1 ? 0 : TILE_GAP / 2,
-            leaves,
-          };
-        }),
+          ],
+        })),
       );
     }
-    composer.addLeaf({
-      kind: "text",
-      text: textDocOf(
-        params.features.map((item, index) =>
-          paragraphNode([textRun(`${index + 1}  ${item.title}`, [{ type: "bold" }]), textRun(`  ${item.body}`)]),
-        ),
-      ),
-      textAlign: "left",
-    });
     return composer.finish();
   },
 });
