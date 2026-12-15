@@ -9,6 +9,7 @@
     "lint": "eslint src",
     "test": "vitest run",
     "bench:tokens": "node scripts/bench-tokens.mjs",
+    "bench:quality": "node scripts/bench-quality.mjs",
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {

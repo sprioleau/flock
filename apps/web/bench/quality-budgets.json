@@ -1,0 +1,42 @@
+{
+  "patagonia/Hero launch": {
+    "minScore": 97,
+    "maxBlockers": 0
+  },
+  "patagonia/Field journal": {
+    "minScore": 97,
+    "maxBlockers": 0
+  },
+  "patagonia/Season sale": {
+    "minScore": 94,
+    "maxBlockers": 0
+  },
+  "starbucks/Hero launch": {
+    "minScore": 97,
+    "maxBlockers": 0
+  },
+  "starbucks/Field journal": {
+    "minScore": 97,
+    "maxBlockers": 0
+  },
+  "starbucks/Season sale": {
+    "minScore": 94,
+    "maxBlockers": 0
+  },
+  "allbirds/Hero launch": {
+    "minScore": 97,
+    "maxBlockers": 0
+  },
+  "allbirds/Field journal": {
+    "minScore": 97,
+    "maxBlockers": 0
+  },
+  "allbirds/Season sale": {
+    "minScore": 94,
+    "maxBlockers": 0
+  },
+  "sdk-demo": {
+    "minScore": 42,
+    "maxBlockers": 1
+  }
+}
