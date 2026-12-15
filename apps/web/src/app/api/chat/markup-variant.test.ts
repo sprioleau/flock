@@ -10,6 +10,8 @@ import {
   MARKUP_STATIC_INSTRUCTIONS,
   TOOLS_REPLACED_BY_EDIT,
   getMarkupActiveToolNames,
+  MARKUP_TOOL_ORDER,
+  orderMarkupTools,
   routeMarkupSkills,
   withMarkupDocumentView,
 } from "./markup-variant";
@@ -57,5 +59,35 @@ describe("markup variant: image generation", () => {
     expect(
       routeMarkupSkills([{ role: "user", content: "Generate an image of a latte for the hero" }]),
     ).toContain("images");
+  });
+});
+
+describe("markup variant: deterministic tool declaration order", () => {
+  const coreAndLoadSkill = [...MARKUP_CORE_TOOL_NAMES, "loadSkill"];
+
+  test("core tools come first in a fixed order, then loadSkill, then skill tools", () => {
+    expect(getMarkupActiveToolNames([])).toEqual(coreAndLoadSkill);
+    const withImages = getMarkupActiveToolNames(["images"]);
+    expect(withImages.slice(0, coreAndLoadSkill.length)).toEqual(coreAndLoadSkill);
+  });
+
+  test("the order does not depend on which order skills were loaded in", () => {
+    const names = MARKUP_SKILLS.map((skill) => skill.name);
+    expect(getMarkupActiveToolNames([...names].reverse())).toEqual(getMarkupActiveToolNames(names));
+    expect(getMarkupActiveToolNames(["images", "layout"])).toEqual(getMarkupActiveToolNames(["layout", "images"]));
+  });
+
+  test("a smaller skill set is an ordered subset, so the prefix through the core tools never moves", () => {
+    const all = getMarkupActiveToolNames(MARKUP_SKILLS.map((skill) => skill.name));
+    const some = getMarkupActiveToolNames(["images"]);
+    expect(all.filter((name) => some.includes(name))).toEqual(some);
+  });
+
+  test("orderMarkupTools reorders without adding or dropping a tool", () => {
+    const shuffled = Object.fromEntries([...MARKUP_TOOL_ORDER].reverse().map((name) => [name, { name }]));
+    const ordered = orderMarkupTools(shuffled);
+    expect(Object.keys(ordered)).toEqual([...MARKUP_TOOL_ORDER]);
+    expect(Object.keys(ordered).sort()).toEqual(Object.keys(shuffled).sort());
+    expect(Object.keys(orderMarkupTools({ zzz: 1, undo: 2, edit: 3 }))).toEqual(["edit", "undo", "zzz"]);
   });
 });

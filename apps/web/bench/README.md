@@ -8,6 +8,7 @@ Tokens are counted with `gpt-tokenizer` (o200k_base) through one function, `coun
 
 - **Static instructions.** `MARKUP_STATIC_INSTRUCTIONS`, the system prompt.
 - **Tool declarations.** The JSON of `{ name, description, parameters }` for the core tools, for each skill's tools and for the worst case with every skill loaded.
+- **Repair round.** The input of the extra request a failed tool call costs: the system prompt plus the failed tool's own declaration (worst case is the largest single tool; the scoreboard also shows the old all-tools figure). The worst case is ratcheted.
 - **Documents.** The nine finished demo drafts (three brands, three drafts each) plus the SDK demo document, as compact JSON, markup, outline and final HTML, with the mean.
 - **Markup breakdown.** For the mean document: tokens in block ids, URLs, reader-visible copy, the `<email ...>` theme line and everything else. Each token goes to the category of the characters it covers, so the parts sum to the total.
 - **Brand block.** The capped brand context (the image-style document is excluded; it is sent only when the images skill is used; the block rides the system prompt, not the trailing message) for each demo kit, built by the same formatter the pipeline uses.

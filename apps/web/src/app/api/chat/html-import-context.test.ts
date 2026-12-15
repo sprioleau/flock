@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { formatHtmlImportContextLine } from "./html-import-context";
+import { describe, expect, it, vi } from "vitest";
+import { formatHtmlImportContextLine, resolveHtmlImportContext } from "./html-import-context";
 
 describe("formatHtmlImportContextLine", () => {
   it("gives refinement turns the bounded importer losses without including source HTML", () => {
@@ -35,5 +35,26 @@ describe("formatHtmlImportContextLine", () => {
     expect(line).toContain("feature-11");
     expect(line).not.toContain("feature-12");
     expect(line).not.toContain("x".repeat(241));
+  });
+});
+
+describe("resolveHtmlImportContext", () => {
+  it("reads the report off the shared document read", async () => {
+    const readDocument = vi.fn(async () => ({
+      htmlImport: { importerVersion: "1", warnings: [], unsupportedFeatures: [] },
+    }));
+    const line = await resolveHtmlImportContext({ documentId: "doc", readDocument });
+    expect(readDocument).toHaveBeenCalledTimes(1);
+    expect(line).toContain("[HTML IMPORT CONTEXT");
+  });
+
+  it("fails soft when the shared read rejects", async () => {
+    const line = await resolveHtmlImportContext({
+      documentId: "doc",
+      readDocument: async () => {
+        throw new Error("convex down");
+      },
+    });
+    expect(line).toBeNull();
   });
 });

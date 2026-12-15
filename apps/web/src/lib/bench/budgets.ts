@@ -16,6 +16,7 @@ export interface Budgets {
   staticInstructionTokens: number;
   toolDeclarationTokensCore: number;
   toolDeclarationTokensWorstCase: number;
+  repairRoundWorstCaseInputTokens: number;
   meanMarkupDocumentTokens: number;
   meanBrandBlockTokens: number;
   conversationCumulativeInputTokens: number;
@@ -53,6 +54,12 @@ export const BUDGET_METRICS: readonly BudgetMetric[] = [
     label: "Worst-case tool declarations, all skills loaded (tokens)",
     direction: "lower",
     read: (scoreboard) => scoreboard.toolDeclarationTokens.worstCase,
+  },
+  {
+    key: "repairRoundWorstCaseInputTokens",
+    label: "Worst-case repair round input: system plus the one failed tool (tokens)",
+    direction: "lower",
+    read: (scoreboard) => scoreboard.repairRound.afterWorstCaseInputTokens,
   },
   {
     key: "meanMarkupDocumentTokens",
