@@ -142,7 +142,11 @@ function collectObjectBranches(node: unknown): Record<string, unknown>[] {
 */
 export function flattenTemplateUnionSchema(rawJsonSchema: unknown): JSONSchema7 {
   const branches = collectObjectBranches(rawJsonSchema);
-  const catalogLines: string[] = [];
+  /*
+    Templates whose params share one shape share one line ("- hero |
+    hero-split: {...}"), so a sibling layout costs its id and nothing more.
+  */
+  const templateIdsBySummary = new Map<string, string[]>();
   let positionSchema: unknown;
   let nameSchema: unknown;
   let templateIdDescriptions: string[] = [];
@@ -170,8 +174,14 @@ export function flattenTemplateUnionSchema(rawJsonSchema: unknown): JSONSchema7 
     }
     const paramsSummary =
       properties.params === undefined ? "no params" : summarizeJsonSchemaShape(properties.params);
-    catalogLines.push(`- ${templateIds.join(" | ")}: ${paramsSummary}`);
+    templateIdsBySummary.set(paramsSummary, [
+      ...(templateIdsBySummary.get(paramsSummary) ?? []),
+      ...templateIds.map(String),
+    ]);
   }
+  const catalogLines = [...templateIdsBySummary].map(
+    ([paramsSummary, templateIds]) => `- ${templateIds.join(" | ")}: ${paramsSummary}`,
+  );
   const rootDescription =
     isJsonObject(rawJsonSchema) && typeof rawJsonSchema.description === "string"
       ? rawJsonSchema.description

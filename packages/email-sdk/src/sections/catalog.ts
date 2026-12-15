@@ -12,15 +12,21 @@ import { headerCenteredTemplate } from "./templates/header-centered";
 import { headlineProductTemplate } from "./templates/headline-product";
 import { heroTemplate } from "./templates/hero";
 import { heroOverlayTemplate } from "./templates/hero-overlay";
+import { heroArchTemplate } from "./templates/hero-arch";
+import { heroCollageTemplate } from "./templates/hero-collage";
+import { heroCornerTemplate } from "./templates/hero-corner";
 import { heroSplitTemplate } from "./templates/hero-split";
 import { imageGalleryTemplate } from "./templates/image-gallery";
 import { imageMosaicTemplate } from "./templates/image-mosaic";
+import { imageRowsTemplate } from "./templates/image-rows";
+import { imageTrioTemplate } from "./templates/image-trio";
 import { letterTemplate } from "./templates/letter";
 import { offerTemplate } from "./templates/offer";
 import { pricingTemplate } from "./templates/pricing";
 import { productTemplate } from "./templates/product";
 import { productGridTemplate } from "./templates/product-grid";
 import { quoteBandTemplate } from "./templates/quote-band";
+import { quotePortraitTemplate } from "./templates/quote-portrait";
 import { statsTemplate } from "./templates/stats";
 import { testimonialTemplate } from "./templates/testimonial";
 import { testimonialColumnsTemplate } from "./templates/testimonial-columns";
@@ -34,7 +40,9 @@ import type { SectionTemplate } from "./types";
   (hero-overlay, headline-product, letter, quote-band) adds the display type
   scale, type on photos and shaped imagery. The 2026-12-11 commerce set
   (offer, product-grid, comparison) adds a shoppable grid, a side-by-side
-  comparison and a coded offer.
+  comparison and a coded offer. The 2026-12-15 picture-led set (hero-arch,
+  hero-collage, hero-corner, image-trio, image-rows, quote-portrait) adds
+  shaped photos, color panels and corner-anchored type.
 
   Listed in typical email composition order (header → hero → content →
   social proof → footer), variations grouped beside their base template; the
@@ -47,6 +55,9 @@ export const SECTION_TEMPLATES: readonly SectionTemplate[] = [
   heroTemplate,
   heroSplitTemplate,
   heroOverlayTemplate,
+  heroCornerTemplate,
+  heroArchTemplate,
+  heroCollageTemplate,
   headlineProductTemplate,
   featureColumnsTemplate,
   featureListTemplate,
@@ -54,6 +65,8 @@ export const SECTION_TEMPLATES: readonly SectionTemplate[] = [
   letterTemplate,
   imageGalleryTemplate,
   imageMosaicTemplate,
+  imageTrioTemplate,
+  imageRowsTemplate,
   ctaTemplate,
   offerTemplate,
   productTemplate,
@@ -64,6 +77,7 @@ export const SECTION_TEMPLATES: readonly SectionTemplate[] = [
   testimonialTemplate,
   testimonialColumnsTemplate,
   quoteBandTemplate,
+  quotePortraitTemplate,
   statsTemplate,
   footerTemplate,
   footerSocialTemplate,

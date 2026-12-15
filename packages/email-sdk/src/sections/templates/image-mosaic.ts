@@ -89,8 +89,7 @@ export const imageMosaicTemplate = defineSectionTemplate({
   id: "image-mosaic",
   name: "Image mosaic",
   category: "content",
-  useWhen:
-    "Feature exactly three images as an editorial mosaic, one large hero shot on the left beside two smaller stacked shots on the right, for a collection, a launch or an event recap where one image leads.",
+  useWhen: "Feature exactly three images as a mosaic, one large shot beside two smaller stacked ones.",
   paramsSchema: imageMosaicParamsSchema,
   /*
     The three alt texts are the copy the caller must write; the heading is

@@ -2502,6 +2502,727 @@ exports[`template hero > renders default-params HTML that matches its snapshot 1
 "
 `;
 
+exports[`template hero-arch > renders default-params HTML that matches its snapshot 1`] = `
+"<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html dir="ltr" lang="en">
+  <head>
+    <meta content="text/html; charset=UTF-8" http-equiv="Content-Type" />
+    <meta name="x-apple-disable-message-reformatting" />
+    <style>
+      @media only screen and (max-width:480px){.flock-stack{display:block!important;width:100%!important;box-sizing:border-box!important;padding-left:0!important;padding-right:0!important}.flock-stack-gap{margin-bottom:24px!important}.flock-gutter{display:none!important}.flock-display-44{font-size:32px!important}}
+    </style>
+  </head>
+  <body dir="ltr" lang="en" style="background-color:#f4f4f4;margin:0;padding:0">
+    <!--$--><!--html--><!--head--><!--body-->
+    <table
+      border="0"
+      width="100%"
+      cellpadding="0"
+      cellspacing="0"
+      role="presentation"
+      align="center">
+      <tbody>
+        <tr>
+          <td
+            dir="ltr"
+            lang="en"
+            style="background-color:#f4f4f4;margin:0;padding:0">
+            <table
+              align="center"
+              width="100%"
+              border="0"
+              cellpadding="0"
+              cellspacing="0"
+              role="presentation"
+              style="background-color:#f4f4f4">
+              <tbody>
+                <tr>
+                  <td>
+                    <table
+                      align="center"
+                      width="100%"
+                      border="0"
+                      cellpadding="0"
+                      cellspacing="0"
+                      role="presentation"
+                      style="max-width:600px;width:100%;background-color:#000000">
+                      <tbody>
+                        <tr style="width:100%">
+                          <td
+                            style="padding-top:48px;padding-bottom:24px;padding-left:24px;padding-right:24px">
+                            <table
+                              align="center"
+                              width="100%"
+                              border="0"
+                              cellpadding="0"
+                              cellspacing="0"
+                              role="presentation">
+                              <tbody style="width:100%">
+                                <tr style="width:100%">
+                                  <td
+                                    class="flock-stack"
+                                    data-id="__react-email-column"
+                                    style="width:45%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:12px">
+                                    <table
+                                      align="center"
+                                      width="100%"
+                                      border="0"
+                                      cellpadding="0"
+                                      cellspacing="0"
+                                      role="presentation">
+                                      <tbody style="width:100%">
+                                        <tr style="width:100%">
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                            <img
+                                              alt="Lifestyle photograph"
+                                              src="https://placehold.co/800x1000.png"
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:0.8;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto;border-radius:300px 300px 0px 0px" />
+                                          </td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
+                                  </td>
+                                  <td
+                                    class="flock-stack"
+                                    data-id="__react-email-column"
+                                    style="width:55%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:12px;padding-right:0px">
+                                    <table
+                                      align="center"
+                                      width="100%"
+                                      border="0"
+                                      cellpadding="0"
+                                      cellspacing="0"
+                                      role="presentation">
+                                      <tbody style="width:100%">
+                                        <tr style="width:100%">
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                            <p
+                                              style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#ffffff;text-align:left;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0;letter-spacing:3px;text-transform:uppercase">
+                                              <span style="font-size:12px"
+                                                ><strong
+                                                  >New season</strong
+                                                ></span
+                                              >
+                                            </p>
+                                          </td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
+                                    <table
+                                      align="center"
+                                      width="100%"
+                                      border="0"
+                                      cellpadding="0"
+                                      cellspacing="0"
+                                      role="presentation">
+                                      <tbody style="width:100%">
+                                        <tr style="width:100%">
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                            <h1
+                                              style="font-family:Helvetica, Arial, sans-serif;color:#ffffff;text-align:left;word-wrap:break-word;word-break:break-word;font-size:32px;line-height:1.05;font-weight:bold;margin:0;letter-spacing:-1px">
+                                              <span
+                                                class="flock-display-44"
+                                                style="font-size:44px"
+                                                >Made for slow mornings</span
+                                              >
+                                            </h1>
+                                          </td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
+                                    <table
+                                      align="center"
+                                      width="100%"
+                                      border="0"
+                                      cellpadding="0"
+                                      cellspacing="0"
+                                      role="presentation">
+                                      <tbody style="width:100%">
+                                        <tr style="width:100%">
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                            <p
+                                              style="font-size:14px;line-height:1.6;font-family:Helvetica, Arial, sans-serif;color:#ffffff;text-align:left;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0">
+                                              <span style="font-size:16px"
+                                                >Small-batch, roasted every
+                                                Tuesday and at your door by
+                                                Friday.</span
+                                              >
+                                            </p>
+                                          </td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
+                                    <table
+                                      align="center"
+                                      width="100%"
+                                      border="0"
+                                      cellpadding="0"
+                                      cellspacing="0"
+                                      role="presentation">
+                                      <tbody style="width:100%">
+                                        <tr style="width:100%">
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px;text-align:left">
+                                            <a
+                                              href="https://example.com"
+                                              style="line-height:100%;text-decoration:none;display:inline-block;max-width:100%;mso-padding-alt:0px;background-color:#ffffff;color:#000000;border-radius:4px;padding:12px 24px;font-family:Helvetica, Arial, sans-serif;padding-top:12px;padding-right:24px;padding-bottom:12px;padding-left:24px"
+                                              target="_blank"
+                                              ><span
+                                                ><!--[if mso]><i style="mso-font-width:400%;mso-text-raise:18px" hidden>&#8202;&#8202;&#8202;</i><![endif]--></span
+                                              ><span
+                                                style="max-width:100%;display:inline-block;line-height:120%;mso-padding-alt:0px;mso-text-raise:9px"
+                                                >Shop the roast</span
+                                              ><span
+                                                ><!--[if mso]><i style="mso-font-width:400%" hidden>&#8202;&#8202;&#8202;&#8203;</i><![endif]--></span
+                                              ></a
+                                            >
+                                          </td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
+                                  </td>
+                                </tr>
+                              </tbody>
+                            </table>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <!--/$-->
+  </body>
+</html>
+"
+`;
+
+exports[`template hero-collage > renders default-params HTML that matches its snapshot 1`] = `
+"<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html dir="ltr" lang="en">
+  <head>
+    <meta content="text/html; charset=UTF-8" http-equiv="Content-Type" />
+    <meta name="x-apple-disable-message-reformatting" />
+    <style>
+      @media only screen and (max-width:480px){.flock-display-52{font-size:33px!important}}
+    </style>
+  </head>
+  <body dir="ltr" lang="en" style="background-color:#f4f4f4;margin:0;padding:0">
+    <!--$--><!--html--><!--head--><!--body-->
+    <table
+      border="0"
+      width="100%"
+      cellpadding="0"
+      cellspacing="0"
+      role="presentation"
+      align="center">
+      <tbody>
+        <tr>
+          <td
+            dir="ltr"
+            lang="en"
+            style="background-color:#f4f4f4;margin:0;padding:0">
+            <table
+              align="center"
+              width="100%"
+              border="0"
+              cellpadding="0"
+              cellspacing="0"
+              role="presentation"
+              style="background-color:#f4f4f4">
+              <tbody>
+                <tr>
+                  <td>
+                    <table
+                      align="center"
+                      width="100%"
+                      border="0"
+                      cellpadding="0"
+                      cellspacing="0"
+                      role="presentation"
+                      style="max-width:600px;width:100%;background-color:#ffffff">
+                      <tbody>
+                        <tr style="width:100%">
+                          <td
+                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            <table
+                              align="center"
+                              width="100%"
+                              border="0"
+                              cellpadding="0"
+                              cellspacing="0"
+                              role="presentation">
+                              <tbody style="width:100%">
+                                <tr style="width:100%">
+                                  <td
+                                    data-id="__react-email-column"
+                                    style="height:8px;font-size:1px;line-height:8px">
+                                     
+                                  </td>
+                                </tr>
+                              </tbody>
+                            </table>
+                            <table
+                              align="center"
+                              width="100%"
+                              border="0"
+                              cellpadding="0"
+                              cellspacing="0"
+                              role="presentation">
+                              <tbody style="width:100%">
+                                <tr style="width:100%">
+                                  <td
+                                    data-id="__react-email-column"
+                                    style="width:58%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:12px">
+                                    <table
+                                      align="center"
+                                      width="100%"
+                                      border="0"
+                                      cellpadding="0"
+                                      cellspacing="0"
+                                      role="presentation">
+                                      <tbody style="width:100%">
+                                        <tr style="width:100%">
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                            <img
+                                              alt="Lifestyle photograph"
+                                              src="https://placehold.co/800x1000.png"
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:0.8;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto;border-radius:55px" />
+                                          </td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
+                                  </td>
+                                  <td
+                                    data-id="__react-email-column"
+                                    style="width:42%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:12px;padding-right:0px">
+                                    <table
+                                      align="center"
+                                      width="100%"
+                                      border="0"
+                                      cellpadding="0"
+                                      cellspacing="0"
+                                      role="presentation">
+                                      <tbody style="width:100%">
+                                        <tr style="width:100%">
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="height:72px;font-size:1px;line-height:72px">
+                                             
+                                          </td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
+                                    <table
+                                      align="center"
+                                      width="100%"
+                                      border="0"
+                                      cellpadding="0"
+                                      cellspacing="0"
+                                      role="presentation">
+                                      <tbody style="width:100%">
+                                        <tr style="width:100%">
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                            <img
+                                              alt="Product photograph"
+                                              src="https://placehold.co/600x600.png"
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto;border-radius:50%" />
+                                          </td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
+                                  </td>
+                                </tr>
+                              </tbody>
+                            </table>
+                            <table
+                              align="center"
+                              width="100%"
+                              border="0"
+                              cellpadding="0"
+                              cellspacing="0"
+                              role="presentation">
+                              <tbody style="width:100%">
+                                <tr style="width:100%">
+                                  <td
+                                    data-id="__react-email-column"
+                                    style="height:16px;font-size:1px;line-height:16px">
+                                     
+                                  </td>
+                                </tr>
+                              </tbody>
+                            </table>
+                            <table
+                              align="center"
+                              width="100%"
+                              border="0"
+                              cellpadding="0"
+                              cellspacing="0"
+                              role="presentation">
+                              <tbody style="width:100%">
+                                <tr style="width:100%">
+                                  <td
+                                    data-id="__react-email-column"
+                                    style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                    <p
+                                      style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:left;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0;letter-spacing:3px;text-transform:uppercase">
+                                      <span style="font-size:12px"
+                                        ><strong>Just landed</strong></span
+                                      >
+                                    </p>
+                                  </td>
+                                </tr>
+                              </tbody>
+                            </table>
+                            <table
+                              align="center"
+                              width="100%"
+                              border="0"
+                              cellpadding="0"
+                              cellspacing="0"
+                              role="presentation">
+                              <tbody style="width:100%">
+                                <tr style="width:100%">
+                                  <td
+                                    data-id="__react-email-column"
+                                    style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                    <h1
+                                      style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:left;word-wrap:break-word;word-break:break-word;font-size:32px;line-height:1.05;font-weight:bold;margin:0;letter-spacing:-1px">
+                                      <span
+                                        class="flock-display-52"
+                                        style="font-size:52px"
+                                        >Two ways to wear it</span
+                                      >
+                                    </h1>
+                                  </td>
+                                </tr>
+                              </tbody>
+                            </table>
+                            <table
+                              align="center"
+                              width="100%"
+                              border="0"
+                              cellpadding="0"
+                              cellspacing="0"
+                              role="presentation">
+                              <tbody style="width:100%">
+                                <tr style="width:100%">
+                                  <td
+                                    data-id="__react-email-column"
+                                    style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                    <p
+                                      style="font-size:14px;line-height:1.6;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:left;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0">
+                                      <span style="font-size:16px"
+                                        >Same easy fit, now in a warmer weave
+                                        and two new colors.</span
+                                      >
+                                    </p>
+                                  </td>
+                                </tr>
+                              </tbody>
+                            </table>
+                            <table
+                              align="center"
+                              width="100%"
+                              border="0"
+                              cellpadding="0"
+                              cellspacing="0"
+                              role="presentation">
+                              <tbody style="width:100%">
+                                <tr style="width:100%">
+                                  <td
+                                    data-id="__react-email-column"
+                                    style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px;text-align:left">
+                                    <a
+                                      href="https://example.com"
+                                      style="line-height:100%;text-decoration:none;display:inline-block;max-width:100%;mso-padding-alt:0px;background-color:#000000;color:#ffffff;border-radius:4px;padding:12px 24px;font-family:Helvetica, Arial, sans-serif;padding-top:12px;padding-right:24px;padding-bottom:12px;padding-left:24px"
+                                      target="_blank"
+                                      ><span
+                                        ><!--[if mso]><i style="mso-font-width:400%;mso-text-raise:18px" hidden>&#8202;&#8202;&#8202;</i><![endif]--></span
+                                      ><span
+                                        style="max-width:100%;display:inline-block;line-height:120%;mso-padding-alt:0px;mso-text-raise:9px"
+                                        >Shop the collection</span
+                                      ><span
+                                        ><!--[if mso]><i style="mso-font-width:400%" hidden>&#8202;&#8202;&#8202;&#8203;</i><![endif]--></span
+                                      ></a
+                                    >
+                                  </td>
+                                </tr>
+                              </tbody>
+                            </table>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <!--/$-->
+  </body>
+</html>
+"
+`;
+
+exports[`template hero-corner > renders default-params HTML that matches its snapshot 1`] = `
+"<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html dir="ltr" lang="en">
+  <head>
+    <meta content="text/html; charset=UTF-8" http-equiv="Content-Type" />
+    <meta name="x-apple-disable-message-reformatting" />
+    <style>
+      @media only screen and (max-width:480px){.flock-display-44{font-size:32px!important}}
+    </style>
+  </head>
+  <body dir="ltr" lang="en" style="background-color:#f4f4f4;margin:0;padding:0">
+    <!--$--><!--html--><!--head--><!--body-->
+    <table
+      border="0"
+      width="100%"
+      cellpadding="0"
+      cellspacing="0"
+      role="presentation"
+      align="center">
+      <tbody>
+        <tr>
+          <td
+            dir="ltr"
+            lang="en"
+            style="background-color:#f4f4f4;margin:0;padding:0">
+            <table
+              align="center"
+              width="100%"
+              border="0"
+              cellpadding="0"
+              cellspacing="0"
+              role="presentation"
+              style="background-color:#f4f4f4">
+              <tbody>
+                <tr>
+                  <td>
+                    <table
+                      align="center"
+                      width="100%"
+                      border="0"
+                      cellpadding="0"
+                      cellspacing="0"
+                      role="presentation"
+                      style='max-width:600px;width:100%;background-color:#000000;background-image:url("https://placehold.co/1200x900.png");background-size:cover;background-position:center;background-repeat:no-repeat'>
+                      <tbody>
+                        <tr style="width:100%">
+                          <td>
+                            <table
+                              width="100%"
+                              border="0"
+                              cellpadding="0"
+                              cellspacing="0"
+                              role="presentation">
+                              <tbody>
+                                <tr>
+                                  <td
+                                    style="background-color:rgba(0,0,0,0.55);padding-top:120px;padding-bottom:96px;padding-left:24px;padding-right:24px">
+                                    <table
+                                      align="center"
+                                      width="100%"
+                                      border="0"
+                                      cellpadding="0"
+                                      cellspacing="0"
+                                      role="presentation">
+                                      <tbody style="width:100%">
+                                        <tr style="width:100%">
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="height:180px;font-size:1px;line-height:180px">
+                                             
+                                          </td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
+                                    <table
+                                      align="center"
+                                      width="100%"
+                                      border="0"
+                                      cellpadding="0"
+                                      cellspacing="0"
+                                      role="presentation">
+                                      <tbody style="width:100%">
+                                        <tr style="width:100%">
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="width:62%;vertical-align:bottom;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                            <table
+                                              align="center"
+                                              width="100%"
+                                              border="0"
+                                              cellpadding="0"
+                                              cellspacing="0"
+                                              role="presentation">
+                                              <tbody style="width:100%">
+                                                <tr style="width:100%">
+                                                  <td
+                                                    data-id="__react-email-column"
+                                                    style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                                    <p
+                                                      style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#ffffff;text-align:left;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0;letter-spacing:3px;text-transform:uppercase">
+                                                      <span
+                                                        style="font-size:12px"
+                                                        ><strong
+                                                          >New season</strong
+                                                        ></span
+                                                      >
+                                                    </p>
+                                                  </td>
+                                                </tr>
+                                              </tbody>
+                                            </table>
+                                            <table
+                                              align="center"
+                                              width="100%"
+                                              border="0"
+                                              cellpadding="0"
+                                              cellspacing="0"
+                                              role="presentation">
+                                              <tbody style="width:100%">
+                                                <tr style="width:100%">
+                                                  <td
+                                                    data-id="__react-email-column"
+                                                    style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                                    <h1
+                                                      style="font-family:Helvetica, Arial, sans-serif;color:#ffffff;text-align:left;word-wrap:break-word;word-break:break-word;font-size:32px;line-height:1.05;font-weight:bold;margin:0;letter-spacing:-1px">
+                                                      <span
+                                                        class="flock-display-44"
+                                                        style="font-size:44px"
+                                                        >Out past the
+                                                        trailhead</span
+                                                      >
+                                                    </h1>
+                                                  </td>
+                                                </tr>
+                                              </tbody>
+                                            </table>
+                                            <table
+                                              align="center"
+                                              width="100%"
+                                              border="0"
+                                              cellpadding="0"
+                                              cellspacing="0"
+                                              role="presentation">
+                                              <tbody style="width:100%">
+                                                <tr style="width:100%">
+                                                  <td
+                                                    data-id="__react-email-column"
+                                                    style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                                    <p
+                                                      style="font-size:14px;line-height:1.6;font-family:Helvetica, Arial, sans-serif;color:#ffffff;text-align:left;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0">
+                                                      <span
+                                                        style="font-size:16px"
+                                                        >Layers that pack small
+                                                        and keep up all
+                                                        day.</span
+                                                      >
+                                                    </p>
+                                                  </td>
+                                                </tr>
+                                              </tbody>
+                                            </table>
+                                            <table
+                                              align="center"
+                                              width="100%"
+                                              border="0"
+                                              cellpadding="0"
+                                              cellspacing="0"
+                                              role="presentation">
+                                              <tbody style="width:100%">
+                                                <tr style="width:100%">
+                                                  <td
+                                                    data-id="__react-email-column"
+                                                    style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px;text-align:left">
+                                                    <a
+                                                      href="https://example.com"
+                                                      style="line-height:100%;text-decoration:none;display:inline-block;max-width:100%;mso-padding-alt:0px;background-color:#000000;color:#ffffff;border-radius:4px;padding:12px 24px;font-family:Helvetica, Arial, sans-serif;padding-top:12px;padding-right:24px;padding-bottom:12px;padding-left:24px"
+                                                      target="_blank"
+                                                      ><span
+                                                        ><!--[if mso]><i style="mso-font-width:400%;mso-text-raise:18px" hidden>&#8202;&#8202;&#8202;</i><![endif]--></span
+                                                      ><span
+                                                        style="max-width:100%;display:inline-block;line-height:120%;mso-padding-alt:0px;mso-text-raise:9px"
+                                                        >Shop the layers</span
+                                                      ><span
+                                                        ><!--[if mso]><i style="mso-font-width:400%" hidden>&#8202;&#8202;&#8202;&#8203;</i><![endif]--></span
+                                                      ></a
+                                                    >
+                                                  </td>
+                                                </tr>
+                                              </tbody>
+                                            </table>
+                                          </td>
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="width:38%;vertical-align:bottom;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:0px">
+                                            <table
+                                              align="center"
+                                              width="100%"
+                                              border="0"
+                                              cellpadding="0"
+                                              cellspacing="0"
+                                              role="presentation">
+                                              <tbody style="width:100%">
+                                                <tr style="width:100%">
+                                                  <td
+                                                    data-id="__react-email-column"
+                                                    style="height:1px;font-size:1px;line-height:1px">
+                                                     
+                                                  </td>
+                                                </tr>
+                                              </tbody>
+                                            </table>
+                                          </td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
+                                  </td>
+                                </tr>
+                              </tbody>
+                            </table>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <!--/$-->
+  </body>
+</html>
+"
+`;
+
 exports[`template hero-overlay > renders default-params HTML that matches its snapshot 1`] = `
 "<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <html dir="ltr" lang="en">
@@ -3175,6 +3896,447 @@ exports[`template image-mosaic > renders default-params HTML that matches its sn
                                     data-id="__react-email-column"
                                     style="height:24px;font-size:1px;line-height:24px">
                                      
+                                  </td>
+                                </tr>
+                              </tbody>
+                            </table>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <!--/$-->
+  </body>
+</html>
+"
+`;
+
+exports[`template image-rows > renders default-params HTML that matches its snapshot 1`] = `
+"<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html dir="ltr" lang="en">
+  <head>
+    <meta content="text/html; charset=UTF-8" http-equiv="Content-Type" />
+    <meta name="x-apple-disable-message-reformatting" />
+  </head>
+  <body dir="ltr" lang="en" style="background-color:#f4f4f4;margin:0;padding:0">
+    <!--$--><!--html--><!--head--><!--body-->
+    <table
+      border="0"
+      width="100%"
+      cellpadding="0"
+      cellspacing="0"
+      role="presentation"
+      align="center">
+      <tbody>
+        <tr>
+          <td
+            dir="ltr"
+            lang="en"
+            style="background-color:#f4f4f4;margin:0;padding:0">
+            <table
+              align="center"
+              width="100%"
+              border="0"
+              cellpadding="0"
+              cellspacing="0"
+              role="presentation"
+              style="background-color:#f4f4f4">
+              <tbody>
+                <tr>
+                  <td>
+                    <table
+                      align="center"
+                      width="100%"
+                      border="0"
+                      cellpadding="0"
+                      cellspacing="0"
+                      role="presentation"
+                      style="max-width:600px;width:100%;background-color:#ffffff">
+                      <tbody>
+                        <tr style="width:100%">
+                          <td
+                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            <table
+                              align="center"
+                              width="100%"
+                              border="0"
+                              cellpadding="0"
+                              cellspacing="0"
+                              role="presentation">
+                              <tbody style="width:100%">
+                                <tr style="width:100%">
+                                  <td
+                                    data-id="__react-email-column"
+                                    style="width:45%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:12px">
+                                    <table
+                                      align="center"
+                                      width="100%"
+                                      border="0"
+                                      cellpadding="0"
+                                      cellspacing="0"
+                                      role="presentation">
+                                      <tbody style="width:100%">
+                                        <tr style="width:100%">
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                            <img
+                                              alt="Farmer holding coffee cherries"
+                                              src="https://placehold.co/800x600.png"
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1.3333333333333333;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto;border-radius:71px 0px 71px 0px" />
+                                          </td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
+                                  </td>
+                                  <td
+                                    data-id="__react-email-column"
+                                    style="width:55%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:12px;padding-right:0px">
+                                    <table
+                                      align="center"
+                                      width="100%"
+                                      border="0"
+                                      cellpadding="0"
+                                      cellspacing="0"
+                                      role="presentation">
+                                      <tbody style="width:100%">
+                                        <tr style="width:100%">
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                            <h3
+                                              style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:left;word-wrap:break-word;word-break:break-word;font-size:20px;line-height:1.3;font-weight:bold;margin:0">
+                                              Grown close to home
+                                            </h3>
+                                            <p
+                                              style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:left;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0">
+                                              Every bean comes from three family
+                                              farms we visit each season.
+                                            </p>
+                                          </td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
+                                  </td>
+                                </tr>
+                              </tbody>
+                            </table>
+                            <table
+                              align="center"
+                              width="100%"
+                              border="0"
+                              cellpadding="0"
+                              cellspacing="0"
+                              role="presentation">
+                              <tbody style="width:100%">
+                                <tr style="width:100%">
+                                  <td
+                                    data-id="__react-email-column"
+                                    style="height:16px;font-size:1px;line-height:16px">
+                                     
+                                  </td>
+                                </tr>
+                              </tbody>
+                            </table>
+                            <table
+                              align="center"
+                              width="100%"
+                              border="0"
+                              cellpadding="0"
+                              cellspacing="0"
+                              role="presentation">
+                              <tbody style="width:100%">
+                                <tr style="width:100%">
+                                  <td
+                                    data-id="__react-email-column"
+                                    style="width:55%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:12px">
+                                    <table
+                                      align="center"
+                                      width="100%"
+                                      border="0"
+                                      cellpadding="0"
+                                      cellspacing="0"
+                                      role="presentation">
+                                      <tbody style="width:100%">
+                                        <tr style="width:100%">
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                            <h3
+                                              style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:left;word-wrap:break-word;word-break:break-word;font-size:20px;line-height:1.3;font-weight:bold;margin:0">
+                                              Roasted to order
+                                            </h3>
+                                            <p
+                                              style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:left;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0">
+                                              We roast on Tuesdays and ship the
+                                              same week, so it reaches you at
+                                              its best.
+                                            </p>
+                                          </td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
+                                  </td>
+                                  <td
+                                    data-id="__react-email-column"
+                                    style="width:45%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:12px;padding-right:0px">
+                                    <table
+                                      align="center"
+                                      width="100%"
+                                      border="0"
+                                      cellpadding="0"
+                                      cellspacing="0"
+                                      role="presentation">
+                                      <tbody style="width:100%">
+                                        <tr style="width:100%">
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                            <img
+                                              alt="Freshly roasted beans cooling"
+                                              src="https://placehold.co/800x600.png"
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1.3333333333333333;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto;border-radius:0px 71px 0px 71px" />
+                                          </td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
+                                  </td>
+                                </tr>
+                              </tbody>
+                            </table>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <!--/$-->
+  </body>
+</html>
+"
+`;
+
+exports[`template image-trio > renders default-params HTML that matches its snapshot 1`] = `
+"<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html dir="ltr" lang="en">
+  <head>
+    <meta content="text/html; charset=UTF-8" http-equiv="Content-Type" />
+    <meta name="x-apple-disable-message-reformatting" />
+    <style>
+      @media only screen and (max-width:480px){.flock-stack{display:block!important;width:100%!important;box-sizing:border-box!important;padding-left:0!important;padding-right:0!important}.flock-stack-gap{margin-bottom:24px!important}.flock-gutter{display:none!important}}
+    </style>
+  </head>
+  <body dir="ltr" lang="en" style="background-color:#f4f4f4;margin:0;padding:0">
+    <!--$--><!--html--><!--head--><!--body-->
+    <table
+      border="0"
+      width="100%"
+      cellpadding="0"
+      cellspacing="0"
+      role="presentation"
+      align="center">
+      <tbody>
+        <tr>
+          <td
+            dir="ltr"
+            lang="en"
+            style="background-color:#f4f4f4;margin:0;padding:0">
+            <table
+              align="center"
+              width="100%"
+              border="0"
+              cellpadding="0"
+              cellspacing="0"
+              role="presentation"
+              style="background-color:#f4f4f4">
+              <tbody>
+                <tr>
+                  <td>
+                    <table
+                      align="center"
+                      width="100%"
+                      border="0"
+                      cellpadding="0"
+                      cellspacing="0"
+                      role="presentation"
+                      style="max-width:600px;width:100%;background-color:#ffffff">
+                      <tbody>
+                        <tr style="width:100%">
+                          <td
+                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            <table
+                              align="center"
+                              width="100%"
+                              border="0"
+                              cellpadding="0"
+                              cellspacing="0"
+                              role="presentation">
+                              <tbody style="width:100%">
+                                <tr style="width:100%">
+                                  <td
+                                    class="flock-stack"
+                                    data-id="__react-email-column"
+                                    style="width:33.34%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:16px">
+                                    <table
+                                      align="center"
+                                      width="100%"
+                                      border="0"
+                                      cellpadding="0"
+                                      cellspacing="0"
+                                      role="presentation">
+                                      <tbody style="width:100%">
+                                        <tr style="width:100%">
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                            <img
+                                              alt="Basket of fresh produce"
+                                              src="https://placehold.co/400x500.png"
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:0.8;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto;border-radius:80px 80px 0px 0px"
+                                              width="160" />
+                                          </td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
+                                    <table
+                                      align="center"
+                                      width="100%"
+                                      border="0"
+                                      cellpadding="0"
+                                      cellspacing="0"
+                                      role="presentation">
+                                      <tbody style="width:100%">
+                                        <tr style="width:100%">
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                            <h3
+                                              style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:center;word-wrap:break-word;word-break:break-word;font-size:20px;line-height:1.3;font-weight:bold;margin:0">
+                                              Picked ripe
+                                            </h3>
+                                            <p
+                                              style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:center;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0">
+                                              Harvested by hand at the peak of
+                                              the season.
+                                            </p>
+                                          </td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
+                                  </td>
+                                  <td
+                                    class="flock-stack"
+                                    data-id="__react-email-column"
+                                    style="width:33.33%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:8px;padding-right:8px">
+                                    <table
+                                      align="center"
+                                      width="100%"
+                                      border="0"
+                                      cellpadding="0"
+                                      cellspacing="0"
+                                      role="presentation">
+                                      <tbody style="width:100%">
+                                        <tr style="width:100%">
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                            <img
+                                              alt="Coffee roaster at work"
+                                              src="https://placehold.co/400x500.png"
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:0.8;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto;border-radius:80px 80px 0px 0px"
+                                              width="160" />
+                                          </td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
+                                    <table
+                                      align="center"
+                                      width="100%"
+                                      border="0"
+                                      cellpadding="0"
+                                      cellspacing="0"
+                                      role="presentation">
+                                      <tbody style="width:100%">
+                                        <tr style="width:100%">
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                            <h3
+                                              style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:center;word-wrap:break-word;word-break:break-word;font-size:20px;line-height:1.3;font-weight:bold;margin:0">
+                                              Roasted slow
+                                            </h3>
+                                            <p
+                                              style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:center;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0">
+                                              Small batches, roasted the same
+                                              morning.
+                                            </p>
+                                          </td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
+                                  </td>
+                                  <td
+                                    class="flock-stack"
+                                    data-id="__react-email-column"
+                                    style="width:33.33%;vertical-align:top;padding-top:0px;padding-bottom:0px;padding-left:16px;padding-right:0px">
+                                    <table
+                                      align="center"
+                                      width="100%"
+                                      border="0"
+                                      cellpadding="0"
+                                      cellspacing="0"
+                                      role="presentation">
+                                      <tbody style="width:100%">
+                                        <tr style="width:100%">
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                            <img
+                                              alt="Parcel on a doorstep"
+                                              src="https://placehold.co/400x500.png"
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:0.8;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto;border-radius:80px 80px 0px 0px"
+                                              width="160" />
+                                          </td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
+                                    <table
+                                      align="center"
+                                      width="100%"
+                                      border="0"
+                                      cellpadding="0"
+                                      cellspacing="0"
+                                      role="presentation">
+                                      <tbody style="width:100%">
+                                        <tr style="width:100%">
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                            <h3
+                                              style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:center;word-wrap:break-word;word-break:break-word;font-size:20px;line-height:1.3;font-weight:bold;margin:0">
+                                              Shipped fast
+                                            </h3>
+                                            <p
+                                              style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:center;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0">
+                                              At your door within two days.
+                                            </p>
+                                          </td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
                                   </td>
                                 </tr>
                               </tbody>
@@ -4447,6 +5609,136 @@ exports[`template quote-band > renders default-params HTML that matches its snap
                                       style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:center;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0;letter-spacing:3px;text-transform:uppercase">
                                       <span style="font-size:12px"
                                         ><strong>Jordan Lee</strong></span
+                                      >
+                                    </p>
+                                  </td>
+                                </tr>
+                              </tbody>
+                            </table>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <!--/$-->
+  </body>
+</html>
+"
+`;
+
+exports[`template quote-portrait > renders default-params HTML that matches its snapshot 1`] = `
+"<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html dir="ltr" lang="en">
+  <head>
+    <meta content="text/html; charset=UTF-8" http-equiv="Content-Type" />
+    <meta name="x-apple-disable-message-reformatting" />
+  </head>
+  <body dir="ltr" lang="en" style="background-color:#f4f4f4;margin:0;padding:0">
+    <!--$--><!--html--><!--head--><!--body-->
+    <table
+      border="0"
+      width="100%"
+      cellpadding="0"
+      cellspacing="0"
+      role="presentation"
+      align="center">
+      <tbody>
+        <tr>
+          <td
+            dir="ltr"
+            lang="en"
+            style="background-color:#f4f4f4;margin:0;padding:0">
+            <table
+              align="center"
+              width="100%"
+              border="0"
+              cellpadding="0"
+              cellspacing="0"
+              role="presentation"
+              style="background-color:#f4f4f4">
+              <tbody>
+                <tr>
+                  <td>
+                    <table
+                      align="center"
+                      width="100%"
+                      border="0"
+                      cellpadding="0"
+                      cellspacing="0"
+                      role="presentation"
+                      style="max-width:600px;width:100%;background-color:#d6d6d6">
+                      <tbody>
+                        <tr style="width:100%">
+                          <td
+                            style="padding-top:48px;padding-bottom:24px;padding-left:24px;padding-right:24px">
+                            <table
+                              align="center"
+                              width="100%"
+                              border="0"
+                              cellpadding="0"
+                              cellspacing="0"
+                              role="presentation">
+                              <tbody style="width:100%">
+                                <tr style="width:100%">
+                                  <td
+                                    data-id="__react-email-column"
+                                    style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                    <img
+                                      alt="Portrait"
+                                      src="https://placehold.co/400x400.png"
+                                      style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto;border-radius:50%"
+                                      width="112" />
+                                  </td>
+                                </tr>
+                              </tbody>
+                            </table>
+                            <table
+                              align="center"
+                              width="100%"
+                              border="0"
+                              cellpadding="0"
+                              cellspacing="0"
+                              role="presentation">
+                              <tbody style="width:100%">
+                                <tr style="width:100%">
+                                  <td
+                                    data-id="__react-email-column"
+                                    style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                    <h2
+                                      style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:center;word-wrap:break-word;word-break:break-word;font-size:24px;line-height:1.25;font-weight:bold;margin:0;letter-spacing:-0.3px">
+                                      <span style="font-size:26px"
+                                        >“The first bag I&#x27;ve finished in a
+                                        week. I&#x27;ve already ordered two
+                                        more.”</span
+                                      >
+                                    </h2>
+                                  </td>
+                                </tr>
+                              </tbody>
+                            </table>
+                            <table
+                              align="center"
+                              width="100%"
+                              border="0"
+                              cellpadding="0"
+                              cellspacing="0"
+                              role="presentation">
+                              <tbody style="width:100%">
+                                <tr style="width:100%">
+                                  <td
+                                    data-id="__react-email-column"
+                                    style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                    <p
+                                      style="font-size:14px;line-height:24px;font-family:Helvetica, Arial, sans-serif;color:#333333;text-align:center;word-wrap:break-word;word-break:break-word;margin-top:0;margin-bottom:0;letter-spacing:3px;text-transform:uppercase">
+                                      <span style="font-size:12px"
+                                        ><strong>Sam Rivera</strong></span
                                       >
                                     </p>
                                   </td>
