@@ -40,7 +40,11 @@ export async function collectBrandEvidence(
 
   const [signals, sourceImages] = await Promise.all([
     dependencies.harvestSignals({ html, finalUrl, fetchCss: dependencies.fetchCss, renderedColors }),
-    dependencies.selectImages({ html, finalUrl }),
+    dependencies.selectImages({
+      html,
+      finalUrl,
+      fetchSupplementalText: ({ url, maxBytes }) => fetchTextResource({ url, maxBytes }),
+    }),
   ]);
 
   return { signals, sourceImages };

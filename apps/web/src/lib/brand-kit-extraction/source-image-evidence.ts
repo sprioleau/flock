@@ -9,6 +9,23 @@ import {
 } from "@/lib/content-ingestion/extract-page";
 import type { ImageCandidate } from "@/lib/content-ingestion/page-scrape";
 import { isImageUrlRenderable } from "./verify-image-url";
+import {
+  countStrongFamilies,
+  dedupeRenditions,
+  isNonPhotoCandidate,
+  orderForVariety,
+  toEmailSizedCandidate,
+} from "./image-candidate-ranking";
+import {
+  gatherSupplementalCandidates,
+  type SupplementalTextFetcher,
+} from "./supplemental-image-pages";
+
+/*
+  Below this many distinct strong photo families on the homepage, a couple of
+  same-site pages are read for more (see supplemental-image-pages.ts).
+*/
+const MIN_STRONG_FAMILIES_BEFORE_CRAWL = 3;
 
 const MAX_IMAGE_CANDIDATES_TO_VERIFY = 8;
 
@@ -92,6 +109,20 @@ function getCandidateScore(candidate: ImageCandidate): number {
   if (candidate.width !== undefined && candidate.height !== undefined) {
     const shortestEdge = Math.min(candidate.width, candidate.height);
     score += shortestEdge >= 400 ? 24 : shortestEdge >= 200 ? 12 : 0;
+    /*
+      A thumbnail under 300px looks soft at email width; prefer anything
+      larger when there is a choice.
+    */
+    if (shortestEdge < 300) {
+      score -= 8;
+    }
+    /*
+      A large original leaves room to crop for a hero; between two otherwise
+      equal pictures, the bigger one leads its family.
+    */
+    if (shortestEdge >= 800) {
+      score += 6;
+    }
   }
   if ((candidate.alt?.trim().length ?? 0) > 0) {
     score += 10;
@@ -118,31 +149,67 @@ function toBrandSourceImage(candidate: ImageCandidate): BrandSourceImage {
   Select a small, verifiably renderable visual sample from the same generic
   page-image harvest used by content ingestion. Selection is deterministic:
   content images with useful dimensions/context beat metadata fallbacks, while
-  logos, icons, and tiny chrome are removed. A site that exposes fewer than
-  four honest candidates returns fewer rather than padding with inventions.
+  logos, icons, and tiny chrome are removed, and one picture from each visual
+  family leads before a grid gets a second slot. A site that exposes fewer
+  than four honest candidates returns fewer rather than padding with
+  inventions.
 */
 export async function selectRepresentativeSourceImages({
   html,
   finalUrl,
   verifyImageUrl = verifyImageUrlByDefault,
+  fetchSupplementalText = null,
 }: {
   html: string;
   finalUrl: string;
   verifyImageUrl?: ImageUrlVerifier;
+  /*
+    Guarded text fetcher for the small same-site crawl. Null (the default)
+    reads only the page that was passed in.
+  */
+  fetchSupplementalText?: SupplementalTextFetcher | null;
 }): Promise<BrandSourceImage[]> {
   /*
     Candidates are read straight from the markup. Going through the page's
     prose extractor would refuse a client-rendered storefront for thin text
     and would cap the list at 12 header and menu images in document order.
   */
-  const bodyImages = await selectBodyImages({
-    candidates: extractImageCandidates({ html, finalUrl }),
-    verifyImageUrl,
-  });
+  const pageCandidates = prepareCandidates(extractImageCandidates({ html, finalUrl }));
+  const candidates =
+    fetchSupplementalText === null || countStrongFamilies(pageCandidates) >= MIN_STRONG_FAMILIES_BEFORE_CRAWL
+      ? pageCandidates
+      : prepareCandidates([
+          ...pageCandidates,
+          ...(await gatherSupplementalCandidates({
+            html,
+            finalUrl,
+            fetchText: fetchSupplementalText,
+            startOrder: pageCandidates.reduce(
+              (latest, candidate) => Math.max(latest, candidate.documentOrder),
+              0,
+            ),
+          })),
+        ]);
+  const bodyImages = await selectBodyImages({ candidates, verifyImageUrl });
   if (bodyImages.length > 0) {
     return bodyImages;
   }
   return selectShareImageFallback({ html, finalUrl, verifyImageUrl });
+}
+
+/*
+  Drop chrome, collapse renditions of one picture, and ask for email-sized
+  files, in that order: dedupe compares the original sizes.
+*/
+function prepareCandidates(candidates: ImageCandidate[]): ImageCandidate[] {
+  return dedupeRenditions(
+    candidates.filter(
+      (candidate) =>
+        !isDecorativeCandidate(candidate) &&
+        !isThirdPartyMarkCandidate(candidate) &&
+        !isNonPhotoCandidate(candidate),
+    ),
+  ).map(toEmailSizedCandidate);
 }
 
 async function selectBodyImages({
@@ -152,16 +219,11 @@ async function selectBodyImages({
   candidates: ImageCandidate[];
   verifyImageUrl: ImageUrlVerifier;
 }): Promise<BrandSourceImage[]> {
-  const rankedCandidates = candidates
-    .filter(
-      (candidate) =>
-        !isDecorativeCandidate(candidate) && !isThirdPartyMarkCandidate(candidate),
-    )
-    .sort((left, right) => {
-      const scoreDifference = getCandidateScore(right) - getCandidateScore(left);
-      return scoreDifference === 0 ? left.documentOrder - right.documentOrder : scoreDifference;
-    })
-    .slice(0, MAX_IMAGE_CANDIDATES_TO_VERIFY);
+  const scoredCandidates = [...candidates].sort((left, right) => {
+    const scoreDifference = getCandidateScore(right) - getCandidateScore(left);
+    return scoreDifference === 0 ? left.documentOrder - right.documentOrder : scoreDifference;
+  });
+  const rankedCandidates = orderForVariety(scoredCandidates).slice(0, MAX_IMAGE_CANDIDATES_TO_VERIFY);
   const verification = await Promise.all(
     rankedCandidates.map(async (candidate) => ({
       candidate,
