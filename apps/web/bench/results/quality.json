@@ -1,0 +1,177 @@
+{
+  "entries": [
+    {
+      "name": "patagonia/Hero launch",
+      "score": 97,
+      "blockers": 0,
+      "defects": [
+        {
+          "rule": "no-preheader",
+          "severity": "minor",
+          "message": "The email has no hidden preheader text.",
+          "locator": "body"
+        }
+      ]
+    },
+    {
+      "name": "patagonia/Field journal",
+      "score": 97,
+      "blockers": 0,
+      "defects": [
+        {
+          "rule": "no-preheader",
+          "severity": "minor",
+          "message": "The email has no hidden preheader text.",
+          "locator": "body"
+        }
+      ]
+    },
+    {
+      "name": "patagonia/Season sale",
+      "score": 94,
+      "blockers": 0,
+      "defects": [
+        {
+          "rule": "small-font",
+          "severity": "minor",
+          "message": "44 of 109 words are under 13px.",
+          "locator": "document"
+        },
+        {
+          "rule": "no-preheader",
+          "severity": "minor",
+          "message": "The email has no hidden preheader text.",
+          "locator": "body"
+        }
+      ]
+    },
+    {
+      "name": "starbucks/Hero launch",
+      "score": 97,
+      "blockers": 0,
+      "defects": [
+        {
+          "rule": "no-preheader",
+          "severity": "minor",
+          "message": "The email has no hidden preheader text.",
+          "locator": "body"
+        }
+      ]
+    },
+    {
+      "name": "starbucks/Field journal",
+      "score": 97,
+      "blockers": 0,
+      "defects": [
+        {
+          "rule": "no-preheader",
+          "severity": "minor",
+          "message": "The email has no hidden preheader text.",
+          "locator": "body"
+        }
+      ]
+    },
+    {
+      "name": "starbucks/Season sale",
+      "score": 94,
+      "blockers": 0,
+      "defects": [
+        {
+          "rule": "small-font",
+          "severity": "minor",
+          "message": "47 of 105 words are under 13px.",
+          "locator": "document"
+        },
+        {
+          "rule": "no-preheader",
+          "severity": "minor",
+          "message": "The email has no hidden preheader text.",
+          "locator": "body"
+        }
+      ]
+    },
+    {
+      "name": "allbirds/Hero launch",
+      "score": 97,
+      "blockers": 0,
+      "defects": [
+        {
+          "rule": "no-preheader",
+          "severity": "minor",
+          "message": "The email has no hidden preheader text.",
+          "locator": "body"
+        }
+      ]
+    },
+    {
+      "name": "allbirds/Field journal",
+      "score": 97,
+      "blockers": 0,
+      "defects": [
+        {
+          "rule": "no-preheader",
+          "severity": "minor",
+          "message": "The email has no hidden preheader text.",
+          "locator": "body"
+        }
+      ]
+    },
+    {
+      "name": "allbirds/Season sale",
+      "score": 94,
+      "blockers": 0,
+      "defects": [
+        {
+          "rule": "small-font",
+          "severity": "minor",
+          "message": "47 of 102 words are under 13px.",
+          "locator": "document"
+        },
+        {
+          "rule": "no-preheader",
+          "severity": "minor",
+          "message": "The email has no hidden preheader text.",
+          "locator": "body"
+        }
+      ]
+    },
+    {
+      "name": "sdk-demo",
+      "score": 42,
+      "blockers": 1,
+      "defects": [
+        {
+          "rule": "placeholder-image",
+          "severity": "major",
+          "message": "Logo placeholder image left in the email.",
+          "locator": "<img alt=\"Harborlight Coffee logo\" src=\"https://placehold.co/280x80/1f6f5c/f8fafc.png?text=Harbor...\" style=\"display:block;outline:none;b..."
+        },
+        {
+          "rule": "placeholder-image",
+          "severity": "blocker",
+          "message": "Grey placeholder image left in the email.",
+          "locator": "<img alt=\"A tray of freshly roasted spring-harvest beans, cooling\" src=\"https://placehold.co/1200x600/1f6f5c/f8fafc.png?text=Spri...\" sty..."
+        },
+        {
+          "rule": "no-real-image",
+          "severity": "major",
+          "message": "The email has no real image (only text, logos or placeholders).",
+          "locator": "document"
+        },
+        {
+          "rule": "low-contrast",
+          "severity": "major",
+          "message": "Contrast 3.97:1 for #067df7 on #ffffff, needs 4.5:1 (body text).",
+          "locator": "<a href=\"https://harborlightcoffee.example.com/story\" style=\"color:#067df7;text-decoration-line:none;text-decoration:u...\">Our story \"Our story\""
+        },
+        {
+          "rule": "no-preheader",
+          "severity": "minor",
+          "message": "The email has no hidden preheader text.",
+          "locator": "body"
+        }
+      ]
+    }
+  ],
+  "meanScore": 90.6
+}

@@ -47,3 +47,38 @@ The test `src/lib/bench/budgets.test.ts` runs in the normal `pnpm test` and fail
 ## When the fixtures change
 
 Changing a demo draft, a demo kit or the conversation script moves the numbers without any prompt change. Re-run the script and update the budgets in the same commit, with `--allow-regression` if a number went up, and say that the fixture caused it.
+
+## Email quality bench
+
+`pnpm --filter web bench:quality` runs a deterministic, rules-based judge over the **rendered email HTML** (`renderToHTML`), so it does not care how the document is represented for the model. The code is in `src/lib/bench/quality/`; `judgeEmailHtml(html)` returns `{ defects, score }`. Score is 100 minus 25 per blocker, 10 per major and 3 per minor defect, floored at 0.
+
+| Rule | Severity | Catches |
+| --- | --- | --- |
+| `placeholder-image` | blocker (major for the logo) | grey placehold.co style sample images, the 280 x 80 logo placeholder |
+| `no-real-image` | major | text-only email (logos, icons and placeholders do not count) |
+| `too-short` | major | fewer than 4 sections or fewer than 76 visible words |
+| `empty-section` | major | a band holding only dividers and spacers |
+| `text-on-image-no-scrim` | major | text over a background image with no semi-transparent overlay |
+| `count-mismatch` | major | "Six picks" (word or digit) over a different number of items |
+| `image-missing-alt` | minor | `<img>` with no alt attribute |
+| `bad-link` | major | empty or `#` href |
+| `no-cta` | major | no filled or bordered button |
+| `low-contrast` | major | WCAG under 4.5:1 body or 3:1 large text, where both colors are inline |
+| `small-font` | minor | most body text under 13px |
+| `no-unsubscribe` | major | no unsubscribe link |
+| `no-preheader` | minor | no hidden preheader text |
+| `html-too-large` | major | over 102 KB, which Gmail clips |
+
+Not implemented: collapsed multi-column sections. Whether columns were intended cannot be read from rendered HTML, so any rule would guess.
+
+Thresholds live in `QUALITY_THRESHOLDS` in `rules.ts`. `minWords` was calibrated on the first 33 real generated emails against a human review.
+
+### The ratchet
+
+`bench/quality-budgets.json` holds a minimum score and a maximum blocker count per bench fixture. The test `src/lib/bench/quality/budgets.test.ts` runs in `pnpm test` and fails when a fixture drops below its budget.
+
+- Lock in an improvement: `pnpm --filter web bench:quality --update-budgets` (refuses and exits non-zero if anything got worse).
+- Accept a drop deliberately: `pnpm --filter web bench:quality --update-budgets --allow-regression`, and say why in the commit.
+- Score any folder of `.html` files, not ratcheted: `pnpm --filter web bench:quality --dir <folder>` prints a markdown table.
+
+The run writes `bench/results/quality.json` and `quality.md`. The script itself is `src/lib/bench/quality/run-quality.script.ts`, run through `vitest.quality.config.ts` so it can use the `@/` aliases.
