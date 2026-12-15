@@ -12,6 +12,12 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## Unreleased
+
+Safe zones. No tool inputs or descriptions change.
+
+- `create_email_drafts` keeps masks and crops off text baked into a photo, faces and logos when the photo has been analysed: a circle or arch slides its crop to keep them, or falls back to a rounded rectangle when no crop can, and a banner-shaped lead photo is left whole instead of cut to 16:9 when the crop would cut its text. Photos not analysed yet are analysed after the call, once per file, for later drafts.
+
 ## 1.20.1 (2026-12-15)
 
 Batch 02 fixes. No tool inputs change; `read_web_page` gains an optional `logos` output.

@@ -1,5 +1,6 @@
 import type { AddSectionOperation, Operation } from "../operations/ops";
 import type { Block, ImageAspect, ImageBlock } from "../schema/blocks";
+import { assessImageFit, type ImageSafeZone } from "../render/safe-zone";
 
 /*
   THE LEAD PHOTO KEEPS A HERO PROPORTION. A lead photo is shown at full
@@ -15,6 +16,12 @@ import type { Block, ImageAspect, ImageBlock } from "../schema/blocks";
   width on its own: a photo in a column already follows its row (fill-row),
   and a photo with a shape, an aspect or a saved crop already has its
   proportion. A photo whose proportion is unknown is left whole.
+
+  BAKED-IN TEXT. When the photo's safe zone is known (render/safe-zone),
+  the banner crop must keep its text, faces and logos: the crop slides to
+  keep them when it can, and when no 16:9 window keeps them the photo is
+  left whole. A strip with a headline across it stays a strip rather than
+  losing the ends of its words.
 */
 
 /*
@@ -46,12 +53,17 @@ function getHasOwnProportion(image: ImageBlock): boolean {
 export function keepLeadImageProportion({
   ops,
   imageAspects,
+  safeZones,
 }: {
   ops: readonly Operation[];
   /*
     Known source proportions (width over height) by image src.
   */
   imageAspects: ReadonlyMap<string, number>;
+  /*
+    Known safe zones by image src.
+  */
+  safeZones?: ReadonlyMap<string, ImageSafeZone>;
 }): Operation[] {
   const leadIndex = ops.findIndex(
     (op) => op.name === "addSection" && (op.children ?? []).some((block) => getIsPhoto(block)),
@@ -72,10 +84,23 @@ export function keepLeadImageProportion({
   ) {
     return [...ops];
   }
+  let properties: ImageBlock["properties"] = { ...photo.properties, aspect: LEAD_IMAGE_ASPECT };
+  const safeZone = safeZones?.get(photo.properties.src);
+  if (safeZone !== undefined) {
+    const fit = assessImageFit({ properties, safeZone });
+    if (fit.fit === "clips") {
+      return [...ops];
+    }
+    if (fit.fit === "shift") {
+      properties = { ...properties, focalPoint: fit.focalPoint };
+    } else if (photo.properties.focalPoint === undefined && safeZone.focalPoint !== undefined) {
+      properties = { ...properties, focalPoint: safeZone.focalPoint };
+    }
+  }
   const cropped: AddSectionOperation = {
     ...lead,
     children: (lead.children ?? []).map((block) =>
-      block.id === photo.id ? ({ ...photo, properties: { ...photo.properties, aspect: LEAD_IMAGE_ASPECT } } as Block) : block,
+      block.id === photo.id ? ({ ...photo, properties } as Block) : block,
     ),
   };
   return ops.map((op, index) => (index === leadIndex ? cropped : op));

@@ -8,6 +8,7 @@ import {
   MAX_ASSETS_LISTED_PER_SESSION,
   seedAssetName,
 } from "./model/assets";
+import { imageAnalysisFields } from "./model/imageRegions";
 
 /*
   Content Studio Stage S (docs/proposals/content-studio.md): the per-session
@@ -48,6 +49,7 @@ const assetRowValidator = v.object({
   prompt: v.optional(v.string()),
   alt: v.optional(v.string()),
   sourceUrl: v.optional(v.string()),
+  ...imageAnalysisFields,
   createdAtMs: v.number(),
   updatedAtMs: v.number(),
 });

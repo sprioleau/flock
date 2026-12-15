@@ -260,6 +260,39 @@ export {
   resolveFocalPoint,
 } from "./render/focal-crop";
 export type { FocalCropRect } from "./render/focal-crop";
+export {
+  assessImageFit,
+  findClippedRegion,
+  formatImageFitHint,
+  getHasKeepRegions,
+  getImageHasText,
+  getIsOverlaySafe,
+  getIsPointInsideMask,
+  getMaskCorners,
+  getMaskVerdicts,
+  KEEP_BOX_INSET,
+  KEEP_REGION_KINDS,
+  OVERLAY_TEXT_AREA,
+  SUITABILITY_MASKS,
+} from "./render/safe-zone";
+export type {
+  CornerRadius,
+  ImageFit,
+  ImageRegions,
+  MaskCorners,
+  ImageSafeZone,
+  KeepRegionKind,
+  MaskVerdict,
+  RegionBox,
+  SuitabilityMask,
+} from "./render/safe-zone";
+export {
+  FALLBACK_CORNER_RADIUS,
+  guardDocumentImageCrops,
+  guardImageCrop,
+  guardOperationImageCrops,
+} from "./actions/safe-zone-guard";
+export type { GuardedImage, ImageGuardOutcome } from "./actions/safe-zone-guard";
 export type { ShapeCropAspect, ShapeCropPreset, ShapeCropSrcResolver } from "./render/shape-crop";
 export type { RenderToHTMLOptions } from "./render/render-to-html";
 export { normalizePlainText, renderToPlainText } from "./render/render-to-plain-text";
