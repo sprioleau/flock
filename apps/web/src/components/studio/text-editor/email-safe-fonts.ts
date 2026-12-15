@@ -14,6 +14,10 @@ export const EMAIL_SAFE_FONT_OPTIONS = [
   { value: "Verdana, Geneva, sans-serif", label: "Verdana" },
   { value: "Tahoma, Geneva, sans-serif", label: "Tahoma" },
   { value: "'Trebuchet MS', Helvetica, sans-serif", label: "Trebuchet MS" },
+  {
+    value: "'Avenir Next', Avenir, 'Helvetica Neue', Helvetica, Arial, sans-serif",
+    label: "Avenir Next",
+  },
   { value: "Georgia, 'Times New Roman', serif", label: "Georgia" },
   { value: "'Times New Roman', Times, serif", label: "Times New Roman" },
   { value: "'Courier New', Courier, monospace", label: "Courier New" },
