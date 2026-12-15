@@ -2,34 +2,67 @@
   "entries": [
     {
       "name": "patagonia/Hero launch",
-      "score": 97,
+      "score": 87,
       "blockers": 0,
+      "meetsBar": true,
       "defects": [
         {
           "rule": "no-preheader",
           "severity": "minor",
           "message": "The email has no hidden preheader text.",
           "locator": "body"
+        },
+        {
+          "rule": "flat-color",
+          "severity": "major",
+          "message": "Every section sits on the same background color; no brand or accent color is used as a band.",
+          "locator": "document"
         }
+      ],
+      "heroSignature": "1col.img.btn.head.scrim",
+      "sectionSignatures": [
+        "2col.noimg.nobtn.nohead.base",
+        "1col.img.btn.head.scrim",
+        "3col.img.btn.head.photo",
+        "3col.noimg.nobtn.nohead.base",
+        "1col.noimg.nobtn.nohead.base"
       ]
     },
     {
       "name": "patagonia/Field journal",
-      "score": 97,
+      "score": 87,
       "blockers": 0,
+      "meetsBar": true,
       "defects": [
+        {
+          "rule": "image-poor",
+          "severity": "major",
+          "message": "Image-poor: 3 real image(s) across 7 section(s), want at least 4.",
+          "locator": "document"
+        },
         {
           "rule": "no-preheader",
           "severity": "minor",
           "message": "The email has no hidden preheader text.",
           "locator": "body"
         }
+      ],
+      "heroSignature": "1col.noimg.nobtn.head.base",
+      "sectionSignatures": [
+        "1col.noimg.nobtn.nohead.base",
+        "1col.noimg.nobtn.head.base",
+        "3col.img.nobtn.nohead.base",
+        "3col.img.nobtn.head.photo",
+        "1col.noimg.nobtn.head.color",
+        "1col.noimg.btn.head.base",
+        "1col.noimg.nobtn.nohead.base"
       ]
     },
     {
       "name": "patagonia/Season sale",
       "score": 94,
       "blockers": 0,
+      "meetsBar": true,
       "defects": [
         {
           "rule": "small-font",
@@ -43,38 +76,80 @@
           "message": "The email has no hidden preheader text.",
           "locator": "body"
         }
+      ],
+      "heroSignature": "1col.img.btn.head.photo",
+      "sectionSignatures": [
+        "1col.noimg.nobtn.nohead.color",
+        "1col.noimg.nobtn.nohead.base",
+        "1col.img.btn.head.photo",
+        "5col.img.nobtn.head.photo",
+        "1col.noimg.btn.head.base",
+        "1col.noimg.nobtn.head.color"
       ]
     },
     {
       "name": "starbucks/Hero launch",
-      "score": 97,
+      "score": 87,
       "blockers": 0,
+      "meetsBar": true,
       "defects": [
         {
           "rule": "no-preheader",
           "severity": "minor",
           "message": "The email has no hidden preheader text.",
           "locator": "body"
+        },
+        {
+          "rule": "flat-color",
+          "severity": "major",
+          "message": "Every section sits on the same background color; no brand or accent color is used as a band.",
+          "locator": "document"
         }
+      ],
+      "heroSignature": "1col.img.btn.head.scrim",
+      "sectionSignatures": [
+        "2col.noimg.nobtn.nohead.base",
+        "1col.img.btn.head.scrim",
+        "3col.img.btn.head.photo",
+        "3col.noimg.nobtn.nohead.base",
+        "1col.noimg.nobtn.nohead.base"
       ]
     },
     {
       "name": "starbucks/Field journal",
-      "score": 97,
+      "score": 87,
       "blockers": 0,
+      "meetsBar": true,
       "defects": [
+        {
+          "rule": "image-poor",
+          "severity": "major",
+          "message": "Image-poor: 3 real image(s) across 7 section(s), want at least 4.",
+          "locator": "document"
+        },
         {
           "rule": "no-preheader",
           "severity": "minor",
           "message": "The email has no hidden preheader text.",
           "locator": "body"
         }
+      ],
+      "heroSignature": "1col.noimg.nobtn.head.base",
+      "sectionSignatures": [
+        "1col.noimg.nobtn.nohead.base",
+        "1col.noimg.nobtn.head.base",
+        "1col.img.nobtn.nohead.base",
+        "3col.img.nobtn.head.photo",
+        "1col.noimg.nobtn.head.color",
+        "1col.noimg.btn.head.base",
+        "1col.noimg.nobtn.nohead.base"
       ]
     },
     {
       "name": "starbucks/Season sale",
       "score": 94,
       "blockers": 0,
+      "meetsBar": true,
       "defects": [
         {
           "rule": "small-font",
@@ -88,38 +163,80 @@
           "message": "The email has no hidden preheader text.",
           "locator": "body"
         }
+      ],
+      "heroSignature": "1col.img.btn.head.photo",
+      "sectionSignatures": [
+        "1col.noimg.nobtn.nohead.color",
+        "1col.noimg.nobtn.nohead.base",
+        "1col.img.btn.head.photo",
+        "5col.img.nobtn.head.photo",
+        "1col.noimg.btn.head.base",
+        "1col.noimg.nobtn.head.color"
       ]
     },
     {
       "name": "allbirds/Hero launch",
-      "score": 97,
+      "score": 87,
       "blockers": 0,
+      "meetsBar": true,
       "defects": [
         {
           "rule": "no-preheader",
           "severity": "minor",
           "message": "The email has no hidden preheader text.",
           "locator": "body"
+        },
+        {
+          "rule": "flat-color",
+          "severity": "major",
+          "message": "Every section sits on the same background color; no brand or accent color is used as a band.",
+          "locator": "document"
         }
+      ],
+      "heroSignature": "1col.img.btn.head.scrim",
+      "sectionSignatures": [
+        "2col.noimg.nobtn.nohead.base",
+        "1col.img.btn.head.scrim",
+        "3col.img.btn.head.photo",
+        "3col.noimg.nobtn.nohead.base",
+        "1col.noimg.nobtn.nohead.base"
       ]
     },
     {
       "name": "allbirds/Field journal",
-      "score": 97,
+      "score": 87,
       "blockers": 0,
+      "meetsBar": true,
       "defects": [
+        {
+          "rule": "image-poor",
+          "severity": "major",
+          "message": "Image-poor: 3 real image(s) across 7 section(s), want at least 4.",
+          "locator": "document"
+        },
         {
           "rule": "no-preheader",
           "severity": "minor",
           "message": "The email has no hidden preheader text.",
           "locator": "body"
         }
+      ],
+      "heroSignature": "1col.noimg.nobtn.head.base",
+      "sectionSignatures": [
+        "1col.noimg.nobtn.nohead.base",
+        "1col.noimg.nobtn.head.base",
+        "3col.img.nobtn.nohead.base",
+        "3col.img.nobtn.head.photo",
+        "1col.noimg.nobtn.head.color",
+        "1col.noimg.btn.head.base",
+        "1col.noimg.nobtn.nohead.base"
       ]
     },
     {
       "name": "allbirds/Season sale",
       "score": 94,
       "blockers": 0,
+      "meetsBar": true,
       "defects": [
         {
           "rule": "small-font",
@@ -133,16 +250,26 @@
           "message": "The email has no hidden preheader text.",
           "locator": "body"
         }
+      ],
+      "heroSignature": "1col.img.btn.head.photo",
+      "sectionSignatures": [
+        "1col.noimg.nobtn.nohead.color",
+        "1col.noimg.nobtn.nohead.base",
+        "1col.img.btn.head.photo",
+        "5col.img.nobtn.head.photo",
+        "1col.noimg.btn.head.base",
+        "1col.noimg.nobtn.head.color"
       ]
     },
     {
       "name": "sdk-demo",
-      "score": 42,
-      "blockers": 1,
+      "score": 4,
+      "blockers": 2,
+      "meetsBar": false,
       "defects": [
         {
           "rule": "placeholder-image",
-          "severity": "major",
+          "severity": "minor",
           "message": "Logo placeholder image left in the email.",
           "locator": "<img alt=\"Harborlight Coffee logo\" src=\"https://placehold.co/280x80/1f6f5c/f8fafc.png?text=Harbor...\" style=\"display:block;outline:none;b..."
         },
@@ -153,10 +280,16 @@
           "locator": "<img alt=\"A tray of freshly roasted spring-harvest beans, cooling\" src=\"https://placehold.co/1200x600/1f6f5c/f8fafc.png?text=Spri...\" sty..."
         },
         {
-          "rule": "no-real-image",
-          "severity": "major",
-          "message": "The email has no real image (only text, logos or placeholders).",
+          "rule": "image-poor",
+          "severity": "blocker",
+          "message": "Text-only: the email has no real image (only text, logos, dividers or placeholders).",
           "locator": "document"
+        },
+        {
+          "rule": "no-logo",
+          "severity": "major",
+          "message": "No real logo in the header, so the reader cannot tell which brand this is.",
+          "locator": "header"
         },
         {
           "rule": "low-contrast",
@@ -169,9 +302,138 @@
           "severity": "minor",
           "message": "The email has no hidden preheader text.",
           "locator": "body"
+        },
+        {
+          "rule": "flat-color",
+          "severity": "major",
+          "message": "Every section sits on the same background color; no brand or accent color is used as a band.",
+          "locator": "document"
+        },
+        {
+          "rule": "low-variety",
+          "severity": "major",
+          "message": "Low variety: 3 distinct section shape(s), want at least 4.",
+          "locator": "document"
         }
+      ],
+      "heroSignature": "1col.noimg.btn.head.base",
+      "sectionSignatures": [
+        "1col.noimg.nobtn.nohead.base",
+        "1col.noimg.btn.head.base",
+        "1col.noimg.nobtn.nohead.base",
+        "2col.noimg.nobtn.head.base",
+        "1col.noimg.btn.head.base",
+        "1col.noimg.nobtn.nohead.base"
       ]
     }
   ],
-  "meanScore": 90.6
+  "meanScore": 80.8,
+  "meetsBarCount": 9,
+  "variety": {
+    "documents": 10,
+    "heroes": [
+      {
+        "signature": "1col.img.btn.head.photo",
+        "count": 3,
+        "share": 0.3
+      },
+      {
+        "signature": "1col.img.btn.head.scrim",
+        "count": 3,
+        "share": 0.3
+      },
+      {
+        "signature": "1col.noimg.nobtn.head.base",
+        "count": 3,
+        "share": 0.3
+      },
+      {
+        "signature": "1col.noimg.btn.head.base",
+        "count": 1,
+        "share": 0.1
+      }
+    ],
+    "sections": [
+      {
+        "signature": "1col.noimg.nobtn.nohead.base",
+        "count": 15,
+        "share": 0.25
+      },
+      {
+        "signature": "1col.noimg.btn.head.base",
+        "count": 8,
+        "share": 0.13333333333333333
+      },
+      {
+        "signature": "1col.noimg.nobtn.head.color",
+        "count": 6,
+        "share": 0.1
+      },
+      {
+        "signature": "1col.img.btn.head.photo",
+        "count": 3,
+        "share": 0.05
+      },
+      {
+        "signature": "1col.img.btn.head.scrim",
+        "count": 3,
+        "share": 0.05
+      },
+      {
+        "signature": "1col.noimg.nobtn.head.base",
+        "count": 3,
+        "share": 0.05
+      },
+      {
+        "signature": "1col.noimg.nobtn.nohead.color",
+        "count": 3,
+        "share": 0.05
+      },
+      {
+        "signature": "2col.noimg.nobtn.nohead.base",
+        "count": 3,
+        "share": 0.05
+      },
+      {
+        "signature": "3col.img.btn.head.photo",
+        "count": 3,
+        "share": 0.05
+      },
+      {
+        "signature": "3col.img.nobtn.head.photo",
+        "count": 3,
+        "share": 0.05
+      },
+      {
+        "signature": "3col.noimg.nobtn.nohead.base",
+        "count": 3,
+        "share": 0.05
+      },
+      {
+        "signature": "5col.img.nobtn.head.photo",
+        "count": 3,
+        "share": 0.05
+      },
+      {
+        "signature": "3col.img.nobtn.nohead.base",
+        "count": 2,
+        "share": 0.03333333333333333
+      },
+      {
+        "signature": "1col.img.nobtn.nohead.base",
+        "count": 1,
+        "share": 0.016666666666666666
+      },
+      {
+        "signature": "2col.noimg.nobtn.head.base",
+        "count": 1,
+        "share": 0.016666666666666666
+      }
+    ],
+    "distinctHeroes": 4,
+    "distinctSections": 15,
+    "topHeroShare": 0.3,
+    "topHeroSignature": "1col.img.btn.head.photo",
+    "imagelessHeroShare": 0.4
+  }
 }

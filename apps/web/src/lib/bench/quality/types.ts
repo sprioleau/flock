@@ -22,6 +22,11 @@ export interface JudgeResult {
     100 minus the weighted defects, floored at 0.
   */
   score: number;
+  /*
+    The hard gate, distinct from the score: false when any blocker is present
+    or the score is under QUALITY_BAR.minScore.
+  */
+  meetsBar: boolean;
 }
 
 export const SEVERITY_WEIGHTS: Readonly<Record<Severity, number>> = {

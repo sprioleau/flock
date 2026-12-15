@@ -56,9 +56,10 @@ import {
 } from "@/lib/clef/chat-skill-route";
 import type { ChargeImageCredits } from "./generate-image-command";
 import { buildChatTools } from "./tools";
-import { EDIT_TOOL_NAME, READ_BLOCK_TOOL_NAME } from "@flock/markup";
+import { EDIT_TOOL_NAME, parseMarkupLevel, READ_BLOCK_TOOL_NAME } from "@flock/markup";
 import {
   createEditTool,
+  createLevel2EditTool,
   createMarkupLoadSkillTool,
   createReadBlockTool,
   getMarkupActiveToolNames,
@@ -509,13 +510,20 @@ async function runStreamingPipeline(
     calls during the turn; prepareStep reads it before every step.
   */
   const loadedSkillNames = new Set<string>();
+  /*
+    The markup spelling, read ONCE per request: the document view, the
+    getBlock tool and the edit tool's translator all take this one value,
+    so what the model reads and how its edits are read always agree.
+    Level 1 unless FLOCK_MARKUP_LEVEL=2.
+  */
+  const markupLevel = parseMarkupLevel(process.env.FLOCK_MARKUP_LEVEL);
   const tools: ToolSet = isUsingMarkup
     ? orderMarkupTools({
         ...Object.fromEntries(
           Object.entries(registryTools).filter(([name]) => !TOOLS_REPLACED_BY_EDIT.has(name)),
         ),
-        [EDIT_TOOL_NAME]: createEditTool(),
-        [READ_BLOCK_TOOL_NAME]: createReadBlockTool(doc),
+        [EDIT_TOOL_NAME]: markupLevel === 2 ? createLevel2EditTool(doc) : createEditTool(),
+        [READ_BLOCK_TOOL_NAME]: createReadBlockTool(doc, markupLevel),
         [LOAD_SKILL_TOOL_NAME]: createMarkupLoadSkillTool(loadedSkillNames),
       })
     : isUsingSkills
@@ -623,6 +631,7 @@ async function runStreamingPipeline(
       htmlImportContextLine,
       routedSkillNames,
       toolLoadedSkillNames,
+      markupLevel,
     });
     staticInstructions = assembledPrompt.system;
     modelMessages = assembledPrompt.messages;

@@ -14,6 +14,8 @@ Tokens are counted with `gpt-tokenizer` (o200k_base) through one function, `coun
 - **Brand block.** The capped brand context (the image-style document is excluded; it is sent only when the images skill is used; the block rides the system prompt, not the trailing message) for each demo kit, built by the same formatter the pipeline uses.
 - **Conversation.** One scripted session on the Starbucks Hero launch draft: a new draft from a web page (readWebPage then createDraft), then five `edit` turns. Each of the six requests is assembled through `assembleMarkupPrompt` (the same function `pipeline.ts` calls) and its input tokens are counted: system, active tool declarations and messages, including the trailing document context. `stablePrefixShare` is the fraction of a request's input that is a byte-identical prefix of the previous request's serialized input (system, then tools, then messages). It approximates what provider prefix caching could hit.
 
+- **Level 2 markup.** The same static instructions, documents and conversation at markup level 2 (`FLOCK_MARKUP_LEVEL=2`, off by default; see `packages/markup/src/level2`): the level 2 grammar and property sheet, every fixture document in the level 2 view (with its own breakdown, where the `@style` and `@asset` header counts with the theme line and asset handles count as URLs), and the conversation with each edit written against the level 2 view. The fixture translates every level 2 script the way the level 2 edit tool does and throws unless it compiles to the same operations as the level 1 script of that turn.
+
 Skills in the conversation are routed by the regex fallback (`routeMarkupSkills`) because the Clef router is a network call. Every edit script in the fixture is compiled by the real edit compiler, so the fixture cannot drift from the grammar.
 
 ## Running it
@@ -26,7 +28,7 @@ This writes `bench/results/scoreboard.json` and `bench/results/scoreboard.md`. C
 
 ## The ratchet
 
-`bench/budgets.json` holds the current value of each headline metric: static instructions, core tool declarations, worst-case tool declarations, mean markup document, mean brand block and conversation cumulative input tokens. Every budget is a ceiling. The cache metric is the conversation input outside the stable prefix, in tokens. The prefix share is reported but not ratcheted, because it falls whenever the prefix itself shrinks.
+`bench/budgets.json` holds the current value of each headline metric: static instructions, core tool declarations, worst-case tool declarations, mean markup document, mean brand block and conversation cumulative input tokens, plus the level 2 static instructions, mean markup document and conversation cumulative input. Every budget is a ceiling. The cache metric is the conversation input outside the stable prefix, in tokens. The prefix share is reported but not ratcheted, because it falls whenever the prefix itself shrinks.
 
 The test `src/lib/bench/budgets.test.ts` runs in the normal `pnpm test` and fails with a message naming the metric when it is worse than its budget. The scoreboard is exact, so there is no slack.
 
@@ -37,6 +39,7 @@ The test `src/lib/bench/budgets.test.ts` runs in the normal `pnpm test` and fail
   ```
 
   This lowers each improved budget. It refuses and exits non-zero if any metric got worse. It still writes the scoreboard files.
+
 - Raising a budget needs an explicit decision:
 
   ```bash
@@ -53,26 +56,39 @@ Changing a demo draft, a demo kit or the conversation script moves the numbers w
 
 `pnpm --filter web bench:quality` runs a deterministic, rules-based judge over the **rendered email HTML** (`renderToHTML`), so it does not care how the document is represented for the model. The code is in `src/lib/bench/quality/`; `judgeEmailHtml(html)` returns `{ defects, score }`. Score is 100 minus 25 per blocker, 10 per major and 3 per minor defect, floored at 0.
 
-| Rule | Severity | Catches |
-| --- | --- | --- |
-| `placeholder-image` | blocker (major for the logo) | grey placehold.co style sample images, the 280 x 80 logo placeholder |
-| `no-real-image` | major | text-only email (logos, icons and placeholders do not count) |
-| `too-short` | major | fewer than 4 sections or fewer than 76 visible words |
-| `empty-section` | major | a band holding only dividers and spacers |
-| `text-on-image-no-scrim` | major | text over a background image with no semi-transparent overlay |
-| `count-mismatch` | major | "Six picks" (word or digit) over a different number of items |
-| `image-missing-alt` | minor | `<img>` with no alt attribute |
-| `bad-link` | major | empty or `#` href |
-| `no-cta` | major | no filled or bordered button |
-| `low-contrast` | major | WCAG under 4.5:1 body or 3:1 large text, where both colors are inline |
-| `small-font` | minor | most body text under 13px |
-| `no-unsubscribe` | major | no unsubscribe link |
-| `no-preheader` | minor | no hidden preheader text |
-| `html-too-large` | major | over 102 KB, which Gmail clips |
+| Rule                     | Severity                                              | Catches                                                                                                                              |
+| ------------------------ | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `placeholder-image`      | blocker (minor for the logo, which `no-logo` charges) | grey placehold.co style sample images, the 280 x 80 logo placeholder                                                                 |
+| `image-poor`             | blocker when text-only, else major                    | fewer real content images than the length calls for (3, or one per 2 sections); logos, icons, dividers and placeholders do not count |
+| `no-logo`                | major                                                 | no real logo image in the first two bands (a placeholder or a text brand name does not count)                                        |
+| `duplicate-images`       | major                                                 | the same stored picture used more than once (exact only; near-duplicates need the visual judge)                                      |
+| `too-short`              | major                                                 | fewer than 4 sections or fewer than 76 visible words                                                                                 |
+| `empty-section`          | major                                                 | a band holding only dividers and spacers                                                                                             |
+| `text-on-image-no-scrim` | major                                                 | text over a background image with no semi-transparent overlay                                                                        |
+| `count-mismatch`         | major                                                 | "Six picks" (word or digit) over a different number of items                                                                         |
+| `image-missing-alt`      | minor                                                 | `<img>` with no alt attribute                                                                                                        |
+| `bad-link`               | major                                                 | empty or `#` href                                                                                                                    |
+| `no-cta`                 | major                                                 | no filled or bordered button                                                                                                         |
+| `low-contrast`           | major                                                 | WCAG under 4.5:1 body or 3:1 large text, where both colors are inline                                                                |
+| `small-font`             | minor                                                 | most body text under 13px                                                                                                            |
+| `no-unsubscribe`         | major                                                 | no unsubscribe link                                                                                                                  |
+| `no-preheader`           | minor                                                 | no hidden preheader text                                                                                                             |
+| `html-too-large`         | major                                                 | over 102 KB, which Gmail clips                                                                                                       |
+| `divider-sandwich`       | major                                                 | a shape divider (wave, slant, curve, zigzag: `/d/v1/<shape>-...png`) with a plain `<hr>` directly above or below                     |
+| `uneven-grid`            | minor                                                 | image grid whose column gap differs from its row gap, or whose columns differ in height by more than 10% (inline styles only)        |
+| `flat-color`             | major                                                 | every section on one background color (a photo band does not count as color)                                                         |
+| `serif-body`             | minor                                                 | more than half of the body words in a serif family (headings do not count)                                                           |
+| `low-variety`            | major                                                 | fewer than 4 distinct section shapes, or the same shape twice in a row                                                               |
 
 Not implemented: collapsed multi-column sections. Whether columns were intended cannot be read from rendered HTML, so any rule would guess.
 
+The set-level variety report (hero and section shape frequencies, share of emails whose hero is the most common one) is printed with `--dir` and written to `quality.md`; it is not a rule. A section shape is columns, image, button, heading and surface (base, color, photo or scrim), e.g. `2col.img.btn.head.base`. Perceptual needs stay with the visual judge: near-duplicate photos, overlay text on a logo or on faces, image shapes.
+
 Thresholds live in `QUALITY_THRESHOLDS` in `rules.ts`. `minWords` was calibrated on the first 33 real generated emails against a human review.
+
+### The bar
+
+`meetsBar` is a hard gate, separate from the score: false with any blocker or a score under `QUALITY_BAR.minScore` (80, in `judge.ts`). It is calibrated on the owner's hand labels of 13 baseline pairs (calibration round 1): every email in a both-bad pair must fail it and every winner must outscore its loser. The highest both-bad email scores 71, so 80 clears them with margin and equals "at most two majors". The image target (3 images, one per 2 sections) is the one threshold tuned to the labels: his preferred emails had three images, the ones he rejected had fewer. The ratchet records `meetsBar` per fixture but does not require it yet.
 
 ### The ratchet
 

@@ -1,9 +1,9 @@
 import { compactHistory } from "@/app/api/chat/compact-history";
 import { assembleMarkupPrompt } from "@/app/api/chat/assemble-prompt";
-import { getMarkupSkillsLoadedByToolCalls, routeMarkupSkills } from "@/app/api/chat/markup-variant";
+import { AS_WRITTEN_KEY, getMarkupSkillsLoadedByToolCalls, routeMarkupSkills } from "@/app/api/chat/markup-variant";
 import { createDraftInputSchema, type EmailDocument } from "@flock/email-sdk";
 import type { ReadWebPagePayload } from "@flock/agent";
-import { compileEditScript } from "@flock/markup";
+import { buildMarkupLevel2Context, compileEditScript, translateLevel2Script, type MarkupLevel } from "@flock/markup";
 import type { ModelMessage, ToolResultPart } from "ai";
 import { getStarbucksHeroLaunch } from "./fixtures";
 
@@ -245,19 +245,27 @@ interface EditTurn {
   user: string;
   reply: string;
   script: string;
+  /*
+    The same edit written against the level 2 view (short ids, pad, style
+    names, run style lifted onto the text tag). The fixture translates it
+    the way the level 2 edit tool does, and throws unless it compiles to
+    the same operations as the level 1 script.
+  */
+  level2Script: string;
 }
 
 /*
   Edit scripts target ids that exist in the Starbucks Hero launch draft (see
   its markup): btn_8a7w is the hero button, txt_e2at and txt_fnw9 the hero
   headline and body, sec_womu the Fresh picks section, sec_3mjc the perks
-  strip.
+  strip. At level 2 the same blocks are b545, t970, t208, s607 and s792.
 */
 const EDIT_TURNS: readonly EditTurn[] = [
   {
     user: "Make the hero button a dark green pill with white text.",
     reply: "Done. The hero button is now a dark green pill with white text.",
     script: "set btn_8a7w backgroundColor=#006241 textColor=#ffffff borderRadius=999",
+    level2Script: "set b545 backgroundColor=#006241 textColor=#ffffff borderRadius=999",
   },
   {
     user: "Rewrite the hero text so it sounds cozier. Headline: Your holiday cup is waiting. Body: Warm drinks, fresh bakes and a new Sugar Plum Cheese Danish, all in one stop.",
@@ -266,22 +274,30 @@ const EDIT_TURNS: readonly EditTurn[] = [
       "text txt_e2at <h1><span fontSize=52px color=#ffffff>Your holiday cup is waiting.</span></h1>",
       "text txt_fnw9 <p><span fontSize=17px color=#e0ece8>Warm drinks, fresh bakes and a new Sugar Plum Cheese Danish, all in one stop.</span></p>",
     ].join("\n"),
+    level2Script: [
+      "text t970 <h1>Your holiday cup is waiting.</h1>",
+      "text t208 <p>Warm drinks, fresh bakes and a new Sugar Plum Cheese Danish, all in one stop.</p>",
+    ].join("\n"),
   },
   {
     user: "Add a short quote section from a customer after the Fresh picks section.",
     reply: "I added a customer quote right after Fresh picks.",
     script:
       'insert after=sec_womu <section id=sec_qt01 innerBackgroundColor=#f2f0eb paddingTop=48 paddingBottom=48 paddingLeft=40 paddingRight=40><text id=txt_qt02 textAlign=center><h2><span fontSize=26px color=#006242>"The Sugar Plum Danish is the first thing I order every December."</span></h2></text><text id=txt_qt03 textAlign=center><p><span fontSize=14px color=#4d4d4d>Maya R., Rewards member since 2019</span></p></text></section>',
+    level2Script:
+      'insert after=s607 <section id=sec_qt01 innerBackgroundColor=#f2f0eb pad="48 40"><h2 id=txt_qt02 textAlign=center fontSize=26><span color=#006242>"The Sugar Plum Danish is the first thing I order every December."</span></h2><p id=txt_qt03 textAlign=center fontSize=14><span color=#4d4d4d>Maya R., Rewards member since 2019</span></p></section>',
   },
   {
     user: "Move the free shipping strip up so it sits right under the hero.",
     reply: "The perks strip now sits directly under the hero.",
     script: "move sec_3mjc before=sec_womu",
+    level2Script: "move s792 before=s607",
   },
   {
     user: "Warm up the theme colors: a cream email background and a deep red for buttons and links.",
     reply: "I switched the email to a cream background with deep red buttons and links.",
     script: "theme emailBackgroundColor=#f6efe3 buttonBackgroundColor=#9b1c1f buttonBorderColor=#9b1c1f linkTextColor=#9b1c1f",
+    level2Script: "theme emailBackgroundColor=#f6efe3 buttonBackgroundColor=#9b1c1f buttonBorderColor=#9b1c1f linkTextColor=#9b1c1f",
   },
 ];
 
@@ -320,8 +336,13 @@ export interface ConversationRequest {
   The six requests, assembled through the same seam the pipeline uses. The
   brand block is the Starbucks kit's, in the system prompt on every request as
   in production.
+
+  At markup level 2 the model sees the level 2 view and writes the level 2
+  scripts; history stores each edit call the way the level 2 edit tool
+  leaves it (the translated level 1 script plus the script as written), so
+  the request is what FLOCK_MARKUP_LEVEL=2 would send.
 */
-export function buildConversationRequests(): ConversationRequest[] {
+export function buildConversationRequests({ markupLevel = 1 }: { markupLevel?: MarkupLevel } = {}): ConversationRequest[] {
   const { doc: startDoc, brand } = getStarbucksHeroLaunch();
   const parsedPlan = createDraftInputSchema.safeParse(CREATE_DRAFT_INPUT);
   if (!parsedPlan.success) {
@@ -345,6 +366,7 @@ export function buildConversationRequests(): ConversationRequest[] {
       htmlImportContextLine: null,
       routedSkillNames,
       toolLoadedSkillNames,
+      markupLevel,
     });
     requests.push({
       system: prompt.system,
@@ -385,6 +407,7 @@ export function buildConversationRequests(): ConversationRequest[] {
     if (!compiled.isOk) {
       throw new Error(`Bench conversation: edit turn ${index + 2} no longer compiles: ${compiled.error.message}`);
     }
+    const input = markupLevel === 2 ? translateLevel2Turn({ doc, turn, index, operations: compiled.operations }) : { script: turn.script };
     doc = compiled.doc;
     const toolCallId = `call_edit_${index + 2}`;
     history = [
@@ -393,7 +416,7 @@ export function buildConversationRequests(): ConversationRequest[] {
         role: "assistant",
         content: [
           { type: "text", text: turn.reply },
-          { type: "tool-call", toolCallId, toolName: "edit", input: { script: turn.script } },
+          { type: "tool-call", toolCallId, toolName: "edit", input },
         ],
       },
       toolResult({
@@ -405,6 +428,51 @@ export function buildConversationRequests(): ConversationRequest[] {
   });
 
   return requests;
+}
+
+/*
+  JSON with object keys sorted, so two operation lists that differ only in
+  the order of a mark's attributes compare equal.
+*/
+function stableStringify(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) =>
+    typeof item === "object" && item !== null && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
+      : item,
+  );
+}
+
+/*
+  What the level 2 edit tool stores for a turn's level 2 script: the level 1
+  translation the browser compiles, plus the script as written. Throws when
+  the translation is refused or compiles to different operations than the
+  turn's level 1 script.
+*/
+function translateLevel2Turn({
+  doc,
+  turn,
+  index,
+  operations,
+}: {
+  doc: EmailDocument;
+  turn: EditTurn;
+  index: number;
+  operations: unknown;
+}): Record<string, string> {
+  const translated = translateLevel2Script({ doc, script: turn.level2Script, context: buildMarkupLevel2Context(doc) });
+  if (translated.problems.length > 0) {
+    throw new Error(`Bench conversation: level 2 edit turn ${index + 2} is refused: ${translated.problems.join(" ")}`);
+  }
+  const compiled = compileEditScript({ doc, script: translated.script });
+  if (!compiled.isOk) {
+    throw new Error(`Bench conversation: level 2 edit turn ${index + 2} no longer compiles: ${compiled.error.message}`);
+  }
+  if (stableStringify(compiled.operations) !== stableStringify(operations)) {
+    throw new Error(`Bench conversation: level 2 edit turn ${index + 2} compiles to different operations than level 1.`);
+  }
+  return translated.script === turn.level2Script
+    ? { script: translated.script }
+    : { script: translated.script, [AS_WRITTEN_KEY]: turn.level2Script };
 }
 
 export const CONVERSATION_PAGE_CHARACTER_COUNT = PAGE_PARAGRAPHS.reduce((sum, block) => sum + block.text.length, 0);

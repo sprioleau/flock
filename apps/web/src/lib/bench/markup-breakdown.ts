@@ -17,6 +17,10 @@ export type MarkupCategory = (typeof MARKUP_CATEGORIES)[number];
 export type MarkupBreakdown = Record<MarkupCategory, number>;
 
 const URL_VALUE = /^https?:\/\//;
+/*
+  A level 2 asset handle (img:starbucks/logo.svg) stands for a URL.
+*/
+const HANDLE_VALUE = /^(?:img|url):/;
 
 /*
   Label every character of the markup. A small quote-aware scanner rather
@@ -25,7 +29,21 @@ const URL_VALUE = /^https?:\/\//;
 export function labelMarkupCharacters(markup: string): MarkupCategory[] {
   const labels: MarkupCategory[] = Array.from({ length: markup.length }, () => "other");
   let index = 0;
-  let isThemeLinePending = markup.startsWith("<email");
+  /*
+    Level 2 opens with @style and @asset lines: the document's shared
+    header, counted with the theme line. The prefix an @asset line declares
+    is a URL. Level 1 markup has no such lines.
+  */
+  while (markup.startsWith("@", index)) {
+    const lineEnd = markup.indexOf("\n", index);
+    const end = lineEnd === -1 ? markup.length : lineEnd + 1;
+    const urlStart = markup.startsWith("@asset ", index) ? markup.lastIndexOf(" ", end - 1) + 1 : end;
+    for (let position = index; position < end; position += 1) {
+      labels[position] = position >= urlStart && markup[position]!.trim() !== "" ? "urls" : "themeLine";
+    }
+    index = end;
+  }
+  let isThemeLinePending = markup.startsWith("<email", index);
   while (index < markup.length) {
     if (markup[index] !== "<") {
       /*
@@ -83,7 +101,7 @@ function labelTagAttributes({
     const value = match[2]!;
     const bareValue = value.replace(/^["']|["']$/g, "");
     const isId = name === "id";
-    const isUrl = URL_VALUE.test(bareValue);
+    const isUrl = URL_VALUE.test(bareValue) || HANDLE_VALUE.test(bareValue);
     if (!isId && !isUrl) continue;
     const start = tagStart + match.index + 1;
     const end = tagStart + match.index + match[0].length;

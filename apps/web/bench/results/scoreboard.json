@@ -184,5 +184,129 @@
     "cumulativeInputTokens": 83865,
     "cumulativeUncachedInputTokens": 44249,
     "meanStablePrefixShare": 0.5563
+  },
+  "level2": {
+    "staticInstructionTokens": 3634,
+    "documentTokens": {
+      "perDocument": [
+        {
+          "name": "patagonia/Hero launch",
+          "markup": 1424
+        },
+        {
+          "name": "patagonia/Field journal",
+          "markup": 1635
+        },
+        {
+          "name": "patagonia/Season sale",
+          "markup": 1436
+        },
+        {
+          "name": "starbucks/Hero launch",
+          "markup": 1519
+        },
+        {
+          "name": "starbucks/Field journal",
+          "markup": 1644
+        },
+        {
+          "name": "starbucks/Season sale",
+          "markup": 1495
+        },
+        {
+          "name": "allbirds/Hero launch",
+          "markup": 1804
+        },
+        {
+          "name": "allbirds/Field journal",
+          "markup": 1708
+        },
+        {
+          "name": "allbirds/Season sale",
+          "markup": 1492
+        },
+        {
+          "name": "sdk-demo",
+          "markup": 731
+        }
+      ],
+      "meanMarkup": 1489
+    },
+    "markupBreakdown": {
+      "mean": {
+        "ids": 149,
+        "urls": 184,
+        "copy": 172,
+        "themeLine": 185,
+        "other": 799
+      }
+    },
+    "conversation": {
+      "requests": [
+        {
+          "request": 1,
+          "inputTokens": 12897,
+          "systemTokens": 3634,
+          "toolTokens": 2694,
+          "messageTokens": 6569,
+          "activeToolCount": 9,
+          "stablePrefixTokens": null,
+          "stablePrefixShare": null
+        },
+        {
+          "request": 2,
+          "inputTokens": 13411,
+          "systemTokens": 3634,
+          "toolTokens": 4416,
+          "messageTokens": 5361,
+          "activeToolCount": 10,
+          "stablePrefixTokens": 4304,
+          "stablePrefixShare": 0.3209
+        },
+        {
+          "request": 3,
+          "inputTokens": 13572,
+          "systemTokens": 3634,
+          "toolTokens": 4416,
+          "messageTokens": 5522,
+          "activeToolCount": 10,
+          "stablePrefixTokens": 10125,
+          "stablePrefixShare": 0.746
+        },
+        {
+          "request": 4,
+          "inputTokens": 13728,
+          "systemTokens": 3634,
+          "toolTokens": 4416,
+          "messageTokens": 5678,
+          "activeToolCount": 10,
+          "stablePrefixTokens": 10291,
+          "stablePrefixShare": 0.7496
+        },
+        {
+          "request": 5,
+          "inputTokens": 14011,
+          "systemTokens": 3634,
+          "toolTokens": 4416,
+          "messageTokens": 5961,
+          "activeToolCount": 10,
+          "stablePrefixTokens": 10454,
+          "stablePrefixShare": 0.7461
+        },
+        {
+          "request": 6,
+          "inputTokens": 9418,
+          "systemTokens": 3634,
+          "toolTokens": 1109,
+          "messageTokens": 4675,
+          "activeToolCount": 7,
+          "stablePrefixTokens": 4303,
+          "stablePrefixShare": 0.4569
+        }
+      ],
+      "cumulativeInputTokens": 77037,
+      "cumulativeUncachedInputTokens": 37560,
+      "meanStablePrefixShare": 0.6039
+    }
   }
 }

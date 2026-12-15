@@ -1,27 +1,50 @@
 import { renderToHTML } from "@flock/email-sdk";
 import { buildBenchDocuments } from "../fixtures";
 import { judgeEmailHtml } from "./judge";
+import { parseHtml } from "./html";
+import { isButtonLike, isSampleImage } from "./rules";
+import { documentShape } from "./structure";
+import { computeVarietyReport, type VarietyReport } from "./variety";
 import type { Defect } from "./types";
 
 export interface QualityEntry {
   name: string;
   score: number;
   blockers: number;
+  /*
+    The hard gate: no blocker and a score at or above QUALITY_BAR.minScore.
+  */
+  meetsBar: boolean;
   defects: Defect[];
+  /*
+    The coarse structural shape of the hero and of every section, for the
+    set-level variety report.
+  */
+  heroSignature: string;
+  sectionSignatures: string[];
 }
 
 export interface QualityScoreboard {
   entries: QualityEntry[];
   meanScore: number;
+  meetsBarCount: number;
+  variety: VarietyReport;
 }
 
 export function judgeNamedHtml(name: string, html: string): QualityEntry {
-  const { defects, score } = judgeEmailHtml(html);
+  const { defects, score, meetsBar } = judgeEmailHtml(html);
+  const shape = documentShape(parseHtml(html), {
+    isSample: isSampleImage,
+    isButtonLike,
+  });
   return {
     name,
     score,
     blockers: defects.filter((found) => found.severity === "blocker").length,
+    meetsBar,
     defects,
+    heroSignature: shape.keys[shape.heroIndex] ?? "none",
+    sectionSignatures: shape.keys,
   };
 }
 
@@ -34,7 +57,12 @@ function summarize(entries: QualityEntry[]): QualityScoreboard {
             entries.length) *
             10,
         ) / 10;
-  return { entries, meanScore };
+  return {
+    entries,
+    meanScore,
+    meetsBarCount: entries.filter((entry) => entry.meetsBar).length,
+    variety: computeVarietyReport(entries),
+  };
 }
 
 /*
