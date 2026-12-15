@@ -216,3 +216,62 @@ describe("repair rounds send only the failed tool's schema", () => {
     expect(repairSet.addSection).toBe(registrySchemaOnly.addSection);
   });
 });
+
+describe("repaired calls keep the original thought signature", () => {
+  const signature = { google: { thoughtSignature: "original-signature" } };
+
+  function buildRepairingModel(capturedPrompts: unknown[]) {
+    return new MockLanguageModelV4({
+      doGenerate: async (options) => {
+        capturedPrompts.push(options.prompt);
+        return {
+          content: [
+            {
+              type: "tool-call",
+              toolCallId: "repair_call",
+              toolName: "addSection",
+              input: JSON.stringify({ name: "addSection" }),
+              providerMetadata: { google: { thoughtSignature: "repair-signature" } },
+            },
+          ],
+          finishReason: { unified: "tool-calls", raw: "STOP" },
+          usage: {
+            inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+            outputTokens: { total: 1, text: 1, reasoning: 0 },
+          },
+          warnings: [],
+        } as never;
+      },
+    });
+  }
+
+  it("returns the repaired call with the failed call's providerMetadata and replays it in the re-ask", async () => {
+    const capturedPrompts: unknown[] = [];
+    const repairer = createToolCallRepairer({
+      model: buildRepairingModel(capturedPrompts),
+      schemaOnlyTools: buildSchemaOnlyTools(),
+      staticInstructions: "x",
+      onRepairAttempt: () => {},
+      telemetryContext: { operation: "chat.main", traceId: "t", isMock: true },
+    });
+    const repaired = await repairer({
+      toolCall: {
+        type: "tool-call",
+        toolCallId: "call_sig",
+        toolName: "addSection",
+        input: JSON.stringify({ name: "wrong" }),
+        providerMetadata: signature,
+      },
+      tools: buildSchemaOnlyTools(),
+      inputSchema: async () => ({}),
+      system: "x",
+      messages: [],
+      error: new Error("Invalid input"),
+    } as never);
+    expect(repaired).not.toBeNull();
+    expect(repaired!.providerMetadata).toEqual(signature);
+    expect(JSON.parse(repaired!.input)).toEqual({ name: "addSection" });
+    const replayedCall = findReplayedToolCall(capturedPrompts[0]) as { providerOptions?: unknown } | undefined;
+    expect(replayedCall?.providerOptions).toEqual(signature);
+  });
+});

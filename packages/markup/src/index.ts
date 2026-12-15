@@ -40,6 +40,7 @@ export {
 } from "./level2/translate";
 export type { TranslateLevel2Result } from "./level2/translate";
 export { verifyMarkupLevel2 } from "./level2/verify";
+export { resolveAliasReference } from "./level2/aliases";
 export { MARKUP_LEVELS, DEFAULT_MARKUP_LEVEL, parseMarkupLevel } from "./level2/level";
 export type { MarkupLevel } from "./level2/level";
 export { EDIT_GRAMMAR_LEVEL_2, PROPERTY_SHEET_LEVEL_2 } from "./level2/grammar";

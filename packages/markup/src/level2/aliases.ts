@@ -1,4 +1,4 @@
-import { ROOT_BLOCK_ID, type BlockId, type EmailDocument } from "@flock/email-sdk";
+import { BLOCK_ID_PREFIXES, ROOT_BLOCK_ID, parseBlockId, type BlockId, type BlockType, type EmailDocument } from "@flock/email-sdk";
 
 /*
   Short block ids for level 2 markup.
@@ -103,4 +103,89 @@ export function buildIdAliases(doc: EmailDocument): IdAliases {
     }
   }
   return { aliasById, idByAlias };
+}
+
+/*
+  The stored id a reference names: a stored id of the document as it is, a
+  short id, or a short id the model glued to its level 1 prefix (sec_s607,
+  which it writes when a tool declaration asks for the sec_xxxx shape).
+  Undefined when it names no block.
+*/
+export function resolveAliasReference({
+  aliases,
+  ref,
+  doc,
+}: {
+  aliases: IdAliases;
+  ref: string;
+  doc?: EmailDocument;
+}): BlockId | undefined {
+  if (doc?.[ref] !== undefined) return ref;
+  const direct = aliases.idByAlias.get(ref);
+  if (direct !== undefined) return direct;
+  const prefixed = /^([a-z]{3})_([srctbidlkg]\d{3,6})$/.exec(ref);
+  if (prefixed === null) return undefined;
+  const id = aliases.idByAlias.get(prefixed[2]!);
+  return id !== undefined && id.startsWith(`${prefixed[1]}_`) ? id : undefined;
+}
+
+const ID_KEY_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+const ID_KEY_SPACE = ID_KEY_ALPHABET.length ** 4;
+/*
+  A 3 digit alias is hit about once in a thousand keys; this many tries
+  misses with odds far below one in a billion.
+*/
+const MAX_ALIAS_SEARCH = 200_000;
+
+function formatIdKey(value: number): string {
+  let key = "";
+  let rest = value;
+  for (let index = 0; index < 4; index += 1) {
+    key = ID_KEY_ALPHABET[rest % ID_KEY_ALPHABET.length] + key;
+    rest = Math.floor(rest / ID_KEY_ALPHABET.length);
+  }
+  return key;
+}
+
+/*
+  A stored id for a block the model inserted under an id of its own making
+  (g821, or anything else the level 1 compiler would reject). When the
+  written id has the shape of this type's short id, the stored id is picked
+  so that its short id IS the written one: the next view then shows the
+  block under the id the model already used. Otherwise any free id of the
+  type, derived from the written id so a translation is repeatable.
+*/
+export function allocateIdForWrittenId({
+  blockType,
+  writtenId,
+  isTaken,
+}: {
+  blockType: BlockType;
+  writtenId: string;
+  isTaken: (id: string) => boolean;
+}): BlockId {
+  const prefix = BLOCK_ID_PREFIXES[blockType];
+  const letter = TYPE_LETTERS[blockType];
+  const start = hashId(writtenId) % ID_KEY_SPACE;
+  const isAliasShaped = letter !== undefined && new RegExp(`^${letter}\\d{${MIN_DIGITS}}$`).test(writtenId);
+  if (isAliasShaped) {
+    for (let step = 0; step < MAX_ALIAS_SEARCH; step += 1) {
+      const candidate = `${prefix}_${formatIdKey((start + step) % ID_KEY_SPACE)}`;
+      if (aliasWithDigits({ letter, id: candidate, digits: MIN_DIGITS }) === writtenId && !isTaken(candidate)) {
+        return candidate;
+      }
+    }
+  }
+  for (let step = 0; step < ID_KEY_SPACE; step += 1) {
+    const candidate = `${prefix}_${formatIdKey((start + step * 7919) % ID_KEY_SPACE)}`;
+    if (!isTaken(candidate)) return candidate;
+  }
+  throw new Error(`No free ${blockType} id left.`);
+}
+
+/*
+  Whether an id already has the level 1 shape for this block type.
+*/
+export function isLevel1IdForType({ id, blockType }: { id: string; blockType: BlockType }): boolean {
+  return parseBlockId(id)?.type === blockType;
 }
