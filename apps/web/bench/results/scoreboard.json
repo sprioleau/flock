@@ -106,76 +106,76 @@
   },
   "brandBlockTokens": {
     "perKit": {
-      "patagonia": 2437,
-      "starbucks": 2418,
-      "allbirds": 2202
+      "patagonia": 1125,
+      "starbucks": 1187,
+      "allbirds": 1170
     },
-    "mean": 2352
+    "mean": 1161
   },
   "conversation": {
     "requests": [
       {
         "request": 1,
-        "inputTokens": 15274,
+        "inputTokens": 14009,
         "systemTokens": 3660,
         "toolTokens": 2700,
-        "messageTokens": 8914,
+        "messageTokens": 7649,
         "activeToolCount": 9,
         "stablePrefixTokens": null,
         "stablePrefixShare": null
       },
       {
         "request": 2,
-        "inputTokens": 18087,
+        "inputTokens": 16822,
         "systemTokens": 3660,
         "toolTokens": 4419,
-        "messageTokens": 10008,
+        "messageTokens": 8743,
         "activeToolCount": 10,
         "stablePrefixTokens": 3664,
-        "stablePrefixShare": 0.2026
+        "stablePrefixShare": 0.2178
       },
       {
         "request": 3,
-        "inputTokens": 18260,
+        "inputTokens": 16995,
         "systemTokens": 3660,
         "toolTokens": 4419,
-        "messageTokens": 10181,
+        "messageTokens": 8916,
         "activeToolCount": 10,
-        "stablePrefixTokens": 11173,
-        "stablePrefixShare": 0.6119
+        "stablePrefixTokens": 12445,
+        "stablePrefixShare": 0.7323
       },
       {
         "request": 4,
-        "inputTokens": 18447,
+        "inputTokens": 17182,
         "systemTokens": 3660,
         "toolTokens": 4419,
-        "messageTokens": 10368,
+        "messageTokens": 9103,
         "activeToolCount": 10,
-        "stablePrefixTokens": 11343,
-        "stablePrefixShare": 0.6149
+        "stablePrefixTokens": 12615,
+        "stablePrefixShare": 0.7342
       },
       {
         "request": 5,
-        "inputTokens": 18837,
+        "inputTokens": 17572,
         "systemTokens": 3660,
         "toolTokens": 4419,
-        "messageTokens": 10758,
+        "messageTokens": 9493,
         "activeToolCount": 10,
-        "stablePrefixTokens": 11537,
-        "stablePrefixShare": 0.6125
+        "stablePrefixTokens": 12809,
+        "stablePrefixShare": 0.7289
       },
       {
         "request": 6,
-        "inputTokens": 14235,
+        "inputTokens": 12970,
         "systemTokens": 3660,
         "toolTokens": 1109,
-        "messageTokens": 9466,
+        "messageTokens": 8201,
         "activeToolCount": 7,
         "stablePrefixTokens": 3664,
-        "stablePrefixShare": 0.2574
+        "stablePrefixShare": 0.2825
       }
     ],
-    "cumulativeInputTokens": 103140,
-    "meanStablePrefixShare": 0.4599
+    "cumulativeInputTokens": 95550,
+    "meanStablePrefixShare": 0.5391
   }
 }
