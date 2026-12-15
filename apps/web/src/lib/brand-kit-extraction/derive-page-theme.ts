@@ -263,9 +263,13 @@ function toEmailSafeStack(family: string): string {
 function pickFonts(signals: BrandSignals): { fonts: BrandKitFonts; origin: string | null } {
   const [family] = signals.fontFamilies;
   if (family === undefined) {
+    /*
+      No font on the page: a characterful display sans for headings over the
+      renderer's plain Helvetica body, never a serif.
+    */
     return {
       fonts: {
-        heading: DEFAULT_GLOBAL_STYLES.heading1FontFamily,
+        heading: findFontStack("Avenir Next"),
         body: DEFAULT_GLOBAL_STYLES.paragraphFontFamily,
       },
       origin: null,

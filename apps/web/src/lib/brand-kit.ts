@@ -1513,7 +1513,11 @@ export function findMatchingVariation({
 */
 
 const SANS_STACK = "Helvetica, Arial, sans-serif";
-const SERIF_STACK = "Georgia, 'Times New Roman', serif";
+/*
+  Characterful display sans for headings: Avenir Next where it ships (Apple
+  Mail, iOS), plain Helvetica / Arial everywhere else.
+*/
+const DISPLAY_SANS_STACK = "'Avenir Next', Avenir, 'Helvetica Neue', Helvetica, Arial, sans-serif";
 
 /*
   Layout + spacing keys every variation shares (renderer defaults — themes recolor, never reflow).
@@ -1578,11 +1582,11 @@ export const MOCK_BRAND_KIT: BrandKit = {
         buttonBorderRadius: 999,
         buttonBorderColor: "#9a3412",
         buttonFontFamily: SANS_STACK,
-        heading1FontFamily: SERIF_STACK,
+        heading1FontFamily: DISPLAY_SANS_STACK,
         heading1TextColor: "#3d2c1e",
-        heading2FontFamily: SERIF_STACK,
+        heading2FontFamily: DISPLAY_SANS_STACK,
         heading2TextColor: "#3d2c1e",
-        heading3FontFamily: SERIF_STACK,
+        heading3FontFamily: DISPLAY_SANS_STACK,
         heading3TextColor: "#3d2c1e",
         paragraphFontFamily: SANS_STACK,
         paragraphTextColor: "#52402f",
@@ -1626,11 +1630,11 @@ export const MOCK_BRAND_KIT: BrandKit = {
         buttonBorderRadius: 4,
         buttonBorderColor: "#166534",
         buttonFontFamily: SANS_STACK,
-        heading1FontFamily: SERIF_STACK,
+        heading1FontFamily: DISPLAY_SANS_STACK,
         heading1TextColor: "#123f33",
-        heading2FontFamily: SERIF_STACK,
+        heading2FontFamily: DISPLAY_SANS_STACK,
         heading2TextColor: "#123f33",
-        heading3FontFamily: SERIF_STACK,
+        heading3FontFamily: DISPLAY_SANS_STACK,
         heading3TextColor: "#123f33",
         paragraphFontFamily: SANS_STACK,
         paragraphTextColor: "#2f4a41",

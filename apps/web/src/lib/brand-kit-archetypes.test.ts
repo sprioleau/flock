@@ -111,7 +111,26 @@ describe("getStarterArchetypes", () => {
     const [daylight, gilded] = getStarterArchetypes();
     expect(daylight?.fonts.heading).toBe("'Trebuchet MS', Helvetica, sans-serif");
     expect(daylight?.fonts.body).toBe("Helvetica, Arial, sans-serif");
-    expect(gilded?.fonts.heading).toBe("Georgia, 'Times New Roman', serif");
+    expect(gilded?.fonts.heading).toBe(
+      "'Avenir Next', Avenir, 'Helvetica Neue', Helvetica, Arial, sans-serif",
+    );
+    expect(gilded?.fonts.body).toBe("Helvetica, Arial, sans-serif");
+  });
+
+  it("ships no serif stack in any starter archetype's fonts or themes", () => {
+    for (const archetype of getStarterArchetypes()) {
+      const stacks = [
+        archetype.fonts.heading,
+        archetype.fonts.body,
+        ...archetype.variations.flatMap((variation) => [
+          variation.globals.heading1FontFamily,
+          variation.globals.paragraphFontFamily,
+        ]),
+      ];
+      for (const stack of stacks) {
+        expect(stack).toMatch(/sans-serif$/);
+      }
+    }
   });
 
   it("maps each archetype's button shape to the matching radius", () => {
