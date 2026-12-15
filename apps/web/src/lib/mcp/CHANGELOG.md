@@ -12,6 +12,15 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.19.0 (2026-12-15)
+
+Learn a brand's style from its past campaigns. Three new tools; no existing input changes.
+
+- `analyze_campaigns` reads 2 to 12 imported campaigns (an `emailId` holding them, or `documentIds`) and returns a measured digest of what recurs across them: how they open, section kinds and order in Flock's own vocabulary, photo shapes and proportions, button shape and fill, headline case, fonts and length. It adds a mobile screenshot of each for what only the eye can judge, and a short guide to turning the digest into style docs. Read-only.
+- `get_brand_style_docs` reads a brand kit's email-design.md and image-style.md, with who wrote each.
+- `save_brand_style_docs` replaces either or both. They are saved as the person's own, so a later re-scrape keeps them, and they reach every later draft, review, generated image and the in-app agent.
+- `import_email` and `create_email_drafts` descriptions point at the loop: import past campaigns into one email, analyze them, save the docs, then draft.
+
 ## 1.18.0 (2026-12-15)
 
 Six picture-led section templates, and drafts that differ and carry color. Additive: new `templateId` values only.

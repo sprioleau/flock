@@ -37,12 +37,13 @@ import { registerReviewTools } from "./tools-review";
 import { registerStudioTools } from "./tools-studio";
 import { registerFlockPrompts } from "./prompts";
 import { registerSessionTools } from "./tools-session";
+import { registerStyleTools } from "./tools-style";
 
 /*
   Tool areas that live in their own modules (./tools-<area>.ts). Each
   exports a RegisterTools function; add it here to serve its tools.
 */
-const TOOL_AREAS: RegisterTools[] = [registerLibraryTools, registerBrandTools, registerStudioTools, registerFlowTools, registerImportTools, registerCommentTools, registerVersionTools, registerReviewTools, registerSessionTools, registerFlockPrompts];
+const TOOL_AREAS: RegisterTools[] = [registerLibraryTools, registerBrandTools, registerStudioTools, registerFlowTools, registerImportTools, registerCommentTools, registerVersionTools, registerReviewTools, registerSessionTools, registerStyleTools, registerFlockPrompts];
 
 /*
   The MCP face of Flock: one McpServer per request (the 2026-07-28 spec is
@@ -211,7 +212,7 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
       description: [
         "Create a new Flock email with 1 to 5 drafts, each composed from section templates and your copy, styled with the brand kit. For options, make drafts genuinely different (layout, section order, angle). Returns a screenshot of every draft and a link to open each in the Flock editor.",
         "Call list_section_templates first for each template's exact params; params that do not match are refused with the reason.",
-        "Compose like a designer: vary the lead across drafts (hero, hero-arch, hero-collage, hero-split, headline-product; hero-corner or hero-overlay only with a real photo (imageSrc) and a headline under about 40 characters), with a short eyebrow; prefer picture-led sections (image-trio, image-rows, quote-portrait) and four or more body sections; never repeat a layout; use one call-to-action verb, with the same label wherever it goes to the same place; keep one ground or one or two bands (quote-band, stats); write in the brand notes' voice and never invent a fact. Flock applies these too: a plain hero is re-cut to suit its photo and copy, sibling drafts get different leads and bodies, a draft on a neutral ground gets one brand-color band, a closing cta repeats the lead's action as a button, and a content section's button with another verb to another place becomes a text link.",
+        "Compose like a designer: vary the lead across drafts (hero, hero-arch, hero-collage, hero-split, headline-product; hero-corner or hero-overlay only with a real photo (imageSrc) and a headline under about 40 characters), with a short eyebrow; prefer picture-led sections (image-trio, image-rows, quote-portrait) and four or more body sections; never repeat a layout; use one call-to-action verb, with the same label wherever it goes to the same place; keep one ground or one or two bands (quote-band, stats); write in the brand notes' voice and never invent a fact. When the brand has style docs (get_brand_style_docs), follow its email-design.md for section choice, order and photo treatment. Flock applies these too: a plain hero is re-cut to suit its photo and copy, sibling drafts get different leads and bodies, a draft on a neutral ground gets one brand-color band, a closing cta repeats the lead's action as a button, and a content section's button with another verb to another place becomes a text link.",
         "Section templates:",
         describeSectionTemplates(),
       ].join("\n"),

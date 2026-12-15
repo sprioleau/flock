@@ -24,6 +24,16 @@ If a page URL answers most of these, read it first and ask afterward. See `refer
 1. `scrape_brand` on the company's site. If they already have a kit (`list_brands`), reuse it. Scraping takes up to two minutes: say so before you start.
 2. `read_web_page` on the page the email is about (product, launch post, sale page). Without a page, ask for one or for the copy itself.
 3. Pull the real headline, claims, prices, dates and names from the page. Quote them; do not paraphrase facts into new ones. If the page lacks something the email needs (a deadline, a code), ask rather than invent it.
+4. Call `get_brand_style_docs` and follow its email-design.md and image-style.md when you pick sections and photos.
+
+### Learn from campaigns they already sent
+
+When the person has past emails (HTML, view-in-browser links or exports), learn their style before drafting, so new emails look like theirs and not like a template:
+
+1. `import_email` each one. Pass the first import's `emailId` to the rest so they sit side by side on one canvas, and tell the person they can open it to see them.
+2. `analyze_campaigns` on that email. Read the digest for what recurs, and look at every screenshot: many brands bake their design into full-width images, and only the pictures show the type, colour, photo crops and shapes.
+3. `get_brand_style_docs`, then `save_brand_style_docs` with both docs rewritten whole: a "Campaign Patterns" section in email-design.md (opening, section order, section kinds by Flock template name, photo shapes, buttons, headline case, length) and the photography in image-style.md. Write only what two or more campaigns show.
+4. Show the person what you saved, then draft as usual. Every later draft, review, generated image and the in-app agent follow the saved docs.
 
 ## 3. Draft one to three genuinely different options
 

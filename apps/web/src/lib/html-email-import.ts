@@ -642,6 +642,30 @@ function readComputedStyles(element: Element, context: ConversionContext, allowe
   return Object.fromEntries(Object.entries(styles).filter(([property]) => allowedProperties.has(property)));
 }
 
+/*
+  A button's corner radius, from the link itself or the cell that draws the
+  button around it (bulletproof buttons put it on the td). Kept so a pill
+  CTA stays a pill, which is part of what makes a brand's emails its own.
+*/
+function readButtonRadius(element: Element): { borderRadius?: number } {
+  /*
+    The parser links every node to its parent at runtime; ParsedElement
+    only declares what the rest of the importer walks.
+  */
+  const parent = (element as Element & { parent?: { type?: string } | null }).parent;
+  const candidates = [element, parent?.type === "tag" ? (parent as Element) : null];
+  for (const candidate of candidates) {
+    if (candidate === null) continue;
+    const raw = styleDeclarations(candidate.attribs.style ?? "")["border-radius"];
+    if (raw === undefined) continue;
+    const value = Number.parseFloat(raw);
+    if (Number.isFinite(value) && value >= 0) {
+      return { borderRadius: Math.min(999, Math.round(value)) };
+    }
+  }
+  return {};
+}
+
 function readBlockSpacing(element: Element, context: ConversionContext): Record<string, number> {
   const styles = readComputedStyles(element, context, SAFE_CSS_PROPERTIES);
   const spacing = expandSpacing(styles, "padding");
@@ -934,6 +958,7 @@ function addLeaf(element: Element, parentId: string, context: ConversionContext)
             ...(styles.color === undefined ? {} : { textColor: styles.color }),
             ...(styles["font-family"] === undefined ? {} : { fontFamily: styles["font-family"] }),
             ...readButtonPadding(element, context),
+            ...readButtonRadius(element),
           },
         }
       : {

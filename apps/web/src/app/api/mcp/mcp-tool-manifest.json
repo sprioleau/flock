@@ -1,7 +1,8 @@
 {
-  "version": "1.18.0",
+  "version": "1.19.0",
   "tools": {
     "add_comment": "72eb798fd62d5dc1",
+    "analyze_campaigns": "4996bdaf5e6d1feb",
     "apply_image": "3caf7de5fbc07031",
     "apply_theme": "4d58aab89a149e45",
     "create_email_drafts": "a7494b98c811ac80",
@@ -16,6 +17,7 @@
     "export_email_html": "9a24b88be4502bf8",
     "generate_images": "a085898d14386d3c",
     "get_brand_notes": "d403617166dfc42f",
+    "get_brand_style_docs": "d403617166dfc42f",
     "get_edit_schema": "51436bba8542c220",
     "get_email_outline": "b44dc7929251204f",
     "get_flow": "5807569d2cd3d657",
@@ -45,6 +47,7 @@
     "review_email": "5a604b15cf74fa53",
     "run_flow": "6a49b6dfeee321c7",
     "save_brand_notes": "0d39a4048e45738a",
+    "save_brand_style_docs": "c3721f82d319b30c",
     "scrape_brand": "764aeaf9e02bca3b",
     "send_test_email": "a6f93827e90e66bc",
     "undo_edit": "9a24b88be4502bf8",
