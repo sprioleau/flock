@@ -1,5 +1,6 @@
 import {
   buildComposedDrafts,
+  guardOperationImageCrops,
   keepLeadImageProportion,
   resolveCreateDraftCommand,
   type ComposedDraft,
@@ -43,12 +44,14 @@ export async function composeMcpDrafts({
   brandKit,
   libraryImages,
   measure,
+  safeZones,
 }: {
   seedDoc: EmailDocument;
   drafts: NonNullable<CreateDraftInput["drafts"]>;
   brandKit: BrandKit | null;
   libraryImages: readonly DescribedLibraryImage[];
   measure?: MeasureImageHeader;
+  safeZones?: Parameters<typeof guardOperationImageCrops>[0]["safeZones"];
 }): Promise<McpDraftPlan[]> {
   const command = resolveCreateDraftCommand({ drafts });
   const callerPhotos = collectCallerPhotoUrls(drafts);
@@ -79,18 +82,22 @@ export async function composeMcpDrafts({
   const imageAspects = buildImageAspects({ brandKit, imageFacts });
   return composed.map((plan) => ({
     plan,
-    ops: keepLeadImageProportion({
-      ops: fillBrandImagesInOps({
-        ops: plan.ops,
-        brandKit,
-        libraryImages,
-        imageFacts,
-        siblingPhotos: callerPhotos,
-        ...(themeGlobals?.contentBackgroundColor === undefined
-          ? {}
-          : { contentBackgroundColor: themeGlobals.contentBackgroundColor }),
+    ops: guardOperationImageCrops({
+      safeZones: safeZones ?? new Map(),
+      ops: keepLeadImageProportion({
+        ops: fillBrandImagesInOps({
+          ops: plan.ops,
+          brandKit,
+          libraryImages,
+          imageFacts,
+          siblingPhotos: callerPhotos,
+          ...(themeGlobals?.contentBackgroundColor === undefined
+            ? {}
+            : { contentBackgroundColor: themeGlobals.contentBackgroundColor }),
+        }),
+        imageAspects,
+        ...(safeZones === undefined ? {} : { safeZones }),
       }),
-      imageAspects,
     }),
   }));
 }

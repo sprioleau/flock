@@ -125,4 +125,50 @@ describe("the lead photo keeps a sensible proportion", () => {
     expect(banners.length).toBeGreaterThan(0);
     expect(banners.every((image) => image.properties.aspect === undefined)).toBe(true);
   });
+
+  it("refuses the banner crop when no 16:9 window keeps the text baked into the photo", () => {
+    /*
+      A 1920 by 492 sale banner whose headline runs nearly edge to edge: any
+      16:9 window cuts its ends.
+    */
+    const ops = keepLeadImageProportion({
+      ops: composeOps([header, heroWith(BANNER), footer]),
+      imageAspects: new Map([[BANNER, 1920 / 492]]),
+      safeZones: new Map([
+        [
+          BANNER,
+          {
+            width: 1920,
+            height: 492,
+            regions: { text: [{ x: 0.08, y: 0.3, width: 0.84, height: 0.35 }], faces: [], logo: [], subject: [] },
+          },
+        ],
+      ]),
+    });
+    expect(imagesBySrc(ops, BANNER)[0]?.properties.aspect).toBeUndefined();
+  });
+
+  it("slides the banner crop to keep text that sits to one side", () => {
+    const ops = keepLeadImageProportion({
+      ops: composeOps([header, heroWith(BANNER), footer]),
+      imageAspects: new Map([[BANNER, 1920 / 492]]),
+      safeZones: new Map([
+        [
+          BANNER,
+          {
+            width: 1920,
+            height: 492,
+            regions: { text: [{ x: 0.04, y: 0.3, width: 0.25, height: 0.3 }], faces: [], logo: [], subject: [] },
+          },
+        ],
+      ]),
+    });
+    const [lead] = imagesBySrc(ops, BANNER);
+    expect(lead?.properties.aspect).toBe("16:9");
+    /*
+      The 16:9 window is about 0.46 of the width: centred (0.5) it would start
+      at 0.27 and cut the text, so it slides to the left edge.
+    */
+    expect(lead?.properties.focalPoint?.x).toBeLessThan(0.3);
+  });
 });

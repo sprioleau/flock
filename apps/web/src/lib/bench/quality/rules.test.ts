@@ -74,7 +74,7 @@ function goodEmail(options: Options = {}): string {
     `<div style="display:none;max-height:0">A short preview line for the inbox</div>`;
   return `<html><body style="background-color:#eeeeee">${preheader}
     ${section(logo)}
-    ${section(`<h1 style="font-size:28px;color:#111111">A calm headline</h1><p style="font-size:16px;color:#333333;${SANS}">${options.bodyText ?? WORDS}</p>${image}`)}
+    ${section(`<h1 style="font-size:40px;color:#111111">A calm headline</h1><p style="font-size:16px;color:#333333;${SANS}">${options.bodyText ?? WORDS}</p>${image}`)}
     ${section(`<h2 style="font-size:22px;color:#ffffff">Why it works</h2><p style="font-size:16px;color:#ffffff;${SANS}">${WORDS}</p>${others[0] ?? ""}${cta}`, options.bandColor ?? BAND)}
     ${options.sectionsAfterBand ?? ""}
     ${section(`<p style="font-size:16px;color:#333333;${SANS}">${WORDS}</p>${others[1] ?? ""}${options.extraSection ?? ""}`)}

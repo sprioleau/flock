@@ -5,6 +5,7 @@ import { useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { useEditorStore } from "@/lib/editor-store";
+import { requestImageRegions } from "@/lib/image-regions/request-image-regions";
 
 /*
   The one client-side image-upload path, shared by every surface that lets a
@@ -73,6 +74,11 @@ export function useUploadImageAsset() {
         kind,
         name: file.name,
       });
+      /*
+        Analyse the new photo's safe zone (lib/image-regions) in the
+        background; a logo has no crop to protect.
+      */
+      if (kind === "uploaded") requestImageRegions([url]);
       return { url };
     } finally {
       setPendingUploadCount((count) => count - 1);

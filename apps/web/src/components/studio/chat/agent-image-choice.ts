@@ -1,4 +1,12 @@
-import type { Block, TextAlign } from "@flock/email-sdk";
+import {
+  assessImageFit,
+  getImageHasText,
+  getIsOverlaySafe,
+  type Block,
+  type ImageBlock,
+  type ImageSafeZone,
+  type TextAlign,
+} from "@flock/email-sdk";
 import {
   canonicalImageKey,
   isCutoutImage,
@@ -24,7 +32,17 @@ import {
   3. TYPE OFF FACES. With people boxes known for a photo (see
      docs/proposals/face-aware-hero.md), an overlay hero prefers photos
      with nobody under the type, then photos with people to one side, which
-     get their type set against the other side.
+     get their type set against the other side. The face boxes come from
+     the photo's safe zone (lib/image-regions) when nothing else gave them.
+  4. NO TYPE ON WORDS. A photo whose safe zone shows text baked into it (a
+     poster, a banner with its own headline) goes last for an overlay hero,
+     and a photo known to leave the text area free of faces and a main
+     subject goes first.
+  5. PHOTOS, NOT BLOBS. An image the analysis found is not a photograph (a
+     flat color block, a gradient, a placeholder) is dropped from the pool
+     whenever a real photo is available.
+  6. CROPS THAT KEEP. A shaped or cropped slot prefers a photo its mask
+     keeps whole (render/safe-zone in the SDK).
 */
 
 /*
@@ -63,6 +81,60 @@ export interface ImageChoiceFacts {
     The brand's name: a photo described only by it names nothing.
   */
   brandName?: string;
+  /*
+    What one analysis of each photo found (text, faces, logo and subject
+    boxes, size, whether it is a photo), by address.
+  */
+  safeZones?: ReadonlyMap<string, ImageSafeZone>;
+}
+
+/*
+  The people in a photo for overlay placement: boxes given directly, else
+  the faces of its safe zone.
+*/
+export function getPhotoSubjects({ facts, src }: { facts: ImageChoiceFacts; src: string }): readonly SubjectBox[] | undefined {
+  const given = facts.subjects?.get(src);
+  if (given !== undefined) return given;
+  const faces = facts.safeZones?.get(src)?.regions.faces;
+  return faces === undefined || faces.length === 0 ? undefined : faces;
+}
+
+/*
+  0: the safe zone says a heading can sit on it. 1: unknown. 2: it carries
+  words of its own (or faces or a main subject under the heading, or it is
+  not a photo). Text weighs heaviest: 3.
+*/
+export function scoreOverlayRisk({ facts, src }: { facts: ImageChoiceFacts; src: string }): number {
+  const safeZone = facts.safeZones?.get(src);
+  if (safeZone === undefined) return 1;
+  if (getImageHasText(safeZone)) return 3;
+  return getIsOverlaySafe(safeZone) ? 0 : 2;
+}
+
+/*
+  1 when this slot's mask or crop would cut text, a face or a logo of the
+  photo however it slides, else 0.
+*/
+export function scoreCropClip({
+  facts,
+  src,
+  slot,
+}: {
+  facts: ImageChoiceFacts;
+  src: string;
+  slot: ImageBlock["properties"];
+}): number {
+  const safeZone = facts.safeZones?.get(src);
+  if (safeZone === undefined) return 0;
+  return assessImageFit({ properties: { ...slot, src }, safeZone }).fit === "clips" ? 1 : 0;
+}
+
+/*
+  Rule 5: drop images known not to be photos, unless that leaves nothing.
+*/
+export function keepRealPhotos({ facts, photos }: { facts: ImageChoiceFacts; photos: readonly string[] }): string[] {
+  const real = photos.filter((src) => facts.safeZones?.get(src)?.isPhoto !== false);
+  return real.length > 0 ? real : [...photos];
 }
 
 function fileNameOf(src: string): string {

@@ -44,7 +44,8 @@ export type ModelOperation =
   | "ingest.webSearch"
   | "ingest.classifyPage"
   | "image.generate"
-  | "design.judge";
+  | "design.judge"
+  | "image.regions";
 
 export interface ModelTelemetryContext {
   /*

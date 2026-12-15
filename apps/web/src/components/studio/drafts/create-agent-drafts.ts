@@ -1,5 +1,6 @@
 import {
   buildComposedDrafts,
+  guardOperationImageCrops,
   keepLeadImageProportion,
   resolveThemeReference,
   type ComposedDraft,
@@ -340,9 +341,13 @@ export async function createAgentDrafts({
           ops:
             imagePool === undefined
               ? composed.ops
-              : keepLeadImageProportion({
-                  ops: fillOperationImages({ ops: composed.ops, pool: imagePool }).ops,
-                  imageAspects: imagePool.aspects ?? new Map(),
+              : guardOperationImageCrops({
+                  ops: keepLeadImageProportion({
+                    ops: fillOperationImages({ ops: composed.ops, pool: imagePool }).ops,
+                    imageAspects: imagePool.aspects ?? new Map(),
+                    safeZones: imagePool.safeZones ?? new Map(),
+                  }),
+                  safeZones: imagePool.safeZones ?? new Map(),
                 }),
           context: {
             authorId,

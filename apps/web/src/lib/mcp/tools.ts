@@ -25,6 +25,9 @@ import { computeNextDraftName } from "@/components/studio/drafts/draft-naming";
 import type { McpCaller } from "./caller";
 import { McpToolError } from "./errors";
 import { composeMcpDrafts } from "./compose-mcp-drafts";
+import { after } from "next/server";
+import { analyzeAndStoreImageRegions, createImageRegionsStore } from "@/lib/image-regions/store-image-regions";
+import { buildSafeZoneMap, listUnanalyzedUrls, type StoredImageAnalysis } from "@/lib/image-regions/safe-zone-map";
 import { prepareBrandKitLogo } from "./brand-logo-check";
 import { silentProgress, type ToolProgress } from "./progress";
 import { captureEmailScreenshot, type EmailScreenshot, type EmailScreenshotWidth } from "./email-screenshot";
@@ -508,19 +511,26 @@ export async function createDrafts({
     The caller's own uploads and generated images join the photo pool after
     the brand kit's (see brand-images.ts). A failed lookup only narrows the pool.
   */
-  const libraryImages = await caller.convex
+  const libraryRows = await caller.convex
     .query(api.assets.listForSession, { sessionId: caller.sessionId })
-    .then((rows) =>
-      rows.map((row) => ({
-        url: row.url,
-        kind: row.kind,
-        name: row.name,
-        ...(row.alt === undefined ? {} : { alt: row.alt }),
-        ...(row.prompt === undefined ? {} : { prompt: row.prompt }),
-      })),
-    )
     .catch(() => []);
-  const composed = await composeMcpDrafts({ seedDoc, drafts, brandKit, libraryImages });
+  /*
+    Safe zones (lib/image-regions): the crop guard keeps masks and the
+    banner crop off text, faces and logos baked into the photos. Photos not
+    analysed yet are analysed after the response, for the next call.
+  */
+  const brandPhotos = brandKit?.sourceImages ?? [];
+  const analysedImages: StoredImageAnalysis[] = [...brandPhotos, ...libraryRows];
+  const safeZones = buildSafeZoneMap(analysedImages);
+  scheduleImageRegions({ caller, urls: listUnanalyzedUrls(analysedImages) });
+  const libraryImages = libraryRows.map((row) => ({
+    url: row.url,
+    kind: row.kind,
+    name: row.name,
+    ...(row.alt === undefined ? {} : { alt: row.alt }),
+    ...(row.prompt === undefined ? {} : { prompt: row.prompt }),
+  }));
+  const composed = await composeMcpDrafts({ seedDoc, drafts, brandKit, libraryImages, safeZones });
 
   const existingNames = [firstName];
   const backend = createConvexBackend(caller);
@@ -713,4 +723,30 @@ export async function sendTestEmail({
     throw new McpToolError(`The test email was not sent: ${outcome.message}`, { code: "UPSTREAM_FAILED", next: "Try send_test_email again in a moment." });
   }
   return caller.email;
+}
+
+/*
+  Analyse the caller's unanalysed photos after the response (the MCP route
+  runs inside a request, so after() is available; outside one, as in tests,
+  it is skipped). Never delays or fails the tool call.
+*/
+function scheduleImageRegions({ caller, urls }: { caller: McpCaller; urls: readonly string[] }): void {
+  if (urls.length === 0) return;
+  try {
+    after(async () => {
+      await analyzeAndStoreImageRegions({
+        urls,
+        sessionId: caller.sessionId,
+        store: createImageRegionsStore({
+          sessionId: caller.sessionId,
+          query: (query, args) => caller.convex.query(query, args),
+          mutation: (mutation, args) => caller.convex.mutation(mutation, args),
+        }),
+      });
+    });
+  } catch {
+    /*
+      No request scope: nothing to schedule.
+    */
+  }
 }
