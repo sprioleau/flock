@@ -1,5 +1,16 @@
-import { ROOT_BLOCK_ID, type Block, type EmailDocument, type ImageBlock, type Operation } from "@flock/email-sdk";
+import { generateBlockId, ROOT_BLOCK_ID, type Block, type EmailDocument, type ImageBlock, type Operation } from "@flock/email-sdk";
 import { isLogoSlot } from "@/lib/brand-logo-blocks";
+import type { ImageFingerprint } from "@/lib/image-fingerprint";
+import {
+  isLogoLikeImage,
+  isProductSection,
+  planOverlayPlacement,
+  scoreRepetition,
+  type ImageChoiceFacts,
+  type OverlayPlacement,
+  type PlacedPhoto,
+  type SubjectBox,
+} from "./agent-image-choice";
 import {
   isSampleImageSrc,
   type LibraryImageSource,
@@ -56,6 +67,20 @@ export interface AgentImageSources {
     not in the map has not loaded yet and is treated as fitting any slot.
   */
   imageAspects?: ReadonlyMap<string, number>;
+  /*
+    Visual fingerprints of the images measured so far, by URL (see
+    lib/image-fingerprint). An image without one is compared by address only.
+  */
+  imageFingerprints?: ReadonlyMap<string, ImageFingerprint>;
+  /*
+    The kit's other logo variants (inverse, mark, wordmark): never a photo.
+  */
+  brandLogoVariantUrls?: readonly string[];
+  /*
+    Faces and people found in each photo, by URL. Nothing produces these yet
+    (docs/proposals/face-aware-hero.md); an overlay hero uses them when present.
+  */
+  imageSubjects?: ReadonlyMap<string, readonly SubjectBox[]>;
 }
 
 export const EMPTY_AGENT_IMAGE_SOURCES: AgentImageSources = {
@@ -65,10 +90,15 @@ export const EMPTY_AGENT_IMAGE_SOURCES: AgentImageSources = {
 };
 
 /*
-  The pool plus what is known of each photo's shape.
+  The pool plus what is known of each photo: its shape, its fingerprint,
+  which addresses are logos and where people are (see agent-image-choice).
 */
-export interface AgentImagePool extends PreviewImagePool {
-  aspects?: ReadonlyMap<string, number>;
+export interface AgentImagePool extends PreviewImagePool, ImageChoiceFacts {
+  /*
+    Photos already in the email the new sections join, so a scaffolded
+    section does not repeat what is on screen.
+  */
+  placedPhotos?: readonly string[];
 }
 
 /*
@@ -117,10 +147,15 @@ export function buildAgentImagePool({
     ...(sources.brandLogoUrl === null ? [] : [sources.brandLogoUrl]),
     ...libraryLogos,
   ]);
+  const logoUrls = [...logos, ...(sources.brandLogoVariantUrls ?? [])];
   return {
     photos,
     logo: logos[0] ?? null,
+    ...(logoUrls.length === 0 ? {} : { logoUrls }),
+    ...(shouldPreferUnusedImages && draft.photos.length > 0 ? { placedPhotos: draft.photos } : {}),
     ...(sources.imageAspects === undefined ? {} : { aspects: sources.imageAspects }),
+    ...(sources.imageFingerprints === undefined ? {} : { fingerprints: sources.imageFingerprints }),
+    ...(sources.imageSubjects === undefined ? {} : { subjects: sources.imageSubjects }),
   };
 }
 
@@ -187,14 +222,143 @@ export interface ImageFillResult {
   filledImageCount: number;
 }
 
+interface Candidate {
+  src: string;
+  offset: number;
+}
+
+/*
+  The photos a slot may take, in hand-out order from the cursor, minus the
+  ones already in this section.
+*/
+function listCandidates({
+  pool,
+  cursor,
+  usedInSection,
+}: {
+  pool: AgentImagePool;
+  cursor: number;
+  usedInSection: ReadonlySet<string>;
+}): Candidate[] {
+  const candidates: Candidate[] = [];
+  for (let offset = 0; offset < pool.photos.length; offset += 1) {
+    const src = pool.photos[(cursor + offset) % pool.photos.length]!;
+    if (!usedInSection.has(src)) candidates.push({ src, offset });
+  }
+  return candidates;
+}
+
+/*
+  The candidate with the lowest score, earliest in hand-out order on a tie.
+  Scores compare element by element, most important first.
+*/
+function pickBest(candidates: readonly Candidate[], score: (candidate: Candidate) => readonly number[]): Candidate | undefined {
+  let best: { candidate: Candidate; key: readonly number[] } | undefined;
+  for (const candidate of candidates) {
+    const key = score(candidate);
+    if (best === undefined || isLowerKey(key, best.key)) best = { candidate, key };
+  }
+  return best?.candidate;
+}
+
+function isLowerKey(left: readonly number[], right: readonly number[]): boolean {
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index]! !== right[index]!) return left[index]! < right[index]!;
+  }
+  return false;
+}
+
+function hasSampleBackground(section: Block): boolean {
+  const properties = section.properties as { backgroundImageUrl?: unknown; backgroundOverlay?: unknown };
+  return (
+    typeof properties.backgroundImageUrl === "string" &&
+    properties.backgroundOverlay !== undefined &&
+    isSampleImageSrc(properties.backgroundImageUrl)
+  );
+}
+
+/*
+  The share of the section's width the type keeps to when people take the
+  other side of the photo. The rest is an empty gutter column.
+*/
+export const OVERLAY_TEXT_COLUMN_PERCENT = 58;
+
+/*
+  Keep the overlay's type off people on one side of the photo: the section's
+  own leaves move into a column on the free side, left-aligned, beside an
+  empty gutter column over the people. Percentage table columns are the
+  renderer's base layout, safe in every client, and short hero copy keeps
+  its columns on phones (only running copy stacks, see the SDK's
+  render/mobile), so the people stay clear at 390px too.
+*/
+function layoutOverlayForSubjects({
+  section,
+  children,
+  placement,
+}: {
+  section: Block;
+  children: readonly Block[];
+  placement: OverlayPlacement;
+}): { section: Block; children: Block[] } {
+  if (placement.textSide === undefined) return { section, children: [...children] };
+  const ownIds = (section as { childrenIds?: readonly string[] }).childrenIds ?? [];
+  const ownIdSet = new Set(ownIds);
+  const rowId = generateBlockId("row");
+  const textColumnId = generateBlockId("column");
+  const gutterColumnId = generateBlockId("column");
+  const spacerId = generateBlockId("spacer");
+  const textColumn = {
+    id: textColumnId,
+    type: "column",
+    parentId: rowId,
+    childrenIds: [...ownIds],
+    properties: { widthPercent: OVERLAY_TEXT_COLUMN_PERCENT, verticalAlign: "middle" },
+  } as Block;
+  const gutterColumn = {
+    id: gutterColumnId,
+    type: "column",
+    parentId: rowId,
+    childrenIds: [spacerId],
+    properties: { widthPercent: 100 - OVERLAY_TEXT_COLUMN_PERCENT },
+  } as Block;
+  const spacer = { id: spacerId, type: "spacer", parentId: gutterColumnId, childrenIds: [], properties: { height: 1 } } as Block;
+  const row = {
+    id: rowId,
+    type: "row",
+    parentId: section.id,
+    childrenIds: placement.textSide === "left" ? [textColumnId, gutterColumnId] : [gutterColumnId, textColumnId],
+    properties: {},
+  } as Block;
+  const moved = children.map((block): Block => {
+    if (!ownIdSet.has(block.id)) return block;
+    const reparented = { ...block, parentId: textColumnId } as Block;
+    if (reparented.type === "text") return { ...reparented, properties: { ...reparented.properties, textAlign: placement.textAlign } };
+    if (reparented.type === "button") return { ...reparented, properties: { ...reparented.properties, align: placement.textAlign } };
+    return reparented;
+  });
+  return {
+    section: { ...section, childrenIds: [rowId] } as Block,
+    children: [row, textColumn, gutterColumn, spacer, ...moved],
+  };
+}
+
 /*
   Swap sample images in every addSection op for the pool's images. Photos are
-  handed out in order across the whole batch; once the pool runs out it
-  starts over, but never repeats a photo inside one section (a gallery of the
-  same picture four times reads as broken; that slot keeps its sample).
-  A fill-row slot takes the next photo that is not WIDE when there is one;
-  when every photo left is wide, it takes one and drops fillRow so the image
-  shows whole beside the copy instead of losing its sides.
+  handed out in order across the whole batch (one email); once the pool runs
+  out it starts over, but never repeats a photo inside one section (a gallery
+  of the same picture four times reads as broken; that slot keeps its sample).
+
+  Each slot takes the first photo in hand-out order that scores best on, in
+  order: not logo-like, not a repeat of a photo already in the email (see
+  agent-image-choice: same shot, then lookalike, with product sets allowed
+  lookalikes) and, for a fill-row slot, not WIDE. When every photo left is
+  wide, a fill-row slot takes one and drops fillRow so the image shows whole
+  beside the copy instead of losing its sides.
+
+  A section painted with a sample photo under a scrim (hero-overlay) gets a
+  photo too, never a logo-like one, preferring one with nobody under the
+  type; with people to one side the type is set against the other side.
+
   Returns the same op objects when nothing changes.
 */
 export function fillOperationImages({
@@ -206,45 +370,80 @@ export function fillOperationImages({
 }): ImageFillResult {
   let nextPhotoIndex = 0;
   let filledImageCount = 0;
+  const placed: PlacedPhoto[] = (pool.placedPhotos ?? []).map((src) => ({ src, isProductSlot: false }));
   const filledOps = ops.map((op): Operation => {
     if (op.name !== "addSection" || op.children === undefined) return op;
     const replacements = new Map<string, { src: string; shouldShowWhole: boolean }>();
     const usedInSection = new Set<string>();
-    for (const image of collectSectionImages(op.section, op.children)) {
-      if (!isSampleImageSrc(image.properties.src)) continue;
-      let src: string | null = null;
-      let shouldShowWhole = false;
-      if (isLogoSlot(image)) {
-        src = pool.logo;
-      } else if (pool.photos.length > 0) {
-        const isFillSlot = image.properties.fillRow !== undefined;
-        const candidates: { src: string; offset: number }[] = [];
-        for (let offset = 0; offset < pool.photos.length; offset += 1) {
-          const candidate = pool.photos[(nextPhotoIndex + offset) % pool.photos.length]!;
-          if (!usedInSection.has(candidate)) candidates.push({ src: candidate, offset });
-        }
-        const chosen =
-          (isFillSlot ? candidates.find((candidate) => !isWideImage(pool, candidate.src)) : undefined) ??
-          candidates[0];
-        if (chosen !== undefined) {
-          src = chosen.src;
-          shouldShowWhole = isFillSlot && isWideImage(pool, chosen.src);
-          /*
-            Only the in-order pick advances the cursor; a photo skipped for a
-            fill-row slot stays next in line for the following slot.
-          */
-          if (chosen === candidates[0]) nextPhotoIndex += chosen.offset + 1;
-        }
-      }
-      if (src === null) continue;
-      usedInSection.add(src);
-      replacements.set(image.id, { src, shouldShowWhole });
+    const isProductSlot = isProductSection(op.children);
+    function take(chosen: Candidate, candidates: readonly Candidate[]): void {
+      /*
+        Only the in-order pick advances the cursor; a photo skipped for this
+        slot stays next in line for the following slot.
+      */
+      if (chosen === candidates[0]) nextPhotoIndex += chosen.offset + 1;
+      usedInSection.add(chosen.src);
+      placed.push({ src: chosen.src, isProductSlot });
     }
-    if (replacements.size === 0) return op;
+
+    let section = op.section;
+    let children: readonly Block[] = op.children;
+    if (hasSampleBackground(op.section) && pool.photos.length > 0) {
+      const candidates = listCandidates({ pool, cursor: nextPhotoIndex, usedInSection }).filter(
+        (candidate) => !isLogoLikeImage({ facts: pool, src: candidate.src }),
+      );
+      const chosen = pickBest(candidates, (candidate) => [
+        scoreRepetition({ facts: pool, src: candidate.src, isProductSlot, placed }),
+        planOverlayPlacement(pool.subjects?.get(candidate.src)).faceRisk,
+      ]);
+      if (chosen !== undefined) {
+        take(chosen, candidates);
+        const placement = planOverlayPlacement(pool.subjects?.get(chosen.src));
+        section = {
+          ...op.section,
+          properties: {
+            ...op.section.properties,
+            backgroundImageUrl: chosen.src,
+            backgroundPosition: placement.backgroundPosition,
+          },
+        } as typeof op.section;
+        ({ section, children } = layoutOverlayForSubjects({ section, children, placement }) as {
+          section: typeof op.section;
+          children: Block[];
+        });
+        filledImageCount += 1;
+      }
+    }
+
+    for (const image of collectSectionImages(section, children)) {
+      if (!isSampleImageSrc(image.properties.src)) continue;
+      if (isLogoSlot(image)) {
+        if (pool.logo === null) continue;
+        usedInSection.add(pool.logo);
+        replacements.set(image.id, { src: pool.logo, shouldShowWhole: false });
+        continue;
+      }
+      if (pool.photos.length === 0) continue;
+      const isFillSlot = image.properties.fillRow !== undefined;
+      const candidates = listCandidates({ pool, cursor: nextPhotoIndex, usedInSection });
+      const chosen = pickBest(candidates, (candidate) => [
+        isLogoLikeImage({ facts: pool, src: candidate.src }) ? 1 : 0,
+        scoreRepetition({ facts: pool, src: candidate.src, isProductSlot, placed }),
+        isFillSlot && isWideImage(pool, candidate.src) ? 1 : 0,
+      ]);
+      if (chosen === undefined) continue;
+      take(chosen, candidates);
+      replacements.set(image.id, {
+        src: chosen.src,
+        shouldShowWhole: isFillSlot && isWideImage(pool, chosen.src),
+      });
+    }
+    if (replacements.size === 0 && section === op.section) return op;
     filledImageCount += replacements.size;
     return {
       ...op,
-      children: op.children.map((block) => {
+      section,
+      children: children.map((block) => {
         const replacement = replacements.get(block.id);
         if (replacement === undefined || block.type !== "image") return block;
         const properties = { ...block.properties, src: replacement.src };
@@ -272,18 +471,56 @@ export function buildSectionImageFillOps({
   const { ops } = fillOperationImages({ ops: [appliedOp], pool });
   const filled = ops[0];
   if (filled === undefined || filled === appliedOp || filled.name !== "addSection") return [];
-  const before = new Map((appliedOp.children ?? []).map((block) => [block.id, block]));
-  return (filled.children ?? []).flatMap((block): Operation[] => {
+  const before = new Map([appliedOp.section, ...(appliedOp.children ?? [])].map((block) => [block.id, block]));
+  const after = [filled.section, ...(filled.children ?? [])];
+  const byId = new Map(after.map((block) => [block.id, block]));
+  function indexInParent(block: Block): number {
+    const parent = block.parentId === null ? undefined : byId.get(block.parentId);
+    return Math.max(0, ((parent as { childrenIds?: readonly string[] } | undefined)?.childrenIds ?? []).indexOf(block.id));
+  }
+  /*
+    Blocks the fill created (the overlay's column split), parents first, then
+    blocks it moved into them, then property changes.
+  */
+  const structural: Operation[] = [];
+  for (const block of after) {
+    if (before.has(block.id) || block.parentId === null) continue;
+    structural.push({
+      name: "addBlock",
+      parentId: block.parentId,
+      index: indexInParent(block),
+      block: { ...block, childrenIds: [] },
+    } as Operation);
+  }
+  for (const block of after) {
     const previous = before.get(block.id);
-    if (block.type !== "image" || previous === undefined || previous.type !== "image") return [];
-    if (previous.properties.src === block.properties.src) return [];
-    const didDropFill = previous.properties.fillRow !== undefined && block.properties.fillRow === undefined;
-    return [
-      {
-        name: "updateBlockProperties",
-        blockId: block.id,
-        properties: didDropFill ? { src: block.properties.src, fillRow: undefined } : { src: block.properties.src },
-      },
-    ];
+    if (previous === undefined || previous.parentId === block.parentId || block.parentId === null) continue;
+    structural.push({ name: "moveBlock", blockId: block.id, newParentId: block.parentId, index: indexInParent(block) } as Operation);
+  }
+  const updates = after.flatMap((block): Operation[] => {
+    const previous = before.get(block.id);
+    if (previous === undefined || previous === block) return [];
+    const changed = diffProperties(
+      previous.properties as Record<string, unknown>,
+      block.properties as Record<string, unknown>,
+    );
+    if (Object.keys(changed).length === 0) return [];
+    return [{ name: "updateBlockProperties", blockId: block.id, properties: changed } as Operation];
   });
+  return [...structural, ...updates];
+}
+
+/*
+  The properties that changed, with a removed one set to undefined (how
+  updateBlockProperties clears a property).
+*/
+function diffProperties(
+  previous: Record<string, unknown>,
+  next: Record<string, unknown>,
+): Record<string, unknown> {
+  const changed: Record<string, unknown> = {};
+  for (const key of new Set([...Object.keys(previous), ...Object.keys(next)])) {
+    if (previous[key] !== next[key]) changed[key] = next[key];
+  }
+  return changed;
 }
