@@ -1,5 +1,6 @@
 import { renderToHTML } from "@flock/email-sdk";
 import { buildBenchDocuments } from "../fixtures";
+import { buildSectionVarietyDocuments } from "./section-variety-fixtures";
 import { judgeEmailHtml } from "./judge";
 import { parseHtml } from "./html";
 import { isButtonLike, isSampleImage } from "./rules";
@@ -71,7 +72,7 @@ function summarize(entries: QualityEntry[]): QualityScoreboard {
 */
 export async function computeQualityScoreboard(): Promise<QualityScoreboard> {
   const entries = await Promise.all(
-    buildBenchDocuments().map(async ({ name, doc }) =>
+    [...buildBenchDocuments(), ...buildSectionVarietyDocuments()].map(async ({ name, doc }) =>
       judgeNamedHtml(name, await renderToHTML(doc)),
     ),
   );

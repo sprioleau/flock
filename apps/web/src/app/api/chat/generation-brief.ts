@@ -322,7 +322,7 @@ const PARALLEL_SECTION_CALLS_NOTE = [
   of choosing.
 */
 const COMPOSITION_NOTE =
-  "COMPOSE IT LIKE A DESIGNER. Lead with intent and vary it (hero, hero-arch, hero-collage, headline-product, hero-split); type on a photo (hero-corner, hero-overlay) only occasionally. Prefer picture-led sections (image-trio, image-rows, quote-portrait) and four or more body sections. Every button label is a verb plus a specific object, never \"Learn more\", \"Discover more\" or \"Read more\". Never repeat a layout. Use one call to action with one verb, repeated with the same label wherever it goes to the same place; any other action is a text link. Keep the whole email on one ground, or use one or two bands (a quote-band or stats) on purpose. Write in the brand's own voice and never invent a fact.";
+  "COMPOSE IT LIKE A DESIGNER. Lead with intent and vary it (hero, hero-arch, hero-collage, hero-inset, headline-product, hero-split; hero-type when there is no strong photo); type on a photo (hero-corner, hero-overlay) only occasionally. Prefer picture-led sections (image-trio, image-rows, circle-list, quote-portrait) and four or more body sections; with few photos, steps or link-index add structure. Every button label is a verb plus a specific object, never \"Learn more\", \"Discover more\" or \"Read more\". Never repeat a layout. Use one call to action with one verb, repeated with the same label wherever it goes to the same place; any other action is a text link. Keep the whole email on one ground, or use one or two bands (a quote-band or stats) on purpose. Write in the brand's own voice and never invent a fact.";
 
 /*
   The source-parity target, as a number the model is told rather than a
