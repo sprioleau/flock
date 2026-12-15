@@ -2,11 +2,21 @@ import { buildToolGuidance, generateDocumentOutline, SYSTEM_STATIC } from "@floc
 import { createActionRegistry, type EmailDocument } from "@flock/email-sdk";
 import {
   EDIT_GRAMMAR,
+  EDIT_GRAMMAR_LEVEL_2,
   EDIT_TOOL_NAME,
   PROPERTY_SHEET,
+  PROPERTY_SHEET_LEVEL_2,
   READ_BLOCK_TOOL_NAME,
   blockToMarkup,
+  blockToMarkupLevel2,
+  buildMarkupLevel2Context,
+  compileEditScript,
+  formatMarkupLevel2Header,
   toMarkup,
+  toMarkupLevel2,
+  translateLevel2Script,
+  type MarkupLevel,
+  type MarkupLevel2Context,
 } from "@flock/markup";
 import { tool, type ModelMessage, type Tool } from "ai";
 import { z } from "zod";
@@ -119,7 +129,7 @@ const MARKUP_SKILL_INSTRUCTIONS_BY_NAME = new Map(
 */
 const KEPT_SECTIONS_MARKER = "## How far a request reaches";
 
-function buildMarkupStaticCore(): string {
+function buildMarkupStaticCore({ grammar, propertySheet }: { grammar: string; propertySheet: string }): string {
   const keptStart = SYSTEM_STATIC.indexOf(KEPT_SECTIONS_MARKER);
   if (keptStart === -1) {
     throw new Error("Markup prompt: SYSTEM_STATIC no longer has the section it keeps.");
@@ -132,8 +142,8 @@ function buildMarkupStaticCore(): string {
     );
   return [
     "You are Flock's email editing copilot. You edit a user's email design by calling tools. Never paste markup into your reply to the user; markup goes only into tool calls.",
-    EDIT_GRAMMAR,
-    `## Properties by block type\n\n${PROPERTY_SHEET}`,
+    grammar,
+    `## Properties by block type\n\n${propertySheet}`,
     keptSections,
   ].join("\n\n");
 }
@@ -145,12 +155,28 @@ Your core tools (${EDIT_TOOL_NAME}, ${READ_BLOCK_TOOL_NAME}, undo, redo, askForC
 ${MARKUP_SKILLS.map((skill) => `- ${skill.name}: ${skill.description}`).join("\n")}`;
 
 export const MARKUP_STATIC_INSTRUCTIONS: string = [
-  buildMarkupStaticCore(),
+  buildMarkupStaticCore({ grammar: EDIT_GRAMMAR, propertySheet: PROPERTY_SHEET }),
   MARKUP_SKILL_LIST,
   USER_FACING_CONDUCT_NOTE,
   DOCUMENT_CONTEXT_NOTE_MARKUP,
   HTML_IMPORT_REFINEMENT_NOTE,
 ].join("\n\n");
+
+/*
+  The same prompt for level 2 markup (FLOCK_MARKUP_LEVEL=2): only the
+  grammar and the property sheet differ.
+*/
+export const MARKUP_STATIC_INSTRUCTIONS_LEVEL_2: string = [
+  buildMarkupStaticCore({ grammar: EDIT_GRAMMAR_LEVEL_2, propertySheet: PROPERTY_SHEET_LEVEL_2 }),
+  MARKUP_SKILL_LIST,
+  USER_FACING_CONDUCT_NOTE,
+  DOCUMENT_CONTEXT_NOTE_MARKUP,
+  HTML_IMPORT_REFINEMENT_NOTE,
+].join("\n\n");
+
+export function getMarkupStaticInstructions(level: MarkupLevel): string {
+  return level === 2 ? MARKUP_STATIC_INSTRUCTIONS_LEVEL_2 : MARKUP_STATIC_INSTRUCTIONS;
+}
 
 /*
   ---------------------------------------------------------------------------
@@ -173,13 +199,25 @@ export const MAX_INLINE_MARKUP_CHARACTERS = 16_000;
 export function withMarkupDocumentView({
   documentContext,
   doc,
+  level = 1,
 }: {
   documentContext: string;
   doc: EmailDocument;
+  level?: MarkupLevel;
 }): string {
+  const outline = generateDocumentOutline({ doc });
+  if (level === 2) {
+    const { markup, context } = toMarkupLevel2(doc);
+    /*
+      A long email keeps the outline; the @style and @asset lines still go
+      first so a block read with getBlock can be understood and edited.
+    */
+    const header = formatMarkupLevel2Header(context);
+    const view = markup.length > MAX_INLINE_MARKUP_CHARACTERS ? [header, outline].filter(Boolean).join("\n") : markup;
+    return documentContext.includes(outline) ? documentContext.replace(outline, () => view) : documentContext;
+  }
   const markup = toMarkup(doc);
   if (markup.length > MAX_INLINE_MARKUP_CHARACTERS) return documentContext;
-  const outline = generateDocumentOutline({ doc });
   return documentContext.includes(outline) ? documentContext.replace(outline, markup) : documentContext;
 }
 
@@ -193,25 +231,86 @@ export const editToolInputSchema = z.object({
   script: z.string().min(1).describe("Edit lines, as described under Reading and editing the email."),
 });
 
+const EDIT_TOOL_DESCRIPTION =
+  "Change the email you are on with edit lines (set, unset, text, insert, replace, remove, move, theme). All-or-nothing.";
+
 /*
   No execute: the browser compiles and applies the script (see the module
   header), then reports the outcome as the tool result.
 */
 export function createEditTool(): Tool {
   return tool({
-    description: "Change the email you are on with edit lines (set, unset, text, insert, replace, remove, move, theme). All-or-nothing.",
+    description: EDIT_TOOL_DESCRIPTION,
     inputSchema: editToolInputSchema,
   });
 }
 
-export function createReadBlockTool(doc: EmailDocument): Tool {
+/*
+  The key a level 2 edit call keeps what the model wrote under. The browser
+  compiles `script` (always level 1); history shows the model `asWritten`
+  again (presentEditHistoryForLevel2), so its own earlier calls read in the
+  spelling it uses.
+*/
+export const AS_WRITTEN_KEY = "asWritten";
+
+/*
+  The level 2 edit tool. Same declaration as level 1 (the JSON schema the
+  model sees is identical); validation translates what the model wrote
+  against the level 2 view into the level 1 script the browser compiles, so
+  the browser, its compiler and the stored document never see level 2.
+
+  Calls in one response are translated in order against the document as
+  the earlier ones leave it, the way the browser will apply them.
+*/
+export function createLevel2EditTool(doc: EmailDocument): Tool {
+  const context = buildMarkupLevel2Context(doc);
+  let runningDoc = doc;
+  const inputSchema = editToolInputSchema.transform((input, transformContext) => {
+    const translated = translateLevel2Script({ doc: runningDoc, script: input.script, context });
+    if (translated.problems.length > 0) {
+      for (const problem of translated.problems) transformContext.addIssue({ code: "custom", message: problem });
+      return z.NEVER;
+    }
+    const compiled = compileEditScript({ doc: runningDoc, script: translated.script });
+    if (compiled.isOk) runningDoc = compiled.doc;
+    return translated.script === input.script
+      ? { script: translated.script }
+      : { script: translated.script, [AS_WRITTEN_KEY]: input.script };
+  });
+  return tool({ description: EDIT_TOOL_DESCRIPTION, inputSchema });
+}
+
+export function createReadBlockTool(doc: EmailDocument, level: MarkupLevel = 1): Tool {
+  const level2Context: MarkupLevel2Context | null = level === 2 ? buildMarkupLevel2Context(doc) : null;
   return tool({
     description: "Markup of one block and everything inside it.",
     inputSchema: z.object({ blockId: z.string().describe("The block's id.") }),
-    execute: async ({ blockId }) =>
-      doc[blockId] === undefined
-        ? { error: `No block has the id ${blockId}.` }
-        : { markup: blockToMarkup(doc, blockId) },
+    execute: async ({ blockId }) => {
+      const id = level2Context?.aliases.idByAlias.get(blockId) ?? blockId;
+      if (doc[id] === undefined) return { error: `No block has the id ${blockId}.` };
+      return { markup: level === 2 ? blockToMarkupLevel2(doc, id) : blockToMarkup(doc, id) };
+    },
+  });
+}
+
+/*
+  Level 2 history: an edit call the model wrote at level 2 is replayed as
+  the model wrote it, not as the level 1 script the browser ran. Every
+  other message is returned as is (by identity when nothing changes).
+*/
+export function presentEditHistoryForLevel2(messages: readonly ModelMessage[]): ModelMessage[] {
+  return messages.map((message) => {
+    if (message.role !== "assistant" || typeof message.content === "string") return message;
+    let isChanged = false;
+    const content = message.content.map((part) => {
+      if (part.type !== "tool-call" || part.toolName !== EDIT_TOOL_NAME) return part;
+      const input = part.input as Record<string, unknown> | undefined;
+      const asWritten = input?.[AS_WRITTEN_KEY];
+      if (typeof asWritten !== "string") return part;
+      isChanged = true;
+      return { ...part, input: { script: asWritten } };
+    });
+    return isChanged ? { ...message, content } : message;
   });
 }
 
