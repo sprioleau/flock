@@ -127,6 +127,21 @@ Thresholds live in `QUALITY_THRESHOLDS` in `rules.ts`. `minWords` was calibrated
 
 The run writes `bench/results/quality.json` and `quality.md`. The script itself is `src/lib/bench/quality/run-quality.script.ts`, run through `vitest.quality.config.ts` so it can use the `@/` aliases.
 
+## Markup level 2 against the real model
+
+`pnpm --filter web bench:markup-model` is the one bench that calls a real model. The token scoreboard proves level 2 is smaller; this one checks that the model can still edit with it. It runs the same scripted editing conversations against the Gemini model the chat pipeline uses (`DEFAULT_GEMINI_MODEL_ID`, or `GEMINI_MODEL_ID`), once at level 1 and once at level 2, and writes `bench/results/markup-model.json` (every turn, with the scripts as written, tool calls, errors and token counts) and `markup-model.md` (the summary). It is not part of `pnpm test` and nothing ratchets it.
+
+- **Conversations.** The token bench's fixture session (the new draft from a page as history, then its five edit turns on the Starbucks Hero launch draft) plus eight turns on Patagonia Season sale, eight on Allbirds Field journal and five on the SDK demo document: 26 turns per level. The turns live in `src/lib/bench/markup-model-turns.ts`.
+- **Requests.** Each request goes through `assembleMarkupPrompt` with the tools `pipeline.ts` builds (registry tools with no execute, the level's `edit` and `getBlock` tools, `loadSkill`), the same step cap, active-tool gating and repair hook (`createToolCallRepairer`). Skills are routed by the regex fallback; Clef is skipped.
+- **The browser half.** Every `edit` script is compiled by the real compiler against the current document and applied all or nothing; content tools go through `dispatchContentAction`. A failure goes back to the model as a tool error and the turn auto-continues (at most four times) unless the last step was successful edits that already carried the reply, as in `use-flock-chat.ts`. Host-side tools (readWebPage, listAssets, widgets) are not run; the turns avoid them.
+- **History.** The model's own messages are kept, thought signatures included. At level 2 an edit call is stored the way the level 2 edit tool leaves it (the level 1 script plus `asWritten`), so later requests replay what the model wrote.
+- **Judging.** A turn passes when its check finds the expected change in the stored document afterwards (read back as level 1 markup, so the same check serves both levels). `markup-model-turns.test.ts` keeps the checks honest: each must fail on the document the turn starts from and pass after a correct edit.
+- **Measured per level.** Edit success, repair rounds (repair-hook re-asks plus compile or apply errors sent back), requests, input, output and reasoning tokens per turn from the API usage, thought-signature API errors, missing-signature warnings (split into the model's own calls and the scripted fixture calls, which never had signatures), templateIds named and how many are unknown to the section catalog.
+
+The key comes from `GOOGLE_GENERATIVE_AI_API_KEY` in the environment, else from `apps/web/.env.local` or the file named by `BENCH_ENV_FILE`; only that key and `GEMINI_MODEL_ID` are read and neither is printed. It stays inside the free tier: calls are spaced by `BENCH_MIN_INTERVAL_MS` (6000), a 429 backs off and retries, a daily quota error stops the run and `BENCH_MAX_CALLS` (150) caps every call, repairs and retries included. Turns a limit cuts off are reported as not run and left out of the rates. `BENCH_TURN_LIMIT=<n>` and `BENCH_LEVELS=1|2` make a smaller run.
+
+Treat one run as a sample, not a verdict to the decimal: 26 turns per level gives a rate within roughly 15 points.
+
 ## Visual judge
 
 `pnpm --filter web bench:visual` is a pairwise judge over **rendered email images**: it asks a vision model (Gemini over REST, `gemma-4-31b-it` by default) which of two emails is better and why. It covers what the rules judge cannot see: image use, image shape, layout variety, hierarchy, brand presence (logo), color and text over faces or logos. The code is in `src/lib/bench/visual/`. It is a calibration and comparison tool, not a ratchet: it calls a model, so it never runs in `pnpm test`.
