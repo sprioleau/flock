@@ -12,6 +12,7 @@ import {
   FINGERPRINT_SAMPLE_WIDTH,
   type ImageFingerprint,
 } from "@/lib/image-fingerprint";
+import { buildImageDescriptions } from "@/lib/image-slot-match";
 import { collectDraftImagesForAgent, type AgentImageSources } from "./agent-image-fill";
 
 /*
@@ -32,9 +33,22 @@ export function useAgentImageSources(): AgentImageSources {
   const brandLogoUrl = brandLogo?.src ?? null;
   const sourceImages = hasSavedKit ? brandKit.sourceImages : undefined;
   const logoVariants = hasSavedKit ? brandKit.logoVariants : undefined;
+  const brandName = hasSavedKit ? brandKit.name : undefined;
   const key = JSON.stringify({
     library: (libraryAssets ?? []).map((asset) => [asset.url, asset.kind]),
     brand: (sourceImages ?? []).map((image) => image.url),
+    descriptions: [
+      ...buildImageDescriptions({
+        sourceImages: sourceImages ?? [],
+        libraryImages: (libraryAssets ?? []).map((asset) => ({
+          url: asset.url,
+          name: asset.name,
+          ...(asset.alt === undefined ? {} : { alt: asset.alt }),
+          ...(asset.prompt === undefined ? {} : { prompt: asset.prompt }),
+        })),
+      }),
+    ],
+    brandName: brandName ?? null,
     logo: brandLogoUrl,
     logoVariants: (logoVariants ?? []).map((variant) => variant.url),
   });
@@ -56,12 +70,16 @@ export function useAgentImageSources(): AgentImageSources {
       brand: string[];
       logo: string | null;
       logoVariants: string[];
+      descriptions: [string, string][];
+      brandName: string | null;
     };
     return {
       libraryImages: parsed.library.map(([url, kind]) => ({ url, kind })),
       brandImageUrls: parsed.brand,
       brandLogoUrl: parsed.logo,
       brandLogoVariantUrls: parsed.logoVariants,
+      imageDescriptions: new Map(parsed.descriptions),
+      ...(parsed.brandName === null ? {} : { brandName: parsed.brandName }),
       imageAspects,
       imageFingerprints,
     };

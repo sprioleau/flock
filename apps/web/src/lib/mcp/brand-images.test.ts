@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   applyOperations,
   buildComposedDrafts,
+  buildDividerSection,
+  buildDividerSpec,
+  type Operation,
   createEmptyDocument,
   resolveCreateDraftCommand,
   type EmailDocument,
@@ -9,7 +12,7 @@ import {
 } from "@flock/email-sdk";
 import { MOCK_BRAND_KIT, type BrandKit } from "@/lib/brand-kit";
 import { isSampleImageSrc } from "@/components/studio/add-blocks/preview-image-fill";
-import { buildMcpImagePool, fillBrandImagesInOps } from "./brand-images";
+import { buildMcpImagePool, fillBrandImagesInOps, type DescribedLibraryImage } from "./brand-images";
 
 const LOGO = "https://cdn.acme.test/brand/logo.png";
 const PHOTO_A = "https://cdn.acme.test/photos/a.jpg";
@@ -42,7 +45,7 @@ function compose({
 }: {
   brandKit: BrandKit | null;
   sections: Section[];
-  libraryImages?: { url: string; kind: string }[];
+  libraryImages?: DescribedLibraryImage[];
 }): EmailDocument {
   const command = resolveCreateDraftCommand({ drafts: [{ sections }] });
   const [composed] = buildComposedDrafts({
@@ -150,8 +153,222 @@ describe("fillBrandImagesInOps", () => {
   });
 });
 
+/*
+  Batch 02 inputs, rebuilt: the brand's scraped photos with the alt text
+  their pages give them, in the order the scan kept them.
+*/
+const DRIZZLE = "https://cdn.graza.test/drizzle.jpg";
+const SIZZLE = "https://cdn.graza.test/sizzle.jpg";
+const FRIZZLE = "https://cdn.graza.test/frizzle.jpg";
+const FOCACCIA = "https://cdn.graza.test/focaccia.jpg";
+const GRAZA_KIT = kitWith({
+  name: "Graza",
+  sourceImages: [
+    { url: DRIZZLE, alt: "\u201cDrizzle\u201d Extra Virgin Olive Oil" },
+    { url: SIZZLE, alt: "\u201cSizzle\u201d Extra Virgin Olive Oil" },
+    { url: FRIZZLE, alt: "\u201cFrizzle\u201d High Heat Cooking Oil" },
+    { url: FOCACCIA, alt: "Focaccia baked with olive oil" },
+  ],
+});
+const GRAZA_ROWS: Section = {
+  templateId: "image-rows",
+  params: {
+    headline: "Meet the bottles",
+    features: [
+      { title: "\u201cDrizzle\u201d Extra Virgin Olive Oil", body: "Made for eating, never heating." },
+      { title: "\u201cSizzle\u201d Extra Virgin Olive Oil", body: "Use it every day, in every way." },
+      { title: "\u201cFrizzle\u201d High Heat Cooking Oil", body: "Your new high heat kitchen hero." },
+    ],
+  },
+};
+
+function srcUnderTitle(doc: EmailDocument, title: string): string | undefined {
+  const blocks = Object.values(doc);
+  const text = blocks.find((block) => block.type === "text" && JSON.stringify(block.properties).includes(title));
+  const column = blocks.find((block) => block.id === text?.parentId);
+  const row = blocks.find((block) => block.id === column?.parentId);
+  const images = blocks.filter(
+    (block): block is ImageBlock => block.type === "image" && row !== undefined && blocks.find((parent) => parent.id === block.parentId)?.parentId === row.id,
+  );
+  return images[0]?.properties.src;
+}
+
+describe("fillBrandImagesInOps: photos match their captions", () => {
+  it("puts each bottle's photo beside its own name, not the next bottle's or a focaccia", () => {
+    const doc = compose({ brandKit: GRAZA_KIT, sections: [HERO_SPLIT, GRAZA_ROWS] });
+    expect(srcUnderTitle(doc, "Drizzle")).toBe(DRIZZLE);
+    expect(srcUnderTitle(doc, "Sizzle")).toBe(SIZZLE);
+    expect(srcUnderTitle(doc, "Frizzle")).toBe(FRIZZLE);
+  });
+
+  it("gives the hero a photo no product row names, so the rows keep theirs", () => {
+    const doc = compose({ brandKit: GRAZA_KIT, sections: [HERO_SPLIT, GRAZA_ROWS] });
+    const srcs = imagesOf(doc).map((image) => image.properties.src);
+    expect(srcs[0]).toBe(FOCACCIA);
+  });
+
+  it("never puts a different named product under a product name: the photo is left out instead", () => {
+    const kit = kitWith({
+      name: "Fellow",
+      sourceImages: [
+        { url: "https://cdn.fellow.test/kettle.jpg", alt: "Corvo EKG Electric Kettle" },
+        { url: "https://cdn.fellow.test/matcha.jpg", alt: "Matcha Kit with whisk and bowl" },
+      ],
+    });
+    const picks: Section = {
+      templateId: "image-rows",
+      params: {
+        headline: "From the guide",
+        features: [
+          { title: "Espresso Series 1", body: "For the one who dreams of caf\u00e9-quality espresso at home." },
+          { title: "Opus 2 Conical Burr Grinder", body: "From espresso-fine to cold-brew coarse." },
+        ],
+      },
+    };
+    const doc = compose({ brandKit: kit, sections: [picks] });
+    const srcs = imagesOf(doc).map((image) => image.properties.src);
+    expect(srcs).not.toContain("https://cdn.fellow.test/kettle.jpg");
+    expect(srcs).not.toContain("https://cdn.fellow.test/matcha.jpg");
+    expect(JSON.stringify(Object.values(doc))).toContain("Espresso Series 1");
+  });
+
+  it("lines a tile that has no matching photo up with its neighbours' names", () => {
+    const kit = kitWith({
+      name: "Fellow",
+      sourceImages: [
+        { url: "https://cdn.fellow.test/kettle.jpg", alt: "Corvo EKG Electric Kettle" },
+        { url: "https://cdn.fellow.test/mug.jpg", alt: "Carter Move Mug" },
+      ],
+    });
+    const picks: Section = {
+      templateId: "image-trio",
+      params: {
+        features: [
+          { title: "Corvo EKG Electric Kettle", body: "For the tea drinker." },
+          { title: "Carter Move Mug", body: "Spill-proof coffee." },
+          { title: "Atmos Vacuum Canister", body: "For the good beans." },
+        ],
+      },
+    };
+    const doc = compose({ brandKit: kit, sections: [picks] });
+    const blocks = Object.values(doc);
+    const text = blocks.find((block) => block.type === "text" && JSON.stringify(block.properties).includes("Atmos"));
+    const column = blocks.find((block) => block.id === text?.parentId);
+    expect(column?.type === "column" && column.properties.verticalAlign).toBe("bottom");
+    const kettleText = blocks.find((block) => block.type === "text" && JSON.stringify(block.properties).includes("Corvo"));
+    const kettleColumn = blocks.find((block) => block.id === kettleText?.parentId);
+    expect(kettleColumn?.type === "column" && kettleColumn.properties.verticalAlign).not.toBe("bottom");
+  });
+
+  it("prefers a neutral brand photo over a different product for a named slot", () => {
+    const kit = kitWith({
+      name: "Fellow",
+      sourceImages: [
+        { url: "https://cdn.fellow.test/kettle.jpg", alt: "Corvo EKG Electric Kettle" },
+        { url: "https://cdn.fellow.test/gifts.jpg", alt: "Fellow holiday gifts on a table" },
+        { url: "https://cdn.fellow.test/canister.jpg", alt: "Atmos Vacuum Canister" },
+      ],
+    });
+    const picks: Section = {
+      templateId: "image-rows",
+      params: {
+        features: [
+          { title: "Atmos Vacuum Canister", body: "For the one who buys the good beans." },
+          { title: "Carter Move Mug", body: "Spill-proof coffee on the go." },
+        ],
+      },
+    };
+    const doc = compose({ brandKit: kit, sections: [picks] });
+    expect(srcUnderTitle(doc, "Atmos Vacuum Canister")).toBe("https://cdn.fellow.test/canister.jpg");
+    expect(srcUnderTitle(doc, "Carter Move Mug")).toBe("https://cdn.fellow.test/gifts.jpg");
+  });
+
+  it("matches library photos by their alt text and name", () => {
+    const doc = compose({
+      brandKit: kitWith({ name: "Graza" }),
+      sections: [GRAZA_ROWS],
+      libraryImages: [
+        { url: "https://lib.test/a.jpg", kind: "uploaded", name: "frizzle-bottle.jpg" },
+        { url: "https://lib.test/b.jpg", kind: "uploaded", alt: "Sizzle bottle on marble" },
+        { url: "https://lib.test/c.jpg", kind: "generated", prompt: "A bottle of Drizzle olive oil" },
+      ],
+    });
+    expect(srcUnderTitle(doc, "Drizzle")).toBe("https://lib.test/c.jpg");
+    expect(srcUnderTitle(doc, "Sizzle")).toBe("https://lib.test/b.jpg");
+    expect(srcUnderTitle(doc, "Frizzle")).toBe("https://lib.test/a.jpg");
+  });
+});
+
+describe("fillBrandImagesInOps: no repeats in a sent email", () => {
+  const TOPO_ROWS: Section = {
+    templateId: "image-rows",
+    params: {
+      headline: "Where to start",
+      features: [
+        { title: "Men\u2019s", body: "Shirts and layers." },
+        { title: "Women\u2019s", body: "Apparel made for anywhere on your map." },
+        { title: "Bags and packs", body: "Durable packs in colors you will want to carry." },
+      ],
+    },
+  };
+
+  it("never shows the hero photo again lower in the email", () => {
+    const doc = compose({
+      brandKit: kitWith({ sourceImages: [{ url: PHOTO_A }, { url: PHOTO_B }] }),
+      sections: [HERO_SPLIT, TOPO_ROWS],
+    });
+    const srcs = imagesOf(doc).map((image) => image.properties.src);
+    expect(srcs[0]).toBe(PHOTO_A);
+    expect(srcs.filter((src) => src === PHOTO_A)).toHaveLength(1);
+    expect(new Set(srcs).size).toBe(srcs.length);
+    expect(srcs.some(isSampleImageSrc)).toBe(false);
+  });
+
+  it("never repeats a hero photo the caller set", () => {
+    const doc = compose({
+      brandKit: kitWith({ sourceImages: [{ url: PHOTO_A }] }),
+      sections: [{ templateId: "hero-split", params: { ...COPY, imageSrc: CALLER_PHOTO } }, TOPO_ROWS],
+    });
+    const srcs = imagesOf(doc).map((image) => image.properties.src);
+    expect(srcs.filter((src) => src === CALLER_PHOTO)).toHaveLength(1);
+    expect(srcs.filter((src) => src === PHOTO_A)).toHaveLength(1);
+  });
+});
+
+describe("fillBrandImagesInOps: renderer-drawn images are not photos", () => {
+  it("never fills a photo tile with a shaped divider already in the ops", () => {
+    const command = resolveCreateDraftCommand({
+      drafts: [
+        {
+          sections: [
+            HERO_SPLIT,
+            {
+              templateId: "image-trio",
+              params: { items: [{ title: "Pinto", body: "Creamy." }, { title: "Ayocote", body: "Big." }, { title: "Eye of the Goat", body: "Rich." }] },
+            },
+          ],
+        },
+      ],
+    });
+    const [composed] = buildComposedDrafts({ sourceDoc: createEmptyDocument(), command, shouldCarryOverSourceCopy: false });
+    const divider = buildDividerSection({
+      spec: buildDividerSpec({ style: { shape: "slant", direction: "down" }, colors: { topColor: "#ffffff", bottomColor: "#b64c26" } }),
+      contentWidth: 600,
+    });
+    const dividerOp = { name: "addSection", index: 1, section: divider.section, children: divider.children } as Operation;
+    const [first, ...rest] = composed!.ops;
+    const shifted = rest.map((op) => (op.name === "addSection" && op.index !== undefined ? { ...op, index: op.index + 1 } : op));
+    const ops = [first!, dividerOp, ...shifted];
+    const result = applyOperations(createEmptyDocument(), fillBrandImagesInOps({ ops, brandKit: kitWith({}) }));
+    if (!result.isOk) throw new Error(JSON.stringify(result).slice(0, 600));
+    const dividerSrcs = imagesOf(result.doc).filter((image) => image.properties.src.includes("/d/v1/"));
+    expect(dividerSrcs).toHaveLength(1);
+    expect(dividerSrcs[0]!.properties.divider).toBeDefined();
+  });
+});
+
 describe("buildMcpImagePool", () => {
-  it("orders kit photos, then library photos, then the caller's own, and never takes a logo for a photo", () => {
+  it("orders kit photos, then library photos, and never takes a logo for a photo", () => {
     const pool = buildMcpImagePool({
       ops: [],
       brandKit: kitWith({ logoUrl: LOGO, sourceImages: [{ url: PHOTO_A, width: 1200, height: 600 }, { url: "data:image/png;base64,AAAA" }] }),

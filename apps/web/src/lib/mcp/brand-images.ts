@@ -7,6 +7,7 @@ import {
   type AgentImagePool,
 } from "@/components/studio/chat/agent-image-fill";
 import { isSampleImageSrc, type LibraryImageSource } from "@/components/studio/add-blocks/preview-image-fill";
+import { buildImageDescriptions, isRendererAssetImage } from "@/lib/image-slot-match";
 import { resolveBrandLogoUrl, settleLogoSlots } from "./brand-logo";
 
 /*
@@ -23,13 +24,19 @@ import { resolveBrandLogoUrl, settleLogoSlots } from "./brand-logo";
   The pool, in order:
   1. Photos the template params already carry (`imageSrc` the caller set, for
      example from read_web_page) stay where the caller put them and are never
-     replaced; they also rejoin the pool LAST, so a second slot reaches for a
-     fresh picture before it repeats one that is already on screen.
+     replaced; they count as already placed, so no other slot repeats one.
   2. The brand kit's scraped source images, with their stored sizes, so a wide
      screenshot is not cropped into a fill-row slot.
   3. The caller's uploaded and generated library images, newest first.
   Scraped library rows are skipped (they span every brand the person scanned).
   The logo is the kit's logo only, never another brand's.
+
+  WHICH PHOTO GOES WHERE. The kit's scraped alt text and the library rows'
+  alt, name and prompt describe each photo, so a slot titled with a product
+  takes the photo of that product and never a photo of a different one
+  (lib/image-slot-match, shared with the in-app path). A sent email never
+  shows a photo twice: the caller's photos count as already placed, so the
+  hero the caller set is not repeated lower down either.
 
   WHAT HAPPENS WHEN THE POOL RUNS OUT. The in-app path leaves the sample in
   place (the person sees it in the editor and fills it). A sent email must not
@@ -43,12 +50,21 @@ import { resolveBrandLogoUrl, settleLogoSlots } from "./brand-logo";
     images) is dropped, and later sections' insert positions shift up.
 */
 
+/*
+  A studio library row: its address and kind, plus what describes it.
+*/
+export interface DescribedLibraryImage extends LibraryImageSource {
+  alt?: string;
+  name?: string;
+  prompt?: string;
+}
+
 export interface BrandImageSources {
   brandKit: BrandKit | null;
   /*
-    The caller's studio library rows (url and kind).
+    The caller's studio library rows.
   */
-  libraryImages?: readonly LibraryImageSource[];
+  libraryImages?: readonly DescribedLibraryImage[];
 }
 
 function collectCallerPhotos(ops: readonly Operation[]): string[] {
@@ -58,7 +74,12 @@ function collectCallerPhotos(ops: readonly Operation[]): string[] {
       continue;
     }
     for (const block of op.children) {
-      if (block.type === "image" && !isLogoSlot(block) && !isSampleImageSrc(block.properties.src)) {
+      if (
+        block.type === "image" &&
+        !isLogoSlot(block) &&
+        !isRendererAssetImage(block) &&
+        !isSampleImageSrc(block.properties.src)
+      ) {
         photos.push(block.properties.src);
       }
     }
@@ -73,7 +94,7 @@ export function buildMcpImagePool({
 }: {
   ops: readonly Operation[];
   brandKit: BrandKit | null;
-  libraryImages?: readonly LibraryImageSource[];
+  libraryImages?: readonly DescribedLibraryImage[];
 }): AgentImagePool {
   const sourceImages = brandKit?.sourceImages ?? [];
   const logoUrl = resolveBrandLogoUrl(brandKit);
@@ -90,14 +111,20 @@ export function buildMcpImagePool({
       brandImageUrls: sourceImages.map((image) => image.url),
       brandLogoUrl: logoUrl,
       imageAspects: aspects,
+      imageDescriptions: buildImageDescriptions({ sourceImages, libraryImages }),
+      ...(brandKit === null ? {} : { brandName: brandKit.name }),
     },
   });
   const callerPhotos = collectCallerPhotos(ops);
-  const photos = [
-    ...pool.photos.filter((src) => !callerPhotos.includes(src)),
-    ...callerPhotos.filter((src, index) => callerPhotos.indexOf(src) === index),
-  ];
-  return { ...pool, photos, logo: logoUrl };
+  const photos = pool.photos.filter((src) => !callerPhotos.includes(src));
+  const placedPhotos = callerPhotos.filter((src, index) => callerPhotos.indexOf(src) === index);
+  return {
+    ...pool,
+    photos,
+    logo: logoUrl,
+    shouldNeverRepeatPhotos: true,
+    ...(placedPhotos.length === 0 ? {} : { placedPhotos }),
+  };
 }
 
 function isSampleImage(block: Block): block is ImageBlock {
@@ -153,13 +180,52 @@ function removeSampleImages(op: Extract<Operation, { name: "addSection" }>): typ
       widths.set(column.id, width);
     });
   }
+  /*
+    A tile that lost its photo beside tiles that kept theirs (a product row
+    where one product had no matching photo) sits its copy at the bottom, so
+    its name lines up with its neighbours' names under their photos instead
+    of floating at the top of the row.
+  */
+  const hasImage = (block: Block): boolean =>
+    block.type === "image"
+      ? !gone.has(block.id)
+      : survivors(block).some((id) => {
+          const child = byId.get(id);
+          return child !== undefined && hasImage(child);
+        });
+  const lostImage = (block: Block): boolean =>
+    "childrenIds" in block &&
+    block.childrenIds.some((id) => {
+      if (gone.has(id)) return true;
+      const child = byId.get(id);
+      return child !== undefined && lostImage(child);
+    });
+  const bottomAligned = new Set<string>();
+  for (const block of children) {
+    if (block.type !== "row" || gone.has(block.id)) continue;
+    const columns = survivors(block).flatMap((id) => {
+      const column = byId.get(id);
+      return column?.type === "column" ? [column] : [];
+    });
+    if (!columns.some(hasImage)) continue;
+    for (const column of columns) {
+      if (!hasImage(column) && lostImage(column)) bottomAligned.add(column.id);
+    }
+  }
   const keptChildren = children
     .filter((block) => !gone.has(block.id))
     .map((block): Block => {
       const width = widths.get(block.id);
       const withWidth =
-        width !== undefined && block.type === "column"
-          ? { ...block, properties: { ...block.properties, widthPercent: width } }
+        block.type === "column" && (width !== undefined || bottomAligned.has(block.id))
+          ? {
+              ...block,
+              properties: {
+                ...block.properties,
+                ...(width === undefined ? {} : { widthPercent: width }),
+                ...(bottomAligned.has(block.id) ? { verticalAlign: "bottom" as const } : {}),
+              },
+            }
           : block;
       return "childrenIds" in withWidth && withWidth.childrenIds.some((id) => gone.has(id))
         ? ({ ...withWidth, childrenIds: survivors(withWidth) } as Block)
