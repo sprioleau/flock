@@ -597,6 +597,13 @@ function round(value: number): number {
   A fact recurs when at least half the campaigns show it (and at least two,
   so one email is never a "pattern").
 */
+/*
+  "a hero-image section" but "an image section".
+*/
+function withArticle(word: string): string {
+  return /^[aeiou]/i.test(word) ? `an ${word}` : `a ${word}`;
+}
+
 function recurringThreshold(campaignCount: number): number {
   return Math.max(2, Math.ceil(campaignCount / 2));
 }
@@ -614,12 +621,12 @@ export function digestCampaigns(inputs: CampaignInput[]): CampaignSetDigest {
 
   const openings = count(campaigns.map((campaign) => contentSections(campaign)[0]).filter((kind) => kind !== undefined));
   for (const [kind, n] of openings) {
-    push(`Opens with a ${kind} section`, n);
+    push(`Opens with ${withArticle(kind)} section`, n);
   }
 
   const kindPresence = count(campaigns.flatMap((campaign) => unique(contentSections(campaign))));
   for (const [kind, n] of kindPresence) {
-    push(`Uses a ${kind} section`, n);
+    push(`Uses ${withArticle(kind)} section`, n);
   }
 
   const pairs = count(

@@ -93,6 +93,15 @@ describe("digestCampaigns", () => {
     expect(set.markdown).toContain("image ×");
   });
 
+  it("writes an before a section kind that starts with a vowel", () => {
+    const set = digestCampaigns([
+      { name: "a", doc: importHtmlEmail({ html: imageSlicedEmail(4) }).document },
+      { name: "b", doc: importHtmlEmail({ html: imageSlicedEmail(5) }).document },
+    ]);
+    expect(set.markdown).toContain("Uses an image section");
+    expect(set.markdown).not.toContain("a image");
+  });
+
   it("never calls a single email a pattern", () => {
     const set = digestCampaigns([{ name: "only", doc: importHtmlEmail({ html: designedEmail() }).document }]);
     expect(set.patterns).toEqual([]);
