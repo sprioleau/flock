@@ -69,6 +69,14 @@ export interface Scoreboard {
   conversation: {
     requests: ConversationRequestScore[];
     cumulativeInputTokens: number;
+    /*
+      Input tokens across the conversation that are NOT a byte-identical
+      prefix of the request before them: what a provider prefix cache could
+      never serve. The first request counts in full. Lower is better. This
+      is the ratcheted cache metric: unlike the share, it cannot be improved
+      by padding the prefix or worsened by shrinking it.
+    */
+    cumulativeUncachedInputTokens: number;
     meanStablePrefixShare: number;
   };
 }
@@ -165,6 +173,10 @@ function scoreConversation(): Scoreboard["conversation"] {
   return {
     requests,
     cumulativeInputTokens: requests.reduce((sum, request) => sum + request.inputTokens, 0),
+    cumulativeUncachedInputTokens: requests.reduce(
+      (sum, request) => sum + request.inputTokens - (request.stablePrefixTokens ?? 0),
+      0,
+    ),
     meanStablePrefixShare: roundShare(mean(shares)),
   };
 }

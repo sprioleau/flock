@@ -1,3 +1,4 @@
+import { compactHistory } from "@/app/api/chat/compact-history";
 import { assembleMarkupPrompt } from "@/app/api/chat/assemble-prompt";
 import { getMarkupSkillsLoadedByToolCalls, routeMarkupSkills } from "@/app/api/chat/markup-variant";
 import { createDraftInputSchema, type EmailDocument } from "@flock/email-sdk";
@@ -336,7 +337,7 @@ export function buildConversationRequests(): ConversationRequest[] {
     const toolLoadedSkillNames = getMarkupSkillsLoadedByToolCalls(history);
     const routedSkillNames = routeMarkupSkills(history);
     const prompt = assembleMarkupPrompt({
-      convertedMessages: history,
+      convertedMessages: compactHistory(history),
       doc,
       brandContextBlock: brand.brandBlock,
       brandImageStyleBlock: brand.brandImageStyleBlock,

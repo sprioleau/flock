@@ -39,31 +39,31 @@ describe("budget ratchet", () => {
     expect(violations[0]?.message).toContain("--allow-regression");
   });
 
-  test("flags a prefix share below its floor", () => {
-    const violations = findBudgetViolations(scoreboard, budgetsFor({ meanStablePrefixShareFloor: 1 }));
-    expect(violations.map((violation) => violation.key)).toEqual(["meanStablePrefixShareFloor"]);
-    expect(violations[0]?.message).toContain("below its floor");
+  test("flags uncached conversation input above its budget", () => {
+    const violations = findBudgetViolations(scoreboard, budgetsFor({ conversationUncachedInputTokens: 1 }));
+    expect(violations.map((violation) => violation.key)).toEqual(["conversationUncachedInputTokens"]);
+    expect(violations[0]?.message).toContain("above its budget");
   });
 
-  test("lowers a cost budget and raises the share floor when the numbers improved", () => {
-    const loose = budgetsFor({ meanBrandBlockTokens: 99_999, meanStablePrefixShareFloor: 0 });
+  test("lowers every budget whose number improved", () => {
+    const loose = budgetsFor({ meanBrandBlockTokens: 99_999, conversationUncachedInputTokens: 9_999_999 });
     const result = tightenBudgets({ scoreboard, budgets: loose, isRegressionAllowed: false });
     expect(result.budgets.meanBrandBlockTokens).toBe(scoreboard.brandBlockTokens.mean);
-    expect(result.budgets.meanStablePrefixShareFloor).toBe(scoreboard.conversation.meanStablePrefixShare);
-    expect(result.tightened.sort()).toEqual(["meanBrandBlockTokens", "meanStablePrefixShareFloor"]);
+    expect(result.budgets.conversationUncachedInputTokens).toBe(scoreboard.conversation.cumulativeUncachedInputTokens);
+    expect(result.tightened.sort()).toEqual(["conversationUncachedInputTokens", "meanBrandBlockTokens"]);
     expect(result.regressions).toEqual([]);
   });
 
   test("never raises a budget without the explicit flag", () => {
-    const strict = budgetsFor({ staticInstructionTokens: 10, meanStablePrefixShareFloor: 1 });
+    const strict = budgetsFor({ staticInstructionTokens: 10, conversationUncachedInputTokens: 1 });
     const refused = tightenBudgets({ scoreboard, budgets: strict, isRegressionAllowed: false });
     expect(refused.budgets).toEqual(strict);
     expect(refused.regressions.map((violation) => violation.key).sort()).toEqual([
-      "meanStablePrefixShareFloor",
+      "conversationUncachedInputTokens",
       "staticInstructionTokens",
     ]);
     const allowed = tightenBudgets({ scoreboard, budgets: strict, isRegressionAllowed: true });
     expect(allowed.budgets.staticInstructionTokens).toBe(scoreboard.staticInstructionTokens);
-    expect(allowed.budgets.meanStablePrefixShareFloor).toBe(scoreboard.conversation.meanStablePrefixShare);
+    expect(allowed.budgets.conversationUncachedInputTokens).toBe(scoreboard.conversation.cumulativeUncachedInputTokens);
   });
 });

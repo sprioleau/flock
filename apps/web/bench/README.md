@@ -25,7 +25,7 @@ This writes `bench/results/scoreboard.json` and `bench/results/scoreboard.md`. C
 
 ## The ratchet
 
-`bench/budgets.json` holds the current value of each headline metric: static instructions, core tool declarations, worst-case tool declarations, mean markup document, mean brand block and conversation cumulative input tokens. The mean stable prefix share is a floor, and every other budget is a ceiling.
+`bench/budgets.json` holds the current value of each headline metric: static instructions, core tool declarations, worst-case tool declarations, mean markup document, mean brand block and conversation cumulative input tokens. Every budget is a ceiling. The cache metric is the conversation input outside the stable prefix, in tokens. The prefix share is reported but not ratcheted, because it falls whenever the prefix itself shrinks.
 
 The test `src/lib/bench/budgets.test.ts` runs in the normal `pnpm test` and fails with a message naming the metric when it is worse than its budget. The scoreboard is exact, so there is no slack.
 
@@ -35,7 +35,7 @@ The test `src/lib/bench/budgets.test.ts` runs in the normal `pnpm test` and fail
   pnpm --filter web bench:tokens --update-budgets
   ```
 
-  This lowers each improved cost budget and raises an improved prefix floor. It refuses and exits non-zero if any metric got worse. It still writes the scoreboard files.
+  This lowers each improved budget. It refuses and exits non-zero if any metric got worse. It still writes the scoreboard files.
 - Raising a budget needs an explicit decision:
 
   ```bash

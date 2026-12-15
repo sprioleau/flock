@@ -36,6 +36,7 @@ import { buildSavedSectionsContext } from "./saved-sections-context";
 import { sanitizeModelToolCallInputs, sanitizeReplayedToolInputs } from "./replayed-tool-inputs";
 import { resolveVerifiedCaller } from "./verified-caller";
 import { assembleMarkupPrompt } from "./assemble-prompt";
+import { compactHistory } from "./compact-history";
 import { buildSystemContext } from "./system-context";
 import {
   buildLoadedSkillsContext,
@@ -562,8 +563,12 @@ async function runStreamingPipeline(
   let staticInstructions: string;
   let modelMessages: ModelMessage[];
   if (isUsingMarkup) {
+    /*
+      Skills were detected above from the FULL history, so the turn cap in
+      compactHistory can never switch a loaded skill's tools off.
+    */
     const assembledPrompt = assembleMarkupPrompt({
-      convertedMessages,
+      convertedMessages: compactHistory(convertedMessages),
       doc,
       selectedBlockId,
       brandContextBlock: resolvedBrandContext?.block ?? null,
