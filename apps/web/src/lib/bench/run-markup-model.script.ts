@@ -36,6 +36,7 @@ import {
   orderMarkupTools,
   routeMarkupSkills,
   TOOLS_REPLACED_BY_EDIT,
+  withLevel2BlockIdInputs,
 } from "@/app/api/chat/markup-variant";
 import { toModelInputSchema } from "@/app/api/chat/model-schema";
 import { buildRepairToolSet, createToolCallRepairer } from "@/app/api/chat/pipeline";
@@ -282,8 +283,9 @@ function buildRegistrySchemaOnlyTools(): ToolSet {
 const registrySchemaOnlyTools = buildRegistrySchemaOnlyTools();
 
 function buildMarkupTools({ doc, level, loadedSkillNames }: { doc: EmailDocument; level: MarkupLevel; loadedSkillNames: Set<string> }): ToolSet {
+  const registryTools = Object.fromEntries(Object.entries(registrySchemaOnlyTools).filter(([name]) => !TOOLS_REPLACED_BY_EDIT.has(name)));
   return orderMarkupTools({
-    ...Object.fromEntries(Object.entries(registrySchemaOnlyTools).filter(([name]) => !TOOLS_REPLACED_BY_EDIT.has(name))),
+    ...(level === 2 ? withLevel2BlockIdInputs({ tools: registryTools, doc }) : registryTools),
     [EDIT_TOOL_NAME]: level === 2 ? createLevel2EditTool(doc) : createEditTool(),
     [READ_BLOCK_TOOL_NAME]: createReadBlockTool(doc, level),
     [LOAD_SKILL_TOOL_NAME]: createMarkupLoadSkillTool(loadedSkillNames),
@@ -495,7 +497,10 @@ async function runTurn({
         prepareStep: async () => ({ activeTools: getMarkupActiveToolNames(loadedSkillNames) }),
         repairToolCall: createToolCallRepairer({
           model,
-          schemaOnlyTools: buildRepairToolSet(registrySchemaOnlyTools, tools),
+          schemaOnlyTools: buildRepairToolSet(
+            level === 2 ? withLevel2BlockIdInputs({ tools: registrySchemaOnlyTools, doc: currentDoc }) : registrySchemaOnlyTools,
+            tools,
+          ),
           staticInstructions: prompt.system,
           telemetryContext: { operation: "chat.main", traceId: `bench-${turn.id}-${level}`, isMock: false },
           onRepairAttempt: () => {
@@ -603,6 +608,15 @@ export interface LevelSummary {
   meanApplyFailures: number;
   meanRequestsPerTurn: number;
   meanInputTokens: number;
+  /*
+    Input tokens per model call, over every turn; and per turn over clean
+    turns only (no repair re-ask, no compile or apply error, no API error),
+    where both levels make the same calls and the difference is the view.
+  */
+  meanInputTokensPerCall: number;
+  cleanTurns: number;
+  meanInputTokensPerCleanTurn: number;
+  meanInputTokensPerCallOnCleanTurns: number;
   meanOutputTokens: number;
   meanReasoningTokens: number;
   thoughtSignatureErrors: number;
@@ -617,9 +631,18 @@ function mean(values: readonly number[]): number {
   return values.length === 0 ? 0 : values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
+function isCleanTurn(result: TurnResult): boolean {
+  return result.repairHookAttempts === 0 && result.applyFailures === 0 && result.apiErrors.length === 0 && result.callCount > 0;
+}
+
+function sumOf(results: readonly TurnResult[], key: "inputTokens" | "callCount"): number {
+  return results.reduce((sum, result) => sum + result[key], 0);
+}
+
 function summarize(level: MarkupLevel, results: readonly TurnResult[]): LevelSummary {
   const run = results.filter((result) => result.level === level && result.status !== "not-run");
   const passed = run.filter((result) => result.status === "passed").length;
+  const clean = run.filter(isCleanTurn);
   return {
     level,
     turnsRun: run.length,
@@ -631,6 +654,10 @@ function summarize(level: MarkupLevel, results: readonly TurnResult[]): LevelSum
     meanApplyFailures: mean(run.map((result) => result.applyFailures)),
     meanRequestsPerTurn: mean(run.map((result) => result.requestCount)),
     meanInputTokens: mean(run.map((result) => result.inputTokens)),
+    meanInputTokensPerCall: sumOf(run, "inputTokens") / Math.max(1, sumOf(run, "callCount")),
+    cleanTurns: clean.length,
+    meanInputTokensPerCleanTurn: mean(clean.map((result) => result.inputTokens)),
+    meanInputTokensPerCallOnCleanTurns: sumOf(clean, "inputTokens") / Math.max(1, sumOf(clean, "callCount")),
     meanOutputTokens: mean(run.map((result) => result.outputTokens)),
     meanReasoningTokens: mean(run.map((result) => result.reasoningTokens)),
     thoughtSignatureErrors: run.reduce((sum, result) => sum + result.thoughtSignatureErrors.length, 0),
@@ -682,6 +709,10 @@ function formatMarkdown({
     `| of which compile or apply errors sent back | ${summaries.map((summary) => formatNumber(summary.meanApplyFailures, 2)).join(" | ")} |`,
     `| Mean requests per turn | ${summaries.map((summary) => formatNumber(summary.meanRequestsPerTurn, 2)).join(" | ")} |`,
     `| Mean input tokens per turn | ${summaries.map((summary) => formatNumber(summary.meanInputTokens)).join(" | ")} |`,
+    `| Mean input tokens per model call | ${summaries.map((summary) => formatNumber(summary.meanInputTokensPerCall)).join(" | ")} |`,
+    `| Clean turns (no repair, no error) | ${summaries.map((summary) => summary.cleanTurns).join(" | ")} |`,
+    `| Mean input tokens per clean turn | ${summaries.map((summary) => formatNumber(summary.meanInputTokensPerCleanTurn)).join(" | ")} |`,
+    `| Mean input tokens per call on clean turns | ${summaries.map((summary) => formatNumber(summary.meanInputTokensPerCallOnCleanTurns)).join(" | ")} |`,
     `| Mean output tokens per turn | ${summaries.map((summary) => formatNumber(summary.meanOutputTokens)).join(" | ")} |`,
     `| of which reasoning | ${summaries.map((summary) => formatNumber(summary.meanReasoningTokens)).join(" | ")} |`,
     `| Thought-signature API errors | ${summaries.map((summary) => summary.thoughtSignatureErrors).join(" | ")} |`,
@@ -731,7 +762,7 @@ test(
           history = outcome.history;
           doc = outcome.doc;
           process.stdout.write(
-            `   ${outcome.result.status}${outcome.result.failureReason === null ? "" : ` (${outcome.result.failureReason})`} · calls ${outcome.result.callCount} · in ${outcome.result.inputTokens} · out ${outcome.result.outputTokens}\n`,
+            `   ${outcome.result.status}${outcome.result.failureReason === null ? "" : ` (${outcome.result.failureReason})`} · calls ${outcome.result.callCount} · in ${outcome.result.inputTokens} · out ${outcome.result.outputTokens}${outcome.result.apiErrors.length === 0 ? "" : ` · API error: ${outcome.result.apiErrors[0]!.slice(0, 300)}`}\n`,
           );
         }
       }
