@@ -1,0 +1,122 @@
+
+> web@0.1.0 bench:quality /Users/temiloluwaprioleau/dev/flock.worktrees/calib-fixes/apps/web
+> node scripts/bench-quality.mjs --dir /Users/temiloluwaprioleau/dev/flock/docs/benchmark/batch-04/html
+
+
+ RUN  v4.1.10 /Users/temiloluwaprioleau/dev/flock.worktrees/calib-fixes/apps/web
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  15:48:41
+   Duration  1.07s (transform 354ms, setup 0ms, import 786ms, tests 200ms, environment 0ms)
+
+| Document | Score | Meets bar | Blockers | Defects |
+| --- | ---: | :---: | ---: | --- |
+| allbirds-A | 97 | yes | 0 | no-preheader |
+| allbirds-B | 97 | yes | 0 | no-preheader |
+| allbirds-C | 87 | yes | 0 | no-preheader, sparse-text-rows |
+| allbirds-short-A | 67 | no | 0 | image-poor, too-short, no-preheader, flat-color |
+| allbirds-short-B | 67 | no | 0 | image-poor, too-short, no-preheader, flat-color |
+| allbirds-short-C | 77 | no | 0 | image-poor, too-short, no-preheader |
+| driftwood-oven-A | 52 | no | 1 | image-poor, no-logo, no-preheader, low-variety |
+| driftwood-oven-B | 62 | no | 1 | image-poor, no-logo, no-preheader |
+| driftwood-oven-C | 62 | no | 1 | image-poor, no-logo, no-preheader |
+| driftwood-oven-short-A | 62 | no | 1 | image-poor, no-logo, no-preheader |
+| driftwood-oven-short-B | 62 | no | 1 | image-poor, no-logo, no-preheader |
+| driftwood-oven-short-C | 62 | no | 1 | image-poor, no-logo, no-preheader |
+| fellow-A | 87 | yes | 0 | no-preheader, flat-color |
+| fellow-B | 87 | yes | 0 | no-preheader, flat-color |
+| fellow-C | 87 | yes | 0 | no-preheader, sparse-text-rows |
+| graza-A | 97 | yes | 0 | no-preheader |
+| graza-B | 97 | yes | 0 | no-preheader |
+| graza-C | 87 | yes | 0 | no-preheader, sparse-text-rows |
+| patagonia-A | 67 | no | 0 | image-poor, no-logo, no-preheader, flat-color |
+| patagonia-B | 67 | no | 0 | image-poor, no-logo, no-preheader, flat-color |
+| patagonia-C | 77 | no | 0 | image-poor, no-logo, no-preheader |
+| perc-coffee-A | 77 | no | 0 | image-poor, no-preheader, flat-color |
+| perc-coffee-B | 77 | no | 0 | image-poor, no-preheader, flat-color |
+| perc-coffee-C | 87 | yes | 0 | image-poor, no-preheader |
+| perc-coffee-short-A | 67 | no | 0 | image-poor, too-short, no-preheader, flat-color |
+| perc-coffee-short-B | 67 | no | 0 | image-poor, too-short, no-preheader, flat-color |
+| perc-coffee-short-C | 77 | no | 0 | image-poor, too-short, no-preheader |
+| pistils-nursery-A | 94 | yes | 0 | no-preheader, serif-body |
+| pistils-nursery-B | 94 | yes | 0 | no-preheader, serif-body |
+| pistils-nursery-C | 84 | yes | 0 | no-preheader, serif-body, sparse-text-rows |
+| rancho-gordo-A | 97 | yes | 0 | no-preheader |
+| rancho-gordo-B | 97 | yes | 0 | no-preheader |
+| rancho-gordo-C | 87 | yes | 0 | no-preheader, sparse-text-rows |
+| sea-wolf-A | 97 | yes | 0 | no-preheader |
+| sea-wolf-B | 97 | yes | 0 | no-preheader |
+| sea-wolf-C | 87 | yes | 0 | no-preheader, sparse-text-rows |
+| sea-wolf-short-A | 87 | yes | 0 | image-poor, no-preheader |
+| sea-wolf-short-B | 87 | yes | 0 | image-poor, no-preheader |
+| sea-wolf-short-C | 87 | yes | 0 | image-poor, no-preheader |
+| starbucks-A | 87 | yes | 0 | no-preheader, flat-color |
+| starbucks-B | 87 | yes | 0 | no-preheader, flat-color |
+| starbucks-C | 97 | yes | 0 | no-preheader |
+| topo-designs-A | 87 | yes | 0 | no-preheader, flat-color |
+| topo-designs-B | 87 | yes | 0 | no-preheader, flat-color |
+| topo-designs-C | 87 | yes | 0 | no-preheader, sparse-text-rows |
+
+Mean score: 81.9
+Meets the bar (no blocker, score 80 or more): 28 of 45
+
+## Reference ranges
+
+This set against 55 real, well-designed marketing emails (Email Love audit, 2026-12-15). Reported, not scored. Screens are estimated from the HTML (see screens.ts), so images per screen is accurate to about 25 percent.
+
+| Measure | This set | Audit |
+| --- | ---: | ---: |
+| Body copy in sans (share of 45 emails) | 93% | 89% |
+| Median content images per screen (image-led: 24 emails with 3 or more) | 1.8 | 2.0 |
+| Emails with any shaped or rounded image | 49% | 36% |
+| Transitions: plain rule (of 258) | 19% | 34% |
+| Transitions: background color change | 7% | 26% |
+| Transitions: shaped divider | 19% | 3% |
+| Transitions: whitespace or other | 54% | 36% |
+
+## Variety across the set
+
+Shape key: columns . image . button . heading . surface (base is the email's own main band color, color any other band, photo a background image, scrim a background image with an overlay).
+
+- Documents: 45
+- Distinct hero shapes: 6
+- Distinct section shapes: 15
+- Documents whose hero shape is the most common hero shape: 29% (`2col.img.btn.head.base`)
+- Documents whose hero holds no image: 13%
+
+- Image mask places by shape: arch 3 (100%)
+- **Mask dominance:** the arch mask holds 100% of all masked places across 3 emails; vary the cuts across the set.
+
+### Hero shapes
+
+| Shape | Count | Share |
+| --- | ---: | ---: |
+| `2col.img.btn.head.base` | 13 | 29% |
+| `2col.img.btn.head.color` | 13 | 29% |
+| `1col.img.btn.head.base` | 12 | 27% |
+| `1col.noimg.btn.head.base` | 4 | 9% |
+| `1col.noimg.btn.head.color` | 2 | 4% |
+| `1col.img.btn.head.scrim` | 1 | 2% |
+
+### Section shapes
+
+| Shape | Count | Share |
+| --- | ---: | ---: |
+| `1col.noimg.nobtn.nohead.base` | 60 | 20% |
+| `1col.noimg.nobtn.head.base` | 55 | 18% |
+| `1col.noimg.btn.head.base` | 41 | 14% |
+| `2col.noimg.nobtn.nohead.base` | 30 | 10% |
+| `3col.noimg.nobtn.head.base` | 23 | 8% |
+| `2col.img.btn.head.base` | 13 | 4% |
+| `2col.img.btn.head.color` | 13 | 4% |
+| `1col.img.btn.head.base` | 12 | 4% |
+| `1col.noimg.nobtn.head.color` | 12 | 4% |
+| `2col.img.nobtn.head.base` | 12 | 4% |
+| `3col.img.nobtn.head.base` | 12 | 4% |
+| `1col.noimg.btn.head.color` | 10 | 3% |
+
+3 rarer shape(s) not shown.
+
+Mask clips: no masked image had a safe zone sidecar.

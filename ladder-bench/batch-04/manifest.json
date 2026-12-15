@@ -1,0 +1,575 @@
+{
+ "driftwood-oven": {
+  "set": "main",
+  "emailType": "story",
+  "label": "Same content, different design",
+  "sectionCount": {
+   "A": 7,
+   "B": 7,
+   "C": 7
+  },
+  "sections": {
+   "A": [
+    "header",
+    "hero",
+    "article",
+    "feature-columns",
+    "article",
+    "cta",
+    "footer"
+   ],
+   "B": [
+    "header-centered",
+    "hero-split",
+    "article",
+    "feature-list",
+    "article",
+    "cta",
+    "footer"
+   ],
+   "C": [
+    "header",
+    "hero-arch",
+    "article",
+    "feature-columns",
+    "article",
+    "cta",
+    "footer"
+   ]
+  }
+ },
+ "pistils-nursery": {
+  "set": "main",
+  "emailType": "story",
+  "label": "Same content, different design",
+  "sectionCount": {
+   "A": 8,
+   "B": 8,
+   "C": 8
+  },
+  "sections": {
+   "A": [
+    "header",
+    "hero",
+    "image-trio",
+    "article",
+    "feature-columns",
+    "quote-band",
+    "cta",
+    "footer"
+   ],
+   "B": [
+    "header-centered",
+    "hero-split",
+    "numbered-grid",
+    "article",
+    "feature-list",
+    "testimonial",
+    "cta",
+    "footer"
+   ],
+   "C": [
+    "header",
+    "hero-arch",
+    "circle-list",
+    "article",
+    "feature-columns",
+    "quote-band",
+    "cta",
+    "footer"
+   ]
+  }
+ },
+ "sea-wolf": {
+  "set": "main",
+  "emailType": "event",
+  "label": "Same content, different design",
+  "sectionCount": {
+   "A": 7,
+   "B": 7,
+   "C": 7
+  },
+  "sections": {
+   "A": [
+    "header",
+    "hero",
+    "image-trio",
+    "article",
+    "feature-columns",
+    "cta",
+    "footer-social"
+   ],
+   "B": [
+    "header-centered",
+    "hero-split",
+    "numbered-grid",
+    "article",
+    "feature-list",
+    "cta",
+    "footer-social"
+   ],
+   "C": [
+    "header",
+    "hero-arch",
+    "circle-list",
+    "article",
+    "feature-columns",
+    "cta",
+    "footer-social"
+   ]
+  }
+ },
+ "perc-coffee": {
+  "set": "main",
+  "emailType": "launch",
+  "label": "Same content, different design",
+  "sectionCount": {
+   "A": 7,
+   "B": 7,
+   "C": 7
+  },
+  "sections": {
+   "A": [
+    "header",
+    "hero",
+    "article",
+    "feature-columns",
+    "article",
+    "cta",
+    "footer-social"
+   ],
+   "B": [
+    "header-centered",
+    "hero-split",
+    "article",
+    "feature-list",
+    "article",
+    "cta",
+    "footer-social"
+   ],
+   "C": [
+    "header",
+    "hero-arch",
+    "article",
+    "feature-columns",
+    "article",
+    "cta",
+    "footer-social"
+   ]
+  }
+ },
+ "graza": {
+  "set": "main",
+  "emailType": "product gallery",
+  "label": "Same content, different design",
+  "sectionCount": {
+   "A": 8,
+   "B": 8,
+   "C": 8
+  },
+  "sections": {
+   "A": [
+    "header",
+    "hero",
+    "image-trio",
+    "article",
+    "feature-columns",
+    "quote-band",
+    "cta",
+    "footer-social"
+   ],
+   "B": [
+    "header-centered",
+    "hero-split",
+    "numbered-grid",
+    "article",
+    "feature-list",
+    "testimonial",
+    "cta",
+    "footer-social"
+   ],
+   "C": [
+    "header",
+    "hero-arch",
+    "circle-list",
+    "article",
+    "feature-columns",
+    "quote-band",
+    "cta",
+    "footer-social"
+   ]
+  }
+ },
+ "topo-designs": {
+  "set": "main",
+  "emailType": "product gallery",
+  "label": "Same content, different design",
+  "sectionCount": {
+   "A": 7,
+   "B": 7,
+   "C": 7
+  },
+  "sections": {
+   "A": [
+    "header",
+    "hero",
+    "image-trio",
+    "article",
+    "feature-columns",
+    "cta",
+    "footer-social"
+   ],
+   "B": [
+    "header-centered",
+    "hero-split",
+    "numbered-grid",
+    "article",
+    "feature-list",
+    "cta",
+    "footer-social"
+   ],
+   "C": [
+    "header",
+    "hero-arch",
+    "circle-list",
+    "article",
+    "feature-columns",
+    "cta",
+    "footer-social"
+   ]
+  }
+ },
+ "rancho-gordo": {
+  "set": "main",
+  "emailType": "product gallery",
+  "label": "Same content, different design",
+  "sectionCount": {
+   "A": 8,
+   "B": 8,
+   "C": 8
+  },
+  "sections": {
+   "A": [
+    "header",
+    "hero",
+    "image-trio",
+    "article",
+    "feature-columns",
+    "quote-band",
+    "cta",
+    "footer-social"
+   ],
+   "B": [
+    "header-centered",
+    "hero-split",
+    "numbered-grid",
+    "article",
+    "feature-list",
+    "testimonial",
+    "cta",
+    "footer-social"
+   ],
+   "C": [
+    "header",
+    "hero-arch",
+    "circle-list",
+    "article",
+    "feature-columns",
+    "quote-band",
+    "cta",
+    "footer-social"
+   ]
+  }
+ },
+ "fellow": {
+  "set": "main",
+  "emailType": "product gallery",
+  "label": "Same content, different design",
+  "sectionCount": {
+   "A": 7,
+   "B": 7,
+   "C": 7
+  },
+  "sections": {
+   "A": [
+    "header",
+    "hero",
+    "image-trio",
+    "article",
+    "feature-columns",
+    "cta",
+    "footer-social"
+   ],
+   "B": [
+    "header-centered",
+    "hero-split",
+    "numbered-grid",
+    "article",
+    "feature-list",
+    "cta",
+    "footer-social"
+   ],
+   "C": [
+    "header",
+    "hero-arch",
+    "circle-list",
+    "article",
+    "feature-columns",
+    "cta",
+    "footer-social"
+   ]
+  }
+ },
+ "starbucks": {
+  "set": "main",
+  "emailType": "offer",
+  "label": "Same content, different design",
+  "sectionCount": {
+   "A": 7,
+   "B": 7,
+   "C": 7
+  },
+  "sections": {
+   "A": [
+    "header",
+    "hero",
+    "article",
+    "feature-columns",
+    "article",
+    "cta",
+    "footer-social"
+   ],
+   "B": [
+    "header-centered",
+    "hero-split",
+    "article",
+    "feature-list",
+    "article",
+    "cta",
+    "footer-social"
+   ],
+   "C": [
+    "header",
+    "hero-arch",
+    "article",
+    "feature-columns",
+    "article",
+    "cta",
+    "footer-social"
+   ]
+  }
+ },
+ "patagonia": {
+  "set": "main",
+  "emailType": "story",
+  "label": "Same content, different design",
+  "sectionCount": {
+   "A": 7,
+   "B": 7,
+   "C": 7
+  },
+  "sections": {
+   "A": [
+    "header",
+    "hero",
+    "article",
+    "feature-columns",
+    "article",
+    "cta",
+    "footer"
+   ],
+   "B": [
+    "header-centered",
+    "hero-split",
+    "article",
+    "feature-list",
+    "article",
+    "cta",
+    "footer"
+   ],
+   "C": [
+    "header",
+    "hero-arch",
+    "article",
+    "feature-columns",
+    "article",
+    "cta",
+    "footer"
+   ]
+  }
+ },
+ "allbirds": {
+  "set": "main",
+  "emailType": "product gallery",
+  "label": "Same content, different design",
+  "sectionCount": {
+   "A": 8,
+   "B": 8,
+   "C": 8
+  },
+  "sections": {
+   "A": [
+    "header",
+    "hero",
+    "image-trio",
+    "article",
+    "feature-columns",
+    "quote-band",
+    "cta",
+    "footer-social"
+   ],
+   "B": [
+    "header-centered",
+    "hero-split",
+    "numbered-grid",
+    "article",
+    "feature-list",
+    "testimonial",
+    "cta",
+    "footer-social"
+   ],
+   "C": [
+    "header",
+    "hero-arch",
+    "circle-list",
+    "article",
+    "feature-columns",
+    "quote-band",
+    "cta",
+    "footer-social"
+   ]
+  }
+ },
+ "driftwood-oven-short": {
+  "set": "short",
+  "emailType": "short (hero, one message, one CTA)",
+  "label": "Same content, different design",
+  "sectionCount": {
+   "A": 5,
+   "B": 5,
+   "C": 5
+  },
+  "sections": {
+   "A": [
+    "header",
+    "hero",
+    "article",
+    "cta",
+    "footer"
+   ],
+   "B": [
+    "header-centered",
+    "hero-split",
+    "article",
+    "cta",
+    "footer"
+   ],
+   "C": [
+    "header",
+    "hero-arch",
+    "article",
+    "cta",
+    "footer"
+   ]
+  }
+ },
+ "perc-coffee-short": {
+  "set": "short",
+  "emailType": "short (hero, one message, one CTA)",
+  "label": "Same content, different design",
+  "sectionCount": {
+   "A": 5,
+   "B": 5,
+   "C": 5
+  },
+  "sections": {
+   "A": [
+    "header",
+    "hero",
+    "article",
+    "cta",
+    "footer-social"
+   ],
+   "B": [
+    "header-centered",
+    "hero-split",
+    "article",
+    "cta",
+    "footer-social"
+   ],
+   "C": [
+    "header",
+    "hero-arch",
+    "article",
+    "cta",
+    "footer-social"
+   ]
+  }
+ },
+ "sea-wolf-short": {
+  "set": "short",
+  "emailType": "short (hero, one message, one CTA)",
+  "label": "Same content, different design",
+  "sectionCount": {
+   "A": 5,
+   "B": 5,
+   "C": 5
+  },
+  "sections": {
+   "A": [
+    "header",
+    "hero",
+    "article",
+    "cta",
+    "footer-social"
+   ],
+   "B": [
+    "header-centered",
+    "hero-split",
+    "article",
+    "cta",
+    "footer-social"
+   ],
+   "C": [
+    "header",
+    "hero-arch",
+    "article",
+    "cta",
+    "footer-social"
+   ]
+  }
+ },
+ "allbirds-short": {
+  "set": "short",
+  "emailType": "short (hero, one message, one CTA)",
+  "label": "Same content, different design",
+  "sectionCount": {
+   "A": 5,
+   "B": 5,
+   "C": 5
+  },
+  "sections": {
+   "A": [
+    "header",
+    "hero",
+    "article",
+    "cta",
+    "footer-social"
+   ],
+   "B": [
+    "header-centered",
+    "hero-split",
+    "article",
+    "cta",
+    "footer-social"
+   ],
+   "C": [
+    "header",
+    "hero-arch",
+    "article",
+    "cta",
+    "footer-social"
+   ]
+  }
+ }
+}
