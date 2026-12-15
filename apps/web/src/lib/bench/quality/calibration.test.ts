@@ -377,3 +377,168 @@ describe("mask dominance across a set", () => {
     expect(report.dominantMask).toBeNull();
   });
 });
+
+/*
+  Calibration round 3: 45 same-content pairs (batch 04, three designs per
+  brand). The design the owner preferred puts the hero on a color band with
+  a shaped edge, a rounded picture beside the headline and thumbnail rows of
+  photo plus copy.
+*/
+
+function wave(top: string, bottom: string): string {
+  return block(
+    `<img src="https://flock.example.com/d/v1/wave-down-24-4-${top}-${bottom}.png" alt="" width="600" style="display:block;width:100%"/>`,
+    0,
+  );
+}
+
+function thumbnailRow(index: number): string {
+  return columns([
+    { width: 27, inner: block(photo(`thumb-${index}`, { radius: "12px" }), 0) },
+    { width: 73, inner: block(`${heading(`Item ${index}`)}${text(SHORT)}`, 0) },
+  ]);
+}
+
+const HERO = block(`${heading("A calm headline", { level: 1, size: 48 })}${text(LONG)}`);
+
+describe("sparse-text-rows spares thumbnail rows", () => {
+  test("short copy beside small thumbnails passes", () => {
+    const html = email(section([1, 2, 3].map(thumbnailRow).join("")));
+    expect(rulesIn(html)).not.toContain("sparse-text-rows");
+  });
+  test("short copy beside half-width pictures is still flagged", () => {
+    const html = email(
+      section([1, 2, 3].map((index) => imageRow(index, { copy: SHORT })).join("")),
+    );
+    expect(rulesIn(html)).toContain("sparse-text-rows");
+  });
+});
+
+describe("plain-hero", () => {
+  test("a hero on the same background as the body is flagged", () => {
+    const html = email(
+      section(HERO),
+      section(block(text(LONG))),
+      section(block(text(LONG)), "#1f3a5f"),
+    );
+    expect(rulesIn(html)).toContain("plain-hero");
+  });
+  test("a hero on a color band passes", () => {
+    const html = email(
+      section(HERO, "#1f3a5f"),
+      section(block(text(LONG))),
+      section(block(text(LONG))),
+    );
+    expect(rulesIn(html)).not.toContain("plain-hero");
+  });
+  test("a hero on a full-bleed background photo passes", () => {
+    const hero = section(HERO).replace(
+      "background-color:#ffffff",
+      "background-color:#ffffff;background-image:url('https://cdn.example.com/hero.jpg')",
+    );
+    const html = email(hero, section(block(text(LONG))), section(block(text(LONG))));
+    expect(rulesIn(html)).not.toContain("plain-hero");
+  });
+});
+
+describe("uneven-rhythm", () => {
+  const rule = `<table width="100%"><tbody><tr><td data-id="__react-email-column" style="padding-top:8px;padding-bottom:24px"><hr style="margin:0"/></td></tr></tbody></table>`;
+  function band(inner: string, { top, bottom }: { top: number; bottom: number }): string {
+    return `<table width="100%" style="max-width:600px;width:100%;background-color:#ffffff"><tbody><tr style="width:100%"><td style="padding-top:${top}px;padding-bottom:${bottom}px;padding-left:24px;padding-right:24px">${inner}</td></tr></tbody></table>`;
+  }
+  test("a rule close under a paragraph with a wide gap to the next heading is flagged", () => {
+    const html = email(
+      band(`${block(`${heading("First")}${text(LONG)}`)}${rule}`, { top: 36, bottom: 12 }),
+      band(`${block(`${heading("Second")}${text(LONG)}`)}${rule}`, { top: 36, bottom: 12 }),
+      band(block(`${heading("Third")}${text(LONG)}`), { top: 36, bottom: 12 }),
+    );
+    expect(rulesIn(html)).toContain("uneven-rhythm");
+  });
+  test("a rule with matching space on both sides passes", () => {
+    const even = `<table width="100%"><tbody><tr><td data-id="__react-email-column" style="padding-top:24px;padding-bottom:24px"><hr style="margin:0"/></td></tr></tbody></table>`;
+    const html = email(
+      band(`${block(`${heading("First")}${text(LONG)}`)}${even}`, { top: 24, bottom: 0 }),
+      band(`${block(`${heading("Second")}${text(LONG)}`)}${even}`, { top: 24, bottom: 0 }),
+      band(block(`${heading("Third")}${text(LONG)}`), { top: 24, bottom: 0 }),
+    );
+    expect(rulesIn(html)).not.toContain("uneven-rhythm");
+  });
+});
+
+describe("shaped-band", () => {
+  const GREEN = "006141";
+  test("a wave pair around a white band in a colored email is flagged", () => {
+    const html = email(
+      section(wave(GREEN, "ffffff"), `#${GREEN}`),
+      section(HERO),
+      section(wave("ffffff", GREEN), `#${GREEN}`),
+      section(block(text(LONG)), `#${GREEN}`),
+      section(block(text(LONG)), `#${GREEN}`),
+    );
+    expect(rulesIn(html)).toContain("shaped-band");
+  });
+  test("a wave pair around a color band passes", () => {
+    const html = email(
+      section(wave("ffffff", GREEN)),
+      section(HERO, `#${GREEN}`),
+      section(wave(GREEN, "ffffff")),
+      section(block(text(LONG))),
+      section(block(text(LONG))),
+    );
+    expect(rulesIn(html)).not.toContain("shaped-band");
+  });
+  test("two wave pairs in one email are overuse", () => {
+    const html = email(
+      section(wave("ffffff", GREEN)),
+      section(HERO, `#${GREEN}`),
+      section(wave(GREEN, "ffffff")),
+      section(block(text(LONG))),
+      section(wave("ffffff", "1f3a5f")),
+      section(block(text(LONG)), "#1f3a5f"),
+      section(wave("1f3a5f", "ffffff")),
+    );
+    expect(rulesIn(html)).toContain("shaped-band");
+  });
+  test("a single wave edge on a later band beside one wave pair is not overuse", () => {
+    const html = email(
+      section(wave("ffffff", GREEN)),
+      section(HERO, `#${GREEN}`),
+      section(wave(GREEN, "ffffff")),
+      section(block(text(LONG))),
+      section(wave("ffffff", "d8d0c6")),
+      section(block(text(LONG)), "#d8d0c6"),
+    );
+    expect(rulesIn(html)).not.toContain("shaped-band");
+  });
+});
+
+describe("small-hero-image", () => {
+  const splitHero = (background = "#ffffff") =>
+    section(
+      columns([
+        { width: 45, inner: block(photo("hero"), 0) },
+        { width: 55, inner: HERO },
+      ]),
+      background,
+    );
+  const rest = [section(block(text(LONG))), section(block(text(LONG)), "#1f3a5f")];
+  test("a split hero with an inset picture on the plain background is flagged", () => {
+    expect(rulesIn(email(splitHero(), ...rest))).toContain("small-hero-image");
+  });
+  test("a full-width hero picture on the plain background is not an inset", () => {
+    const html = email(section(`${block(photo("hero"))}${HERO}`), ...rest);
+    expect(rulesIn(html)).not.toContain("small-hero-image");
+  });
+  test("the same split hero on a color band passes", () => {
+    expect(rulesIn(email(splitHero("#1f3a5f"), ...rest))).not.toContain(
+      "small-hero-image",
+    );
+  });
+  test("a one-color email pays at most two minors for its plain opening", () => {
+    const flat = email(splitHero(), section(block(text(LONG))), section(block(text(LONG))));
+    const opening = rulesIn(flat).filter((rule) =>
+      ["flat-color", "plain-hero", "small-hero-image"].includes(rule),
+    );
+    expect(opening).toEqual(["flat-color", "plain-hero"]);
+  });
+});
