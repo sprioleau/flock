@@ -1,4 +1,4 @@
-import { DEFAULT_GLOBAL_STYLES, type GlobalStyles } from "@flock/email-sdk";
+import { DEFAULT_GLOBAL_STYLES, type GlobalStyles, type ImageFocalPoint, type ImageRegions } from "@flock/email-sdk";
 import { MAX_IMAGE_STYLE_DOC_LENGTH } from "./brand-kit-extraction/assemble-image-style-doc";
 import { getWcagContrastRatio, parseHexColor } from "./brand-kit-extraction/color-utils";
 import { validateBrandAssetUrl } from "./brand-asset-url";
@@ -326,6 +326,14 @@ export interface BrandSourceImage {
   alt?: string;
   width?: number;
   height?: number;
+  /*
+    The image's safe zone, once analysed (lib/image-regions). Written only
+    by imageRegions.saveImageAnalysis; a kit read with it saves it back.
+  */
+  regions?: ImageRegions;
+  focalPoint?: ImageFocalPoint;
+  isPhoto?: boolean;
+  analysisVersion?: number;
 }
 
 /*

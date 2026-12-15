@@ -13,7 +13,7 @@
   drawn for) or a cached probe of the file.
 */
 
-import { getWcagContrastRatio as getContrastRatio } from "@/lib/brand-kit-extraction/color-utils";
+import { getWcagContrastRatio as getContrastRatio } from "./brand-kit-extraction/color-utils";
 
 /*
   Smaller than this is not an image anyone can read: the smallest valid GIF

@@ -19,6 +19,7 @@ import { formatQualityMarkdown, formatQualityTable } from "./format-markdown";
 import { computeQualityScoreboard, scoreHtmlFiles } from "./scoreboard";
 import { formatReferenceRanges } from "./reference";
 import { formatVarietyReport } from "./variety";
+import { countMaskClips, formatMaskClipReport, parseSafeZoneSidecar } from "./mask-clips";
 import {
   formatAgreementReport,
   judgePair,
@@ -131,6 +132,25 @@ test("quality scoreboard", async () => {
     say(formatQualityTable(scoreboard));
     say(formatReferenceRanges(scoreboard.reference));
     say(formatVarietyReport(scoreboard.variety));
+    /*
+      Masks that clip a keep region, for emails with a safe zone sidecar
+      (<name>.regions.json beside <name>.html; see mask-clips.ts).
+    */
+    const maskReports = names.flatMap((name) => {
+      const base = name.replace(/\.html$/i, "");
+      const sidecar = join(directory, `${base}.regions.json`);
+      if (!existsSync(sidecar)) return [];
+      return [
+        {
+          name: base,
+          report: countMaskClips({
+            html: readFileSync(join(directory, name), "utf8"),
+            safeZones: parseSafeZoneSidecar(readFileSync(sidecar, "utf8")),
+          }),
+        },
+      ];
+    });
+    say(formatMaskClipReport(maskReports));
     return;
   }
 

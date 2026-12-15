@@ -221,4 +221,30 @@ describe("buildBrandContextFromKit budget", () => {
     expect(block.match(/cdn\.example\.com\/\d\.jpg/g)).toHaveLength(BRAND_CATALOG_MAX_SCRAPED_IMAGES);
     expect(generation.assets.filter((asset) => asset.kind === "scraped")).toHaveLength(5);
   });
+
+  it("adds a few words per analysed image on which masks keep it whole, and nothing for one never analysed", () => {
+    const analysed = {
+      ...(kit as object),
+      sourceImages: [
+        {
+          url: "https://cdn.example.com/poster.jpg",
+          alt: "Sale poster",
+          width: 1000,
+          height: 1000,
+          regions: {
+            text: [{ x: 0.3, y: 0.45, width: 0.4, height: 0.1 }],
+            faces: [],
+            logo: [{ x: 0.02, y: 0.03, width: 0.18, height: 0.09 }],
+            subject: [],
+          },
+          analysisVersion: 1,
+        },
+        { url: "https://cdn.example.com/plain.jpg", alt: "Plain", width: 1000, height: 800 },
+      ],
+    } as never;
+    const { block } = buildBrandContextFromKit(analysed);
+    const lines = block.split("\n");
+    expect(lines.find((line) => line.includes("poster.jpg"))).toMatch(/\| ok 16:9; circle\/arch cut logo; has text$/);
+    expect(lines.find((line) => line.includes("plain.jpg"))).toMatch(/plain\.jpg$/);
+  });
 });

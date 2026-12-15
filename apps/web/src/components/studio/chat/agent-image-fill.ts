@@ -1,10 +1,15 @@
 import { generateBlockId, ROOT_BLOCK_ID, type Block, type EmailDocument, type ImageBlock, type Operation } from "@flock/email-sdk";
 import { isLogoSlot } from "@/lib/brand-logo-blocks";
 import type { ImageFingerprint } from "@/lib/image-fingerprint";
+import { guardImageCrop, type ImageSafeZone } from "@flock/email-sdk";
 import {
+  getPhotoSubjects,
   isLogoLikeImage,
   isProductSection,
+  keepRealPhotos,
   planOverlayPlacement,
+  scoreCropClip,
+  scoreOverlayRisk,
   scoreRepetition,
   type ImageChoiceFacts,
   type OverlayPlacement,
@@ -87,10 +92,14 @@ export interface AgentImageSources {
   */
   brandLogoVariantUrls?: readonly string[];
   /*
-    Faces and people found in each photo, by URL. Nothing produces these yet
-    (docs/proposals/face-aware-hero.md); an overlay hero uses them when present.
+    Faces and people found in each photo, by URL, when known some other way
+    than the photo's safe zone (whose faces are used otherwise).
   */
   imageSubjects?: ReadonlyMap<string, readonly SubjectBox[]>;
+  /*
+    What one analysis of each image found (lib/image-regions), by URL.
+  */
+  imageSafeZones?: ReadonlyMap<string, ImageSafeZone>;
   /*
     What each photo shows, by URL: the kit's scraped alt text, a library
     image's alt, name or prompt. Slots match photos to their copy with it
@@ -161,9 +170,20 @@ export function buildAgentImagePool({
     .filter((asset) => asset.kind === "logo")
     .map((asset) => asset.url);
   const fresh = [...sources.brandImageUrls, ...libraryPhotos];
-  const photos = shouldPreferUnusedImages
-    ? unique([...fresh.filter((src) => !draft.photos.includes(src)), ...draft.photos])
-    : unique([...draft.photos, ...fresh]);
+  const safeZones = sources.imageSafeZones;
+  const photos = keepRealPhotos({
+    facts: safeZones === undefined ? {} : { safeZones },
+    photos: shouldPreferUnusedImages
+      ? unique([...fresh.filter((src) => !draft.photos.includes(src)), ...draft.photos])
+      : unique([...draft.photos, ...fresh]),
+  });
+  /*
+    An analysed image's size stands in for one the browser has not measured.
+  */
+  const aspects = new Map(sources.imageAspects ?? []);
+  for (const [src, safeZone] of safeZones ?? []) {
+    if (!aspects.has(src) && safeZone.width > 0 && safeZone.height > 0) aspects.set(src, safeZone.width / safeZone.height);
+  }
   const logos = unique([
     ...draft.logos,
     ...(sources.brandLogoUrl === null ? [] : [sources.brandLogoUrl]),
@@ -175,7 +195,8 @@ export function buildAgentImagePool({
     logo: logos[0] ?? null,
     ...(logoUrls.length === 0 ? {} : { logoUrls }),
     ...(shouldPreferUnusedImages && draft.photos.length > 0 ? { placedPhotos: draft.photos } : {}),
-    ...(sources.imageAspects === undefined ? {} : { aspects: sources.imageAspects }),
+    ...(sources.imageAspects === undefined && aspects.size === 0 ? {} : { aspects }),
+    ...(safeZones === undefined ? {} : { safeZones }),
     ...(sources.imageFingerprints === undefined ? {} : { fingerprints: sources.imageFingerprints }),
     ...(sources.imageSubjects === undefined ? {} : { subjects: sources.imageSubjects }),
     ...(sources.imageDescriptions === undefined ? {} : { descriptions: sources.imageDescriptions }),
@@ -481,15 +502,17 @@ export function fillOperationImages({
         const repetition = scoreRepetition({ facts: pool, src: candidate.src, isProductSlot, placed });
         return [
           repetition === 2 ? 1 : 0,
+          scoreOverlayRisk({ facts: pool, src: candidate.src }) === 3 ? 1 : 0,
           match.tier,
           -match.strength,
           repetition,
-          planOverlayPlacement(pool.subjects?.get(candidate.src)).faceRisk,
+          scoreOverlayRisk({ facts: pool, src: candidate.src }),
+          planOverlayPlacement(getPhotoSubjects({ facts: pool, src: candidate.src })).faceRisk,
         ];
       });
       if (chosen !== undefined) {
         take(chosen, candidates);
-        const placement = planOverlayPlacement(pool.subjects?.get(chosen.src));
+        const placement = planOverlayPlacement(getPhotoSubjects({ facts: pool, src: chosen.src }));
         section = {
           ...op.section,
           properties: {
@@ -525,6 +548,7 @@ export function fillOperationImages({
           repetition === 2 ? 1 : 0,
           match.tier,
           -match.strength,
+          scoreCropClip({ facts: pool, src: candidate.src, slot: image.properties }),
           repetition,
           isFillSlot && isWideImage(pool, candidate.src) ? 1 : 0,
         ];
@@ -546,7 +570,13 @@ export function fillOperationImages({
         if (replacement === undefined || block.type !== "image") return block;
         const properties = { ...block.properties, src: replacement.src };
         if (replacement.shouldShowWhole) delete properties.fillRow;
-        return { ...block, properties };
+        /*
+          The crop guard (SDK actions/safe-zone-guard): a mask that would cut
+          the photo's text, a face or a logo slides or becomes a rounded
+          rectangle.
+        */
+        const guarded = guardImageCrop({ properties, safeZone: pool.safeZones?.get(replacement.src) });
+        return { ...block, properties: guarded.properties };
       }),
     };
   });
