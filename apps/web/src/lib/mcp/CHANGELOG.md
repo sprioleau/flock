@@ -12,6 +12,13 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## Unreleased
+
+`read_web_page` no longer returns a logo as the lead image or as a suggested hero `imageSrc`.
+
+- A logo (matched by filename, alt, SVG, header or nav placement, wide strips, the page's own schema.org logo or an og:image logo card) is now returned in a separate optional `logos` list, never in `images`.
+- When the reader's lead image was a logo, the largest content photo becomes the lead.
+
 ## 1.20.0 (2026-12-15)
 
 Four more section templates from the Email Love audit. Additive: new `templateId` values only.
