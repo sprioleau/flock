@@ -43,7 +43,7 @@ import {
 /*
   The property each leaf writes as its tag's inner text.
 */
-const INNER_TEXT_PROPERTY_BY_TYPE: Readonly<Record<string, string>> = {
+export const INNER_TEXT_PROPERTY_BY_TYPE: Readonly<Record<string, string>> = {
   button: "label",
   link: "text",
   code: "code",
@@ -90,7 +90,7 @@ const BLOCK_TAGS: ReadonlySet<string> = new Set(PROPERTY_KINDS_BY_BLOCK_TYPE.key
   what lets the parser drop formatting whitespace without ever eating a
   newline that belongs to the email.
 */
-function escapeText(value: string): string {
+export function escapeText(value: string): string {
   return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -101,7 +101,7 @@ function escapeText(value: string): string {
 
 const BARE_ATTRIBUTE_VALUE = /^[#\w.%-]+$/;
 
-function formatAttributeValue(value: unknown): string {
+export function formatAttributeValue(value: unknown): string {
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   if (typeof value === "string") {
     return BARE_ATTRIBUTE_VALUE.test(value)
@@ -111,7 +111,7 @@ function formatAttributeValue(value: unknown): string {
   return `'${escapeText(JSON.stringify(value)).replace(/'/g, "&#39;")}'`;
 }
 
-function formatAttributes(values: Record<string, unknown>): string {
+export function formatAttributes(values: Record<string, unknown>): string {
   return Object.entries(values)
     .filter(([, value]) => value !== undefined)
     .map(([name, value]) => ` ${name}=${formatAttributeValue(value)}`)
@@ -161,7 +161,7 @@ function serializeRun(run: TextRunLike): string {
   return html;
 }
 
-function serializeTextDoc(doc: { content?: TextNodeLike[] }): string {
+export function serializeTextDoc(doc: { content?: TextNodeLike[] }): string {
   return (doc.content ?? [])
     .map((node) => {
       const { level, ...otherAttrs } = (node.attrs ?? {}) as Record<string, unknown>;
