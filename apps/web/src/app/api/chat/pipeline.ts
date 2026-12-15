@@ -35,6 +35,7 @@ import { expandGenerationBriefPart, resolveGenerationBrief } from "./generation-
 import { buildSavedSectionsContext } from "./saved-sections-context";
 import { sanitizeModelToolCallInputs, sanitizeReplayedToolInputs } from "./replayed-tool-inputs";
 import { resolveVerifiedCaller } from "./verified-caller";
+import { assembleMarkupPrompt } from "./assemble-prompt";
 import { buildSystemContext } from "./system-context";
 import {
   buildLoadedSkillsContext,
@@ -54,16 +55,13 @@ import type { ChargeImageCredits } from "./generate-image-command";
 import { buildChatTools } from "./tools";
 import { EDIT_TOOL_NAME, READ_BLOCK_TOOL_NAME } from "@flock/markup";
 import {
-  buildMarkupLoadedSkillsContext,
   createEditTool,
   createMarkupLoadSkillTool,
   createReadBlockTool,
   getMarkupActiveToolNames,
   getMarkupSkillsLoadedByToolCalls,
-  MARKUP_STATIC_INSTRUCTIONS,
   routeMarkupSkills,
   TOOLS_REPLACED_BY_EDIT,
-  withMarkupDocumentView,
 } from "./markup-variant";
 import { wrapModelWithTransientOverloadRetry } from "./transient-overload-retry";
 import { wrapModelWithBudget } from "@/lib/model-budget";
@@ -476,15 +474,6 @@ async function runStreamingPipeline(
     : isUsingSkills
       ? { ...registryTools, [LOAD_SKILL_TOOL_NAME]: createLoadSkillTool(loadedSkillNames) }
       : registryTools;
-  const { staticInstructions: singlePassStaticInstructions, documentContext: baseDocumentContext } =
-    buildSystemContext({
-    doc,
-    selectedBlockId,
-    brandContextLine: resolvedBrandContext?.block ?? null,
-    savedSectionsContext,
-    htmlImportContextLine,
-  });
-
   /*
     Message order for Gemini implicit context caching: static system text
     FIRST (stable prefix), conversation next, per-request document context as
@@ -565,21 +554,46 @@ async function runStreamingPipeline(
       ? routeSkills(convertedMessages)
       : [];
   for (const name of [...toolLoadedSkillNames, ...routedSkillNames]) loadedSkillNames.add(name);
-  const staticInstructions = isUsingMarkup
-    ? MARKUP_STATIC_INSTRUCTIONS
-    : isUsingSkills
+  /*
+    Markup assembles through the pure seam (assemble-prompt.ts) so the
+    token scoreboard measures exactly what is sent. The other variants keep
+    their inline composition.
+  */
+  let staticInstructions: string;
+  let modelMessages: ModelMessage[];
+  if (isUsingMarkup) {
+    const assembledPrompt = assembleMarkupPrompt({
+      convertedMessages,
+      doc,
+      selectedBlockId,
+      brandContextBlock: resolvedBrandContext?.block ?? null,
+      savedSectionsContext,
+      htmlImportContextLine,
+      routedSkillNames,
+      toolLoadedSkillNames,
+    });
+    staticInstructions = assembledPrompt.system;
+    modelMessages = assembledPrompt.messages;
+  } else {
+    const { staticInstructions: singlePassStaticInstructions, documentContext: baseDocumentContext } =
+      buildSystemContext({
+        doc,
+        selectedBlockId,
+        brandContextLine: resolvedBrandContext?.block ?? null,
+        savedSectionsContext,
+        htmlImportContextLine,
+      });
+    staticInstructions = isUsingSkills
       ? buildSkillsStaticInstructions(singlePassStaticInstructions)
       : singlePassStaticInstructions;
-  const documentContext = isUsingMarkup
-    ? `${withMarkupDocumentView({ documentContext: baseDocumentContext, doc })}\n\n${buildMarkupLoadedSkillsContext({ routedSkillNames, toolLoadedSkillNames })}`
-    : isUsingSkills
+    const documentContext = isUsingSkills
       ? `${baseDocumentContext}\n\n${buildLoadedSkillsContext({ routedSkillNames, toolLoadedSkillNames })}`
       : baseDocumentContext;
-
-  const hasTrailingToolMessage = convertedMessages.at(-1)?.role === "tool";
-  const modelMessages: ModelMessage[] = hasTrailingToolMessage
-    ? convertedMessages
-    : [...convertedMessages, { role: "user", content: documentContext }];
+    const hasTrailingToolMessage = convertedMessages.at(-1)?.role === "tool";
+    modelMessages = hasTrailingToolMessage
+      ? convertedMessages
+      : [...convertedMessages, { role: "user", content: documentContext }];
+  }
 
   /*
     Real models go through the shared model budget (lib/model-budget.ts) on

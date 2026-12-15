@@ -3,7 +3,11 @@ import { formatBrandNotesContextLine, sanitizeBrandNotes } from "@/lib/brand-not
 import { formatBrandVoiceContextLine } from "@/lib/brand-voice";
 import { formatBrandEmailDesignContextLine } from "@/lib/brand-email-design";
 import { formatBrandImageStyleContextLine } from "@/lib/brand-image-style";
-import { getBrandAssetUrlForDocuments, getLiveThemeVariations } from "@/lib/brand-kit";
+import {
+  getBrandAssetUrlForDocuments,
+  getLiveThemeVariations,
+  type BrandKit,
+} from "@/lib/brand-kit";
 import { fetchAuthQuery } from "@/lib/auth/auth-server";
 import type {
   BrandGenerationAsset,
@@ -165,6 +169,49 @@ export interface ResolvedBrandContext {
 }
 
 /*
+  The kit fields the context block reads. Structural, so both the Convex
+  document and the demo kits (lib/demo-brands) fit it.
+*/
+export type BrandContextKit = BrandKitContextInput & {
+  variations: { name: string; deletedAtMs?: number }[];
+  socialLinks?: StoredSocialLink[];
+  toneOfVoice?: BrandKit["toneOfVoice"];
+  emailDesignDoc?: BrandKit["emailDesignDoc"];
+};
+
+/*
+  The PURE half of resolveBrandContext: a kit in, the fresh-layer block and
+  the generation context out. No Convex, so the token scoreboard (lib/bench)
+  formats a kit exactly the way a real request does.
+*/
+export function buildBrandContextFromKit(brandKit: BrandContextKit): ResolvedBrandContext {
+  const generation = toBrandGenerationContext(brandKit);
+  const lines = [
+    formatBrandThemeContextLine({ brandName: generation.brandName, variations: brandKit.variations }),
+    formatBrandIdentityContextLine({ context: generation }),
+    formatBrandSocialContextLine({
+      brandName: generation.brandName,
+      socialLinks: brandKit.socialLinks ?? [],
+    }),
+    formatBrandVoiceContextLine({
+      brandName: generation.brandName,
+      toneOfVoice: brandKit.toneOfVoice,
+    }),
+    formatBrandNotesContextLine({ brandName: generation.brandName, notes: generation.notes }),
+    formatBrandEmailDesignContextLine({
+      brandName: generation.brandName,
+      emailDesignDoc: brandKit.emailDesignDoc,
+    }),
+    formatBrandImageStyleContextLine({
+      brandName: generation.brandName,
+      imageStyleDoc: generation.imageStyleDoc,
+    }),
+    formatBrandAssetCatalogContextLine({ assets: generation.assets }),
+  ].filter((line): line is string => line !== null);
+  return { block: lines.join("\n\n"), generation };
+}
+
+/*
   Resolve the current canvas's kit first, then fall back to the caller's
   session kit only when no document identity is available.
 */
@@ -193,30 +240,7 @@ export async function resolveBrandContext({
     if (brandKit === null) {
       return null;
     }
-    const generation = toBrandGenerationContext(brandKit as BrandKitContextInput);
-    const lines = [
-      formatBrandThemeContextLine({ brandName: generation.brandName, variations: brandKit.variations }),
-      formatBrandIdentityContextLine({ context: generation }),
-      formatBrandSocialContextLine({
-        brandName: generation.brandName,
-        socialLinks: brandKit.socialLinks ?? [],
-      }),
-      formatBrandVoiceContextLine({
-        brandName: generation.brandName,
-        toneOfVoice: brandKit.toneOfVoice,
-      }),
-      formatBrandNotesContextLine({ brandName: generation.brandName, notes: generation.notes }),
-      formatBrandEmailDesignContextLine({
-        brandName: generation.brandName,
-        emailDesignDoc: brandKit.emailDesignDoc,
-      }),
-      formatBrandImageStyleContextLine({
-        brandName: generation.brandName,
-        imageStyleDoc: generation.imageStyleDoc,
-      }),
-      formatBrandAssetCatalogContextLine({ assets: generation.assets }),
-    ].filter((line): line is string => line !== null);
-    return { block: lines.join("\n\n"), generation };
+    return buildBrandContextFromKit(brandKit);
   } catch (error) {
     console.error(
       JSON.stringify({
