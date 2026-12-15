@@ -2,9 +2,10 @@ import { renderToHTML } from "@flock/email-sdk";
 import { buildBenchDocuments } from "../fixtures";
 import { buildSectionVarietyDocuments } from "./section-variety-fixtures";
 import { judgeEmailHtml } from "./judge";
-import { parseHtml } from "./html";
+import { parseHtml, type ImageFacts } from "./html";
 import { isButtonLike, isSampleImage } from "./rules";
-import { documentShape } from "./structure";
+import { contentImages, documentShape } from "./structure";
+import { maskUses } from "./layout";
 import {
   computeReferenceRanges,
   describeReference,
@@ -30,6 +31,10 @@ export interface QualityEntry {
   heroSignature: string;
   sectionSignatures: string[];
   /*
+    Places each non-rectangular image mask is used in, by shape.
+  */
+  maskPlaces: Record<string, number>;
+  /*
     Length, body font, image shape and transition facts for the reference
     ranges report.
   */
@@ -44,12 +49,22 @@ export interface QualityScoreboard {
   reference: ReferenceRanges;
 }
 
-export function judgeNamedHtml(name: string, html: string): QualityEntry {
-  const { defects, score, meetsBar } = judgeEmailHtml(html);
-  const shape = documentShape(parseHtml(html), {
+export function judgeNamedHtml(
+  name: string,
+  { html, facts }: { html: string; facts?: ImageFacts },
+): QualityEntry {
+  const { defects, score, meetsBar } = judgeEmailHtml(html, facts);
+  const parsed = parseHtml(html, facts);
+  const shape = documentShape(parsed, {
     isSample: isSampleImage,
     isButtonLike,
   });
+  const maskPlaces = Object.fromEntries(
+    maskUses(
+      parsed,
+      contentImages(parsed, isSampleImage).map((image) => image.element),
+    ).map((use) => [use.shape, use.places]),
+  );
   return {
     name,
     score,
@@ -58,6 +73,7 @@ export function judgeNamedHtml(name: string, html: string): QualityEntry {
     defects,
     heroSignature: shape.keys[shape.heroIndex] ?? "none",
     sectionSignatures: shape.keys,
+    maskPlaces,
     reference: describeReference(html),
   };
 }
@@ -87,7 +103,7 @@ function summarize(entries: QualityEntry[]): QualityScoreboard {
 export async function computeQualityScoreboard(): Promise<QualityScoreboard> {
   const entries = await Promise.all(
     [...buildBenchDocuments(), ...buildSectionVarietyDocuments()].map(
-      async ({ name, doc }) => judgeNamedHtml(name, await renderToHTML(doc)),
+      async ({ name, doc }) => judgeNamedHtml(name, { html: await renderToHTML(doc) }),
     ),
   );
   return summarize(entries);
@@ -98,6 +114,9 @@ export async function computeQualityScoreboard(): Promise<QualityScoreboard> {
 */
 export function scoreHtmlFiles(
   files: readonly { name: string; html: string }[],
+  facts?: ImageFacts,
 ): QualityScoreboard {
-  return summarize(files.map(({ name, html }) => judgeNamedHtml(name, html)));
+  return summarize(
+    files.map(({ name, html }) => judgeNamedHtml(name, { html, facts })),
+  );
 }

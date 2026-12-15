@@ -34,6 +34,15 @@ import {
   sectionColors,
 } from "./structure";
 import { estimateScreens } from "./screens";
+import {
+  alignmentSequence,
+  alignmentZigzags,
+  headingAndBodySizes,
+  maskUses,
+  sectionGaps,
+  shortStackedItems,
+  sparseImageTextRows,
+} from "./layout";
 import type { Defect, Severity } from "./types";
 
 /*
@@ -105,6 +114,35 @@ export const QUALITY_THRESHOLDS = {
     More than this share of body words in a serif family is a serif email.
   */
   maxSerifShare: 0.5,
+  /*
+    A picture beside text wants text covering at least this share of the
+    picture's height; two or more rows under it read as half-empty rows.
+    Calibration round 2: every alternating-row draft the owner faulted ("3 rows
+    with short text should be 3 columns", "lacks text to justify rows") sat
+    at 0.28 to 0.55.
+  */
+  maxRowTextFill: 0.6,
+  minSparseRows: 2,
+  /*
+    Full-width items (a heading and a line) whose lines fill under this share
+    of the row, stacked this many deep, would read better as columns.
+  */
+  maxItemLineShare: 0.5,
+  minStackedItems: 3,
+  /*
+    One non-rectangular mask in more than this many places (rows of columns
+    or sections) is a gimmick. Three arches in one grid row are one place;
+    an arch on the hero and on one grid was liked, so two places are fine.
+  */
+  maxMaskPlaces: 2,
+  /*
+    White space between two text sections on the same background.
+  */
+  minSectionGapPx: 32,
+  /*
+    The largest heading should be at least this many times the body size.
+  */
+  minHeadingToBodyRatio: 2.5,
 } as const;
 
 export interface Rule {
@@ -235,7 +273,7 @@ function isLogoCandidate(
   const hasLogoName =
     /logo/i.test(image.element.attribs.alt ?? "") || /logo/i.test(image.src);
   if (hasLogoName) return true;
-  // A small image with no logo name: a logo unless it is icon-sized.
+  /* A small image with no logo name: a logo unless it is icon-sized. */
   return image.width !== null && image.width >= 48 && image.width < 200;
 }
 
@@ -1037,6 +1075,156 @@ const lowVariety: Rule = {
   },
 };
 
+function countedImages(parsed: Parsed): Set<El> {
+  return new Set(
+    contentImages(parsed, isSampleImage).map((image) => image.element),
+  );
+}
+
+/*
+  Owner, calibration round 2: "leaf mask strange and overused", "shapes nice
+  in moderation", "mask shapes make sense for the image content". One shape
+  for a whole grid is a treatment; the same cut on picture after picture down
+  the email is a gimmick. Uniform rounded corners are not a mask.
+*/
+const maskOveruse: Rule = {
+  id: "mask-overuse",
+  severity: "minor",
+  summary:
+    "One non-rectangular image mask (leaf, arch, circle, pill, tab or drop) repeated in more than two places (rows of columns or sections). A whole grid in one shape is one place.",
+  check: (parsed) => {
+    const images = contentImages(parsed, isSampleImage).map(
+      (image) => image.element,
+    );
+    return maskUses(parsed, images)
+      .filter((use) => use.places > QUALITY_THRESHOLDS.maxMaskPlaces)
+      .map((use) =>
+        defect("mask-overuse", {
+          severity: "minor",
+          message: `The ${use.shape} mask is used on ${use.images.length} images in ${use.places} places; vary the shapes or keep one to a single grid.`,
+          locator: locate(use.images[0]!),
+        }),
+      );
+  },
+};
+
+/*
+  Owner, calibration round 2: "3 rows with short text should be 3 columns",
+  "3-row section lacks text to justify rows". Two cases: pictures beside a
+  caption too short to fill the row, and full-width items whose one line
+  fills under half the row.
+*/
+const sparseTextRows: Rule = {
+  id: "sparse-text-rows",
+  severity: "major",
+  summary:
+    "Stacked rows whose text fills well under the row: two or more picture-and-text rows where the text covers under 60% of the picture's height, or three or more full-width heading-and-line items under half a line each. They would read better as columns.",
+  check: (parsed) => {
+    const counted = countedImages(parsed);
+    const out: Defect[] = [];
+    const sparse = sparseImageTextRows(parsed, {
+      isCounted: (img) => counted.has(img),
+      maxFill: QUALITY_THRESHOLDS.maxRowTextFill,
+    });
+    if (sparse.length >= QUALITY_THRESHOLDS.minSparseRows)
+      out.push(
+        defect("sparse-text-rows", {
+          severity: "major",
+          message: `${sparse.length} picture-and-text rows carry text covering ${sparse.map((row) => `${Math.round(row.fill * 100)}%`).join(", ")} of the picture's height; short copy like this reads better as columns.`,
+          locator: locate(sparse[0]!.row),
+        }),
+      );
+    for (const run of shortStackedItems(
+      parsed,
+      QUALITY_THRESHOLDS.maxItemLineShare,
+    ))
+      if (run.length >= QUALITY_THRESHOLDS.minStackedItems)
+        out.push(
+          defect("sparse-text-rows", {
+            severity: "major",
+            message: `${run.length} full-width items of one short line each are stacked as rows; they would read better as columns.`,
+            locator: locate(run[0]!),
+          }),
+        );
+    return out;
+  },
+};
+
+/*
+  Owner, calibration round 2: "alignment zigzag (left hero, centered text,
+  right image)". Three bands in a row on three different sides.
+*/
+const alignmentZigzag: Rule = {
+  id: "alignment-zigzag",
+  severity: "minor",
+  summary:
+    "Three adjacent bands sit on three different sides (left, center and right), so the eye zigzags down the email. Header and footer excluded.",
+  check: (parsed) => {
+    const counted = countedImages(parsed);
+    const sequence = alignmentSequence(parsed, (img) => counted.has(img));
+    const zigzags = alignmentZigzags(sequence);
+    return zigzags > 0
+      ? [
+          defect("alignment-zigzag", {
+            severity: "minor",
+            message: `Alignment changes side ${zigzags} time(s) across three adjacent bands (${sequence.join(", ")}).`,
+            locator: "document",
+          }),
+        ]
+      : [];
+  },
+};
+
+/*
+  Owner, calibration round 2: "needs more vertical spacing and section
+  padding". The smallest white gap between two text sections that share a
+  background.
+*/
+const tightSectionGap: Rule = {
+  id: "tight-section-gap",
+  severity: "minor",
+  summary:
+    "Two adjacent text sections on the same background have under 32px of padding between them (section and block paddings, from inline styles).",
+  check: (parsed) => {
+    const tight = sectionGaps(parsed).filter(
+      (gap) => gap.gapPx < QUALITY_THRESHOLDS.minSectionGapPx,
+    );
+    return tight.length > 0
+      ? [
+          defect("tight-section-gap", {
+            severity: "minor",
+            message: `${tight.length} section gap(s) under ${QUALITY_THRESHOLDS.minSectionGapPx}px (smallest ${Math.min(...tight.map((gap) => gap.gapPx))}px).`,
+            locator: locate(tight[0]!.below),
+          }),
+        ]
+      : [];
+  },
+};
+
+/*
+  Owner, calibration round 2: "more heading vs body size contrast".
+*/
+const weakHeadingContrast: Rule = {
+  id: "weak-heading-contrast",
+  severity: "minor",
+  summary:
+    "The largest heading is under 2.5 times the body text size, so the hierarchy reads flat.",
+  check: (parsed) => {
+    const { headingPx, bodyPx } = headingAndBodySizes(parsed);
+    if (headingPx === null || bodyPx === null) return [];
+    const ratio = headingPx / bodyPx;
+    return ratio < QUALITY_THRESHOLDS.minHeadingToBodyRatio
+      ? [
+          defect("weak-heading-contrast", {
+            severity: "minor",
+            message: `The largest heading is ${headingPx}px over ${bodyPx}px body text (${ratio.toFixed(2)}x, want ${QUALITY_THRESHOLDS.minHeadingToBodyRatio}x).`,
+            locator: "document",
+          }),
+        ]
+      : [];
+  },
+};
+
 export const RULES: readonly Rule[] = [
   placeholderImage,
   imagePoor,
@@ -1061,4 +1249,9 @@ export const RULES: readonly Rule[] = [
   noImageShape,
   stackedDividers,
   lowVariety,
+  maskOveruse,
+  sparseTextRows,
+  alignmentZigzag,
+  tightSectionGap,
+  weakHeadingContrast,
 ];

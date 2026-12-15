@@ -66,7 +66,8 @@ export interface ContentImage {
 
 /*
   Pictures that carry the email's imagery: not logos, tracking pixels, section
-  divider shapes or sample placeholders. Background images count too.
+  divider shapes, sample placeholders or pictures a pixel sidecar marked as
+  flat color. Background images count too.
 */
 export function contentImages(
   parsed: Parsed,
@@ -78,6 +79,7 @@ export function contentImages(
       image.isTrackingPixel ||
       image.isLogo ||
       isSample(image.src) ||
+      parsed.flatImages.has(image.src) ||
       dividerShapeOf(image.src) !== null
     )
       continue;
@@ -85,7 +87,7 @@ export function contentImages(
   }
   for (const el of parsed.elements) {
     const url = backgroundImageUrl(el);
-    if (url !== null && !isSample(url))
+    if (url !== null && !isSample(url) && !parsed.flatImages.has(url))
       out.push({ element: el, identity: imageIdentity(url) });
   }
   return out;
@@ -194,7 +196,7 @@ export function signatureKey(signature: SectionSignature): string {
   ].join(".");
 }
 
-function columnCells(row: El): El[] {
+export function columnCells(row: El): El[] {
   return row.children.filter(
     (child): child is El =>
       "attribs" in child &&
@@ -334,7 +336,10 @@ export function documentShape(
   ---------------------------------------------------------------------------
 */
 
-function pad(el: El, side: "left" | "right" | "top" | "bottom"): number {
+export function pad(
+  el: El,
+  side: "left" | "right" | "top" | "bottom",
+): number {
   const style = styleOf(el);
   const explicit = Number.parseFloat(style[`padding-${side}`] ?? "");
   if (!Number.isNaN(explicit)) return explicit;
@@ -355,7 +360,7 @@ function pad(el: El, side: "left" | "right" | "top" | "bottom"): number {
   from the section's max-width. Approximate by design: it is used to compare
   columns with each other, not to measure them.
 */
-function innerWidth(cell: El): number {
+export function innerWidth(cell: El): number {
   return outerWidth(cell) - pad(cell, "left") - pad(cell, "right");
 }
 
@@ -379,7 +384,7 @@ function outerWidth(cell: El): number {
     : (base * Number.parseFloat(percent[1])) / 100;
 }
 
-function aspectOf(img: El): number | null {
+export function aspectOf(img: El): number | null {
   const style = styleOf(img);
   const ratio = Number.parseFloat(style["aspect-ratio"] ?? "");
   if (!Number.isNaN(ratio) && ratio > 0) return ratio;

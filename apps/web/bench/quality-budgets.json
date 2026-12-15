@@ -36,11 +36,11 @@
     "maxBlockers": 0
   },
   "sdk-demo": {
-    "minScore": 4,
+    "minScore": 1,
     "maxBlockers": 2
   },
   "section-variety/holiday-menu": {
-    "minScore": 97,
+    "minScore": 84,
     "maxBlockers": 0
   },
   "section-variety/egift-how-to": {
