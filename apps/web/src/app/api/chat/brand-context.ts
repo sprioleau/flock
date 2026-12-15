@@ -1,11 +1,13 @@
 import { api } from "@convex/_generated/api";
 import { formatBrandNotesContextLine, sanitizeBrandNotes } from "@/lib/brand-notes";
 import { formatBrandVoiceContextLine } from "@/lib/brand-voice";
-import { formatBrandEmailDesignContextLine } from "@/lib/brand-email-design";
-import { formatBrandImageStyleContextLine } from "@/lib/brand-image-style";
+import { formatBrandEmailDesignContextLine, sanitizeEmailDesignMarkdown } from "@/lib/brand-email-design";
+import { formatBrandImageStyleContextLine, sanitizeImageStyleMarkdown } from "@/lib/brand-image-style";
+import { MAX_IMAGE_STYLE_DOC_LENGTH } from "@/lib/brand-kit-extraction/assemble-image-style-doc";
 import {
   getBrandAssetUrlForDocuments,
   getLiveThemeVariations,
+  MAX_EMAIL_DESIGN_DOC_LENGTH,
   type BrandKit,
 } from "@/lib/brand-kit";
 import { fetchAuthQuery } from "@/lib/auth/auth-server";
@@ -20,9 +22,14 @@ import type {
   links" turns into the brand's real profiles without the user pasting URLs)
   and its tone of voice (so generated copy sounds like the brand).
 
-  Caching contract: this is FRESH data and must only ever ride the fresh
-  per-request document-context layer (the LAST user message) — never the
-  static instruction prefix Gemini's implicit caching keys on.
+  Caching contract: the markup variant sends this block in the STABLE front
+  of the request (appended to the system prompt after the static
+  instructions, see assemble-prompt.ts), because it changes only when the
+  user edits the kit, not turn to turn. It must never ride the volatile
+  trailing document-context message, where it would be re-sent as fresh
+  tokens on every request. The block is capped (see the budgets below) and
+  the image-style document is a separate piece, included only for turns that
+  use the images skill.
 
   Fails soft: any error (Convex down, no session, no kit) returns null and
   the turn proceeds without brand context.
@@ -42,6 +49,93 @@ function safeContextText(text: string, maxLength: number): string {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, maxLength);
+}
+
+/*
+  Prompt budgets for the brand block. The block rides the stable front of
+  every request, so what it costs is paid on every turn. Colors, fonts, logo,
+  voice notes, banned words (brand notes) and social links are never trimmed;
+  only the long prose documents and the asset list are.
+*/
+export const BRAND_EMAIL_DESIGN_MAX_CHARS = 1800;
+export const BRAND_IMAGE_STYLE_MAX_CHARS = 2400;
+export const BRAND_CATALOG_MAX_SCRAPED_IMAGES = 2;
+
+/*
+  Headings in the order they are dropped when a saved markdown document is
+  over budget: the lowest-value detail first. "level:3" drops every ###
+  subsection, last first. The structured kit already carries colors and
+  fonts, so the doc's color and type sections go before its voice and
+  signature moves. Voice & Tone and any "Do Not" rules are never dropped.
+*/
+const EMAIL_DESIGN_DROP_ORDER = [
+  "level:3",
+  "components",
+  "layout & structure",
+  "color system",
+  "typography",
+  "signature moves",
+];
+const IMAGE_STYLE_DROP_ORDER = ["camera / rendering", "lighting & mood", "color", "signature elements"];
+
+interface MarkdownSection {
+  start: number;
+  end: number;
+  level: number;
+  title: string;
+}
+
+function findMarkdownSections(lines: string[]): MarkdownSection[] {
+  const headings = lines.flatMap((line, index) => {
+    const match = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+    return match === null ? [] : [{ index, level: match[1]!.length, title: match[2]!.toLowerCase() }];
+  });
+  return headings.map((heading, position) => {
+    const next = headings.slice(position + 1).find((candidate) => candidate.level <= heading.level);
+    return { start: heading.index, end: next?.index ?? lines.length, level: heading.level, title: heading.title };
+  });
+}
+
+/*
+  Fit a markdown document into maxChars. Whole sections are dropped in
+  dropOrder until it fits; if it still does not, it is cut at the last blank
+  line inside the budget. A document already within budget is returned as is.
+*/
+export function trimMarkdownToBudget({
+  markdown,
+  maxChars,
+  dropOrder,
+}: {
+  markdown: string;
+  maxChars: number;
+  dropOrder: readonly string[];
+}): string {
+  if (markdown.length <= maxChars) {
+    return markdown;
+  }
+  const lines = markdown.split("\n");
+  const dropped = new Set<number>();
+  const render = (): string => lines.filter((_, index) => !dropped.has(index)).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  const sections = findMarkdownSections(lines);
+  for (const rule of dropOrder) {
+    const matching =
+      rule === "level:3"
+        ? sections.filter((section) => section.level === 3).reverse()
+        : sections.filter((section) => section.title === rule);
+    for (const section of matching) {
+      for (let index = section.start; index < section.end; index += 1) dropped.add(index);
+      if (render().length <= maxChars) {
+        return render();
+      }
+    }
+  }
+  const remaining = render();
+  if (remaining.length <= maxChars) {
+    return remaining;
+  }
+  const cut = remaining.slice(0, maxChars);
+  const lastBreak = cut.lastIndexOf("\n\n");
+  return (lastBreak > maxChars / 2 ? cut.slice(0, lastBreak) : cut).trim();
 }
 
 export interface BrandKitContextInput {
@@ -108,6 +202,23 @@ function formatBrandIdentityContextLine({ context }: { context: BrandGenerationC
   return identity.join("\n");
 }
 
+/*
+  Keep the logo and the social card (named, verified brand assets) and only a
+  few scraped images: the scraped list is the long tail and the model can ask
+  for a library or generated image instead. The generation context keeps the
+  full list for the image routes.
+*/
+function capCatalogAssets(assets: BrandGenerationAsset[]): BrandGenerationAsset[] {
+  let scrapedKept = 0;
+  return assets.filter((asset) => {
+    if (asset.kind !== "scraped") {
+      return true;
+    }
+    scrapedKept += 1;
+    return scrapedKept <= BRAND_CATALOG_MAX_SCRAPED_IMAGES;
+  });
+}
+
 function formatBrandAssetCatalogContextLine({
   assets,
 }: {
@@ -164,7 +275,16 @@ export function formatBrandThemeContextLine({
 }
 
 export interface ResolvedBrandContext {
+  /*
+    The stable, capped brand block (theme, identity, social, voice, notes,
+    email-design guidance, asset catalog). No image-style document.
+  */
   block: string;
+  /*
+    The saved image-style guidance, or null. Sent only on turns that use the
+    images skill; it is the largest optional piece and most turns never read it.
+  */
+  imageStyleBlock: string | null;
   generation: BrandGenerationContext;
 }
 
@@ -186,6 +306,34 @@ export type BrandContextKit = BrandKitContextInput & {
 */
 export function buildBrandContextFromKit(brandKit: BrandContextKit): ResolvedBrandContext {
   const generation = toBrandGenerationContext(brandKit);
+  const emailDesignDoc =
+    brandKit.emailDesignDoc === undefined
+      ? undefined
+      : {
+          ...brandKit.emailDesignDoc,
+          markdown: trimMarkdownToBudget({
+            markdown: sanitizeEmailDesignMarkdown({
+              markdown: brandKit.emailDesignDoc.markdown,
+              maxLength: MAX_EMAIL_DESIGN_DOC_LENGTH,
+            }),
+            maxChars: BRAND_EMAIL_DESIGN_MAX_CHARS,
+            dropOrder: EMAIL_DESIGN_DROP_ORDER,
+          }),
+        };
+  const imageStyleDoc =
+    generation.imageStyleDoc === undefined
+      ? undefined
+      : {
+          ...generation.imageStyleDoc,
+          markdown: trimMarkdownToBudget({
+            markdown: sanitizeImageStyleMarkdown({
+              markdown: generation.imageStyleDoc.markdown,
+              maxLength: MAX_IMAGE_STYLE_DOC_LENGTH,
+            }),
+            maxChars: BRAND_IMAGE_STYLE_MAX_CHARS,
+            dropOrder: IMAGE_STYLE_DROP_ORDER,
+          }),
+        };
   const lines = [
     formatBrandThemeContextLine({ brandName: generation.brandName, variations: brandKit.variations }),
     formatBrandIdentityContextLine({ context: generation }),
@@ -200,15 +348,15 @@ export function buildBrandContextFromKit(brandKit: BrandContextKit): ResolvedBra
     formatBrandNotesContextLine({ brandName: generation.brandName, notes: generation.notes }),
     formatBrandEmailDesignContextLine({
       brandName: generation.brandName,
-      emailDesignDoc: brandKit.emailDesignDoc,
+      emailDesignDoc,
     }),
-    formatBrandImageStyleContextLine({
-      brandName: generation.brandName,
-      imageStyleDoc: generation.imageStyleDoc,
-    }),
-    formatBrandAssetCatalogContextLine({ assets: generation.assets }),
+    formatBrandAssetCatalogContextLine({ assets: capCatalogAssets(generation.assets) }),
   ].filter((line): line is string => line !== null);
-  return { block: lines.join("\n\n"), generation };
+  return {
+    block: lines.join("\n\n"),
+    imageStyleBlock: formatBrandImageStyleContextLine({ brandName: generation.brandName, imageStyleDoc }),
+    generation,
+  };
 }
 
 /*

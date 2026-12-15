@@ -106,76 +106,76 @@
   },
   "brandBlockTokens": {
     "perKit": {
-      "patagonia": 2437,
-      "starbucks": 2418,
-      "allbirds": 2202
+      "patagonia": 1125,
+      "starbucks": 1187,
+      "allbirds": 1170
     },
-    "mean": 2352
+    "mean": 1161
   },
   "conversation": {
     "requests": [
       {
         "request": 1,
-        "inputTokens": 15274,
-        "systemTokens": 3660,
+        "inputTokens": 13930,
+        "systemTokens": 4852,
         "toolTokens": 2700,
-        "messageTokens": 8914,
+        "messageTokens": 6377,
         "activeToolCount": 9,
         "stablePrefixTokens": null,
         "stablePrefixShare": null
       },
       {
         "request": 2,
-        "inputTokens": 18087,
-        "systemTokens": 3660,
+        "inputTokens": 16743,
+        "systemTokens": 4852,
         "toolTokens": 4419,
-        "messageTokens": 10008,
+        "messageTokens": 7471,
         "activeToolCount": 10,
-        "stablePrefixTokens": 3664,
-        "stablePrefixShare": 0.2026
+        "stablePrefixTokens": 4857,
+        "stablePrefixShare": 0.2901
       },
       {
         "request": 3,
-        "inputTokens": 18260,
-        "systemTokens": 3660,
+        "inputTokens": 16916,
+        "systemTokens": 4852,
         "toolTokens": 4419,
-        "messageTokens": 10181,
+        "messageTokens": 7644,
         "activeToolCount": 10,
-        "stablePrefixTokens": 11173,
-        "stablePrefixShare": 0.6119
+        "stablePrefixTokens": 12366,
+        "stablePrefixShare": 0.731
       },
       {
         "request": 4,
-        "inputTokens": 18447,
-        "systemTokens": 3660,
+        "inputTokens": 17103,
+        "systemTokens": 4852,
         "toolTokens": 4419,
-        "messageTokens": 10368,
+        "messageTokens": 7831,
         "activeToolCount": 10,
-        "stablePrefixTokens": 11343,
-        "stablePrefixShare": 0.6149
+        "stablePrefixTokens": 12536,
+        "stablePrefixShare": 0.733
       },
       {
         "request": 5,
-        "inputTokens": 18837,
-        "systemTokens": 3660,
+        "inputTokens": 17493,
+        "systemTokens": 4852,
         "toolTokens": 4419,
-        "messageTokens": 10758,
+        "messageTokens": 8221,
         "activeToolCount": 10,
-        "stablePrefixTokens": 11537,
-        "stablePrefixShare": 0.6125
+        "stablePrefixTokens": 12730,
+        "stablePrefixShare": 0.7277
       },
       {
         "request": 6,
-        "inputTokens": 14235,
-        "systemTokens": 3660,
+        "inputTokens": 12891,
+        "systemTokens": 4852,
         "toolTokens": 1109,
-        "messageTokens": 9466,
+        "messageTokens": 6929,
         "activeToolCount": 7,
-        "stablePrefixTokens": 3664,
-        "stablePrefixShare": 0.2574
+        "stablePrefixTokens": 4857,
+        "stablePrefixShare": 0.3768
       }
     ],
-    "cumulativeInputTokens": 103140,
-    "meanStablePrefixShare": 0.4599
+    "cumulativeInputTokens": 95076,
+    "meanStablePrefixShare": 0.5717
   }
 }

@@ -3,7 +3,7 @@
   "toolDeclarationTokensCore": 667,
   "toolDeclarationTokensWorstCase": 9232,
   "meanMarkupDocumentTokens": 2494,
-  "meanBrandBlockTokens": 2352,
-  "conversationCumulativeInputTokens": 103140,
-  "meanStablePrefixShareFloor": 0.4599
+  "meanBrandBlockTokens": 1161,
+  "conversationCumulativeInputTokens": 95076,
+  "meanStablePrefixShareFloor": 0.5717
 }

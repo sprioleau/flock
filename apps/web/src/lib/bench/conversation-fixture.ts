@@ -317,7 +317,8 @@ export interface ConversationRequest {
 
 /*
   The six requests, assembled through the same seam the pipeline uses. The
-  brand block is the Starbucks kit's, sent on every request as in production.
+  brand block is the Starbucks kit's, in the system prompt on every request as
+  in production.
 */
 export function buildConversationRequests(): ConversationRequest[] {
   const { doc: startDoc, brand } = getStarbucksHeroLaunch();
@@ -338,6 +339,7 @@ export function buildConversationRequests(): ConversationRequest[] {
       convertedMessages: history,
       doc,
       brandContextBlock: brand.brandBlock,
+      brandImageStyleBlock: brand.brandImageStyleBlock,
       savedSectionsContext: null,
       htmlImportContextLine: null,
       routedSkillNames,

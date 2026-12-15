@@ -19,8 +19,14 @@ import { buildSystemContext } from "./system-context";
   scoreboard (lib/bench) measures and what its ratchet tests guard.
 
   The order of the result is the caching contract: the static system text
-  first, the conversation next, the per-request document context LAST.
+  first, then the brand kit and saved sections (they change only when the
+  user edits them, so they sit in the stable front), the conversation next,
+  the per-request document context LAST.
 */
+
+const BRAND_KIT_HEADING = "## Saved brand kit";
+const SAVED_SECTIONS_HEADING = "## Saved sections";
+export const IMAGES_SKILL_NAME = "images";
 
 export interface AssembleMarkupPromptInput {
   /*
@@ -34,6 +40,11 @@ export interface AssembleMarkupPromptInput {
     The brand block from resolveBrandContext, or null when no kit is bound.
   */
   brandContextBlock: string | null;
+  /*
+    The saved image-style document from resolveBrandContext. Added to the
+    system prompt only when the images skill is routed or loaded.
+  */
+  brandImageStyleBlock?: string | null;
   savedSectionsContext: string | null;
   htmlImportContextLine: string | null;
   /*
@@ -65,6 +76,7 @@ export function assembleMarkupPrompt({
   doc,
   selectedBlockId,
   brandContextBlock,
+  brandImageStyleBlock = null,
   savedSectionsContext,
   htmlImportContextLine,
   routedSkillNames,
@@ -73,10 +85,15 @@ export function assembleMarkupPrompt({
   const { documentContext: baseDocumentContext } = buildSystemContext({
     doc,
     selectedBlockId,
-    brandContextLine: brandContextBlock,
-    savedSectionsContext,
     htmlImportContextLine,
   });
+  const usesImages = [...routedSkillNames, ...toolLoadedSkillNames].includes(IMAGES_SKILL_NAME);
+  const stableParts = [
+    MARKUP_STATIC_INSTRUCTIONS,
+    brandContextBlock === null ? null : `${BRAND_KIT_HEADING}\n\n${brandContextBlock}`,
+    usesImages ? brandImageStyleBlock : null,
+    savedSectionsContext === null ? null : `${SAVED_SECTIONS_HEADING}\n\n${savedSectionsContext}`,
+  ].filter((part): part is string => part !== null);
   const documentContext = `${withMarkupDocumentView({ documentContext: baseDocumentContext, doc })}\n\n${buildMarkupLoadedSkillsContext({ routedSkillNames, toolLoadedSkillNames })}`;
 
   /*
@@ -91,7 +108,7 @@ export function assembleMarkupPrompt({
     : [...convertedMessages, { role: "user", content: documentContext }];
 
   return {
-    system: MARKUP_STATIC_INSTRUCTIONS,
+    system: stableParts.join("\n\n"),
     messages,
     activeToolNames: getMarkupActiveToolNames(new Set([...toolLoadedSkillNames, ...routedSkillNames])),
     documentContext,

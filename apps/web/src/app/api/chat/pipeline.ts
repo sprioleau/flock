@@ -567,6 +567,7 @@ async function runStreamingPipeline(
       doc,
       selectedBlockId,
       brandContextBlock: resolvedBrandContext?.block ?? null,
+      brandImageStyleBlock: resolvedBrandContext?.imageStyleBlock ?? null,
       savedSectionsContext,
       htmlImportContextLine,
       routedSkillNames,

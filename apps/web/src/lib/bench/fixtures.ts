@@ -29,6 +29,10 @@ export interface BenchBrand {
     The fresh-layer brand block as the pipeline would send it.
   */
   brandBlock: string;
+  /*
+    The image-style document, sent only on turns that use the images skill.
+  */
+  brandImageStyleBlock: string | null;
 }
 
 export const STARBUCKS_SLUG = "starbucks";
@@ -47,7 +51,8 @@ export function buildBenchDocuments(): BenchDocument[] {
 export function buildBenchBrands(): BenchBrand[] {
   return DEMO_BRANDS.map((brand) => {
     const kit = buildDemoBrandKit(brand);
-    return { slug: brand.slug, kit, brandBlock: buildBrandContextFromKit(kit).block };
+    const resolved = buildBrandContextFromKit(kit);
+    return { slug: brand.slug, kit, brandBlock: resolved.block, brandImageStyleBlock: resolved.imageStyleBlock };
   });
 }
 
@@ -64,8 +69,14 @@ export function getStarbucksHeroLaunch(): { doc: EmailDocument; brand: BenchBran
     throw new Error(`Bench fixtures: the Starbucks "${HERO_LAUNCH_DRAFT_NAME}" draft is gone.`);
   }
   const kit = buildDemoBrandKit(starbucks);
+  const resolved = buildBrandContextFromKit(kit);
   return {
     doc: draft.doc,
-    brand: { slug: starbucks.slug, kit, brandBlock: buildBrandContextFromKit(kit).block },
+    brand: {
+      slug: starbucks.slug,
+      kit,
+      brandBlock: resolved.block,
+      brandImageStyleBlock: resolved.imageStyleBlock,
+    },
   };
 }
