@@ -21,6 +21,9 @@ export interface Budgets {
   meanBrandBlockTokens: number;
   conversationCumulativeInputTokens: number;
   conversationUncachedInputTokens: number;
+  staticInstructionTokensLevel2: number;
+  meanMarkupDocumentTokensLevel2: number;
+  conversationCumulativeInputTokensLevel2: number;
 }
 
 export type BudgetKey = keyof Budgets;
@@ -84,6 +87,24 @@ export const BUDGET_METRICS: readonly BudgetMetric[] = [
     label: "Conversation input outside the stable prefix (tokens)",
     direction: "lower",
     read: (scoreboard) => scoreboard.conversation.cumulativeUncachedInputTokens,
+  },
+  {
+    key: "staticInstructionTokensLevel2",
+    label: "Level 2: static instructions (tokens)",
+    direction: "lower",
+    read: (scoreboard) => scoreboard.level2.staticInstructionTokens,
+  },
+  {
+    key: "meanMarkupDocumentTokensLevel2",
+    label: "Level 2: mean markup document (tokens)",
+    direction: "lower",
+    read: (scoreboard) => scoreboard.level2.documentTokens.meanMarkup,
+  },
+  {
+    key: "conversationCumulativeInputTokensLevel2",
+    label: "Level 2: conversation cumulative input (tokens)",
+    direction: "lower",
+    read: (scoreboard) => scoreboard.level2.conversation.cumulativeInputTokens,
   },
 ];
 

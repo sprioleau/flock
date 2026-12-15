@@ -1,9 +1,11 @@
 import type { BlockId, EmailDocument } from "@flock/email-sdk";
+import { DEFAULT_MARKUP_LEVEL, type MarkupLevel } from "@flock/markup";
 import type { ModelMessage } from "ai";
 import {
   buildMarkupLoadedSkillsContext,
   getMarkupActiveToolNames,
-  MARKUP_STATIC_INSTRUCTIONS,
+  getMarkupStaticInstructions,
+  presentEditHistoryForLevel2,
   withMarkupDocumentView,
 } from "./markup-variant";
 import { buildSystemContext } from "./system-context";
@@ -57,6 +59,13 @@ export interface AssembleMarkupPromptInput {
     Skills loaded by loadSkill calls already in the history.
   */
   toolLoadedSkillNames: readonly string[];
+  /*
+    Which markup spelling the request uses (FLOCK_MARKUP_LEVEL). The
+    pipeline reads it once and passes the same value to the edit and
+    getBlock tools, so the view and the translator always agree. Level 1
+    when left out.
+  */
+  markupLevel?: MarkupLevel;
 }
 
 export interface AssembledMarkupPrompt {
@@ -83,6 +92,7 @@ export function assembleMarkupPrompt({
   htmlImportContextLine,
   routedSkillNames,
   toolLoadedSkillNames,
+  markupLevel = DEFAULT_MARKUP_LEVEL,
 }: AssembleMarkupPromptInput): AssembledMarkupPrompt {
   const { documentContext: baseDocumentContext } = buildSystemContext({
     doc,
@@ -100,7 +110,8 @@ export function assembleMarkupPrompt({
     usesImages ? brandImageStyleBlock : null,
     savedSectionsContext === null ? null : `${SAVED_SECTIONS_HEADING}\n\n${savedSectionsContext}`,
   ].filter((part): part is string => part !== null);
-  const documentContext = `${withMarkupDocumentView({ documentContext: baseDocumentContext, doc })}\n\n${buildMarkupLoadedSkillsContext({ routedSkillNames, toolLoadedSkillNames })}`;
+  const documentContext = `${withMarkupDocumentView({ documentContext: baseDocumentContext, doc, level: markupLevel })}\n\n${buildMarkupLoadedSkillsContext({ routedSkillNames, toolLoadedSkillNames })}`;
+  const historyMessages = markupLevel === 2 ? presentEditHistoryForLevel2(convertedMessages) : convertedMessages;
 
   /*
     Approval collection only runs when the FINAL message is a tool message;
@@ -108,17 +119,17 @@ export function assembleMarkupPrompt({
     An approval resubmission only completes already-approved calls, so it
     needs no fresh document context.
   */
-  const hasTrailingToolMessage = convertedMessages.at(-1)?.role === "tool";
+  const hasTrailingToolMessage = historyMessages.at(-1)?.role === "tool";
   const referenceMessages: ModelMessage[] =
     stableParts.length === 0
       ? []
       : [{ role: "user", content: `${REFERENCE_DATA_PREAMBLE}\n\n${stableParts.join("\n\n")}` }];
   const messages: ModelMessage[] = hasTrailingToolMessage
-    ? [...referenceMessages, ...convertedMessages]
-    : [...referenceMessages, ...convertedMessages, { role: "user", content: documentContext }];
+    ? [...referenceMessages, ...historyMessages]
+    : [...referenceMessages, ...historyMessages, { role: "user", content: documentContext }];
 
   return {
-    system: MARKUP_STATIC_INSTRUCTIONS,
+    system: getMarkupStaticInstructions(markupLevel),
     messages,
     activeToolNames: getMarkupActiveToolNames(new Set([...toolLoadedSkillNames, ...routedSkillNames])),
     documentContext,

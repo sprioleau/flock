@@ -6,5 +6,8 @@
   "meanMarkupDocumentTokens": 2494,
   "meanBrandBlockTokens": 1161,
   "conversationCumulativeInputTokens": 83963,
-  "conversationUncachedInputTokens": 44308
+  "conversationUncachedInputTokens": 44308,
+  "staticInstructionTokensLevel2": 3640,
+  "meanMarkupDocumentTokensLevel2": 1489,
+  "conversationCumulativeInputTokensLevel2": 77135
 }

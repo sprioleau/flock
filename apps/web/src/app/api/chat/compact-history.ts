@@ -90,7 +90,17 @@ function compactToolCallInput(toolName: string, input: unknown): unknown {
     const script = (input as { script?: unknown }).script;
     if (typeof script !== "string") return input;
     const compacted = compactEditScript(script);
-    return compacted === script ? input : { ...input, script: compacted };
+    /*
+      Level 2 edit calls also carry the script as the model wrote it
+      (asWritten, see markup-variant.ts), which is what history replays at
+      level 2, so it is cut the same way. Level 1 calls never have it.
+    */
+    const asWritten = (input as { asWritten?: unknown }).asWritten;
+    const compactedAsWritten = typeof asWritten === "string" ? compactEditScript(asWritten) : asWritten;
+    if (compacted === script && compactedAsWritten === asWritten) return input;
+    return compactedAsWritten === asWritten
+      ? { ...input, script: compacted }
+      : { ...input, script: compacted, asWritten: compactedAsWritten };
   }
   return compactValue(input);
 }
