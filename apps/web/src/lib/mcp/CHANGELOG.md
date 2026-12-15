@@ -12,6 +12,14 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.17.1 (2026-12-15)
+
+`create_email_drafts` fills the brand logo. No tool inputs change.
+
+- Header logo slots now take the brand kit's logo. Before, every header kept the template's grey 280 x 80 placeholder image.
+- A brand with no usable logo gets its name as bold text in the header instead of a placeholder image.
+- `scrape_brand` now copies the logo and social card into Flock's storage after saving the kit, as the in-app scan does, so an inline SVG logo is usable in drafts.
+
 ## 1.17.0 (2026-12-11)
 
 Three new section templates for commerce emails. Every 1.16 call still works.

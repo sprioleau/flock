@@ -15,6 +15,7 @@ import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { buildSaveBrandKitPayload, type BrandKit, type BrandSourceImage } from "@/lib/brand-kit";
 import { generateBrandKit } from "@/lib/brand-kit-extraction/generate-brand-kit";
+import { rehostBrandKitAssets } from "@/lib/brand-kit-extraction/rehost-brand-asset";
 import { rehostSourceImages } from "@/lib/brand-kit-extraction/rehost-source-images";
 import { normalizeWebsiteUrl, validateUrlSyntax } from "@/lib/brand-kit-extraction/url-guard";
 import { createPageClassifier } from "@/lib/content-ingestion/classify-page-model";
@@ -27,6 +28,7 @@ import { deriveBrandCompositionTreatment } from "@/components/studio/drafts/bran
 import { readDefaultBrandThemeGlobals } from "@/components/studio/drafts/theme-candidates";
 import type { McpCaller } from "./caller";
 import { McpToolError } from "./errors";
+import { fillBrandLogoInOps } from "./brand-logo";
 import { silentProgress, type ToolProgress } from "./progress";
 import { captureEmailScreenshot, type EmailScreenshot, type EmailScreenshotWidth } from "./email-screenshot";
 
@@ -373,6 +375,13 @@ export async function scrapeBrand({
     sessionId: caller.sessionId,
     brandKit: buildSaveBrandKitPayload(durableKit),
   });
+  /*
+    The in-app scan copies the logo and social card into Flock's storage right
+    after it saves (generate route). Without this an inline SVG logo (a
+    data: URI found in the page) stays unusable in documents. Never throws; a
+    failure leaves the scanned address, which is still used when public https.
+  */
+  await rehostBrandKitAssets({ convex: caller.convex, sessionId: caller.sessionId });
   const saved = await caller.convex.query(api.brandKits.getActiveBrandKit, {
     sessionId: caller.sessionId,
   });
@@ -537,7 +546,7 @@ export async function createDrafts({
     }
     const applied = await backend.applyOperations({
       documentId,
-      ops: plan.ops,
+      ops: fillBrandLogoInOps({ ops: plan.ops, brandKit }),
       context: {
         authorId: caller.userId,
         undoOwnerId: caller.sessionId,
