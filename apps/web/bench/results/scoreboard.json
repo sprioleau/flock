@@ -126,56 +126,57 @@
       },
       {
         "request": 2,
-        "inputTokens": 16822,
+        "inputTokens": 14531,
         "systemTokens": 3660,
         "toolTokens": 4419,
-        "messageTokens": 8743,
+        "messageTokens": 6452,
         "activeToolCount": 10,
         "stablePrefixTokens": 3664,
-        "stablePrefixShare": 0.2178
+        "stablePrefixShare": 0.2522
       },
       {
         "request": 3,
-        "inputTokens": 16995,
+        "inputTokens": 14704,
         "systemTokens": 3660,
         "toolTokens": 4419,
-        "messageTokens": 8916,
+        "messageTokens": 6625,
         "activeToolCount": 10,
-        "stablePrefixTokens": 12445,
-        "stablePrefixShare": 0.7323
+        "stablePrefixTokens": 10154,
+        "stablePrefixShare": 0.6906
       },
       {
         "request": 4,
-        "inputTokens": 17182,
+        "inputTokens": 14891,
         "systemTokens": 3660,
         "toolTokens": 4419,
-        "messageTokens": 9103,
+        "messageTokens": 6812,
         "activeToolCount": 10,
-        "stablePrefixTokens": 12615,
-        "stablePrefixShare": 0.7342
+        "stablePrefixTokens": 10324,
+        "stablePrefixShare": 0.6933
       },
       {
         "request": 5,
-        "inputTokens": 17572,
+        "inputTokens": 15215,
         "systemTokens": 3660,
         "toolTokens": 4419,
-        "messageTokens": 9493,
+        "messageTokens": 7136,
         "activeToolCount": 10,
-        "stablePrefixTokens": 12809,
-        "stablePrefixShare": 0.7289
+        "stablePrefixTokens": 10518,
+        "stablePrefixShare": 0.6913
       },
       {
         "request": 6,
-        "inputTokens": 12970,
+        "inputTokens": 10613,
         "systemTokens": 3660,
         "toolTokens": 1109,
-        "messageTokens": 8201,
+        "messageTokens": 5844,
         "activeToolCount": 7,
         "stablePrefixTokens": 3664,
-        "stablePrefixShare": 0.2825
+        "stablePrefixShare": 0.3452
       }
     ],
-    "cumulativeInputTokens": 95550,
-    "meanStablePrefixShare": 0.5391
+    "cumulativeInputTokens": 83963,
+    "cumulativeUncachedInputTokens": 45639,
+    "meanStablePrefixShare": 0.5345
   }
 }

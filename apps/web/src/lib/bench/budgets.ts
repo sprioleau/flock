@@ -3,7 +3,9 @@ import type { Scoreboard } from "./scoreboard";
 /*
   The ratchet: apps/web/bench/budgets.json holds the current value of each
   headline metric, and a metric may only move toward better. Costs may not
-  rise above their budget and the prefix share may not fall below its floor.
+  rise above their budget. The cache metric is the count of input tokens
+  outside the stable prefix, not the prefix share: a share falls when the
+  prefix itself gets smaller, which would punish a real saving.
 
   Counts are exact (the scoreboard is deterministic), so there is no slack: a
   budget is the number from the last accepted run. An improvement should be
@@ -17,7 +19,7 @@ export interface Budgets {
   meanMarkupDocumentTokens: number;
   meanBrandBlockTokens: number;
   conversationCumulativeInputTokens: number;
-  meanStablePrefixShareFloor: number;
+  conversationUncachedInputTokens: number;
 }
 
 export type BudgetKey = keyof Budgets;
@@ -71,10 +73,10 @@ export const BUDGET_METRICS: readonly BudgetMetric[] = [
     read: (scoreboard) => scoreboard.conversation.cumulativeInputTokens,
   },
   {
-    key: "meanStablePrefixShareFloor",
-    label: "Mean stable prefix share",
-    direction: "higher",
-    read: (scoreboard) => scoreboard.conversation.meanStablePrefixShare,
+    key: "conversationUncachedInputTokens",
+    label: "Conversation input outside the stable prefix (tokens)",
+    direction: "lower",
+    read: (scoreboard) => scoreboard.conversation.cumulativeUncachedInputTokens,
   },
 ];
 
