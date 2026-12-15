@@ -524,7 +524,15 @@ export async function createDrafts({
   */
   const libraryImages = await caller.convex
     .query(api.assets.listForSession, { sessionId: caller.sessionId })
-    .then((rows) => rows.map((row) => ({ url: row.url, kind: row.kind })))
+    .then((rows) =>
+      rows.map((row) => ({
+        url: row.url,
+        kind: row.kind,
+        name: row.name,
+        ...(row.alt === undefined ? {} : { alt: row.alt }),
+        ...(row.prompt === undefined ? {} : { prompt: row.prompt }),
+      })),
+    )
     .catch(() => []);
 
   const existingNames = [firstName];

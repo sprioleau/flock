@@ -54,6 +54,15 @@ export interface ImageChoiceFacts {
   */
   logoUrls?: readonly string[];
   subjects?: ReadonlyMap<string, readonly SubjectBox[]>;
+  /*
+    What each photo shows, by address: its alt text, library name or
+    prompt (see lib/image-slot-match).
+  */
+  descriptions?: ReadonlyMap<string, string>;
+  /*
+    The brand's name: a photo described only by it names nothing.
+  */
+  brandName?: string;
 }
 
 function fileNameOf(src: string): string {

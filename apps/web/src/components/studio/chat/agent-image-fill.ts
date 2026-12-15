@@ -12,6 +12,16 @@ import {
   type SubjectBox,
 } from "./agent-image-choice";
 import {
+  buildSlotMatcher,
+  isRendererAssetImage,
+  isRendererAssetSrc,
+  NEUTRAL_MATCH,
+  readImageSlotCopy,
+  readSectionCopy,
+  type ImageSlot,
+  type SlotMatch,
+} from "@/lib/image-slot-match";
+import {
   isSampleImageSrc,
   type LibraryImageSource,
   type PreviewImagePool,
@@ -48,7 +58,7 @@ function unique(sources: readonly string[]): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
   for (const src of sources) {
-    if (isSampleImageSrc(src) || !src.startsWith("https://") || seen.has(src)) continue;
+    if (isSampleImageSrc(src) || isRendererAssetSrc(src) || !src.startsWith("https://") || seen.has(src)) continue;
     seen.add(src);
     result.push(src);
   }
@@ -81,6 +91,13 @@ export interface AgentImageSources {
     (docs/proposals/face-aware-hero.md); an overlay hero uses them when present.
   */
   imageSubjects?: ReadonlyMap<string, readonly SubjectBox[]>;
+  /*
+    What each photo shows, by URL: the kit's scraped alt text, a library
+    image's alt, name or prompt. Slots match photos to their copy with it
+    (lib/image-slot-match).
+  */
+  imageDescriptions?: ReadonlyMap<string, string>;
+  brandName?: string;
 }
 
 export const EMPTY_AGENT_IMAGE_SOURCES: AgentImageSources = {
@@ -99,6 +116,11 @@ export interface AgentImagePool extends PreviewImagePool, ImageChoiceFacts {
     section does not repeat what is on screen.
   */
   placedPhotos?: readonly string[];
+  /*
+    True for an email that goes out as built (the MCP path): a photo is
+    never placed twice, and a slot with nothing fresh left keeps its sample.
+  */
+  shouldNeverRepeatPhotos?: boolean;
 }
 
 /*
@@ -156,6 +178,8 @@ export function buildAgentImagePool({
     ...(sources.imageAspects === undefined ? {} : { aspects: sources.imageAspects }),
     ...(sources.imageFingerprints === undefined ? {} : { fingerprints: sources.imageFingerprints }),
     ...(sources.imageSubjects === undefined ? {} : { subjects: sources.imageSubjects }),
+    ...(sources.imageDescriptions === undefined ? {} : { descriptions: sources.imageDescriptions }),
+    ...(sources.brandName === undefined ? {} : { brandName: sources.brandName }),
   };
 }
 
@@ -179,7 +203,10 @@ export function collectDraftImagesForAgent(doc: EmailDocument): { photos: string
     const block = doc[blockId];
     if (block === undefined) return;
     if (block.type === "image") {
-      images.push(block);
+      /*
+        A shaped divider is drawn by the renderer, not a photo or a logo.
+      */
+      if (!isRendererAssetImage(block)) images.push(block);
       return;
     }
     for (const childId of (block as { childrenIds?: readonly string[] }).childrenIds ?? []) visit(childId);
@@ -343,14 +370,44 @@ function layoutOverlayForSubjects({
 }
 
 /*
+  Every photo slot of the batch with its copy, so each slot knows which
+  photos the other slots name (see lib/image-slot-match).
+*/
+function collectImageSlots(ops: readonly Operation[]): ImageSlot[] {
+  const slots: ImageSlot[] = [];
+  for (const op of ops) {
+    if (op.name !== "addSection" || op.children === undefined) continue;
+    const children = op.children;
+    const photoSlots = collectSectionImages(op.section, children)
+      .filter((image) => !isLogoSlot(image) && !isRendererAssetImage(image))
+      .map((image) => ({ id: image.id, copy: readImageSlotCopy({ image, section: op.section, children }) }));
+    const titledCount = photoSlots.filter((slot) => slot.copy.title.length > 0).length;
+    const isProductNamed = isProductSection(children) || titledCount >= 2;
+    for (const slot of photoSlots) {
+      const hasName = slot.copy.title.length > 0 || slot.copy.alt.length > 0;
+      slots.push({ ...slot, isProductNamed: isProductNamed && hasName });
+    }
+    if (hasSampleBackground(op.section)) {
+      slots.push({ id: op.section.id, copy: readSectionCopy({ section: op.section, children }), isProductNamed: false });
+    }
+  }
+  return slots;
+}
+
+/*
   Swap sample images in every addSection op for the pool's images. Photos are
   handed out in order across the whole batch (one email); once the pool runs
   out it starts over, but never repeats a photo inside one section (a gallery
-  of the same picture four times reads as broken; that slot keeps its sample).
+  of the same picture four times reads as broken; that slot keeps its sample)
+  and never repeats the email's hero (the first photo the batch places when
+  it builds a whole email) further down. With `shouldNeverRepeatPhotos` (a
+  sent email, the MCP path) no shot repeats at all.
 
   Each slot takes the first photo in hand-out order that scores best on, in
-  order: not logo-like, not a repeat of a photo already in the email (see
-  agent-image-choice: same shot, then lookalike, with product sets allowed
+  order: not logo-like, not the same shot as a photo already in the email,
+  how well it matches the slot's copy (lib/image-slot-match: a slot naming a
+  product never takes a photo of a different product), not a lookalike of a
+  photo already in the email (see agent-image-choice, product sets allowed
   lookalikes) and, for a fill-row slot, not WIDE. When every photo left is
   wide, a fill-row slot takes one and drops fillRow so the image shows whole
   beside the copy instead of losing its sides.
@@ -371,6 +428,32 @@ export function fillOperationImages({
   let nextPhotoIndex = 0;
   let filledImageCount = 0;
   const placed: PlacedPhoto[] = (pool.placedPhotos ?? []).map((src) => ({ src, isProductSlot: false }));
+  const isWholeEmail = placed.length === 0;
+  let hero: PlacedPhoto | undefined;
+  const matcher = buildSlotMatcher({
+    slots: collectImageSlots(ops),
+    ...(pool.descriptions === undefined ? {} : { descriptions: pool.descriptions }),
+    ...(pool.brandName === undefined ? {} : { brandName: pool.brandName }),
+  });
+  function isRepeatOfHero(src: string): boolean {
+    return hero !== undefined && scoreRepetition({ facts: pool, src, isProductSlot: false, placed: [hero] }) === 2;
+  }
+  function listSlotCandidates({ slotId, usedInSection }: { slotId: string; usedInSection: ReadonlySet<string> }): {
+    candidates: Candidate[];
+    matches: Map<string, SlotMatch>;
+  } {
+    const matches = new Map<string, SlotMatch>();
+    const candidates = listCandidates({ pool, cursor: nextPhotoIndex, usedInSection }).filter((candidate) => {
+      if (isRepeatOfHero(candidate.src)) return false;
+      if (pool.shouldNeverRepeatPhotos === true && scoreRepetition({ facts: pool, src: candidate.src, isProductSlot: false, placed }) === 2) {
+        return false;
+      }
+      const match = matcher.match({ slotId, src: candidate.src });
+      matches.set(candidate.src, match);
+      return !match.isExcluded;
+    });
+    return { candidates, matches };
+  }
   const filledOps = ops.map((op): Operation => {
     if (op.name !== "addSection" || op.children === undefined) return op;
     const replacements = new Map<string, { src: string; shouldShowWhole: boolean }>();
@@ -383,19 +466,27 @@ export function fillOperationImages({
       */
       if (chosen === candidates[0]) nextPhotoIndex += chosen.offset + 1;
       usedInSection.add(chosen.src);
-      placed.push({ src: chosen.src, isProductSlot });
+      const photo = { src: chosen.src, isProductSlot };
+      if (isWholeEmail && hero === undefined) hero = photo;
+      placed.push(photo);
     }
 
     let section = op.section;
     let children: readonly Block[] = op.children;
     if (hasSampleBackground(op.section) && pool.photos.length > 0) {
-      const candidates = listCandidates({ pool, cursor: nextPhotoIndex, usedInSection }).filter(
-        (candidate) => !isLogoLikeImage({ facts: pool, src: candidate.src }),
-      );
-      const chosen = pickBest(candidates, (candidate) => [
-        scoreRepetition({ facts: pool, src: candidate.src, isProductSlot, placed }),
-        planOverlayPlacement(pool.subjects?.get(candidate.src)).faceRisk,
-      ]);
+      const listed = listSlotCandidates({ slotId: op.section.id, usedInSection });
+      const candidates = listed.candidates.filter((candidate) => !isLogoLikeImage({ facts: pool, src: candidate.src }));
+      const chosen = pickBest(candidates, (candidate) => {
+        const match = listed.matches.get(candidate.src) ?? NEUTRAL_MATCH;
+        const repetition = scoreRepetition({ facts: pool, src: candidate.src, isProductSlot, placed });
+        return [
+          repetition === 2 ? 1 : 0,
+          match.tier,
+          -match.strength,
+          repetition,
+          planOverlayPlacement(pool.subjects?.get(candidate.src)).faceRisk,
+        ];
+      });
       if (chosen !== undefined) {
         take(chosen, candidates);
         const placement = planOverlayPlacement(pool.subjects?.get(chosen.src));
@@ -425,12 +516,19 @@ export function fillOperationImages({
       }
       if (pool.photos.length === 0) continue;
       const isFillSlot = image.properties.fillRow !== undefined;
-      const candidates = listCandidates({ pool, cursor: nextPhotoIndex, usedInSection });
-      const chosen = pickBest(candidates, (candidate) => [
-        isLogoLikeImage({ facts: pool, src: candidate.src }) ? 1 : 0,
-        scoreRepetition({ facts: pool, src: candidate.src, isProductSlot, placed }),
-        isFillSlot && isWideImage(pool, candidate.src) ? 1 : 0,
-      ]);
+      const { candidates, matches } = listSlotCandidates({ slotId: image.id, usedInSection });
+      const chosen = pickBest(candidates, (candidate) => {
+        const match = matches.get(candidate.src) ?? NEUTRAL_MATCH;
+        const repetition = scoreRepetition({ facts: pool, src: candidate.src, isProductSlot, placed });
+        return [
+          isLogoLikeImage({ facts: pool, src: candidate.src }) ? 1 : 0,
+          repetition === 2 ? 1 : 0,
+          match.tier,
+          -match.strength,
+          repetition,
+          isFillSlot && isWideImage(pool, candidate.src) ? 1 : 0,
+        ];
+      });
       if (chosen === undefined) continue;
       take(chosen, candidates);
       replacements.set(image.id, {

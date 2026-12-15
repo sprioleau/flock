@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   applyOperations,
+  buildComposedDrafts,
+  createEmptyDocument,
   createStarterDocument,
+  resolveCreateDraftCommand,
   resolveRebuildEmailCommand,
   ROOT_BLOCK_ID,
   type EmailDocument,
@@ -182,5 +185,129 @@ describe("wide images in fill-row slots", () => {
     const images = rebuildHeroSplit({ libraryImages: [], brandImageUrls: [SCREENSHOT], brandLogoUrl: null });
     const filled = images.find((block) => block.type === "image" && block.properties.src === SCREENSHOT);
     expect(filled?.type === "image" && filled.properties.fillRow).toBeDefined();
+  });
+});
+
+function composeOps(sections: { templateId: string; params?: Record<string, unknown> }[]): Operation[] {
+  const command = resolveCreateDraftCommand({ drafts: [{ sections }] });
+  const [composed] = buildComposedDrafts({ sourceDoc: createEmptyDocument(), command, shouldCarryOverSourceCopy: false });
+  return composed!.ops;
+}
+
+function fillAndApply(ops: Operation[], sources: AgentImageSources): EmailDocument {
+  const pool = buildAgentImagePool({ draftDoc: createEmptyDocument(), sources });
+  const result = applyOperations(createEmptyDocument(), fillOperationImages({ ops, pool }).ops);
+  if (!result.isOk) throw new Error("apply failed");
+  return result.doc;
+}
+
+/*
+  The photo of the product tile whose name is `name`: tiles are a column
+  holding the photo and the name.
+*/
+function tilePhoto(doc: EmailDocument, name: string): string | undefined {
+  const blocks = Object.values(doc);
+  const text = blocks.find((block) => block.type === "text" && JSON.stringify(block.properties).includes(name));
+  const tile = blocks.find((block) => block.id === text?.parentId);
+  const image = blocks.find((block) => block.type === "image" && block.parentId === tile?.id);
+  return image?.type === "image" ? image.properties.src : undefined;
+}
+
+const HERO = {
+  templateId: "hero-split",
+  params: { headline: "A note on gifting", body: "We made a guide for that.", ctaLabel: "Shop", ctaHref: "https://fellow.test" },
+};
+const KETTLE = "https://cdn.fellow.test/kettle.jpg";
+const MUG = "https://cdn.fellow.test/mug.jpg";
+const CANISTER = "https://cdn.fellow.test/canister.jpg";
+const FLAT_LAY = "https://cdn.fellow.test/flat-lay.jpg";
+const MATCHA = "https://cdn.test/api/storage/0d7f";
+const PICKS = {
+  templateId: "product-grid",
+  params: {
+    heading: "Considered picks",
+    products: [
+      { name: "Corvo EKG Electric Kettle", price: "$195", imageAlt: "Corvo EKG kettle" },
+      { name: "Carter Move Mug", price: "$30", imageAlt: "Carter Move Mug" },
+      { name: "Atmos Vacuum Canister", price: "$40", imageAlt: "Atmos canister" },
+    ],
+  },
+};
+
+describe("agent image fill: photos match their captions", () => {
+  it("puts each product's own photo in its tile, whatever order the photos come in", () => {
+    const doc = fillAndApply(composeOps([HERO, PICKS]), {
+      libraryImages: [],
+      brandImageUrls: [FLAT_LAY, CANISTER, KETTLE, MUG],
+      brandLogoUrl: null,
+      brandName: "Fellow",
+      imageDescriptions: new Map([
+        [FLAT_LAY, "Fellow coffee gifts flat lay"],
+        [KETTLE, "Corvo EKG Electric Kettle in matte black"],
+        [MUG, "Carter Move Mug in Electric Cobalt"],
+        [CANISTER, "Atmos Vacuum Canister with coffee beans"],
+      ]),
+    });
+    expect(tilePhoto(doc, "Corvo EKG Electric Kettle")).toBe(KETTLE);
+    expect(tilePhoto(doc, "Carter Move Mug")).toBe(MUG);
+    expect(tilePhoto(doc, "Atmos Vacuum Canister")).toBe(CANISTER);
+    expect(imagesOf(doc)[0]).toBe(FLAT_LAY);
+  });
+
+  it("leaves a tile's sample in place rather than show a different named product", () => {
+    const doc = fillAndApply(composeOps([PICKS]), {
+      libraryImages: [],
+      brandImageUrls: [KETTLE, MUG, MATCHA],
+      brandLogoUrl: null,
+      brandName: "Fellow",
+      imageDescriptions: new Map([
+        [KETTLE, "Corvo EKG Electric Kettle"],
+        [MUG, "Carter Move Mug"],
+        [MATCHA, "Matcha Kit with whisk"],
+      ]),
+    });
+    expect(tilePhoto(doc, "Atmos Vacuum Canister")).toMatch(/placehold\.co/);
+  });
+
+  it("hands photos out in order when nothing describes them", () => {
+    const opaque = ["https://cdn.test/api/storage/0d7f", "https://cdn.test/api/storage/692b", "https://cdn.test/api/storage/ee0c"];
+    const doc = fillAndApply(composeOps([PICKS]), { libraryImages: [], brandImageUrls: opaque, brandLogoUrl: null });
+    expect(tilePhoto(doc, "Corvo EKG Electric Kettle")).toBe(opaque[0]);
+    expect(tilePhoto(doc, "Atmos Vacuum Canister")).toBe(opaque[2]);
+  });
+});
+
+describe("agent image fill: the hero is not repeated", () => {
+  it("does not reuse the hero photo lower in an email it builds, even when the pool runs out", () => {
+    const doc = fillAndApply(composeOps([HERO, PICKS]), {
+      libraryImages: [],
+      brandImageUrls: [FLAT_LAY, MUG],
+      brandLogoUrl: null,
+    });
+    const srcs = imagesOf(doc);
+    expect(srcs[0]).toBe(FLAT_LAY);
+    expect(srcs.filter((src) => src === FLAT_LAY)).toHaveLength(1);
+  });
+});
+
+describe("agent image fill: renderer-drawn images are not photos", () => {
+  it("leaves the draft's shaped divider out of the photo pool", () => {
+    const doc = createStarterDocument();
+    const dividerUrl = "https://flockto.email/d/v1/slant-down-40-1-ffffff-b64c26.png";
+    const section = Object.values(doc).find((block) => block.type === "section");
+    const withDivider = applyOperations(doc, [
+      {
+        name: "addBlock",
+        parentId: section!.id,
+        index: 0,
+        block: { id: "img_dv01", type: "image", parentId: section!.id, childrenIds: [], properties: { src: dividerUrl, alt: "" } },
+      } as Operation,
+    ]);
+    if (!withDivider.isOk) throw new Error(JSON.stringify(withDivider));
+    const pool = buildAgentImagePool({
+      draftDoc: withDivider.doc,
+      sources: { libraryImages: [{ url: dividerUrl, kind: "uploaded" }], brandImageUrls: [], brandLogoUrl: null },
+    });
+    expect(pool.photos).not.toContain(dividerUrl);
   });
 });

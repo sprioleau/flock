@@ -12,6 +12,10 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## Unreleased
+
+- `create_email_drafts` matches photos to their captions: a slot titled with a product takes the photo whose alt text, library name or file name names it, and never a photo of a different product (the photo is left out instead). No photo appears twice in a draft, so the hero is never repeated lower down. Shaped section dividers are no longer mistaken for the caller's photos, and a product tile left without a matching photo sits its copy level with its neighbours' names.
+
 ## 1.20.0 (2026-12-15)
 
 Four more section templates from the Email Love audit. Additive: new `templateId` values only.
