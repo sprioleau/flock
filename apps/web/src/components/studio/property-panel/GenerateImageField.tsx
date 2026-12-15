@@ -328,7 +328,7 @@ export function GeneratedImageChoices({
   const labelId = useId();
   const isSingle = results.images.length === 1;
   return (
-    <div className="space-y-2 rounded-md border bg-background p-2">
+    <div className="space-y-2">
       <p id={labelId} className="text-xs font-medium text-muted-foreground">
         {isSingle ? "Previewing on the canvas" : "Pick one to preview on the canvas"}
       </p>

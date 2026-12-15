@@ -104,7 +104,7 @@ export function ImageSourceField({ helpText, isLogo = false, onCommitSrc }: Imag
           }
         }}
       />
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-2 gap-1.5">
         <Button
           type="button"
           variant="outline"
@@ -121,18 +121,6 @@ export function ImageSourceField({ helpText, isLogo = false, onCommitSrc }: Imag
           variant="outline"
           size="sm"
           className="min-w-0"
-          aria-label="Choose an image from your asset library"
-          data-testid="image-source-from-library"
-          onClick={() => requestUiSurfaceOpen("library")}
-        >
-          <ImagesIcon />
-          Library
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="min-w-0"
           aria-expanded={isUrlRowOpen}
           aria-controls="image-source-url-row"
           aria-label="Use an image from a web address"
@@ -140,6 +128,18 @@ export function ImageSourceField({ helpText, isLogo = false, onCommitSrc }: Imag
         >
           <LinkIcon />
           URL
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="col-span-2 min-w-0"
+          aria-label="Choose an image from your asset library"
+          data-testid="image-source-from-library"
+          onClick={() => requestUiSurfaceOpen("library")}
+        >
+          <ImagesIcon />
+          Library
         </Button>
       </div>
       {isUrlRowOpen ? (

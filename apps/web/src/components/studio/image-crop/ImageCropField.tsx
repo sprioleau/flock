@@ -25,21 +25,11 @@ import { useImageCropActions } from "./use-image-crop-actions";
 */
 
 /*
-  `extraActions` sit beside Crop in the closed row (the image panel puts its
-  other picture tools there: Grid and Generate), so the row stays one line.
-  `belowActions` is a full-width line under that row, for a tool whose label
-  would not fit beside the others (Remove background). Both hide while a crop
-  is open.
+  `extraActions` follow Crop in a two-column grid (the image panel puts its
+  other transforms there: Grid, Generate, Remove background and Animate).
+  They hide while a crop is open.
 */
-export function ImageCropField({
-  block,
-  extraActions,
-  belowActions,
-}: {
-  block: ImageBlock;
-  extraActions?: ReactNode;
-  belowActions?: ReactNode;
-}) {
+export function ImageCropField({ block, extraActions }: { block: ImageBlock; extraActions?: ReactNode }) {
   const documentId = useEditorStore((state) => state.documentId);
   const target = { documentId, blockId: block.id };
   const session = useImageCropStore((state) => (getIsSessionFor(state.session, target) ? state.session : null));
@@ -53,34 +43,35 @@ export function ImageCropField({
   if (session === null) {
     return (
       <div className="space-y-1.5" data-slot="panel-field">
-        <div className="flex gap-1.5">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="min-w-0 flex-1"
-            disabled={isLoading}
-            onClick={() => void startCrop()}
-          >
-            {isLoading ? <Loader2 className="animate-spin" /> : <Crop />}
-            {isLoading ? status.message : "Crop"}
-          </Button>
-          {extraActions}
-          {hasSavedCrop && !isLoading ? (
+        <div className={extraActions === undefined ? "flex gap-1.5" : "grid grid-cols-2 gap-1.5"}>
+          <div className="flex min-w-0 flex-1 gap-1.5">
             <Button
               type="button"
-              variant="ghost"
-              size={extraActions === undefined ? "sm" : "icon-sm"}
-              onClick={resetCrop}
-              title="Show the whole original image again"
-              aria-label="Reset crop"
+              variant="outline"
+              size="sm"
+              className="min-w-0 flex-1"
+              disabled={isLoading}
+              onClick={() => void startCrop()}
             >
-              <RotateCcw />
-              {extraActions === undefined ? "Reset crop" : null}
+              {isLoading ? <Loader2 className="animate-spin" /> : <Crop />}
+              {isLoading ? status.message : "Crop"}
             </Button>
-          ) : null}
+            {hasSavedCrop && !isLoading ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size={extraActions === undefined ? "sm" : "icon-sm"}
+                onClick={resetCrop}
+                title="Show the whole original image again"
+                aria-label="Reset crop"
+              >
+                <RotateCcw />
+                {extraActions === undefined ? "Reset crop" : null}
+              </Button>
+            ) : null}
+          </div>
+          {extraActions}
         </div>
-        {belowActions}
         {errorMessage !== null ? (
           <p role="alert" className="text-xs text-destructive">
             {errorMessage}
