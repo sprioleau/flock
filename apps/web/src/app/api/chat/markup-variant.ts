@@ -89,10 +89,47 @@ const SKILL_DESCRIPTION_OVERRIDES: Readonly<Record<string, string>> = {
   "brand-and-style": "Apply a theme to ANOTHER draft than the one being edited.",
 };
 
+/*
+  Router cues for the markup variant. Every in-place change (copy, colors,
+  links, backgrounds, spacing, moving or removing blocks, the email theme)
+  is an `edit` call, a core tool, so those words no longer load a skill:
+  a plain edit carries no skill tools and no skill text, and the declared
+  tool set stays the same from turn to turn, which Gemini's implicit cache
+  needs (it compares the tools first). A skill loads only for work its
+  tools do: adding a catalog section or shaped divider, a redesign,
+  finding or making images, previewing, reviewing or sending, other drafts
+  and versions, panels. loadSkill stays on for anything these miss.
+
+  Bare cues that used to fire on plain edits and are gone: "section",
+  "header", "hero", "footer", "columns", "divider" (removing one is an
+  edit), "link", "background", "colour", "font", "bold", "logo", "banner",
+  "issue", "problem", "check", "improve", "draft", "open the".
+*/
+const SKILL_CUE_OVERRIDES: Readonly<Record<string, RegExp>> = {
+  "brand-and-style":
+    /\b(other|another|every|all( of)?( my| the)?|each) drafts?\b|\bapply (this |the |my )?(theme|style|look) to\b/i,
+  layout:
+    /\b(re-?design\w*|rebuild\w*|revamp\w*|overhaul\w*|start over|from scratch|whole email|entire (email|draft)|variations?|catalog|templates?|slant(ed|s)?|wav(y|es?)|zigzags?|curved)\b|\b(add|insert|append|include|put|build|create)\b[^.?!:]{0,30}\b(sections?|testimonials?|dividers?)\b|\b(add|insert|append|include|build|create)\s+(a|an|another|one more)\s+(new\s+)?(hero|footer|header)\b/i,
+  images:
+    /\b(generate|create|draw|design|find|search|pick|choose|swap|replace|new|different|another|stock|make (me )?(a|an|some))\b[^.?!:]{0,30}\b(images?|photos?|photography|pictures?|illustrat\w*|graphics?|visuals?|artwork)\b|\b(asset library|my library|my assets|image library|photo library)\b/i,
+  "review-and-send":
+    /\b(send|sending|test email|preview|mobile|desktop|dark mode|review|suggest(ions?)?|inspect|proofread)\b/i,
+  "drafts-and-versions":
+    /\b(new|another|more|create|make|duplicate|copy|separate)\b[^.?!:]{0,20}\bdrafts?\b|\b(versions?|go back|revert)\b/i,
+  workspace: /\b(agents?|personas?|panels?)\b/i,
+};
+
 export const MARKUP_SKILLS: readonly ChatSkill[] = CHAT_SKILLS.flatMap((skill) => {
   const toolNames = skill.toolNames.filter((name) => !TOOLS_REPLACED_BY_EDIT.has(name));
   if (toolNames.length === 0) return [];
-  return [{ ...skill, toolNames, description: SKILL_DESCRIPTION_OVERRIDES[skill.name] ?? skill.description }];
+  return [
+    {
+      ...skill,
+      toolNames,
+      description: SKILL_DESCRIPTION_OVERRIDES[skill.name] ?? skill.description,
+      cue: SKILL_CUE_OVERRIDES[skill.name] ?? skill.cue,
+    },
+  ];
 });
 
 const markupSkillsByName = new Map(MARKUP_SKILLS.map((skill) => [skill.name, skill]));

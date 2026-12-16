@@ -3,6 +3,8 @@ import { generateDocumentOutline } from "@flock/agent";
 import { renderToHTML } from "@flock/email-sdk";
 import { toMarkup, toMarkupLevel2, type MarkupLevel } from "@flock/markup";
 import { buildConversationRequests } from "./conversation-fixture";
+import { countScriptedToolSetChanges } from "./markup-model-metrics";
+import { buildModelConversations } from "./markup-model-turns";
 import { countTokens } from "./count-tokens";
 import { buildBenchBrands, buildBenchDocuments, getStarbucksHeroLaunch } from "./fixtures";
 import { breakDownMarkupTokens, MARKUP_CATEGORIES, type MarkupBreakdown } from "./markup-breakdown";
@@ -104,6 +106,13 @@ export interface Scoreboard {
     cumulativeUncachedInputTokensToolsFirst: number;
     meanStablePrefixShare: number;
   };
+  /*
+    Turns of the real-model bench's scripted conversations (26 turns over
+    four conversations, regex routing, user messages only) whose declared
+    tool set differs from the turn before. Gemini's implicit cache serves
+    nothing when the tool set changes, so lower is better.
+  */
+  scriptedToolSetChanges: number;
   /*
     The same measurements at markup level 2 (FLOCK_MARKUP_LEVEL=2, see
     packages/markup/src/level2): the static instructions with the level 2
@@ -324,6 +333,7 @@ export async function computeScoreboard(): Promise<Scoreboard> {
     markupBreakdown: { mean: scoreMarkupBreakdown() },
     brandBlockTokens: { perKit, mean: roundTokens(mean(Object.values(perKit))) },
     conversation: scoreConversation(),
+    scriptedToolSetChanges: countScriptedToolSetChanges(buildModelConversations()),
     level2: scoreLevel2(),
   };
 }

@@ -139,6 +139,9 @@ export function formatScoreboardMarkdown(scoreboard: Scoreboard, budgets: Budget
         ],
       ],
     ),
+    "## Tool set changes (real-model bench scripts)",
+    "Turns of the 26 scripted turns whose declared tool set differs from the turn before, routed by the regex. Each change empties Gemini's implicit cache.",
+    `${scoreboard.scriptedToolSetChanges} of 26 turns.`,
     "## Level 2 markup (FLOCK_MARKUP_LEVEL=2)",
     "The same document in fewer tokens: theme defaults omitted, named styles, box shorthand, short ids and asset handles (packages/markup/src/level2). Off by default. Tool declarations are the same at both levels.",
     table(
