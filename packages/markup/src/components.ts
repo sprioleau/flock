@@ -15,7 +15,7 @@ import {
 import { PROPERTY_KINDS_BY_BLOCK_TYPE, type PropertyValueKind } from "./property-types";
 
 /*
-  Component instances in markup (behind FLOCK_COMPONENT_INSTANCES).
+  Component instances in markup.
 
   A definition is shown once, before the sections, and every instance is a
   <use> that carries only what it overrides:

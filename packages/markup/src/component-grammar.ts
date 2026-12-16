@@ -4,8 +4,10 @@ import type { MarkupLevel } from "./level2/level";
 
 /*
   The grammar for component instances, appended to the edit grammar only
-  when FLOCK_COMPONENT_INSTANCES is on. With it off the grammar is the
-  untouched EDIT_GRAMMAR (or EDIT_GRAMMAR_LEVEL_2) constant, byte for byte.
+  when the document needs it (getShouldTeachComponents in the SDK: it
+  already has components, or repeats a section worth converting).
+  Otherwise the grammar is the untouched EDIT_GRAMMAR (or
+  EDIT_GRAMMAR_LEVEL_2) constant, byte for byte.
 */
 
 const OVERRIDABLE_LINE =
@@ -32,12 +34,12 @@ export const COMPONENT_GRAMMAR_LEVEL_2 = buildComponentGrammar({ instance: "s412
 
 export function getEditGrammar({
   level,
-  isComponentInstancesEnabled,
+  shouldTeachComponents,
 }: {
   level: MarkupLevel;
-  isComponentInstancesEnabled: boolean;
+  shouldTeachComponents: boolean;
 }): string {
   const grammar = level === 2 ? EDIT_GRAMMAR_LEVEL_2 : EDIT_GRAMMAR;
-  if (!isComponentInstancesEnabled) return grammar;
+  if (!shouldTeachComponents) return grammar;
   return `${grammar}\n\n${level === 2 ? COMPONENT_GRAMMAR_LEVEL_2 : COMPONENT_GRAMMAR}`;
 }

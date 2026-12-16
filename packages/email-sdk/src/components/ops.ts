@@ -13,7 +13,8 @@ import {
   operation, so undo, redo and the history log need nothing new.
 
   They are deliberately NOT in OPERATION_NAMES: that list is what becomes
-  agent tools, and component instances stay behind their flag. Agents reach
+  agent tools, and component edits are taught only to documents that need
+  them (components/candidates.ts). Agents reach
   them through the markup edit script only.
 */
 

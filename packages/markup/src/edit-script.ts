@@ -53,10 +53,10 @@ import { GLOBAL_STYLE_KINDS, PROPERTY_KINDS_BY_BLOCK_TYPE, parseAttributeValue }
 export const EDIT_VERBS = ["set", "unset", "text", "insert", "replace", "remove", "move", "theme"] as const;
 
 /*
-  Component verbs (FLOCK_COMPONENT_INSTANCES): `component <sectionId>
-  [name=…]` makes a component from a section, `detach <instanceId>` turns an
-  instance back into ordinary blocks. Always compiled (the browser compiles
-  every script), but only taught to the model when the flag is on.
+  Component verbs: `component <sectionId> [name=…]` makes a component from
+  a section, `detach <instanceId>` turns an instance back into ordinary
+  blocks. Always compiled (the browser compiles every script), but only
+  taught to the model when the document needs them.
 */
 export const COMPONENT_EDIT_VERBS = ["component", "detach"] as const;
 

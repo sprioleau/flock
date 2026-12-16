@@ -14,8 +14,7 @@ import {
 import type { EmailDocument } from "../store/document";
 
 /*
-  Component instances (behind FLOCK_COMPONENT_INSTANCES; see
-  docs: ladder 07 design note).
+  Component instances (see the ladder 07 design note).
 
   A document can define a base component (a section subtree) once and place
   instances of it that carry only per-instance overrides. Everything is
@@ -168,7 +167,7 @@ export function getComponents(document: EmailDocument): ComponentDefinitions | u
 
 /*
   Does the document use components at all? False for every document made
-  without the flag, which is what keeps those documents on the exact old
+  without components, which is what keeps those documents on the exact old
   code paths.
 */
 export function getHasComponents(document: EmailDocument): boolean {

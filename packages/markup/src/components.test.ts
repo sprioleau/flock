@@ -194,15 +194,15 @@ describe("component instances at level 2", () => {
   });
 });
 
-describe("the component grammar flag", () => {
+describe("the component grammar", () => {
   test("off, the grammar is the untouched level 1 and level 2 text", () => {
-    expect(getEditGrammar({ level: 1, isComponentInstancesEnabled: false })).toBe(EDIT_GRAMMAR);
-    expect(getEditGrammar({ level: 2, isComponentInstancesEnabled: false })).toBe(EDIT_GRAMMAR_LEVEL_2);
+    expect(getEditGrammar({ level: 1, shouldTeachComponents: false })).toBe(EDIT_GRAMMAR);
+    expect(getEditGrammar({ level: 2, shouldTeachComponents: false })).toBe(EDIT_GRAMMAR_LEVEL_2);
   });
 
   test("on, it appends the component section after the unchanged grammar", () => {
-    const level1 = getEditGrammar({ level: 1, isComponentInstancesEnabled: true });
+    const level1 = getEditGrammar({ level: 1, shouldTeachComponents: true });
     expect(level1.startsWith(`${EDIT_GRAMMAR}\n\n## Components`)).toBe(true);
-    expect(getEditGrammar({ level: 2, isComponentInstancesEnabled: true })).toContain("set s412/i301 src=…");
+    expect(getEditGrammar({ level: 2, shouldTeachComponents: true })).toContain("set s412/i301 src=…");
   });
 });

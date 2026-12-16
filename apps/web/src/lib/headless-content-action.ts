@@ -1,7 +1,7 @@
 import "server-only";
 import {
   ACTION_ERROR_FAILURE_KINDS,
-  dispatchContentAction,
+  dispatchStoredContentAction,
   emailActionRegistry,
   emailDocumentSchema,
   type ActionContext,
@@ -101,8 +101,9 @@ export type RunStoredContentActionResult =
   | {
       isOk: true;
       /*
-        The document's head version after the write. Exactly one operation is
-        sent per call, so this is also the version the operation landed at.
+        The document's head version after the write. One call sends one
+        operation (or, on a component instance edit that touches several
+        instances, the few it amounts to, saved together).
       */
       headVersion: number;
       /*
@@ -257,7 +258,14 @@ export async function runStoredContentAction({
     the headless path earns the registry's guarantees instead of re-deriving
     a weaker set of its own.
   */
-  const dispatched = dispatchContentAction({
+  /*
+    Component instances: the outline names the expanded blocks, so the
+    action runs on the expanded document and comes back as the stored
+    operations it amounts to (an override on the instance, or one
+    detach-and-edit). A document without components dispatches exactly as
+    before, with `ops` being `[op]`.
+  */
+  const dispatched = dispatchStoredContentAction({
     registry: emailActionRegistry,
     doc: parsedDoc.data,
     name,
@@ -296,7 +304,7 @@ export async function runStoredContentAction({
   */
   const persisted = await backend.applyOperations({
     documentId,
-    ops: [dispatched.op],
+    ops: dispatched.ops,
     context: dispatched.context,
   });
   if (!persisted.isOk) {

@@ -10,8 +10,22 @@ import { blockSchema, type Block } from "../schema/blocks";
 import { blockIdSchema } from "../schema/ids";
 import { createSampleDocument, emailDocumentSchema, type EmailDocument } from "../store/document";
 import { checkDocumentIntegrity } from "../store/integrity";
-import { expandComponentInstances } from "./expand";
+import type { ActionContext } from "../actions/context";
+import { getRepeatedSectionGroups, getShouldTeachComponents } from "./candidates";
+import { expandComponentInstances, getExpandedBlockOrigins } from "./expand";
 import { getComponentInstance, getComponents, getInstanceIds } from "./schema";
+import { dispatchStoredContentAction } from "./translate";
+import { toCommentAnchorBlockId } from "./expand";
+import {
+  decodeStoredDocument,
+  decodeStoredOperation,
+  encodeStoredDocument,
+  encodeStoredOperation,
+  getComponentDepthError,
+  getComponentImageUrls,
+  getNestingDepth,
+  resolveCommentAnchorBlockId,
+} from "./storage";
 
 /*
   A small email with two product cards built by hand the long way: the
@@ -315,5 +329,288 @@ describe("component instances", () => {
     const after = emailDocumentSchema.safeParse(broken);
     expect(after.success).toBe(false);
     expect(after.error!.issues).toEqual(before.error!.issues);
+  });
+});
+
+/*
+  Editing an instance the way the editor and the MCP outline do: through
+  the expanded document, written back in the stored form.
+*/
+const USER_CONTEXT: ActionContext = { caller: "frontend", authorId: "user_1", author: "user" };
+
+function editExpanded(doc: EmailDocument, input: { name: string } & Record<string, unknown>) {
+  const result = dispatchStoredContentAction({
+    registry: emailActionRegistry,
+    doc,
+    name: input.name,
+    input,
+    context: USER_CONTEXT,
+  });
+  if (!result.isOk) throw new Error(result.errors.map((error) => error.message).join("; "));
+  return result;
+}
+
+/*
+  What the server does: apply each stored op, keep its inverse, then undo by
+  applying the inverses newest first.
+*/
+function applyAndUndo(doc: EmailDocument, operations: Operation[]): { after: EmailDocument; undone: EmailDocument } {
+  const applied = applyOperations(doc, operations);
+  if (!applied.isOk) throw new Error(applied.errors.map((error) => error.message).join("; "));
+  const undone = applyOperations(applied.doc, applied.inverses);
+  if (!undone.isOk) throw new Error(undone.errors.map((error) => error.message).join("; "));
+  return { after: applied.doc, undone: undone.doc };
+}
+
+function expandedIdOf({ doc, instanceId, childId }: { doc: EmailDocument; instanceId: string; childId: string }): string {
+  const entry = [...getExpandedBlockOrigins(doc)].find(
+    ([, origin]) => origin.instanceId === instanceId && origin.childId === childId,
+  );
+  if (entry === undefined) throw new Error(`no expanded ${childId} in ${instanceId}`);
+  return entry[0];
+}
+
+describe("editing instances through the expanded document", () => {
+  it("turns a words edit on one instance's child into an override on that instance only", () => {
+    const doc = buildComponentDocument();
+    const headingId = expandedIdOf({ doc, instanceId: "sec_cb02", childId: "txt_ca01" });
+    const newText = textDoc("Decaf, half price", "Small batch, roasted Tuesday.");
+
+    const result = editExpanded(doc, { name: "updateText", blockId: headingId, text: newText });
+
+    expect(result.ops).toEqual([
+      { name: "setInstanceOverride", blockId: "sec_cb02", childId: "txt_ca01", properties: { text: newText } },
+    ]);
+    expect(result.storedDoc.sec_cb02!.childrenIds).toEqual([]);
+    expect((result.doc[headingId]!.properties as { text?: unknown }).text).toEqual(newText);
+    /*
+      The other instance and the base are untouched.
+    */
+    expect(getComponents(result.storedDoc)).toEqual(getComponents(doc));
+    expect(result.storedDoc.sec_ca01).toBe(doc.sec_ca01);
+  });
+
+  it("clears an override when the edit sets a property back to the base value", () => {
+    const doc = buildComponentDocument();
+    const imageId = expandedIdOf({ doc, instanceId: "sec_cb02", childId: "img_ca01" });
+    const result = editExpanded(doc, {
+      name: "updateBlockProperties",
+      blockId: imageId,
+      properties: { src: CARD_A.src, alt: CARD_A.name },
+    });
+    expect(getComponentInstance(result.storedDoc.sec_cb02)!.overrides.img_ca01).toBeUndefined();
+  });
+
+  it("keeps base changes reaching an instance edited only through overrides", () => {
+    const doc = buildComponentDocument();
+    const buttonId = expandedIdOf({ doc, instanceId: "sec_cb02", childId: "btn_ca01" });
+    const edited = editExpanded(doc, {
+      name: "updateBlockProperties",
+      blockId: buttonId,
+      properties: { href: "https://example.com/decaf" },
+    }).storedDoc;
+    const definition = getComponents(edited)!.cmp_card!;
+    const button = definition.blocks.btn_ca01!;
+    const relabeled = apply(edited, {
+      name: "defineComponent",
+      componentId: "cmp_card",
+      component: {
+        ...definition,
+        blocks: { ...definition.blocks, btn_ca01: { ...button, properties: { ...button.properties, label: "Buy" } } as Block },
+      },
+    });
+    const expanded = expandComponentInstances(relabeled);
+    expect(expanded[buttonId]!.properties).toMatchObject({ label: "Buy", href: "https://example.com/decaf" });
+  });
+
+  it("detaches the instance and applies a layout edit as one operation, so the edit never dead-ends", async () => {
+    const doc = buildComponentDocument();
+    const imageId = expandedIdOf({ doc, instanceId: "sec_cb02", childId: "img_ca01" });
+
+    const result = editExpanded(doc, { name: "updateBlockProperties", blockId: imageId, properties: { borderRadius: 0 } });
+
+    expect(result.ops).toHaveLength(1);
+    expect(result.ops[0]!.name).toBe("replaceSection");
+    expect(getComponentInstance(result.storedDoc.sec_cb02)).toBeUndefined();
+    /*
+      Detached in place under the ids the editor already showed, so the
+      selection survives; the other instance still follows the base.
+    */
+    expect(result.storedDoc[imageId]!.properties).toMatchObject({ borderRadius: 0, src: CARD_B.src });
+    expect(getComponentInstance(result.storedDoc.sec_ca01)).toBeDefined();
+    expect(await renderToHTML(result.storedDoc)).toBe(await renderToHTML(result.doc));
+  });
+
+  it("undoes an override edit and a detaching edit back to the exact stored document", () => {
+    const doc = buildComponentDocument();
+    const headingId = expandedIdOf({ doc, instanceId: "sec_cb02", childId: "txt_ca01" });
+    const imageId = expandedIdOf({ doc, instanceId: "sec_ca01", childId: "img_ca01" });
+
+    const override = editExpanded(doc, { name: "updateText", blockId: headingId, text: textDoc("New", "Line") });
+    expect(applyAndUndo(doc, override.ops).undone).toEqual(doc);
+
+    const detaching = editExpanded(doc, { name: "removeBlock", blockId: imageId });
+    const { after, undone } = applyAndUndo(doc, detaching.ops);
+    expect(after[imageId]).toBeUndefined();
+    expect(undone).toEqual(doc);
+  });
+
+  it("detaches into the same ids the expansion shows", () => {
+    const doc = buildComponentDocument();
+    const expanded = expandComponentInstances(doc);
+    const detached = apply(doc, { name: "detachInstance", blockId: "sec_cb02" });
+    for (const childId of detached.sec_cb02!.childrenIds) expect(detached[childId]).toEqual(expanded[childId]);
+  });
+
+  it("passes edits outside instances through unchanged, and a document without components takes the plain path", () => {
+    const doc = buildComponentDocument();
+    const moved = editExpanded(doc, { name: "moveBlock", blockId: "sec_cb02", newParentId: "root", index: 0 });
+    expect(moved.ops).toEqual([{ name: "moveBlock", blockId: "sec_cb02", newParentId: "root", index: 0 }]);
+    expect(getInstanceIds(moved.storedDoc)).toEqual(["sec_cb02", "sec_ca01"]);
+
+    const removed = editExpanded(doc, { name: "removeBlock", blockId: "sec_cb02" });
+    expect(removed.ops).toHaveLength(1);
+    expect(removed.ops[0]).toMatchObject({ name: "removeBlock", blockId: "sec_cb02" });
+    expect(getInstanceIds(removed.storedDoc)).toEqual(["sec_ca01"]);
+
+    const plain = createSampleDocument();
+    const textId = Object.values(plain).find((block) => block.type === "text")!.id;
+    const plainEdit = { name: "updateText", blockId: textId, text: textDoc("Hello", "there") };
+    const viaStored = editExpanded(plain, plainEdit);
+    const direct = dispatchContentAction({ registry: emailActionRegistry, doc: plain, name: "updateText", input: plainEdit, context: USER_CONTEXT });
+    expect(viaStored.ops).toEqual([direct.isOk && direct.op]);
+    expect(viaStored.storedDoc).toEqual(direct.isOk && direct.doc);
+    expect(viaStored.doc).toBe(viaStored.storedDoc);
+  });
+});
+
+describe("when to teach components", () => {
+  it("teaches them for repeated sections big enough to convert, and for documents that already use them", () => {
+    const repeated = buildDocument([productSection(CARD_A), productSection(CARD_B)]);
+    expect(getRepeatedSectionGroups(repeated)).toEqual([["sec_ca01", "sec_cb02"]]);
+    expect(getShouldTeachComponents(repeated)).toBe(true);
+    expect(getShouldTeachComponents(buildComponentDocument())).toBe(true);
+  });
+
+  it("does not for a single section or for repeated tiny sections", () => {
+    expect(getShouldTeachComponents(buildDocument([productSection(CARD_A)]))).toBe(false);
+    const tiny = (key: string): Block[] => [
+      { id: `sec_${key}`, type: "section", parentId: "root", childrenIds: [`txt_${key}`], properties: {} },
+      { id: `txt_${key}`, type: "text", parentId: `sec_${key}`, childrenIds: [], properties: { text: textDoc("A", "B") } },
+    ] as Block[];
+    expect(getShouldTeachComponents(buildDocument([tiny("ta01"), tiny("tb02"), tiny("tc03")]))).toBe(false);
+    expect(getShouldTeachComponents(createSampleDocument())).toBe(false);
+  });
+});
+
+/*
+  Convex refuses a stored value nested more than 16 levels deep.
+*/
+const CONVEX_NESTING_LIMIT = 16;
+
+function linkedText(words: string) {
+  return {
+    type: "doc",
+    content: [
+      { type: "paragraph", content: [{ type: "text", text: words, marks: [{ type: "link", attrs: { href: "https://example.com/x" } }] }] },
+    ],
+  };
+}
+
+describe("component data at the storage boundary", () => {
+  function deepComponentDocument(): EmailDocument {
+    const doc = buildComponentDocument();
+    const definition = getComponents(doc)!.cmp_card!;
+    const text = definition.blocks.txt_ca01!;
+    const withLink = apply(doc, {
+      name: "defineComponent",
+      componentId: "cmp_card",
+      component: {
+        ...definition,
+        blocks: { ...definition.blocks, txt_ca01: { ...text, properties: { ...text.properties, text: linkedText("Shop") } } as Block },
+      },
+    });
+    return apply(withLink, {
+      name: "setInstanceOverride",
+      blockId: "sec_cb02",
+      childId: "txt_ca01",
+      properties: { text: linkedText("Decaf") },
+    });
+  }
+
+  it("stores every block, snapshot and operation of a component email well under the nesting limit", () => {
+    const doc = deepComponentDocument();
+    const storedRows = Object.values(encodeStoredDocument(doc));
+    /*
+      A stored block row is one level more than the block's properties.
+    */
+    const deepestRow = Math.max(...storedRows.map((block) => 1 + getNestingDepth(block.properties)));
+    expect(deepestRow).toBeLessThanOrEqual(CONVEX_NESTING_LIMIT - 4);
+    expect(getNestingDepth(encodeStoredDocument(doc))).toBeLessThanOrEqual(CONVEX_NESTING_LIMIT - 4);
+
+    const definition = getComponents(doc)!.cmp_card!;
+    const operations: Operation[] = [
+      { name: "defineComponent", componentId: "cmp_card", component: definition },
+      { name: "placeInstance", sectionId: "sec_cc03", componentId: "cmp_card", index: 2, overrides: getComponentInstance(doc.sec_cb02)!.overrides },
+      { name: "replaceSection", section: structuredClone(doc.sec_cb02!), children: [] },
+    ];
+    for (const operation of operations) {
+      /*
+        An operation row holds the op one level down.
+      */
+      expect(1 + getNestingDepth(encodeStoredOperation(operation))).toBeLessThanOrEqual(CONVEX_NESTING_LIMIT - 4);
+      expect(decodeStoredOperation(encodeStoredOperation(operation))).toEqual(operation);
+    }
+    expect(decodeStoredDocument(encodeStoredDocument(doc))).toEqual(doc);
+  });
+
+  it("passes a document without components through as the same object", () => {
+    const doc = createSampleDocument();
+    expect(encodeStoredDocument(doc)).toBe(doc);
+    expect(decodeStoredDocument(doc)).toBe(doc);
+  });
+
+  it("accepts the deepest component content the schema allows, and refuses anything deeper with a message that says so", () => {
+    const linked = apply(buildComponentDocument(), {
+      name: "setInstanceOverride",
+      blockId: "sec_cb02",
+      childId: "txt_ca01",
+      properties: { text: linkedText("Decaf") },
+    });
+    const definition = getComponents(linked)!.cmp_card!;
+    const text = definition.blocks.txt_ca01!;
+    const deepest = { ...definition, blocks: { ...definition.blocks, txt_ca01: { ...text, properties: { ...text.properties, text: linkedText("Shop") } } } };
+    expect(getComponentDepthError({ value: deepest, what: "Card" })).toBeNull();
+
+    let deeper: Record<string, unknown> = deepest;
+    deeper = { wrapper: deeper };
+    expect(getComponentDepthError({ value: deeper, what: "Component \"cmp_card\"" })).toContain(
+      'Component "cmp_card" is nested 13 levels deep and could not be saved',
+    );
+  });
+
+  it("lists the images component data uses, so the asset delete check counts them", () => {
+    const doc = buildComponentDocument();
+    expect(getComponentImageUrls(doc.root!)).toEqual([CARD_A.src]);
+    expect(getComponentImageUrls(doc.sec_cb02!)).toEqual([CARD_B.src]);
+    expect(getComponentImageUrls(encodeStoredDocument(doc).root!)).toEqual([CARD_A.src]);
+    expect(getComponentImageUrls(createSampleDocument().root!)).toEqual([]);
+  });
+});
+
+describe("comments on blocks inside an instance", () => {
+  it("anchor to the instance and child, and still find the block after a detach", () => {
+    const doc = buildComponentDocument();
+    const buttonId = expandedIdOf({ doc, instanceId: "sec_cb02", childId: "btn_ca01" });
+    const anchor = toCommentAnchorBlockId({ storedDoc: doc, blockId: buttonId });
+    expect(anchor).toBe("sec_cb02/btn_ca01");
+    expect(resolveCommentAnchorBlockId({ document: expandComponentInstances(doc), anchorBlockId: anchor })).toBe(buttonId);
+
+    const detached = apply(doc, { name: "detachInstance", blockId: "sec_cb02" });
+    expect(resolveCommentAnchorBlockId({ document: detached, anchorBlockId: anchor })).toBe(buttonId);
+
+    const removed = apply(detached, { name: "removeBlock", blockId: buttonId });
+    expect(resolveCommentAnchorBlockId({ document: removed, anchorBlockId: anchor })).toBeNull();
+    expect(toCommentAnchorBlockId({ storedDoc: doc, blockId: "sec_cb02" })).toBe("sec_cb02");
   });
 });

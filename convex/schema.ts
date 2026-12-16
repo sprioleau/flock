@@ -415,6 +415,22 @@ export default defineSchema({
     */
     .index("by_updatedAtMs", ["updatedAtMs"]),
 
+  /*
+    Image addresses held inside component data (a definition on the root
+    row, an instance's overrides on its section row), one row per address
+    per block row. The per-row `imageSrc` column can hold one address and
+    sees only image blocks, so without this the asset delete check could
+    not see an image that only a component uses. Kept in step by
+    model/blockRows.ts on every block row write and delete.
+  */
+  componentImageRefs: defineTable({
+    documentId: v.id("documents"),
+    blockId: v.string(),
+    url: v.string(),
+  })
+    .index("by_url", ["url"])
+    .index("by_documentId_and_blockId", ["documentId", "blockId"]),
+
   blocks: defineTable({
     documentId: v.id("documents"),
     /*

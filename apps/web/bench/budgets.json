@@ -9,5 +9,8 @@
   "conversationUncachedInputTokens": 44243,
   "staticInstructionTokensLevel2": 3634,
   "meanMarkupDocumentTokensLevel2": 1489,
-  "conversationCumulativeInputTokensLevel2": 76389
+  "conversationCumulativeInputTokensLevel2": 76389,
+  "componentAutoIncludedBenchDocuments": 0,
+  "staticInstructionTokensWithComponents": 3959,
+  "staticInstructionTokensWithComponentsLevel2": 3932
 }

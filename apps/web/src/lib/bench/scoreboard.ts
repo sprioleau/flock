@@ -1,6 +1,6 @@
 import { getMarkupStaticInstructions, MARKUP_SKILLS, MARKUP_STATIC_INSTRUCTIONS } from "@/app/api/chat/markup-variant";
 import { generateDocumentOutline } from "@flock/agent";
-import { renderToHTML } from "@flock/email-sdk";
+import { getShouldTeachComponents, renderToHTML } from "@flock/email-sdk";
 import { buildMarkupLevel2Context, toMarkup, toMarkupLevel2, type MarkupLevel } from "@flock/markup";
 import {
   buildInstancesDocument,
@@ -117,13 +117,17 @@ export interface Scoreboard {
     conversation: ConversationScore;
   };
   /*
-    Component instances (FLOCK_COMPONENT_INSTANCES=1, off by default; see
-    component-fixture.ts): the static instructions with the component
-    grammar, one heavily repeated email written out in full and as
-    components with instances, and the edit script for one request against
-    each. Informational: no budget ratchets these yet.
+    Component instances (see component-fixture.ts). The component grammar
+    is auto-included only for a document that already uses components or
+    repeats a section worth converting (getShouldTeachComponents):
+    `autoIncluded` counts how many bench documents get it (the rest are sent
+    exactly what they were before) and the static instructions an
+    auto-included request carries, both budgeted. Then one heavily repeated
+    email written out in full and as components with instances, and the
+    edit script for one request against each (informational).
   */
   componentInstances: {
+    autoIncluded: { benchDocuments: number; totalBenchDocuments: number; repeatedFixture: boolean };
     staticInstructionTokens: { level1: number; level2: number };
     document: {
       level1: { repeated: number; instances: number };
@@ -267,10 +271,16 @@ function toLevel2Script({ script, doc }: { script: string; doc: Parameters<typeo
 function scoreComponentInstances(): Scoreboard["componentInstances"] {
   const repeated = buildRepeatedDocument();
   const instances = buildInstancesDocument();
+  const benchDocuments = buildBenchDocuments();
   return {
+    autoIncluded: {
+      benchDocuments: benchDocuments.filter(({ doc }) => getShouldTeachComponents(doc)).length,
+      totalBenchDocuments: benchDocuments.length,
+      repeatedFixture: getShouldTeachComponents(repeated),
+    },
     staticInstructionTokens: {
-      level1: countTokens(getMarkupStaticInstructions(1, { isComponentInstancesEnabled: true })),
-      level2: countTokens(getMarkupStaticInstructions(2, { isComponentInstancesEnabled: true })),
+      level1: countTokens(getMarkupStaticInstructions(1, { shouldTeachComponents: getShouldTeachComponents(repeated) })),
+      level2: countTokens(getMarkupStaticInstructions(2, { shouldTeachComponents: getShouldTeachComponents(repeated) })),
     },
     document: {
       level1: { repeated: countTokens(toMarkup(repeated)), instances: countTokens(toMarkup(instances)) },

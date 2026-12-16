@@ -14,6 +14,12 @@ UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 
 ## Unreleased
 
+Component instances (repeated sections stored once with per-copy overrides). No tool inputs change.
+
+- Every draft tool reads a draft with its component instances expanded into ordinary blocks, so `get_email_outline`, `preview_email`, `export_email_html`, `preview_version` and the screenshots show and name every block as it renders. A draft without components reads exactly as before.
+- `get_email_outline` ends with one line per component naming the sections that are copies of it.
+- `edit_email` on a block inside a copy writes words, images, links, button labels and colors as overrides on that copy only. Any other edit there turns that copy into ordinary blocks and applies the edit in the same undo step.
+
 Batch 04 fixes. No tool inputs or outputs change.
 
 - `create_email_drafts` fills empty photo slots only from library images that belong to the active brand (one of the kit's own images, or taken from the brand's site). Another brand's uploads and generated images never fill a slot, and without a brand no library image does.

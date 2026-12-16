@@ -1,6 +1,6 @@
 import { api } from "@convex/_generated/api";
 import { fetchAuthQuery } from "@/lib/auth/auth-server";
-import { isComponentInstancesEnabled, type ActionContext, type BlockId, type EmailDocument } from "@flock/email-sdk";
+import { expandComponentInstances, type ActionContext, type BlockId, type EmailDocument } from "@flock/email-sdk";
 import {
   convertToModelMessages,
   generateText,
@@ -67,6 +67,7 @@ import {
   orderMarkupTools,
   routeMarkupSkills,
   TOOLS_REPLACED_BY_EDIT,
+  withLevel2BlockIdInputs,
 } from "./markup-variant";
 import { wrapModelWithTransientOverloadRetry } from "./transient-overload-retry";
 import { wrapModelWithBudget } from "@/lib/model-budget";
@@ -299,6 +300,11 @@ export function createToolCallRepairer({
             toolCallId: toolCall.toolCallId,
             toolName: toolCall.toolName,
             input: replayableInput,
+            /*
+              The failed call's thought signature rides along, so the
+              re-ask replays the model's own call as it was.
+            */
+            ...(toolCall.providerMetadata === undefined ? {} : { providerOptions: toolCall.providerMetadata }),
           },
         ],
       },
@@ -341,11 +347,19 @@ export function createToolCallRepairer({
         logUnrepaired("repair_produced_no_call");
         return null;
       }
+      /*
+        The repaired call takes the failed call's place in the step, and so
+        in history: it keeps that call's providerMetadata (Gemini's thought
+        signature). Without it every later request replayed a signature-less
+        call (the provider's skip sentinel and a warning each time).
+      */
+      const providerMetadata = toolCall.providerMetadata ?? repairedToolCall.providerMetadata;
       return {
         type: "tool-call",
         toolCallId: toolCall.toolCallId,
         toolName: toolCall.toolName,
         input: JSON.stringify(repairedToolCall.input),
+        ...(providerMetadata === undefined ? {} : { providerMetadata }),
       };
     } catch {
       /*
@@ -395,7 +409,7 @@ async function runStreamingPipeline(
     modelId,
     isUsingMockModel,
     messages,
-    doc,
+    doc: requestDoc,
     selectedBlockId,
     threadId,
     sessionId,
@@ -403,6 +417,14 @@ async function runStreamingPipeline(
     traceId,
     writer,
   } = input;
+  /*
+    The browser sends the document as stored. The markup variant reads
+    component instances as <component> and <use>; the other variants only
+    know ordinary blocks, so they get every instance expanded (the browser
+    store writes their edits back as overrides). The same object when the
+    document has no components.
+  */
+  const doc = isUsingMarkup ? requestDoc : expandComponentInstances(requestDoc);
 
   const requestStartMs = performance.now();
   let firstChunkMs: number | undefined;
@@ -518,16 +540,17 @@ async function runStreamingPipeline(
   */
   const markupLevel = parseMarkupLevel(process.env.FLOCK_MARKUP_LEVEL);
   /*
-    Component instances (FLOCK_COMPONENT_INSTANCES=1, off by default): only
-    the grammar the model is taught changes. Views and the edit script
-    always understand components, because a document may already hold them.
+    Level 2 shows only short ids, so every registry tool that takes a block
+    id reads short ids too (withLevel2BlockIdInputs), in the turn's tools and
+    in the schema-only copies repair rounds declare.
   */
-  const shouldTeachComponentInstances = isComponentInstancesEnabled(process.env.FLOCK_COMPONENT_INSTANCES);
+  const isUsingLevel2Ids = isUsingMarkup && markupLevel === 2;
+  const markupRegistryTools = Object.fromEntries(
+    Object.entries(registryTools).filter(([name]) => !TOOLS_REPLACED_BY_EDIT.has(name)),
+  );
   const tools: ToolSet = isUsingMarkup
     ? orderMarkupTools({
-        ...Object.fromEntries(
-          Object.entries(registryTools).filter(([name]) => !TOOLS_REPLACED_BY_EDIT.has(name)),
-        ),
+        ...(isUsingLevel2Ids ? withLevel2BlockIdInputs({ tools: markupRegistryTools, doc }) : markupRegistryTools),
         [EDIT_TOOL_NAME]: markupLevel === 2 ? createLevel2EditTool(doc) : createEditTool(),
         [READ_BLOCK_TOOL_NAME]: createReadBlockTool(doc, markupLevel),
         [LOAD_SKILL_TOOL_NAME]: createMarkupLoadSkillTool(loadedSkillNames),
@@ -638,7 +661,6 @@ async function runStreamingPipeline(
       routedSkillNames,
       toolLoadedSkillNames,
       markupLevel,
-      isComponentInstancesEnabled: shouldTeachComponentInstances,
     });
     staticInstructions = assembledPrompt.system;
     modelMessages = assembledPrompt.messages;
@@ -708,7 +730,10 @@ async function runStreamingPipeline(
     },
     repairToolCall: createToolCallRepairer({
       model: modelWithTransientOverloadRetry,
-      schemaOnlyTools: buildRepairToolSet(schemaOnlyTools, tools),
+      schemaOnlyTools: buildRepairToolSet(
+        isUsingLevel2Ids ? withLevel2BlockIdInputs({ tools: schemaOnlyTools, doc }) : schemaOnlyTools,
+        tools,
+      ),
       staticInstructions,
       telemetryContext,
       onRepairAttempt: () => {

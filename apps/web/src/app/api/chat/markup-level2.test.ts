@@ -4,9 +4,10 @@ vi.mock("@/lib/content-ingestion/ingest-page", () => ({ readWebPage: async () =>
 
 import { createDemoDocument } from "@flock/email-sdk";
 import { buildMarkupLevel2Context, compileEditScript, parseMarkupLevel, toMarkup, toMarkupLevel2 } from "@flock/markup";
-import type { ModelMessage, Tool } from "ai";
+import { asSchema, type ModelMessage, type Tool } from "ai";
 import type { z } from "zod";
 import { countTokens } from "@/lib/bench/count-tokens";
+import { buildChatTools } from "./tools";
 import { assembleMarkupPrompt } from "./assemble-prompt";
 import { compactHistory } from "./compact-history";
 import {
@@ -15,6 +16,7 @@ import {
   createLevel2EditTool,
   createReadBlockTool,
   getMarkupStaticInstructions,
+  withLevel2BlockIdInputs,
   MARKUP_STATIC_INSTRUCTIONS,
   presentEditHistoryForLevel2,
 } from "./markup-variant";
@@ -129,7 +131,19 @@ describe("level 2 edit tool", () => {
     expect(inserted.success).toBe(true);
     const followUp = parseEditInput(editTool, `set s_new pad=5`);
     expect(followUp.success).toBe(true);
-    expect((followUp.data as { script: string }).script).toContain("s_new");
+    /*
+      s_new is no level 1 id: it becomes a stored section id, and the
+      follow-up call names that same block.
+    */
+    const insertedScript = (inserted.data as { script: string }).script;
+    const newId = /<section id=(sec_[a-z0-9]{4})/.exec(insertedScript)?.[1];
+    expect(newId).toBeDefined();
+    expect((followUp.data as { script: string }).script).toContain(`set ${newId}`);
+    const afterInsert = compileEditScript({ doc, script: insertedScript });
+    expect(afterInsert.isOk).toBe(true);
+    if (afterInsert.isOk) {
+      expect(compileEditScript({ doc: afterInsert.doc, script: (followUp.data as { script: string }).script }).isOk).toBe(true);
+    }
   });
 });
 
@@ -193,5 +207,77 @@ describe("level 2 history and getBlock", () => {
     const levelOne = await execute(createReadBlockTool(doc), button.id);
     expect(levelOne.markup).toContain(`id=${button.id}`);
     expect((await execute(createReadBlockTool(doc), button.alias)).error).toBeDefined();
+  });
+});
+
+describe("level 2 block ids in the other tools", () => {
+  function buildLevel2Tools() {
+    const { tools } = buildChatTools({
+      writer: { write: () => {}, merge: () => {}, onError: undefined } as never,
+      actionContext: { caller: "tool", authorId: "test", author: "agent", batchId: "b" } as never,
+      doc,
+      sessionId: null,
+      isUsingMockModel: true,
+    });
+    return withLevel2BlockIdInputs({ tools, doc });
+  }
+
+  async function validate(toolDefinition: Tool, value: unknown) {
+    return asSchema(toolDefinition.inputSchema).validate!(value);
+  }
+
+  const tools = buildLevel2Tools();
+  const section = aliasOf("section");
+  const image = aliasOf("image");
+
+  test("scaffoldSection takes a short id, a short id behind sec_ and a stored id as its anchor", async () => {
+    for (const anchor of [section.alias, `sec_${section.alias}`, section.id]) {
+      const result = await validate(tools.scaffoldSection!, {
+        name: "scaffoldSection",
+        templateId: "hero",
+        position: { afterSectionId: anchor },
+      });
+      if (!result.success) throw result.error;
+      expect((result.value as { position: unknown }).position).toEqual({ afterSectionId: section.id });
+    }
+  });
+
+  test("an id that names no section is refused with the section ids that exist", async () => {
+    const result = await validate(tools.addSectionDivider!, { name: "addSectionDivider", sectionId: "s000", edge: "top", shape: "slant", direction: "down" });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.message).toMatch(/s000/);
+      expect(result.error.message).toContain(section.alias);
+    }
+  });
+
+  test("generateImage and proposeEdits take short ids too", async () => {
+    const generated = await validate(tools.generateImage!, { blockId: image.alias, prompt: "a cup of coffee" });
+    expect(generated.success).toBe(true);
+    if (generated.success) expect((generated.value as { blockId: string }).blockId).toBe(image.id);
+    const proposed = await validate(tools.proposeEdits!, {
+      suggestions: [{ title: "Center it", edits: [{ blockId: image.alias, property: "align", value: "center" }] }],
+    });
+    if (!proposed.success) throw proposed.error;
+    const edits = (proposed.value as { suggestions: Array<{ edits: Array<{ blockId: string }> }> }).suggestions[0]!.edits;
+    expect(edits[0]!.blockId).toBe(image.id);
+  });
+
+  test("declares the id inputs without the level 1 id pattern", async () => {
+    const declared = JSON.stringify(await asSchema(tools.scaffoldSection!.inputSchema).jsonSchema);
+    expect(declared).not.toContain("^sec_");
+  });
+
+  test("leaves tools without block ids untouched", () => {
+    const { tools: original } = buildChatTools({
+      writer: { write: () => {}, merge: () => {}, onError: undefined } as never,
+      actionContext: { caller: "tool", authorId: "test", author: "agent", batchId: "b" } as never,
+      doc,
+      sessionId: null,
+      isUsingMockModel: true,
+    });
+    const wrapped = withLevel2BlockIdInputs({ tools: original, doc });
+    expect(wrapped.undo).toBe(original.undo);
+    expect(wrapped.scaffoldSection).not.toBe(original.scaffoldSection);
   });
 });

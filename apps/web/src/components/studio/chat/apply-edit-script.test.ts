@@ -5,16 +5,16 @@ import { applyEditScript, getIsTurnCompleteAfterEdits } from "./apply-edit-scrip
 
 function createFakeStore(initialDoc: EmailDocument) {
   const state = {
-    doc: initialDoc,
+    storedDoc: initialDoc,
     dispatched: [] as Operation[],
     batchCallCount: 0,
     dispatchBatch(operations: Operation[]) {
       state.batchCallCount += 1;
-      const result = applyOperations(state.doc, operations);
+      const result = applyOperations(state.storedDoc, operations);
       if (!result.isOk) {
         return { isOk: false, failedOperationIndex: result.failedOperationIndex, errors: result.errors };
       }
-      state.doc = result.doc;
+      state.storedDoc = result.doc;
       state.dispatched.push(...operations);
       return { isOk: true };
     },
@@ -32,7 +32,7 @@ describe("applyEditScript", () => {
     });
     expect(result.isOk).toBe(true);
     expect(store.state.dispatched.map((operation) => operation.name)).toEqual(["updateBlockProperties", "removeBlock"]);
-    expect(store.state.doc.img_logo).toBeUndefined();
+    expect(store.state.storedDoc.img_logo).toBeUndefined();
   });
 
   /*

@@ -1,9 +1,10 @@
-import { ROOT_BLOCK_ID, type Block, type EmailDocument } from "@flock/email-sdk";
+import { ROOT_BLOCK_ID, type Block, type BlockType, type EmailDocument } from "@flock/email-sdk";
 import { decodeHTML } from "entities";
 import { parseDocument } from "htmlparser2";
 import { COMPONENT_TAG, PATH_SEPARATOR, TEXT_OVERRIDE_REF, USE_TAG, resolveAddress } from "../components";
 import { compileEditScript, splitEditScript } from "../edit-script";
 import { formatAttributeValue, fromMarkup, parseAttributeList, parseTextBody, serializeTextDoc } from "../markup";
+import { allocateIdForWrittenId, isLevel1IdForType, resolveAliasReference } from "./aliases";
 import { resolveAssetReference } from "./assets";
 import {
   BACKGROUND_IMAGE_NAMES,
@@ -56,13 +57,71 @@ type Attribute = [name: string, value: string];
 interface TranslateState {
   context: MarkupLevel2Context;
   problems: string[];
+  /*
+    The document the current command applies to. Unset when expanding a
+    whole view, where every id already names a block.
+  */
+  doc?: EmailDocument;
+  /*
+    Ids the model gave new blocks (g821) and the stored ids they became.
+  */
+  newIdsByWritten?: Map<string, string>;
 }
 
 const TEXT_RUN_PSEUDO_NAMES: ReadonlySet<string> = new Set(["fontSize", "fontFamily", "bold"]);
 const SINGLE_NODE_TAGS: ReadonlySet<string> = new Set(["h1", "h2", "h3", "p"]);
+const BLOCK_TAG_NAMES: ReadonlySet<string> = new Set([
+  "section",
+  "row",
+  "column",
+  "text",
+  "button",
+  "image",
+  "divider",
+  "link",
+  "code",
+  "spacer",
+]);
 
 function resolveId({ ref, state }: { ref: string; state: TranslateState }): string {
-  return state.context.aliases.idByAlias.get(ref) ?? ref;
+  return (
+    resolveAliasReference({ aliases: state.context.aliases, ref, doc: state.doc }) ??
+    state.newIdsByWritten?.get(ref) ??
+    ref
+  );
+}
+
+/*
+  Before a fragment is expanded: every id the model wrote for a NEW block
+  that the level 1 compiler would reject (g821, hero) gets a stored id of
+  the block's type, so the fragment compiles and later lines (and later
+  calls sharing newIdsByWritten) can still name the block as written. A
+  gutter=<id> names the spacer it creates, so it counts too.
+*/
+function assignNewBlockIds({ nodes, state }: { nodes: readonly IndexedNode[]; state: TranslateState }): void {
+  const { doc, newIdsByWritten } = state;
+  if (doc === undefined || newIdsByWritten === undefined) return;
+  const assign = (writtenId: string, blockType: BlockType) => {
+    if (writtenId === "" || writtenId === "true") return;
+    const resolved = resolveId({ ref: writtenId, state });
+    if (doc[resolved] !== undefined || isLevel1IdForType({ id: resolved, blockType })) return;
+    const taken = new Set(newIdsByWritten.values());
+    newIdsByWritten.set(
+      writtenId,
+      allocateIdForWrittenId({ blockType, writtenId, isTaken: (id) => doc[id] !== undefined || taken.has(id) }),
+    );
+  };
+  for (const node of nodes) {
+    if (node.type !== "tag") continue;
+    const tagName = node.name ?? "";
+    const blockType = (SINGLE_NODE_TAGS.has(tagName) ? "text" : tagName) as BlockType;
+    const attributes = node.attribs ?? {};
+    if (attributes.id !== undefined && BLOCK_TAG_NAMES.has(blockType)) assign(decodeHTML(attributes.id), blockType);
+    if (blockType === "column" && attributes[GUTTER_SHORTHAND] !== undefined) {
+      assign(decodeHTML(attributes[GUTTER_SHORTHAND]), "spacer");
+    }
+    if (blockType !== "text") assignNewBlockIds({ nodes: node.children ?? [], state });
+  }
 }
 
 /*
@@ -446,7 +505,9 @@ function expandNodes({
 }
 
 function expandMarkupFragment({ markup, state }: { markup: string; state: TranslateState }): string {
-  return expandNodes({ nodes: parseIndexed(markup), source: markup, state });
+  const nodes = parseIndexed(markup);
+  assignNewBlockIds({ nodes, state });
+  return expandNodes({ nodes, source: markup, state });
 }
 
 /*
@@ -721,12 +782,18 @@ export function translateLevel2Script({
   doc,
   script,
   context,
+  newIdsByWritten = new Map(),
 }: {
   doc: EmailDocument;
   script: string;
   context: MarkupLevel2Context;
+  /*
+    Pass the same map to every call of one response, so a call can name a
+    block an earlier call inserted under an id of the model's own making.
+  */
+  newIdsByWritten?: Map<string, string>;
 }): TranslateLevel2Result {
-  const state: TranslateState = { context, problems: [] };
+  const state: TranslateState = { context, problems: [], newIdsByWritten };
   let commands: ReturnType<typeof splitEditScript>;
   try {
     commands = splitEditScript(script);
@@ -737,6 +804,7 @@ export function translateLevel2Script({
   const translated: string[] = [];
   for (const command of commands) {
     let lines: string[];
+    state.doc = currentDoc;
     try {
       lines = translateCommand({ verb: command.verb, rest: command.rest, doc: currentDoc, state });
     } catch {

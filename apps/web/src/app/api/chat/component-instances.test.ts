@@ -2,11 +2,12 @@ import { describe, expect, test, vi } from "vitest";
 
 vi.mock("@/lib/content-ingestion/ingest-page", () => ({ readWebPage: async () => ({}), ingestPage: async () => ({}) }));
 
-import { createDemoDocument, isComponentInstancesEnabled } from "@flock/email-sdk";
+import { createDemoDocument } from "@flock/email-sdk";
 import { COMPONENT_GRAMMAR, COMPONENT_GRAMMAR_LEVEL_2, toMarkup } from "@flock/markup";
 import type { ModelMessage, Tool } from "ai";
 import type { z } from "zod";
-import { buildInstancesDocument } from "@/lib/bench/component-fixture";
+import { buildInstancesDocument, buildRepeatedDocument } from "@/lib/bench/component-fixture";
+import { buildBenchDocuments } from "@/lib/bench/fixtures";
 import { assembleMarkupPrompt } from "./assemble-prompt";
 import {
   createLevel2EditTool,
@@ -16,10 +17,10 @@ import {
 } from "./markup-variant";
 
 /*
-  Component instances behind FLOCK_COMPONENT_INSTANCES: off, the prompt is
-  the one every request already sends; on, the grammar also teaches
-  components. The document view needs no flag: it shows components only
-  for a document that has them.
+  Component instances have no flag. The component grammar reaches the model
+  only for a document that already uses components or repeats a section
+  worth converting; every other request is byte-identical to one sent
+  before components existed.
 */
 
 const baseInput = {
@@ -32,35 +33,36 @@ const baseInput = {
   convertedMessages: [{ role: "user", content: "Make the button red" }] satisfies ModelMessage[],
 };
 
-describe("FLOCK_COMPONENT_INSTANCES", () => {
-  test("only 1 or true turns it on", () => {
-    expect(isComponentInstancesEnabled(undefined)).toBe(false);
-    expect(isComponentInstancesEnabled("")).toBe(false);
-    expect(isComponentInstancesEnabled("0")).toBe(false);
-    expect(isComponentInstancesEnabled("1")).toBe(true);
-    expect(isComponentInstancesEnabled("true")).toBe(true);
-  });
-
-  test("off, both levels assemble exactly the prompt they did before", () => {
-    for (const markupLevel of [1, 2] as const) {
-      const withoutFlag = assembleMarkupPrompt({ ...baseInput, markupLevel });
-      const flagOff = assembleMarkupPrompt({ ...baseInput, markupLevel, isComponentInstancesEnabled: false });
-      expect(flagOff).toEqual(withoutFlag);
+describe("component grammar auto-inclusion", () => {
+  test("every bench document gets exactly the static instructions it always did, at both levels", () => {
+    const benchDocuments = buildBenchDocuments();
+    expect(benchDocuments.length).toBeGreaterThan(5);
+    for (const { doc } of benchDocuments) {
+      expect(assembleMarkupPrompt({ ...baseInput, doc }).system).toBe(MARKUP_STATIC_INSTRUCTIONS);
+      expect(assembleMarkupPrompt({ ...baseInput, doc, markupLevel: 2 }).system).toBe(MARKUP_STATIC_INSTRUCTIONS_LEVEL_2);
     }
-    expect(getMarkupStaticInstructions(1, { isComponentInstancesEnabled: false })).toBe(MARKUP_STATIC_INSTRUCTIONS);
-    expect(getMarkupStaticInstructions(2, { isComponentInstancesEnabled: false })).toBe(MARKUP_STATIC_INSTRUCTIONS_LEVEL_2);
   });
 
-  test("on, the system prompt teaches components at the matching level", () => {
-    const levelOne = assembleMarkupPrompt({ ...baseInput, isComponentInstancesEnabled: true });
-    const levelTwo = assembleMarkupPrompt({ ...baseInput, markupLevel: 2, isComponentInstancesEnabled: true });
+  test("a document with sections repeated worth converting is taught components at the matching level", () => {
+    const doc = buildRepeatedDocument();
+    const levelOne = assembleMarkupPrompt({ ...baseInput, doc });
+    const levelTwo = assembleMarkupPrompt({ ...baseInput, doc, markupLevel: 2 });
     expect(levelOne.system).toContain(COMPONENT_GRAMMAR);
     expect(levelTwo.system).toContain(COMPONENT_GRAMMAR_LEVEL_2);
-    expect(levelOne.system).not.toBe(MARKUP_STATIC_INSTRUCTIONS);
-    expect(levelOne.documentContext).toBe(assembleMarkupPrompt(baseInput).documentContext);
+    expect(levelOne.system).toBe(getMarkupStaticInstructions(1, { shouldTeachComponents: true }));
   });
 
-  test("a document holding components is shown with them whatever the flag", () => {
+  test("a document that already holds components is taught them", () => {
+    const { system } = assembleMarkupPrompt({ ...baseInput, doc: buildInstancesDocument() });
+    expect(system).toContain(COMPONENT_GRAMMAR);
+  });
+
+  test("without the option the static instructions are the plain constants", () => {
+    expect(getMarkupStaticInstructions(1)).toBe(MARKUP_STATIC_INSTRUCTIONS);
+    expect(getMarkupStaticInstructions(2)).toBe(MARKUP_STATIC_INSTRUCTIONS_LEVEL_2);
+  });
+
+  test("a document holding components is shown with them", () => {
     const doc = buildInstancesDocument();
     const { documentContext } = assembleMarkupPrompt({ ...baseInput, doc });
     expect(documentContext).toContain(toMarkup(doc));

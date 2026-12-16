@@ -1,5 +1,5 @@
 import { buildToolGuidance, generateDocumentOutline, SYSTEM_STATIC } from "@flock/agent";
-import { createActionRegistry, type EmailDocument } from "@flock/email-sdk";
+import { BLOCK_ID_PREFIXES, createActionRegistry, parseBlockId, ROOT_BLOCK_ID, type EmailDocument } from "@flock/email-sdk";
 import {
   EDIT_GRAMMAR,
   EDIT_GRAMMAR_LEVEL_2,
@@ -13,14 +13,16 @@ import {
   compileEditScript,
   formatMarkupLevel2Header,
   getEditGrammar,
+  resolveAliasReference,
   toMarkup,
   toMarkupLevel2,
   translateLevel2Script,
   type MarkupLevel,
   type MarkupLevel2Context,
 } from "@flock/markup";
-import { tool, type ModelMessage, type Tool } from "ai";
+import { asSchema, jsonSchema, tool, type JSONSchema7, type ModelMessage, type Tool, type ToolSet } from "ai";
 import { z } from "zod";
+import { unwrapStringifiedToolInput } from "./model-schema";
 import { chatActionRegistry } from "./registry";
 import { CHAT_SKILLS, LOAD_SKILL_TOOL_NAME, type ChatSkill } from "./skills";
 import {
@@ -176,15 +178,16 @@ export const MARKUP_STATIC_INSTRUCTIONS_LEVEL_2: string = [
 ].join("\n\n");
 
 /*
-  With FLOCK_COMPONENT_INSTANCES on, the grammar also teaches components
+  For a document that uses components or repeats a section worth
+  converting (getShouldTeachComponents), the grammar also teaches components
   (packages/markup/src/component-grammar.ts). Built once per level, so the
-  prompt stays a constant prefix; with the flag off the constants above are
-  returned untouched.
+  prompt stays a constant prefix; every other document gets the constants
+  above untouched.
 */
 const MARKUP_STATIC_INSTRUCTIONS_WITH_COMPONENTS: Readonly<Record<MarkupLevel, string>> = {
   1: [
     buildMarkupStaticCore({
-      grammar: getEditGrammar({ level: 1, isComponentInstancesEnabled: true }),
+      grammar: getEditGrammar({ level: 1, shouldTeachComponents: true }),
       propertySheet: PROPERTY_SHEET,
     }),
     MARKUP_SKILL_LIST,
@@ -194,7 +197,7 @@ const MARKUP_STATIC_INSTRUCTIONS_WITH_COMPONENTS: Readonly<Record<MarkupLevel, s
   ].join("\n\n"),
   2: [
     buildMarkupStaticCore({
-      grammar: getEditGrammar({ level: 2, isComponentInstancesEnabled: true }),
+      grammar: getEditGrammar({ level: 2, shouldTeachComponents: true }),
       propertySheet: PROPERTY_SHEET_LEVEL_2,
     }),
     MARKUP_SKILL_LIST,
@@ -206,9 +209,9 @@ const MARKUP_STATIC_INSTRUCTIONS_WITH_COMPONENTS: Readonly<Record<MarkupLevel, s
 
 export function getMarkupStaticInstructions(
   level: MarkupLevel,
-  { isComponentInstancesEnabled = false }: { isComponentInstancesEnabled?: boolean } = {},
+  { shouldTeachComponents = false }: { shouldTeachComponents?: boolean } = {},
 ): string {
-  if (isComponentInstancesEnabled) return MARKUP_STATIC_INSTRUCTIONS_WITH_COMPONENTS[level];
+  if (shouldTeachComponents) return MARKUP_STATIC_INSTRUCTIONS_WITH_COMPONENTS[level];
   return level === 2 ? MARKUP_STATIC_INSTRUCTIONS_LEVEL_2 : MARKUP_STATIC_INSTRUCTIONS;
 }
 
@@ -299,8 +302,13 @@ export const AS_WRITTEN_KEY = "asWritten";
 export function createLevel2EditTool(doc: EmailDocument): Tool {
   const context = buildMarkupLevel2Context(doc);
   let runningDoc = doc;
+  /*
+    Ids the model gives new blocks (g821) and the stored ids they became,
+    shared by every call of the response.
+  */
+  const newIdsByWritten = new Map<string, string>();
   const inputSchema = editToolInputSchema.transform((input, transformContext) => {
-    const translated = translateLevel2Script({ doc: runningDoc, script: input.script, context });
+    const translated = translateLevel2Script({ doc: runningDoc, script: input.script, context, newIdsByWritten });
     if (translated.problems.length > 0) {
       for (const problem of translated.problems) transformContext.addIssue({ code: "custom", message: problem });
       return z.NEVER;
@@ -320,11 +328,142 @@ export function createReadBlockTool(doc: EmailDocument, level: MarkupLevel = 1):
     description: "Markup of one block and everything inside it.",
     inputSchema: z.object({ blockId: z.string().describe("The block's id.") }),
     execute: async ({ blockId }) => {
-      const id = level2Context?.aliases.idByAlias.get(blockId) ?? blockId;
+      const id =
+        level2Context === null ? blockId : (resolveAliasReference({ aliases: level2Context.aliases, ref: blockId, doc }) ?? blockId);
       if (doc[id] === undefined) return { error: `No block has the id ${blockId}.` };
       return { markup: level === 2 ? blockToMarkupLevel2(doc, id) : blockToMarkup(doc, id) };
     },
   });
+}
+
+/*
+  Level 2 ids in every other tool. The registry tools declare block ids in
+  the level 1 shape (pattern ^sec_[a-z0-9]{4}$) and validate them that way,
+  but level 2 only ever shows the model short ids, so it wrote sec_s607 or
+  s607 and the call failed. At level 2 each id input is declared without
+  the pattern and every value is read the way edit reads ids: a short id, a
+  short id behind its level 1 prefix or a stored id. A value that names no
+  block is refused with the ids that exist; a level 1 id passes as is (it
+  may name a block an earlier call of this response created). Tools with no
+  block id input are returned unchanged.
+*/
+const BLOCK_ID_PATTERN_MARKER = "_[a-z0-9]{4}";
+const SHORT_ID_EXAMPLE_BY_TYPE: Readonly<Record<string, string>> = { section: "s607", image: "i214" };
+
+interface IdInput {
+  /*
+    The block type the pattern allows, or null for any block.
+  */
+  blockType: string | null;
+}
+
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readIdInput(node: unknown): IdInput | null {
+  if (!isJsonObject(node) || typeof node.pattern !== "string" || !node.pattern.includes(BLOCK_ID_PATTERN_MARKER)) {
+    return null;
+  }
+  const prefix = /^\^([a-z]{3})_/.exec(node.pattern)?.[1];
+  const blockType = Object.entries(BLOCK_ID_PREFIXES).find(([, candidate]) => candidate === prefix)?.[0];
+  return { blockType: blockType ?? null };
+}
+
+/*
+  The declaration with id patterns taken out, and the id inputs it has by
+  property name.
+*/
+function relaxIdPatterns(node: unknown, idInputs: Map<string, IdInput>): unknown {
+  if (Array.isArray(node)) return node.map((item) => relaxIdPatterns(item, idInputs));
+  if (!isJsonObject(node)) return node;
+  const relaxed: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(node)) {
+    if (key !== "properties" || !isJsonObject(value)) {
+      relaxed[key] = relaxIdPatterns(value, idInputs);
+      continue;
+    }
+    relaxed[key] = Object.fromEntries(
+      Object.entries(value).map(([name, property]) => {
+        const idInput = readIdInput(property);
+        if (idInput === null) return [name, relaxIdPatterns(property, idInputs)];
+        idInputs.set(name, idInput);
+        const rest = Object.fromEntries(Object.entries(property as Record<string, unknown>).filter(([key]) => key !== "pattern"));
+        const example = SHORT_ID_EXAMPLE_BY_TYPE[idInput.blockType ?? ""] ?? "t427";
+        const description = `${typeof rest.description === "string" ? `${rest.description} ` : ""}Use the id shown in the email (e.g. ${example}).`;
+        return [name, { ...rest, description }];
+      }),
+    );
+  }
+  return relaxed;
+}
+
+function listValidIds({ doc, blockType }: { doc: EmailDocument; blockType: string | null }): string {
+  const { aliases } = buildMarkupLevel2Context(doc);
+  const ids =
+    blockType === "section"
+      ? (doc[ROOT_BLOCK_ID]?.childrenIds ?? [])
+      : blockType === null
+        ? []
+        : Object.values(doc).flatMap((block) => (block.type === blockType ? [block.id] : []));
+  if (ids.length === 0) return "Use an id shown in the email.";
+  return `The ${blockType} ids in this email are: ${ids.map((id) => aliases.aliasById.get(id) ?? id).join(", ")}.`;
+}
+
+function translateIdInputs({
+  value,
+  idInputs,
+  doc,
+  context,
+  problems,
+}: {
+  value: unknown;
+  idInputs: ReadonlyMap<string, IdInput>;
+  doc: EmailDocument;
+  context: MarkupLevel2Context;
+  problems: string[];
+}): unknown {
+  if (Array.isArray(value)) return value.map((item) => translateIdInputs({ value: item, idInputs, doc, context, problems }));
+  if (!isJsonObject(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([name, item]) => {
+      const idInput = idInputs.get(name);
+      if (idInput === undefined || typeof item !== "string") {
+        return [name, translateIdInputs({ value: item, idInputs, doc, context, problems })];
+      }
+      const resolved = resolveAliasReference({ aliases: context.aliases, ref: item, doc });
+      if (resolved !== undefined) return [name, resolved];
+      if (parseBlockId(item) !== null) return [name, item];
+      problems.push(`${name} ${item} is not a block in this email. ${listValidIds({ doc, blockType: idInput.blockType })}`);
+      return [name, item];
+    }),
+  );
+}
+
+function withLevel2BlockIds({ definition, doc, context }: { definition: Tool; doc: EmailDocument; context: MarkupLevel2Context }): Tool {
+  const schema = asSchema(definition.inputSchema);
+  const declared = schema.jsonSchema;
+  if (!isJsonObject(declared) || typeof (declared as { then?: unknown }).then === "function") return definition;
+  const idInputs = new Map<string, IdInput>();
+  const relaxed = relaxIdPatterns(declared, idInputs) as JSONSchema7;
+  if (idInputs.size === 0) return definition;
+  const inputSchema = jsonSchema(relaxed, {
+    validate: async (value) => {
+      const problems: string[] = [];
+      const translated = translateIdInputs({ value: unwrapStringifiedToolInput(value), idInputs, doc, context, problems });
+      if (problems.length > 0) return { success: false, error: new Error(problems.join(" ")) };
+      if (schema.validate === undefined) return { success: true, value: translated };
+      return schema.validate(translated);
+    },
+  });
+  return { ...definition, inputSchema } as Tool;
+}
+
+export function withLevel2BlockIdInputs<TOOLS extends ToolSet>({ tools, doc }: { tools: TOOLS; doc: EmailDocument }): TOOLS {
+  const context = buildMarkupLevel2Context(doc);
+  return Object.fromEntries(
+    Object.entries(tools).map(([name, definition]) => [name, withLevel2BlockIds({ definition, doc, context })]),
+  ) as TOOLS;
 }
 
 /*

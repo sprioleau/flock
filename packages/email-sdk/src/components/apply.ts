@@ -4,6 +4,7 @@ import { blockSchema, type Block } from "../schema/blocks";
 import { ROOT_BLOCK_ID, type BlockId, type BlockType } from "../schema/ids";
 import type { EmailDocument } from "../store/document";
 import { buildInstanceBlocks } from "./expand";
+import { getComponentDepthError } from "./storage";
 import type {
   CreateComponentOperation,
   DefineComponentOperation,
@@ -40,6 +41,13 @@ type ComponentOpResult =
 
 function fail(error: OperationError): ComponentOpResult {
   return { isOk: false, errors: [error] };
+}
+
+function checkPayloadDepth({ value, what, blockId }: { value: unknown; what: string; blockId?: BlockId }): OperationError | null {
+  const message = getComponentDepthError({ value, what });
+  return message === null
+    ? null
+    : { code: "op_validation_failed", message, ...(blockId === undefined ? {} : { blockId }) };
 }
 
 function getSubtree(document: EmailDocument, rootId: BlockId): Block[] {
@@ -137,6 +145,8 @@ export function applyCreateComponent(document: EmailDocument, op: CreateComponen
     }
   }
   const definition: ComponentDefinition = { name: op.componentName, rootId, blocks };
+  const tooDeep = checkPayloadDepth({ value: definition, what: `Section "${op.sectionId}" as a component`, blockId: op.sectionId });
+  if (tooDeep !== null) return fail(tooDeep);
   const withoutSubtree = withoutIds(
     document,
     subtree.map((block) => block.id),
@@ -231,6 +241,8 @@ export function applyDefineComponent(document: EmailDocument, op: DefineComponen
     void _removed;
     return { isOk: true, doc: withComponents({ document, components: rest }), inverse };
   }
+  const tooDeep = checkPayloadDepth({ value: op.component, what: `Component "${op.componentId}"` });
+  if (tooDeep !== null) return fail(tooDeep);
   return {
     isOk: true,
     doc: withComponents({ document, components: { ...components, [op.componentId]: op.component } }),
@@ -257,6 +269,8 @@ export function applyPlaceInstance(document: EmailDocument, op: PlaceInstanceOpe
       blockId: ROOT_BLOCK_ID,
     });
   }
+  const tooDeep = checkPayloadDepth({ value: op.overrides ?? {}, what: `The overrides of instance "${op.sectionId}"`, blockId: op.sectionId });
+  if (tooDeep !== null) return fail(tooDeep);
   const childrenIds = [...root.childrenIds];
   childrenIds.splice(op.index, 0, op.sectionId);
   return {
@@ -355,6 +369,8 @@ export function applySetInstanceOverride(
   const overrides = { ...instance.overrides };
   if (Object.keys(nextChildOverrides).length === 0) delete overrides[op.childId];
   else overrides[op.childId] = nextChildOverrides;
+  const tooDeep = checkPayloadDepth({ value: overrides, what: `The overrides of instance "${op.blockId}"`, blockId: op.blockId });
+  if (tooDeep !== null) return fail(tooDeep);
   return {
     isOk: true,
     doc: {
@@ -379,12 +395,12 @@ export function applyDetachInstance(document: EmailDocument, op: DetachInstanceO
   if (definition === undefined) {
     return fail({ code: "target_not_found", message: `Component "${instance.componentId}" is not defined.` });
   }
-  const blocks = buildInstanceBlocks({
-    definition,
-    instanceId: op.blockId,
-    overrides: instance.overrides,
-    takenIds: new Set([...Object.keys(document), ...getComponentBlockIds(document)]),
-  });
+  /*
+    The same ids the expansion shows for this instance, so whatever already
+    points at an expanded child (a selection, the op that caused the
+    detach) still finds it afterwards.
+  */
+  const blocks = buildInstanceBlocks({ document, instanceId: op.blockId });
   const next = { ...document };
   for (const expanded of blocks) next[expanded.id] = expanded;
   return {

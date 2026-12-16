@@ -190,13 +190,14 @@ export function formatScoreboardMarkdown(scoreboard: Scoreboard, budgets: Budget
         ["**Total**", formatNumber(level2.conversation.cumulativeInputTokens), "", "", formatShare(level2.conversation.meanStablePrefixShare)],
       ],
     ),
-    "## Component instances (FLOCK_COMPONENT_INSTANCES=1)",
-    "One email with a six-product grid (three rows of two) and three repeated story rows, written out in full and as two components with instances (src/lib/bench/component-fixture.ts; both render the same HTML). The relabel script is one request against each: make every Shop now button say Add to bag and go black. Off by default; not budgeted yet.",
+    "## Component instances",
+    `The component grammar is added only for a document that already uses components or repeats a section worth converting (two or more sections of four or more blocks with the same structure). Bench documents that get it: ${componentInstances.autoIncluded.benchDocuments} of ${componentInstances.autoIncluded.totalBenchDocuments}; every other request is byte-identical to one without components. The repeated fixture below gets it (${componentInstances.autoIncluded.repeatedFixture ? "yes" : "no"}).`,
+    "One email with a six-product grid (three rows of two) and three repeated story rows, written out in full and as two components with instances (src/lib/bench/component-fixture.ts; both render the same HTML). The relabel script is one request against each: make every Shop now button say Add to bag and go black. The auto-included static instructions are budgeted; the rest is informational.",
     table(
       ["Metric", "Level 1", "Level 2"],
       [
         [
-          "Static instructions with the component grammar",
+          "Static instructions, auto-included component grammar",
           formatNumber(componentInstances.staticInstructionTokens.level1),
           formatNumber(componentInstances.staticInstructionTokens.level2),
         ],

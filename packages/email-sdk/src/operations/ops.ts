@@ -523,7 +523,7 @@ export const operationSchema = z
     unplaceBlockBesideOperationSchema,
     updateTextOperationSchema,
     /*
-      Component instances (behind FLOCK_COMPONENT_INSTANCES). Not in
+      Component instances. Not in
       OPERATION_NAMES, so they never become agent tools; see components/ops.ts.
     */
     createComponentOperationSchema,

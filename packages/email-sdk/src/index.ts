@@ -325,7 +325,7 @@ export type { CodeBlockViewProps } from "./render/blocks/CodeBlockView";
 export { SpacerBlockView } from "./render/blocks/SpacerBlockView";
 export type { SpacerBlockViewProps } from "./render/blocks/SpacerBlockView";
 
-// --- Component instances (components/; behind FLOCK_COMPONENT_INSTANCES) ---------------
+// --- Component instances (components/) ---------------------------------------------------
 export {
   COMPONENT_OVERRIDABLE_PROPERTIES,
   componentIdSchema,
@@ -349,7 +349,41 @@ export type {
   InstanceOverrides,
   InstanceSectionBlock,
 } from "./components/schema";
-export { expandComponentInstances, buildInstanceBlocks } from "./components/expand";
+export {
+  expandComponentInstances,
+  buildInstanceBlocks,
+  getExpandedBlockOrigins,
+  planInstanceIds,
+} from "./components/expand";
+export type { ExpandedBlockOrigin } from "./components/expand";
+export { toCommentAnchorBlockId } from "./components/expand";
+export {
+  COMPONENT_PAYLOAD_PREFIX,
+  MAX_COMPONENT_PAYLOAD_DEPTH,
+  decodeBlockProperties,
+  decodeStoredDocument,
+  decodeStoredOperation,
+  encodeBlockProperties,
+  encodeStoredDocument,
+  encodeStoredOperation,
+  getComponentDepthError,
+  getComponentImageUrls,
+  getNestingDepth,
+  isInstanceAnchor,
+  resolveCommentAnchorBlockId,
+} from "./components/storage";
+export {
+  dispatchStoredContentAction,
+  isComponentOperationName,
+  toStoredOperations,
+} from "./components/translate";
+export type { DispatchStoredContentActionResult, StoredOperationsResult } from "./components/translate";
+export {
+  MIN_REPEATED_SECTIONS,
+  MIN_REPEATED_STRUCTURE_BLOCKS,
+  getRepeatedSectionGroups,
+  getShouldTeachComponents,
+} from "./components/candidates";
 export { COMPONENT_OPERATION_NAMES } from "./components/ops";
 export type {
   CreateComponentOperation,
@@ -361,7 +395,6 @@ export type {
   ReplaceSectionOperation,
   ComponentOperationName,
 } from "./components/ops";
-export { isComponentInstancesEnabled } from "./components/flag";
 
 // --- Operations (operations/ops) --------------------------------------------------------
 export {

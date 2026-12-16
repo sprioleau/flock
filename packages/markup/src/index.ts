@@ -40,14 +40,15 @@ export {
 } from "./level2/translate";
 export type { TranslateLevel2Result } from "./level2/translate";
 export { verifyMarkupLevel2 } from "./level2/verify";
+export { resolveAliasReference } from "./level2/aliases";
 export { MARKUP_LEVELS, DEFAULT_MARKUP_LEVEL, parseMarkupLevel } from "./level2/level";
 export type { MarkupLevel } from "./level2/level";
 export { EDIT_GRAMMAR_LEVEL_2, PROPERTY_SHEET_LEVEL_2 } from "./level2/grammar";
 
 /*
-  Component instances, behind FLOCK_COMPONENT_INSTANCES (see components.ts).
-  The views and the edit script always understand them; only the grammar
-  that teaches them is gated.
+  Component instances (see components.ts). The views and the edit script
+  always understand them; the grammar that teaches them is added only when
+  the document needs it (getShouldTeachComponents).
 */
 export { COMPONENT_GRAMMAR, COMPONENT_GRAMMAR_LEVEL_2, getEditGrammar } from "./component-grammar";
 export { COMPONENT_EDIT_VERBS } from "./edit-script";

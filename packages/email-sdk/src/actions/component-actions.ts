@@ -12,11 +12,11 @@ import type { Operation } from "../operations/ops";
 import { defineEmailAction, type AnyEmailAction } from "./define";
 
 /*
-  Content actions for the component operations (FLOCK_COMPONENT_INSTANCES).
+  Content actions for the component operations.
 
   Deliberately NOT registered in emailActionRegistry: every registered
   content action becomes an agent tool and is listed in MCP descriptions,
-  and component instances stay behind their flag. dispatchContentAction
+  and component edits are taught only where a document needs them. dispatchContentAction
   falls back to this map, so an edit script's component operations still
   dispatch through the same store, history and Convex path as any other.
 */

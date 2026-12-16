@@ -157,7 +157,7 @@ describe("reply_to_comment", () => {
 
 describe("add_comment", () => {
   it("anchors to the block with its frozen context and the caller's session", async () => {
-    loadOwnedDraft.mockResolvedValueOnce({ documentId: "d1", canvasId: "c_mine", name: "Bold", doc: {} });
+    loadOwnedDraft.mockResolvedValueOnce({ documentId: "d1", canvasId: "c_mine", name: "Bold", doc: {}, storedDoc: {} });
     const { caller, mutations } = createCaller(data);
     const result = await addComment({ caller, documentId: "d1", blockId: "button_1", text: "Make it bigger" });
     expect(mutations).toEqual([
@@ -177,7 +177,7 @@ describe("add_comment", () => {
   });
 
   it("rejects a block id the draft does not have, and a draft the caller does not own", async () => {
-    loadOwnedDraft.mockResolvedValueOnce({ documentId: "d1", canvasId: "c_mine", name: "Bold", doc: {} });
+    loadOwnedDraft.mockResolvedValueOnce({ documentId: "d1", canvasId: "c_mine", name: "Bold", doc: {}, storedDoc: {} });
     const { caller, mutations } = createCaller(data);
     await expect(addComment({ caller, documentId: "d1", blockId: "nope", text: "x" })).rejects.toMatchObject({ code: "NOT_FOUND" });
     loadOwnedDraft.mockRejectedValueOnce(Object.assign(new Error("No draft"), { code: "NOT_FOUND" }));

@@ -1,4 +1,4 @@
-import type { BlockId, EmailDocument } from "@flock/email-sdk";
+import { getShouldTeachComponents, type BlockId, type EmailDocument } from "@flock/email-sdk";
 import { DEFAULT_MARKUP_LEVEL, type MarkupLevel } from "@flock/markup";
 import type { ModelMessage } from "ai";
 import {
@@ -66,11 +66,6 @@ export interface AssembleMarkupPromptInput {
     when left out.
   */
   markupLevel?: MarkupLevel;
-  /*
-    FLOCK_COMPONENT_INSTANCES: also teach component instances in the
-    grammar. Off (the default) assembles exactly the prompt it always did.
-  */
-  isComponentInstancesEnabled?: boolean;
 }
 
 export interface AssembledMarkupPrompt {
@@ -98,7 +93,6 @@ export function assembleMarkupPrompt({
   routedSkillNames,
   toolLoadedSkillNames,
   markupLevel = DEFAULT_MARKUP_LEVEL,
-  isComponentInstancesEnabled = false,
 }: AssembleMarkupPromptInput): AssembledMarkupPrompt {
   const { documentContext: baseDocumentContext } = buildSystemContext({
     doc,
@@ -135,7 +129,12 @@ export function assembleMarkupPrompt({
     : [...referenceMessages, ...historyMessages, { role: "user", content: documentContext }];
 
   return {
-    system: getMarkupStaticInstructions(markupLevel, { isComponentInstancesEnabled }),
+    /*
+      The component grammar rides along only for a document that already
+      uses components or repeats a section worth converting; every other
+      request gets the exact prompt it always did.
+    */
+    system: getMarkupStaticInstructions(markupLevel, { shouldTeachComponents: getShouldTeachComponents(doc) }),
     messages,
     activeToolNames: getMarkupActiveToolNames(new Set([...toolLoadedSkillNames, ...routedSkillNames])),
     documentContext,

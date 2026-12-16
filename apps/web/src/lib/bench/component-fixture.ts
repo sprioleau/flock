@@ -2,7 +2,7 @@ import type { EmailDocument } from "@flock/email-sdk";
 import { compileEditScript, fromMarkup } from "@flock/markup";
 
 /*
-  The component-instances fixture (FLOCK_COMPONENT_INSTANCES): one email
+  The component-instances fixture: one email
   with heavy repetition, written two ways.
 
   - repeated: a header, a six-product grid (three sections, each a row of
