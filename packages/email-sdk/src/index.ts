@@ -293,7 +293,13 @@ export {
   guardOperationImageCrops,
 } from "./actions/safe-zone-guard";
 export type { GuardedImage, ImageGuardOutcome } from "./actions/safe-zone-guard";
-export { chooseOverlayLeads, getIsMaskedImage, settleImageMasks, SHAPE_TEMPLATE_IDS } from "./actions/image-masks";
+export {
+  chooseOverlayLeads,
+  getIsMaskedImage,
+  getShouldLeadOnPanel,
+  settleImageMasks,
+  SHAPE_TEMPLATE_IDS,
+} from "./actions/image-masks";
 export { cropPlainBackdropsToSubject } from "./actions/subject-crop";
 export type { BrandImageTreatment } from "./actions/image-masks";
 export { balanceAlignment, countAlignmentZigzags } from "./actions/alignment-rhythm";

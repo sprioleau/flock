@@ -2,6 +2,7 @@ import {
   buildComposedDrafts,
   chooseOverlayLeads,
   cropPlainBackdropsToSubject,
+  getShouldLeadOnPanel,
   guardOperationImageCrops,
   keepLeadImageProportion,
   resolveCreateDraftCommand,
@@ -39,6 +40,9 @@ import {
      only although their sibling drafts carried the caller's photos.
   3. Compose, then fill each draft from that pool, with the caller's photos
      from sibling drafts offered after the kit's.
+  3b. A lone draft whose filled lead photo asks for no treatment of its own
+     is composed again on the color panel lead (sdk image-masks,
+     getShouldLeadOnPanel). A set's first draft is on the panel already.
   4. With the real photos in place, set the lead's type on its photo where
      the photo's safe zone allows it (one draft of the set at most).
   5. Crop a banner-shaped lead photo to a hero proportion, now that the
@@ -86,20 +90,27 @@ export async function composeMcpDrafts({
   const themeGlobals =
     brandKit === null ? undefined : (readDefaultBrandThemeGlobals({ brandKit, sourceGlobals: null }) ?? undefined);
   const brandTreatment = brandKit === null ? null : deriveBrandCompositionTreatment(brandKit);
-  const composed = buildComposedDrafts({
-    sourceDoc: seedDoc,
-    command,
-    shouldCarryOverSourceCopy: false,
-    hasBrandPhotos: availablePhotos.length > 0,
-    photoCount: availablePhotos.length,
-    ...(themeGlobals === undefined ? {} : { themeGlobals }),
-    ...(brandTreatment === null ? {} : { brandTreatment }),
-  });
+  /*
+    The kit's palette, so a panel that would paint white on a page that is
+    itself a color takes a brand color instead (sdk composition-color).
+  */
+  const paletteColors = (brandKit?.colors ?? []).map((color) => color.hex);
   const imageAspects = buildImageAspects({ brandKit, imageFacts });
   const zones = safeZones ?? new Map();
   const plainBackdropSrcs = listPlainBackdropPhotos({ imageFacts, safeZones: zones });
-  const filled = chooseOverlayLeads({
-    drafts: composed.map((plan) =>
+  function composeAndFill(shouldPreferSinglePanelLead: boolean) {
+    const composedDrafts = buildComposedDrafts({
+      sourceDoc: seedDoc,
+      command,
+      shouldCarryOverSourceCopy: false,
+      hasBrandPhotos: availablePhotos.length > 0,
+      photoCount: availablePhotos.length,
+      paletteColors,
+      shouldPreferSinglePanelLead,
+      ...(themeGlobals === undefined ? {} : { themeGlobals }),
+      ...(brandTreatment === null ? {} : { brandTreatment }),
+    });
+    const filledDrafts = composedDrafts.map((plan) =>
       fillBrandImagesInOps({
         ops: plan.ops,
         brandKit,
@@ -111,9 +122,23 @@ export async function composeMcpDrafts({
           ? {}
           : { contentBackgroundColor: themeGlobals.contentBackgroundColor }),
       }),
-    ),
-    safeZones: zones,
-  });
+    );
+    return { composedDrafts, filledDrafts };
+  }
+  /*
+    A lone draft opens on the color panel when its filled photo asks for no
+    treatment of its own (type on a calm photo, a banner crop, a subject
+    crop): composed once as planned, then again with the panel (step 3b).
+  */
+  let attempt = composeAndFill(false);
+  if (
+    attempt.filledDrafts.length === 1 &&
+    getShouldLeadOnPanel({ ops: attempt.filledDrafts[0]!, safeZones: zones, imageAspects, plainBackdropSrcs })
+  ) {
+    attempt = composeAndFill(true);
+  }
+  const composed = attempt.composedDrafts;
+  const filled = chooseOverlayLeads({ drafts: attempt.filledDrafts, safeZones: zones });
   return composed.map((plan, index) => {
     const proportioned = keepLeadImageProportion({
       ops: filled[index]!,

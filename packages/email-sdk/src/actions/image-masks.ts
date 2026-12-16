@@ -5,6 +5,7 @@ import { assessImageFit, getIsOverlaySafe, getMaskVerdicts, type ImageSafeZone, 
 import { getShapeCropAspect } from "../render/shape-crop";
 import { heroOverlayTemplate } from "../sections/templates/hero-overlay";
 import { SHORT_BODY_MAX_CHARS, SHORT_HEADLINE_MAX_CHARS } from "./composition-rules";
+import { MAX_LEAD_IMAGE_ASPECT } from "./lead-image-proportion";
 import { FALLBACK_CORNER_RADIUS } from "./safe-zone-guard";
 
 /*
@@ -319,4 +320,47 @@ export function chooseOverlayLeads({
     hasOverlayLead = true;
     return ops.map((op) => (op === lead.op ? overlay : op));
   });
+}
+
+/*
+  ---------------------------------------------------------------------------
+  The panel lead for a single draft
+  ---------------------------------------------------------------------------
+
+  Round 3: the arch photo on a brand-color panel is the preferred lead. In
+  a set the first draft takes it at composition. A lone draft takes it only
+  once the fill shows its photo asks for no treatment of its own, so the
+  host composes, fills, asks this, and composes again with the panel when
+  the answer is yes. A plain lead with short copy keeps its photo above the
+  type when:
+  - the photo is calm enough to carry the type (the overlay, above);
+  - the photo is a strip (actions/lead-image-proportion crops it to a hero);
+  - the photo is a product on a plain backdrop (actions/subject-crop).
+*/
+export function getShouldLeadOnPanel({
+  ops,
+  safeZones,
+  imageAspects,
+  plainBackdropSrcs = new Set(),
+}: {
+  ops: readonly Operation[];
+  safeZones: ReadonlyMap<string, ImageSafeZone>;
+  imageAspects: ReadonlyMap<string, number>;
+  plainBackdropSrcs?: ReadonlySet<string>;
+}): boolean {
+  const lead = readPlainLead(ops);
+  if (
+    lead === null ||
+    lead.headline.length > SHORT_HEADLINE_MAX_CHARS ||
+    lead.body.length > SHORT_BODY_MAX_CHARS
+  ) {
+    return false;
+  }
+  const src = lead.image.properties.src;
+  const aspect = imageAspects.get(src);
+  return (
+    !getIsOverlaySafe(safeZones.get(src)) &&
+    (aspect === undefined || aspect <= MAX_LEAD_IMAGE_ASPECT) &&
+    !plainBackdropSrcs.has(src)
+  );
 }

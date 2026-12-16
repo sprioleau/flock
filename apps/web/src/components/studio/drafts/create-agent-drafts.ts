@@ -1,5 +1,6 @@
 import {
   buildComposedDrafts,
+  getShouldLeadOnPanel,
   chooseOverlayLeads,
   guardOperationImageCrops,
   keepLeadImageProportion,
@@ -266,14 +267,34 @@ export async function createAgentDrafts({
       : command.theme === undefined && command.shouldInheritTheme
         ? (defaultBrandThemeGlobals ?? undefined)
         : undefined;
-  const composedDrafts = buildComposedDrafts({
-    sourceDoc,
-    command,
-    shouldCarryOverSourceCopy: !hasIngestedSource,
-    hasBrandPhotos: (imagePool?.photos.length ?? 0) > 0,
-    ...(effectiveThemeGlobals === undefined ? {} : { themeGlobals: effectiveThemeGlobals }),
-    ...(brandCompositionTreatment === null ? {} : { brandTreatment: brandCompositionTreatment }),
-  });
+  function composeDrafts(shouldPreferSinglePanelLead: boolean) {
+    return buildComposedDrafts({
+      sourceDoc,
+      command,
+      shouldCarryOverSourceCopy: !hasIngestedSource,
+      hasBrandPhotos: (imagePool?.photos.length ?? 0) > 0,
+      shouldPreferSinglePanelLead,
+      ...(effectiveThemeGlobals === undefined ? {} : { themeGlobals: effectiveThemeGlobals }),
+      ...(brandCompositionTreatment === null ? {} : { brandTreatment: brandCompositionTreatment }),
+    });
+  }
+  /*
+    A lone draft opens on the color panel when its filled photo asks for no
+    treatment of its own (type on a calm photo, a banner crop), as on the
+    MCP path (sdk image-masks, getShouldLeadOnPanel).
+  */
+  const plannedDrafts = composeDrafts(false);
+  const loneDraft = plannedDrafts.length === 1 && imagePool !== undefined ? plannedDrafts[0] : undefined;
+  const composedDrafts =
+    loneDraft !== undefined &&
+    imagePool !== undefined &&
+    getShouldLeadOnPanel({
+      ops: fillOperationImages({ ops: loneDraft.ops, pool: imagePool }).ops,
+      safeZones: imagePool.safeZones ?? new Map(),
+      imageAspects: imagePool.aspects ?? new Map(),
+    })
+      ? composeDrafts(true)
+      : plannedDrafts;
   /*
     The fill puts real photos in the slots; then the lead may take its type
     on its photo, masks stay only where they suit their photos (one section

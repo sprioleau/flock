@@ -5,6 +5,7 @@ import {
   insertAutoDividers,
   resolveAutoDividerStyle,
 } from "../dividers/auto-dividers";
+import { balanceDividerSpacing } from "../dividers/divider-spacing";
 import { dropStackedHairlinesFromOps } from "../dividers/hairlines";
 import { PAGE_THEME_REFERENCE, themeReferenceSchema } from "./theme-target";
 import type { Operation } from "../operations/ops";
@@ -25,7 +26,7 @@ import type { Block } from "../schema/blocks";
 import type { GlobalStyles } from "../schema/globals";
 import type { EmailDocument } from "../store/document";
 import type { SectionBuildResult } from "../sections/types";
-import { applyColorBand } from "./composition-color";
+import { applyColorBand, colorPalePanels, ensureSetBand } from "./composition-color";
 import {
   applyCompositionRules,
   demoteButtonsToLinks,
@@ -935,6 +936,21 @@ export interface BuildComposedDraftsInput {
   */
   imageColors?: readonly string[];
   /*
+    The brand kit's palette as hex, in the kit's order, when the host has a
+    kit. A panel that would paint white on a page that is itself a color
+    takes the first of these that stands apart from the page
+    (actions/composition-color, colorPalePanels). Absent: the theme's
+    brand colors, then a shade of the page.
+  */
+  paletteColors?: readonly string[];
+  /*
+    Whether a lone draft opens on the color panel (composition rule 10).
+    The host sets it once the fill shows the lead photo wants no treatment
+    of its own (actions/image-masks, getShouldLeadOnPanel). Sets of two or
+    more always open their first draft on the panel.
+  */
+  shouldPreferSinglePanelLead?: boolean;
+  /*
     Whether the host has brand photos to fill image slots with after
     composing. True turns on composition rule 7: no draft is text alone.
     Absent or false: a plan with no image slot stays that way.
@@ -1200,21 +1216,38 @@ function colorDraftBands({
   templateIds,
   globals,
   imageColors,
+  paletteColors,
+  isInSet,
 }: {
   ops: Operation[];
   templateIds: readonly (string | undefined)[];
   globals: GlobalStyles | undefined;
   imageColors?: readonly string[];
+  paletteColors?: readonly string[];
+  isInSet: boolean;
 }): Operation[] {
   const sectionOps = ops.flatMap((op) => (op.name === "addSection" ? [op] : []));
-  const colored = applyColorBand({
-    sections: sectionOps.map((op, index) => ({
-      ...(templateIds[index] === undefined ? {} : { templateId: templateIds[index] }),
-      properties: op.section.properties,
-    })),
+  const paneled = colorPalePanels({
+    sections: applyColorBand({
+      sections: sectionOps.map((op, index) => ({
+        ...(templateIds[index] === undefined ? {} : { templateId: templateIds[index] }),
+        properties: op.section.properties,
+      })),
+      globals,
+      ...(imageColors === undefined ? {} : { imageColors }),
+    }),
     globals,
     ...(imageColors === undefined ? {} : { imageColors }),
+    ...(paletteColors === undefined ? {} : { paletteColors }),
   });
+  const colored = isInSet
+    ? ensureSetBand({
+        sections: paneled,
+        globals,
+        ...(imageColors === undefined ? {} : { imageColors }),
+        ...(paletteColors === undefined ? {} : { paletteColors }),
+      })
+    : paneled;
   let sectionIndex = 0;
   return ops.map((op) => {
     if (op.name !== "addSection") {
@@ -1238,6 +1271,8 @@ export function buildComposedDrafts({
   themeGlobals,
   brandTreatment,
   imageColors,
+  paletteColors,
+  shouldPreferSinglePanelLead = false,
   hasBrandPhotos = false,
   photoCount,
   random = Math.random,
@@ -1281,6 +1316,7 @@ export function buildComposedDrafts({
   */
   const diversified = applyCompositionRules(diversifyDraftSections(completedSections), {
     hasBrandPhotos,
+    shouldPreferSinglePanelLead,
     ...(photoCount === undefined ? {} : { photoCount }),
   });
 
@@ -1458,14 +1494,23 @@ export function buildComposedDrafts({
       Dividers go in after the band rule, so they only mark seams that
       survive it.
     */
+    const leadTemplateId = sectionTemplateIds.find(
+      (templateId) => templateId !== undefined && getSectionTemplate(templateId)?.category === "hero",
+    );
     const withDividers = insertAutoDividers({
       ops: colorDraftBands({
         ops: limitDraftBands(balanceAlignment({ ops, globals: newDraftGlobals })),
         templateIds: sectionTemplateIds,
         globals: newDraftGlobals,
         ...(imageColors === undefined ? {} : { imageColors }),
+        ...(paletteColors === undefined ? {} : { paletteColors }),
+        isInSet: (command.drafts?.length ?? 0) > 1,
       }),
-      style: resolveAutoDividerStyle({ choice: plan.dividers, draftIndex }),
+      style: resolveAutoDividerStyle({
+        choice: plan.dividers,
+        draftIndex,
+        ...(leadTemplateId === undefined ? {} : { leadTemplateId }),
+      }),
       globals: newDraftGlobals,
       usedIds,
       random,
@@ -1479,7 +1524,11 @@ export function buildComposedDrafts({
       });
     return {
       ...(plan.name === undefined ? {} : { name: plan.name }),
-      ops: dropStackedHairlinesFromOps(withDividers.ops),
+      /*
+        Spacing is settled last, once every rule and shape is in place:
+        the gap above a divider matches the gap below it.
+      */
+      ops: balanceDividerSpacing({ ops: dropStackedHairlinesFromOps(withDividers.ops), globals: newDraftGlobals }),
       composition,
       sectionTemplateIds: templateIdBySectionId,
       addedPhotoSectionIds,

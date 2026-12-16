@@ -1,5 +1,5 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { google } from "@ai-sdk/google";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { createGoogleGenerativeAI, google } from "@ai-sdk/google";
 import { dispatchContentAction, getAction, SECTION_TEMPLATE_IDS, type EmailDocument } from "@flock/email-sdk";
 import {
   compileEditScript,
@@ -87,6 +87,19 @@ const MAX_CALLS = Number(process.env.BENCH_MAX_CALLS ?? 150);
 const MIN_INTERVAL_MS = Number(process.env.BENCH_MIN_INTERVAL_MS ?? 6_000);
 const MAX_RATE_LIMIT_RETRIES = 4;
 const TURN_LIMIT = process.env.BENCH_TURN_LIMIT === undefined ? Infinity : Number(process.env.BENCH_TURN_LIMIT);
+/*
+  BENCH_CONVERSATIONS: comma-separated substrings; only conversations whose
+  name contains one of them run (all when unset).
+*/
+const CONVERSATION_FILTERS = (process.env.BENCH_CONVERSATIONS ?? "").split(",").map((item) => item.trim()).filter(Boolean);
+/*
+  BENCH_CAPTURE_FILE: opt-in request capture for token analysis. Every
+  generateContent call appends one JSON line to this file: the turn and
+  level it belongs to, the exact request body sent to the provider and the
+  provider's usageMetadata (promptTokenCount, cachedContentTokenCount). The
+  key travels in a header, never in the body, so the file holds no secret.
+*/
+const CAPTURE_FILE = process.env.BENCH_CAPTURE_FILE ?? "";
 const LEVELS: readonly MarkupLevel[] = process.env.BENCH_LEVELS === "1" ? [1] : process.env.BENCH_LEVELS === "2" ? [2] : [1, 2];
 /*
   use-flock-chat.ts MAX_AUTO_CONTINUATIONS_PER_TURN (a React module, so the
@@ -107,6 +120,26 @@ const KNOWN_TEMPLATE_IDS: ReadonlySet<string> = new Set(SECTION_TEMPLATE_IDS);
 */
 
 class QuotaExhaustedError extends Error {}
+
+const captureLabel = { conversation: "", turnId: "", level: 1 as MarkupLevel, request: 0 };
+
+function readRequestUrl(input: Parameters<typeof fetch>[0]): string {
+  if (typeof input === "string") return input;
+  return input instanceof URL ? input.href : input.url;
+}
+
+function createCapturingFetch(path: string): typeof fetch {
+  return async (input, init) => {
+    const response = await fetch(input, init);
+    if (!/:generateContent\b/.test(readRequestUrl(input)) || typeof init?.body !== "string") return response;
+    const payload = (await response.clone().json().catch(() => null)) as { usageMetadata?: unknown } | null;
+    appendFileSync(
+      path,
+      `${JSON.stringify({ ...captureLabel, status: response.status, body: JSON.parse(init.body), usageMetadata: payload?.usageMetadata ?? null })}\n`,
+    );
+    return response;
+  };
+}
 
 interface TurnMeter {
   callCount: number;
@@ -485,6 +518,7 @@ async function runTurn({
     });
     const tools = buildMarkupTools({ doc: currentDoc, level, loadedSkillNames });
     requestCount += 1;
+    Object.assign(captureLabel, { conversation: conversation.name, turnId: turn.id, level, request: requestCount });
     let responseMessages: ModelMessage[];
     try {
       const generated = await generateText({
@@ -740,7 +774,8 @@ test(
     if (process.env.GOOGLE_GENERATIVE_AI_API_KEY === undefined || process.env.GOOGLE_GENERATIVE_AI_API_KEY === "") {
       throw new Error("bench:markup-model needs GOOGLE_GENERATIVE_AI_API_KEY (see bench/README.md).");
     }
-    const model = wrapLanguageModel({ model: google(MODEL_ID), middleware: meteringMiddleware });
+    const baseModel = CAPTURE_FILE === "" ? google(MODEL_ID) : createGoogleGenerativeAI({ fetch: createCapturingFetch(CAPTURE_FILE) })(MODEL_ID);
+    const model = wrapLanguageModel({ model: baseModel, middleware: meteringMiddleware });
     const startedAt = new Date().toISOString();
     const results: TurnResult[] = [];
     let turnBudget = TURN_LIMIT;
@@ -749,7 +784,10 @@ test(
       Levels alternate per conversation, so a quota that runs out mid-run
       leaves both levels with comparable coverage.
     */
-    for (const conversation of buildModelConversations()) {
+    const conversations = buildModelConversations().filter(
+      (conversation) => CONVERSATION_FILTERS.length === 0 || CONVERSATION_FILTERS.some((filter) => conversation.name.includes(filter)),
+    );
+    for (const conversation of conversations) {
       const turns = conversation.turns.slice(0, Math.max(0, turnBudget));
       turnBudget -= turns.length;
       for (const level of LEVELS) {

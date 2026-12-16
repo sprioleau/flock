@@ -23,7 +23,9 @@ import {
   type Parsed,
 } from "./html";
 import {
+  columnCells,
   contentImages,
+  describeColor,
   dividerShapeOf,
   hasImageShape,
   documentShape,
@@ -39,6 +41,7 @@ import {
   alignmentZigzags,
   headingAndBodySizes,
   maskUses,
+  ruleSpacing,
   sectionGaps,
   shortStackedItems,
   sparseImageTextRows,
@@ -124,6 +127,13 @@ export const QUALITY_THRESHOLDS = {
   maxRowTextFill: 0.6,
   minSparseRows: 2,
   /*
+    Calibration round 3: a picture column under this share of its row is a
+    thumbnail, and short copy beside it is a list item the owner liked (the
+    preferred design's photo rows sit at 27%). The rows he faulted in round 2
+    gave the picture 45%.
+  */
+  minRowPhotoShare: 1 / 3,
+  /*
     Full-width items (a heading and a line) whose lines fill under this share
     of the row, stacked this many deep, would read better as columns.
   */
@@ -143,6 +153,22 @@ export const QUALITY_THRESHOLDS = {
     The largest heading should be at least this many times the body size.
   */
   minHeadingToBodyRatio: 2.5,
+  /*
+    A band color whose every channel is at least this is white.
+  */
+  minWhiteChannel: 0xf8,
+  /*
+    More than this many bands framed by a pair of shaped dividers repeats the
+    effect.
+  */
+  maxFramedBands: 1,
+  /*
+    A plain divider whose space to the next heading is at least this many
+    times its space to the copy above, and at least minRuleSpaceDifferencePx
+    more, sits off center (round 3 note: 32px above, 72px below).
+  */
+  maxRuleSpaceRatio: 2,
+  minRuleSpaceDifferencePx: 24,
 } as const;
 
 export interface Rule {
@@ -853,43 +879,56 @@ const unevenGrid: Rule = {
   },
 };
 
+/*
+  Every section on one background color (a photo band is imagery, not a color
+  band, and does not rescue the rest).
+*/
+function isFlatColor(parsed: Parsed): boolean {
+  const sections = findSections(parsed);
+  if (sections.length < 2) return false;
+  /*
+    A background color change between sections is a valid transition (40 of
+    154 audited transitions), so any two distinct band colors end the rule.
+    The band is the section's own background, or the full-bleed wrapper
+    color around it when the section sets none. No shaped divider is ever
+    required.
+  */
+  const colors = sections
+    .map(sectionColors)
+    .filter((item) => !item.hasBackgroundImage)
+    .map((item) => item.inner ?? item.outer);
+  const known = colors.filter((color) => color !== null);
+  const first = known[0];
+  return (
+    first === undefined ||
+    (known.length === colors.length &&
+      known.every((color) => isSameColor(color, first)))
+  );
+}
+
+/*
+  Minor since calibration round 3. With the content held fixed the owner rated
+  a one-color design the same as the banded design in 6 of 14 pairs and
+  preferred the banded one in 7, so a one-color email loses one minor here
+  and one more from plain-hero: the credit for color is bounded at the 6
+  points of the "same" band.
+*/
 const flatColor: Rule = {
   id: "flat-color",
-  severity: "major",
+  severity: "minor",
   summary:
     "Every section has the same background color: no brand or accent band, so the email has no color variety. A color change between adjacent sections is a valid transition; no shaped divider is required.",
-  check: (parsed) => {
-    const sections = findSections(parsed);
-    if (sections.length < 2) return [];
-    /*
-      A background color change between sections is a valid transition (40 of
-      154 audited transitions), so any two distinct band colors end the rule.
-      The band is the section's own background, or the full-bleed wrapper
-      color around it when the section sets none. No shaped divider is ever
-      required.
-    */
-    const colors = sections
-      .map(sectionColors)
-      .filter((item) => !item.hasBackgroundImage)
-      .map((item) => item.inner ?? item.outer);
-    const known = colors.filter((color) => color !== null);
-    const first = known[0];
-    const isFlat =
-      first === undefined ||
-      (known.length === colors.length &&
-        known.every((color) => isSameColor(color, first)));
-    // A photo band is imagery, not a color band; it does not rescue the rest.
-    return isFlat
+  check: (parsed) =>
+    isFlatColor(parsed)
       ? [
           defect("flat-color", {
-            severity: "major",
+            severity: "minor",
             message:
               "Every section sits on the same background color; no brand or accent color is used as a band.",
             locator: "document",
           }),
         ]
-      : [];
-  },
+      : [],
 };
 
 const SERIF_FAMILIES =
@@ -1118,13 +1157,14 @@ const sparseTextRows: Rule = {
   id: "sparse-text-rows",
   severity: "major",
   summary:
-    "Stacked rows whose text fills well under the row: two or more picture-and-text rows where the text covers under 60% of the picture's height, or three or more full-width heading-and-line items under half a line each. They would read better as columns.",
+    "Stacked rows whose text fills well under the row: two or more picture-and-text rows where the text covers under 60% of the picture's height (thumbnails under a third of the row are exempt), or three or more full-width heading-and-line items under half a line each. They would read better as columns.",
   check: (parsed) => {
     const counted = countedImages(parsed);
     const out: Defect[] = [];
     const sparse = sparseImageTextRows(parsed, {
       isCounted: (img) => counted.has(img),
       maxFill: QUALITY_THRESHOLDS.maxRowTextFill,
+      minPhotoShare: QUALITY_THRESHOLDS.minRowPhotoShare,
     });
     if (sparse.length >= QUALITY_THRESHOLDS.minSparseRows)
       out.push(
@@ -1225,6 +1265,198 @@ const weakHeadingContrast: Rule = {
   },
 };
 
+/*
+  Calibration round 3: with the content held fixed, the design that put the
+  hero on a color band won 21 of the 23 decided pairs it was in. A hero on
+  the email's own background is the plainest opening. Minor: the gap stays
+  inside the "same" band for pairs the owner rated alike.
+*/
+function heroOf(parsed: Parsed): { section: El; surface: string } | null {
+  const shape = documentShape(parsed, {
+    isSample: isSampleImage,
+    isButtonLike,
+  });
+  const hero = shape.sections[shape.heroIndex];
+  const section = findSections(parsed)[shape.heroIndex];
+  if (hero === undefined || section === undefined || shape.sections.length < 3)
+    return null;
+  return { section, surface: hero.surface };
+}
+
+const plainHero: Rule = {
+  id: "plain-hero",
+  severity: "minor",
+  summary:
+    "The hero sits on the email's own background: no color band or background photo marks the opening. Skipped when flat-color already charges a one-color email.",
+  check: (parsed) => {
+    const hero = heroOf(parsed);
+    if (hero === null || hero.surface !== "base") return [];
+    return [
+      defect("plain-hero", {
+        severity: "minor",
+        message:
+          "The hero sits on the same background as the body; a brand color band or a background photo would mark the opening.",
+        locator: locate(hero.section),
+      }),
+    ];
+  },
+};
+
+/*
+  Calibration round 3: of the two designs that open on the plain background,
+  the owner preferred the full-width hero picture over a split hero with a
+  small inset picture in 4 of the 5 pairs where both had a photo. The banded
+  design uses the same inset and won, so the inset only counts against a
+  plain hero. A one-color email already pays flat-color and plain-hero, and
+  a third minor would push it past the "same" band from the banded design
+  the owner rated alike, so the rule skips it.
+*/
+const smallHeroImage: Rule = {
+  id: "small-hero-image",
+  severity: "minor",
+  summary:
+    "The hero's picture is a small inset beside the headline (in a column) on the plain background, so the opening has neither a full-width picture nor a color band.",
+  check: (parsed) => {
+    const hero = heroOf(parsed);
+    if (hero === null || hero.surface !== "base" || isFlatColor(parsed))
+      return [];
+    const counted = countedImages(parsed);
+    const pictures = [...counted].filter((image) =>
+      ancestors(image).includes(hero.section),
+    );
+    if (pictures.length === 0) return [];
+    const isInset = pictures.every((image) =>
+      ancestors(image).some(
+        (el) =>
+          el.name === "tr" &&
+          columnCells(el).length >= 2 &&
+          ancestors(el).includes(hero.section),
+      ),
+    );
+    return isInset
+      ? [
+          defect("small-hero-image", {
+            severity: "minor",
+            message:
+              "The hero picture is a small inset beside the headline on the plain background; a full-width picture or a color band would carry the opening.",
+            locator: locate(pictures[0]!),
+          }),
+        ]
+      : [];
+  },
+};
+
+interface ShapedEdge {
+  shape: string;
+  top: Rgba;
+  bottom: Rgba;
+}
+
+const DIVIDER_COLORS = /\/d\/v1\/[a-z]+-(?:down|up)-\d{1,3}-\d{1,2}-([0-9a-f]{6})-([0-9a-f]{6})/i;
+
+/*
+  The shaped section dividers in reading order, with the band color above
+  and below each edge (the renderer writes both into the picture's URL).
+*/
+function shapedEdges(parsed: Parsed): ShapedEdge[] {
+  const out: ShapedEdge[] = [];
+  for (const el of parsed.elements) {
+    if (el.name !== "img") continue;
+    const src = el.attribs.src ?? "";
+    const shape = dividerShapeOf(src);
+    const colors = DIVIDER_COLORS.exec(src);
+    const top = parseColor(`#${colors?.[1] ?? ""}`);
+    const bottom = parseColor(`#${colors?.[2] ?? ""}`);
+    if (shape === null || top === null || bottom === null) continue;
+    out.push({ shape, top, bottom });
+  }
+  return out;
+}
+
+function isWhite(color: Rgba): boolean {
+  return Math.min(color.r, color.g, color.b) >= QUALITY_THRESHOLDS.minWhiteChannel;
+}
+
+/*
+  Owner, calibration round 3: "the white wavy section should be a color band;
+  do not overuse the wavy divider though it feels organic". A pair of shaped
+  edges (one into a band, one out of it to the color it came from) frames
+  that band. Framing a white band inside a colored email spends the shape on
+  the plainest band, and more than one framed band repeats the effect.
+*/
+const shapedBand: Rule = {
+  id: "shaped-band",
+  severity: "minor",
+  summary:
+    "A pair of shaped dividers frames a white band inside a colored email, or more than one band is framed by a shaped pair.",
+  check: (parsed) => {
+    const edges = shapedEdges(parsed);
+    const framed: { outside: Rgba; band: Rgba; shape: string }[] = [];
+    for (let index = 0; index + 1 < edges.length; index += 1) {
+      const into = edges[index]!;
+      const back = edges[index + 1]!;
+      if (
+        into.shape === back.shape &&
+        isSameColor(into.bottom, back.top) &&
+        isSameColor(into.top, back.bottom) &&
+        !isSameColor(into.top, into.bottom)
+      ) {
+        framed.push({ outside: into.top, band: into.bottom, shape: into.shape });
+        index += 1;
+      }
+    }
+    const out: Defect[] = [];
+    const whiteBand = framed.find(
+      (pair) => isWhite(pair.band) && !isWhite(pair.outside),
+    );
+    if (whiteBand !== undefined)
+      out.push(
+        defect("shaped-band", {
+          severity: "minor",
+          message: `A shaped ${whiteBand.shape} pair frames a white band inside a ${describeColor(whiteBand.outside)} email; the framed band should carry a color.`,
+          locator: "document",
+        }),
+      );
+    if (framed.length > QUALITY_THRESHOLDS.maxFramedBands)
+      out.push(
+        defect("shaped-band", {
+          severity: "minor",
+          message: `${framed.length} bands are framed by shaped divider pairs; one framed band keeps the effect special.`,
+          locator: "document",
+        }),
+      );
+    return out;
+  },
+};
+
+/*
+  Owner, calibration round 3: "big padding above a heading but the next
+  divider sits much closer to the paragraph above it; spacing is
+  inconsistent". A plain rule should sit in the middle of the gap it divides.
+*/
+const unevenRhythm: Rule = {
+  id: "uneven-rhythm",
+  severity: "minor",
+  summary:
+    "A plain divider sits much closer to the copy above it than to the heading below it, so the vertical rhythm is inconsistent.",
+  check: (parsed) => {
+    const uneven = ruleSpacing(parsed).filter(
+      ({ abovePx, belowPx }) =>
+        belowPx >= QUALITY_THRESHOLDS.maxRuleSpaceRatio * abovePx &&
+        belowPx - abovePx >= QUALITY_THRESHOLDS.minRuleSpaceDifferencePx,
+    );
+    return uneven.length > 0
+      ? [
+          defect("uneven-rhythm", {
+            severity: "minor",
+            message: `${uneven.length} divider(s) sit ${uneven[0]!.abovePx}px under the copy above but ${uneven[0]!.belowPx}px over the next heading.`,
+            locator: locate(uneven[0]!.rule),
+          }),
+        ]
+      : [];
+  },
+};
+
 export const RULES: readonly Rule[] = [
   placeholderImage,
   imagePoor,
@@ -1254,4 +1486,8 @@ export const RULES: readonly Rule[] = [
   alignmentZigzag,
   tightSectionGap,
   weakHeadingContrast,
+  plainHero,
+  smallHeroImage,
+  shapedBand,
+  unevenRhythm,
 ];

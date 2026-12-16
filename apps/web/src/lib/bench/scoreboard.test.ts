@@ -85,4 +85,21 @@ describe("token scoreboard", () => {
     */
     expect(toMarkup(requests[5]!.doc)).not.toBe(toMarkup(requests[1]!.doc));
   });
+
+  /*
+    Gemini compares tool declarations before the system text, so a request
+    whose active tool set changed shares at most the leading tools with the
+    one before it, while a request with the same tools shares the system
+    text and the conversation too.
+  */
+  test("the tools-first cache count loses the whole prefix when the active tools change", () => {
+    const { requests, cumulativeUncachedInputTokens, cumulativeUncachedInputTokensToolsFirst } = scoreboard.conversation;
+    const changed = requests.slice(1).filter((request, index) => request.activeToolCount !== requests[index]!.activeToolCount);
+    const unchanged = requests.slice(1).filter((request, index) => request.activeToolCount === requests[index]!.activeToolCount);
+    expect(changed.length).toBeGreaterThan(0);
+    expect(unchanged.length).toBeGreaterThan(0);
+    for (const request of changed) expect(request.stablePrefixTokensToolsFirst).toBeLessThan(request.toolTokens);
+    for (const request of unchanged) expect(request.stablePrefixTokensToolsFirst).toBeGreaterThan(request.systemTokens + request.toolTokens);
+    expect(cumulativeUncachedInputTokensToolsFirst).toBeGreaterThan(cumulativeUncachedInputTokens);
+  });
 });
