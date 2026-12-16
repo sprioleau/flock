@@ -33,6 +33,8 @@ export const SKILL_ROUTING_CASES: readonly SkillRoutingCase[] = [
   { request: "Tone down the headline a bit", skills: [] },
   { request: "Center everything in the hero", skills: [] },
   { request: "Move the button above the paragraph", skills: [] },
+  { request: "Move the quote section so it sits right after the intro", skills: ["layout"] },
+  { request: "Reorder the sections so the offer comes first", skills: ["layout"] },
   { request: "Delete the second paragraph", skills: [] },
   { request: "Make the background of the header section light grey", skills: [] },
   { request: "Bold the word free in the intro and link it to our pricing page", skills: [] },
