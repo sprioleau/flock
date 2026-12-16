@@ -1,4 +1,4 @@
-import type { AddSectionOperation } from "../operations/ops";
+import type { AddSectionOperation, Operation } from "../operations/ops";
 import type { SectionBlock } from "../schema/blocks";
 import { ROOT_BLOCK_ID } from "../schema/ids";
 import type { EmailDocument } from "../store/document";
@@ -128,4 +128,57 @@ export function suppressHairlinesAtShapedDividers(doc: EmailDocument): EmailDocu
     childrenIds: root.childrenIds.filter((id) => !droppedSectionIds.has(id)),
   } as typeof root;
   return next;
+}
+
+/*
+  Whether a section's first or last top-level child is a hairline.
+*/
+function getHasEdgeHairline({ op, edge }: { op: AddSectionOperation; edge: Edge }): boolean {
+  const childIds = op.section.childrenIds as string[];
+  const id = edge === "start" ? childIds[0] : childIds[childIds.length - 1];
+  return id !== undefined && (op.children ?? []).some((block) => block.id === id && block.type === "divider");
+}
+
+/*
+  Two plain rules never stack. A section that ends on a hairline right
+  above a section that opens on one (a closing call to action set off by
+  "separate sections" above a footer's own top rule) gives up its closing
+  rule: the one below already marks the seam, and the pair only read as a
+  double line around a blank band. Every addSection index is renumbered to
+  the reading order when a section goes.
+*/
+export function dropStackedHairlinesFromOps(ops: readonly Operation[]): Operation[] {
+  const result: (Operation | null)[] = [...ops];
+  let previousIndex = -1;
+  result.forEach((op, index) => {
+    if (op === null || op.name !== "addSection") {
+      return;
+    }
+    const previous = previousIndex === -1 ? null : result[previousIndex];
+    if (
+      previous !== null &&
+      previous !== undefined &&
+      previous.name === "addSection" &&
+      getHasEdgeHairline({ op: previous, edge: "end" }) &&
+      getHasEdgeHairline({ op, edge: "start" })
+    ) {
+      result[previousIndex] = dropEdgeHairlinesFromOp({ op: previous, edge: "end" });
+    }
+    previousIndex = index;
+  });
+  if (result.every((op, index) => op === ops[index])) {
+    return [...ops];
+  }
+  let documentIndex = 0;
+  return result.flatMap((op): Operation[] => {
+    if (op === null) {
+      return [];
+    }
+    if (op.name !== "addSection") {
+      return [op];
+    }
+    const renumbered = { ...op, index: documentIndex };
+    documentIndex += 1;
+    return [renumbered];
+  });
 }

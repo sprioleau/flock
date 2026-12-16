@@ -1,9 +1,12 @@
+import { balanceAlignment } from "./alignment-rhythm";
 import { z } from "zod";
 import {
   AUTO_DIVIDER_CHOICES,
   insertAutoDividers,
   resolveAutoDividerStyle,
 } from "../dividers/auto-dividers";
+import { balanceDividerSpacing } from "../dividers/divider-spacing";
+import { dropStackedHairlinesFromOps } from "../dividers/hairlines";
 import { PAGE_THEME_REFERENCE, themeReferenceSchema } from "./theme-target";
 import type { Operation } from "../operations/ops";
 import { getSectionTemplate, SECTION_TEMPLATES } from "../sections/catalog";
@@ -23,7 +26,7 @@ import type { Block } from "../schema/blocks";
 import type { GlobalStyles } from "../schema/globals";
 import type { EmailDocument } from "../store/document";
 import type { SectionBuildResult } from "../sections/types";
-import { applyColorBand } from "./composition-color";
+import { applyColorBand, colorPalePanels, ensureSetBand } from "./composition-color";
 import {
   applyCompositionRules,
   demoteButtonsToLinks,
@@ -844,6 +847,19 @@ export interface ComposedDraft {
   ops: Operation[];
   /** What this draft's copy actually came from. See {@link ComposedDraftComposition}. */
   composition: ComposedDraftComposition;
+  /*
+    The catalog template each section was built from, by section id.
+    Custom sections and dividers have no entry. Passes after the fill read
+    it (actions/image-masks: a hero-arch's arch is the template itself).
+  */
+  sectionTemplateIds: Readonly<Record<string, string>>;
+  /*
+    Sections the caller planned with no photo slot (feature columns, an
+    article) that the composition rules re-cut to carry photos (rules 7
+    and 8). The fill keeps such a section text unless every one of its
+    photo slots gets a photo.
+  */
+  addedPhotoSectionIds: readonly string[];
 }
 
 /*
@@ -919,6 +935,32 @@ export interface BuildComposedDraftsInput {
     rule 7, actions/composition-color). Absent: the brand colors alone.
   */
   imageColors?: readonly string[];
+  /*
+    The brand kit's palette as hex, in the kit's order, when the host has a
+    kit. A panel that would paint white on a page that is itself a color
+    takes the first of these that stands apart from the page
+    (actions/composition-color, colorPalePanels). Absent: the theme's
+    brand colors, then a shade of the page.
+  */
+  paletteColors?: readonly string[];
+  /*
+    Whether a lone draft opens on the color panel (composition rule 10).
+    The host sets it once the fill shows the lead photo wants no treatment
+    of its own (actions/image-masks, getShouldLeadOnPanel). Sets of two or
+    more always open their first draft on the panel.
+  */
+  shouldPreferSinglePanelLead?: boolean;
+  /*
+    Whether the host has brand photos to fill image slots with after
+    composing. True turns on composition rule 7: no draft is text alone.
+    Absent or false: a plan with no image slot stays that way.
+  */
+  hasBrandPhotos?: boolean;
+  /*
+    How many distinct photos the host can fill slots with (composition
+    rule 8, photo tiles from spare photos). Absent: the rule is off.
+  */
+  photoCount?: number;
   /*
     Randomness source for the new blocks' ids — injectable for tests.
   */
@@ -1174,21 +1216,38 @@ function colorDraftBands({
   templateIds,
   globals,
   imageColors,
+  paletteColors,
+  isInSet,
 }: {
   ops: Operation[];
   templateIds: readonly (string | undefined)[];
   globals: GlobalStyles | undefined;
   imageColors?: readonly string[];
+  paletteColors?: readonly string[];
+  isInSet: boolean;
 }): Operation[] {
   const sectionOps = ops.flatMap((op) => (op.name === "addSection" ? [op] : []));
-  const colored = applyColorBand({
-    sections: sectionOps.map((op, index) => ({
-      ...(templateIds[index] === undefined ? {} : { templateId: templateIds[index] }),
-      properties: op.section.properties,
-    })),
+  const paneled = colorPalePanels({
+    sections: applyColorBand({
+      sections: sectionOps.map((op, index) => ({
+        ...(templateIds[index] === undefined ? {} : { templateId: templateIds[index] }),
+        properties: op.section.properties,
+      })),
+      globals,
+      ...(imageColors === undefined ? {} : { imageColors }),
+    }),
     globals,
     ...(imageColors === undefined ? {} : { imageColors }),
+    ...(paletteColors === undefined ? {} : { paletteColors }),
   });
+  const colored = isInSet
+    ? ensureSetBand({
+        sections: paneled,
+        globals,
+        ...(imageColors === undefined ? {} : { imageColors }),
+        ...(paletteColors === undefined ? {} : { paletteColors }),
+      })
+    : paneled;
   let sectionIndex = 0;
   return ops.map((op) => {
     if (op.name !== "addSection") {
@@ -1212,6 +1271,10 @@ export function buildComposedDrafts({
   themeGlobals,
   brandTreatment,
   imageColors,
+  paletteColors,
+  shouldPreferSinglePanelLead = false,
+  hasBrandPhotos = false,
+  photoCount,
   random = Math.random,
 }: BuildComposedDraftsInput): ComposedDraft[] {
   if (command.drafts === undefined || command.drafts.length === 0) {
@@ -1251,7 +1314,11 @@ export function buildComposedDrafts({
     The composition rules re-cut sections in place and never move one, so
     `isRequestedByDraft` still lines up by position afterwards.
   */
-  const diversified = applyCompositionRules(diversifyDraftSections(completedSections));
+  const diversified = applyCompositionRules(diversifyDraftSections(completedSections), {
+    hasBrandPhotos,
+    shouldPreferSinglePanelLead,
+    ...(photoCount === undefined ? {} : { photoCount }),
+  });
 
   return command.drafts.map((plan, draftIndex) => {
     const plannedSections = diversified[draftIndex]!;
@@ -1290,6 +1357,7 @@ export function buildComposedDrafts({
       sections have none), for the color rule.
     */
     const sectionTemplateIds: (string | undefined)[] = [];
+    const addedPhotoSectionIds: string[] = [];
     /*
       One resolution per planned section, in plan order, so the model's own
       params for section i are still `plannedSections[i]`. The document index
@@ -1390,6 +1458,16 @@ export function buildComposedDrafts({
             children: built.children,
           });
           sectionTemplateIds.push(template.id);
+          const callerSection = completedSections[draftIndex]![sectionIndex];
+          const callerTemplateId =
+            callerSection === undefined || isCustomSectionPlan(callerSection) ? undefined : callerSection.templateId;
+          if (
+            callerTemplateId !== undefined &&
+            (getSectionTemplate(callerTemplateId)?.contentRequirements.imageCount ?? 0) === 0 &&
+            template.contentRequirements.imageCount > 0
+          ) {
+            addedPhotoSectionIds.push(built.section.id);
+          }
           documentIndex += 1;
           if (resolution.outcome === "substituted" && isRequested) {
             composition.substitutedSectionCount += 1;
@@ -1416,22 +1494,44 @@ export function buildComposedDrafts({
       Dividers go in after the band rule, so they only mark seams that
       survive it.
     */
+    const leadTemplateId = sectionTemplateIds.find(
+      (templateId) => templateId !== undefined && getSectionTemplate(templateId)?.category === "hero",
+    );
     const withDividers = insertAutoDividers({
       ops: colorDraftBands({
-        ops: limitDraftBands(ops),
+        ops: limitDraftBands(balanceAlignment({ ops, globals: newDraftGlobals })),
         templateIds: sectionTemplateIds,
         globals: newDraftGlobals,
         ...(imageColors === undefined ? {} : { imageColors }),
+        ...(paletteColors === undefined ? {} : { paletteColors }),
+        isInSet: (command.drafts?.length ?? 0) > 1,
       }),
-      style: resolveAutoDividerStyle({ choice: plan.dividers, draftIndex }),
+      style: resolveAutoDividerStyle({
+        choice: plan.dividers,
+        draftIndex,
+        ...(leadTemplateId === undefined ? {} : { leadTemplateId }),
+      }),
       globals: newDraftGlobals,
       usedIds,
       random,
     });
+    const templateIdBySectionId: Record<string, string> = {};
+    ops
+      .flatMap((op) => (op.name === "addSection" ? [op.section.id] : []))
+      .forEach((sectionId, index) => {
+        const templateId = sectionTemplateIds[index];
+        if (templateId !== undefined) templateIdBySectionId[sectionId] = templateId;
+      });
     return {
       ...(plan.name === undefined ? {} : { name: plan.name }),
-      ops: withDividers.ops,
+      /*
+        Spacing is settled last, once every rule and shape is in place:
+        the gap above a divider matches the gap below it.
+      */
+      ops: balanceDividerSpacing({ ops: dropStackedHairlinesFromOps(withDividers.ops), globals: newDraftGlobals }),
       composition,
+      sectionTemplateIds: templateIdBySectionId,
+      addedPhotoSectionIds,
     };
   });
 }

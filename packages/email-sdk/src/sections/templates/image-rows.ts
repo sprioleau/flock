@@ -11,19 +11,26 @@ import type { ColumnSpec } from "../build-columns";
 import { defineSectionTemplate } from "../types";
 
 /*
-  `image-rows` — two to four short stories down the page, each a photo beside
-  its title and a sentence or two, the photo swapping sides every row. The
-  photo-led sibling of `feature-list`: same `features` list of `title` and
-  `body`, so a feature list re-cuts as this one without losing a word.
+  `image-rows` — two to four stories down the page, each a photo beside its
+  title and a few sentences. The photo-led sibling of `feature-list`: same
+  `features` list of `title` and `body`, so a feature list re-cuts as this
+  one without losing a word.
 
-  The photos alternate the leaf shape and its mirror, so the rows zig-zag
-  in shape as well as in position. On phones each row stacks, photo first.
+  Owner, calibration round 2: a leaf on every row was "strange and
+  overused", and photos swapping sides made the eye zigzag. Every photo now
+  sits on the left with gently rounded corners; a mask is composition's call
+  (actions/image-masks), made only when the picture suits it. A row needs
+  enough copy to stand beside a photo: under ROW_BODY_MIN_CHARS the copy
+  leaves half the row empty, and composition sets the items as columns
+  (image-trio) instead. On phones each row stacks, photo first.
 */
+
+export const ROW_BODY_MIN_CHARS = 140;
 
 const modelFacingRowItemSchema = z
   .strictObject({
     title: z.string().min(1).describe("The row's short title (a few words)."),
-    body: z.string().min(1).describe("One or two sentences beside the photo."),
+    body: z.string().min(1).describe(`A few sentences (${ROW_BODY_MIN_CHARS}+ chars) beside the photo.`),
     imageAlt: z
       .string()
       .min(1)
@@ -47,7 +54,7 @@ const DEFAULT_ROW_ITEMS = [
   },
 ];
 
-const ITEMS_DESCRIPTION = "2–4 rows, top to bottom; the photo alternates sides.";
+const ITEMS_DESCRIPTION = "2–4 rows, top to bottom.";
 const HEADLINE_DESCRIPTION = "Optional heading above the rows. Omit for the rows only.";
 const PARAMS_DESCRIPTION = "Photo-rows content: an optional heading and 2–4 rows of photo and copy.";
 
@@ -74,13 +81,14 @@ export const imageRowsTemplate = defineSectionTemplate({
   id: "image-rows",
   name: "Alternating photo rows",
   category: "content",
-  useWhen: "Tell 2–4 short stories, each a photo beside its copy, alternating sides.",
+  useWhen: "Tell 2–4 stories down the page, each a photo beside a few sentences.",
   paramsSchema: imageRowsParamsSchema,
   contentRequirements: {
     copyParams: [],
     listParams: [{ param: "features", minimumCount: 2 }],
     imageCount: 2,
   },
+  textLimits: [{ slot: "features[].body", minChars: ROW_BODY_MIN_CHARS }],
   modelFacingParamsSchema: imageRowsModelFacingParamsSchema,
   build: ({ params, random }) => {
     const composer = createSectionComposer(random);
@@ -88,11 +96,10 @@ export const imageRowsTemplate = defineSectionTemplate({
       composer.addLeaf({
         kind: "text",
         text: textDocOf([headingNode({ level: 2, content: params.headline })]),
-        textAlign: "center",
+        textAlign: "left",
       });
     }
     params.features.forEach((item, index) => {
-      const isPhotoLeft = index % 2 === 0;
       const photo: ColumnSpec = {
         widthPercent: 45,
         verticalAlign: "middle",
@@ -102,7 +109,7 @@ export const imageRowsTemplate = defineSectionTemplate({
             src: resolveImageSrc({ src: item.imageSrc, width: 800, height: 600 }),
             alt: item.imageAlt ?? item.title,
             aspect: "4:3",
-            shape: isPhotoLeft ? "leaf" : "leaf-mirrored",
+            shape: "soft",
           },
         ],
       };
@@ -120,7 +127,7 @@ export const imageRowsTemplate = defineSectionTemplate({
       if (index > 0) {
         composer.addLeaf({ kind: "spacer", height: 16 });
       }
-      composer.addColumns(isPhotoLeft ? [photo, copy] : [copy, photo]);
+      composer.addColumns([photo, copy]);
     });
     return composer.finish();
   },

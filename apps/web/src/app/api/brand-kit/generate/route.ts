@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { ConvexHttpClient } from "convex/browser";
 import { after } from "next/server";
+import { analyzeAndStoreImageRegions, createImageRegionsStore } from "@/lib/image-regions/store-image-regions";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { chargeCreditForRequest } from "@/lib/auth/credits";
 import { getToken } from "@/lib/auth/auth-server";
-import { buildSaveBrandKitPayload, type BrandKit, type BrandSourceImage } from "@/lib/brand-kit";
+import { buildSaveBrandKitPayload, MAX_BRAND_SOURCE_IMAGES, type BrandKit, type BrandSourceImage } from "@/lib/brand-kit";
 import { generateBrandKit } from "@/lib/brand-kit-extraction/generate-brand-kit";
 import {
   rehostSourceImages,
@@ -269,6 +270,20 @@ export async function POST(request: Request) {
         sessionId,
         jobId,
         brandKitId: savedKit.kitId,
+      });
+      /*
+        Safe zones for the kept photos (lib/image-regions), after the scan
+        has reported done so it never waits on them. Quiet on failure.
+      */
+      await analyzeAndStoreImageRegions({
+        urls: (savedKit.sourceImages ?? []).map((image) => image.url),
+        sessionId,
+        maxAnalyses: MAX_BRAND_SOURCE_IMAGES,
+        store: createImageRegionsStore({
+          sessionId,
+          query: (query, args) => convex.query(query, args),
+          mutation: (mutation, args) => convex.mutation(mutation, args),
+        }),
       });
     } catch (error) {
       const errorMessage =

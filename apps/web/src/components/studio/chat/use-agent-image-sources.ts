@@ -12,6 +12,9 @@ import {
   FINGERPRINT_SAMPLE_WIDTH,
   type ImageFingerprint,
 } from "@/lib/image-fingerprint";
+import { buildImageDescriptions } from "@/lib/image-slot-match";
+import { requestImageRegions } from "@/lib/image-regions/request-image-regions";
+import { buildSafeZoneMap, listUnanalyzedUrls, type StoredImageAnalysis } from "@/lib/image-regions/safe-zone-map";
 import { collectDraftImagesForAgent, type AgentImageSources } from "./agent-image-fill";
 
 /*
@@ -32,11 +35,25 @@ export function useAgentImageSources(): AgentImageSources {
   const brandLogoUrl = brandLogo?.src ?? null;
   const sourceImages = hasSavedKit ? brandKit.sourceImages : undefined;
   const logoVariants = hasSavedKit ? brandKit.logoVariants : undefined;
+  const brandName = hasSavedKit ? brandKit.name : undefined;
   const key = JSON.stringify({
     library: (libraryAssets ?? []).map((asset) => [asset.url, asset.kind]),
     brand: (sourceImages ?? []).map((image) => image.url),
+    descriptions: [
+      ...buildImageDescriptions({
+        sourceImages: sourceImages ?? [],
+        libraryImages: (libraryAssets ?? []).map((asset) => ({
+          url: asset.url,
+          name: asset.name,
+          ...(asset.alt === undefined ? {} : { alt: asset.alt }),
+          ...(asset.prompt === undefined ? {} : { prompt: asset.prompt }),
+        })),
+      }),
+    ],
+    brandName: brandName ?? null,
     logo: brandLogoUrl,
     logoVariants: (logoVariants ?? []).map((variant) => variant.url),
+    analyses: [...(sourceImages ?? []), ...(libraryAssets ?? [])].map(toStoredAnalysis),
   });
   /*
     Joined into one string so an edit that leaves the draft's photos alone
@@ -50,22 +67,51 @@ export function useAgentImageSources(): AgentImageSources {
   }, [key, draftPhotoKey]);
   const imageAspects = useImageAspects(photoUrls);
   const imageFingerprints = useImageFingerprints(photoUrls);
+  /*
+    Images stored before safe zones existed are analysed the first time the
+    agent may crop them: here, when its image pool is assembled. The route
+    skips anything already analysed or not the caller's.
+  */
+  useEffect(() => {
+    const { analyses } = JSON.parse(key) as { analyses: StoredImageAnalysis[] };
+    const unanalyzed = new Set(listUnanalyzedUrls(analyses));
+    requestImageRegions(photoUrls.filter((url) => unanalyzed.has(url)));
+  }, [key, photoUrls]);
   return useMemo(() => {
     const parsed = JSON.parse(key) as {
       library: [string, string][];
       brand: string[];
       logo: string | null;
       logoVariants: string[];
+      descriptions: [string, string][];
+      brandName: string | null;
+      analyses: StoredImageAnalysis[];
     };
+    const imageSafeZones = buildSafeZoneMap(parsed.analyses);
     return {
       libraryImages: parsed.library.map(([url, kind]) => ({ url, kind })),
       brandImageUrls: parsed.brand,
       brandLogoUrl: parsed.logo,
       brandLogoVariantUrls: parsed.logoVariants,
+      imageDescriptions: new Map(parsed.descriptions),
+      ...(parsed.brandName === null ? {} : { brandName: parsed.brandName }),
       imageAspects,
       imageFingerprints,
+      ...(imageSafeZones.size === 0 ? {} : { imageSafeZones }),
     };
   }, [key, imageAspects, imageFingerprints]);
+}
+
+function toStoredAnalysis(row: StoredImageAnalysis): StoredImageAnalysis {
+  return {
+    url: row.url,
+    ...(row.regions === undefined ? {} : { regions: row.regions }),
+    ...(row.focalPoint === undefined ? {} : { focalPoint: row.focalPoint }),
+    ...(row.width === undefined ? {} : { width: row.width }),
+    ...(row.height === undefined ? {} : { height: row.height }),
+    ...(row.isPhoto === undefined ? {} : { isPhoto: row.isPhoto }),
+    ...(row.analysisVersion === undefined ? {} : { analysisVersion: row.analysisVersion }),
+  };
 }
 
 /*

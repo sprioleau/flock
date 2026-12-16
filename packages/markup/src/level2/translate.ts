@@ -1,8 +1,10 @@
-import { ROOT_BLOCK_ID, type Block, type EmailDocument } from "@flock/email-sdk";
+import { ROOT_BLOCK_ID, type Block, type BlockType, type EmailDocument } from "@flock/email-sdk";
 import { decodeHTML } from "entities";
 import { parseDocument } from "htmlparser2";
+import { COMPONENT_TAG, PATH_SEPARATOR, TEXT_OVERRIDE_REF, USE_TAG, resolveAddress } from "../components";
 import { compileEditScript, splitEditScript } from "../edit-script";
 import { formatAttributeValue, fromMarkup, parseAttributeList, parseTextBody, serializeTextDoc } from "../markup";
+import { allocateIdForWrittenId, isLevel1IdForType, resolveAliasReference } from "./aliases";
 import { resolveAssetReference } from "./assets";
 import {
   BACKGROUND_IMAGE_NAMES,
@@ -55,13 +57,112 @@ type Attribute = [name: string, value: string];
 interface TranslateState {
   context: MarkupLevel2Context;
   problems: string[];
+  /*
+    The document the current command applies to. Unset when expanding a
+    whole view, where every id already names a block.
+  */
+  doc?: EmailDocument;
+  /*
+    Ids the model gave new blocks (g821) and the stored ids they became.
+  */
+  newIdsByWritten?: Map<string, string>;
 }
 
 const TEXT_RUN_PSEUDO_NAMES: ReadonlySet<string> = new Set(["fontSize", "fontFamily", "bold"]);
 const SINGLE_NODE_TAGS: ReadonlySet<string> = new Set(["h1", "h2", "h3", "p"]);
+const BLOCK_TAG_NAMES: ReadonlySet<string> = new Set([
+  "section",
+  "row",
+  "column",
+  "text",
+  "button",
+  "image",
+  "divider",
+  "link",
+  "code",
+  "spacer",
+]);
 
 function resolveId({ ref, state }: { ref: string; state: TranslateState }): string {
-  return state.context.aliases.idByAlias.get(ref) ?? ref;
+  return (
+    resolveAliasReference({ aliases: state.context.aliases, ref, doc: state.doc }) ??
+    state.newIdsByWritten?.get(ref) ??
+    ref
+  );
+}
+
+/*
+  Before a fragment is expanded: every id the model wrote for a NEW block
+  that the level 1 compiler would reject (g821, hero) gets a stored id of
+  the block's type, so the fragment compiles and later lines (and later
+  calls sharing newIdsByWritten) can still name the block as written. A
+  gutter=<id> names the spacer it creates, so it counts too.
+*/
+function assignNewBlockIds({ nodes, state }: { nodes: readonly IndexedNode[]; state: TranslateState }): void {
+  const { doc, newIdsByWritten } = state;
+  if (doc === undefined || newIdsByWritten === undefined) return;
+  const assign = (writtenId: string, blockType: BlockType) => {
+    if (writtenId === "" || writtenId === "true") return;
+    const resolved = resolveId({ ref: writtenId, state });
+    if (doc[resolved] !== undefined || isLevel1IdForType({ id: resolved, blockType })) return;
+    const taken = new Set(newIdsByWritten.values());
+    newIdsByWritten.set(
+      writtenId,
+      allocateIdForWrittenId({ blockType, writtenId, isTaken: (id) => doc[id] !== undefined || taken.has(id) }),
+    );
+  };
+  for (const node of nodes) {
+    if (node.type !== "tag") continue;
+    const tagName = node.name ?? "";
+    const blockType = (SINGLE_NODE_TAGS.has(tagName) ? "text" : tagName) as BlockType;
+    const attributes = node.attribs ?? {};
+    if (attributes.id !== undefined && BLOCK_TAG_NAMES.has(blockType)) assign(decodeHTML(attributes.id), blockType);
+    if (blockType === "column" && attributes[GUTTER_SHORTHAND] !== undefined) {
+      assign(decodeHTML(attributes[GUTTER_SHORTHAND]), "spacer");
+    }
+    if (blockType !== "text") assignNewBlockIds({ nodes: node.children ?? [], state });
+  }
+}
+
+/*
+  An address: a block ref, or <instance>/<child> and <component>/<child>
+  with each part resolved.
+*/
+function resolveRef({ ref, state }: { ref: string; state: TranslateState }): string {
+  if (!ref.includes(PATH_SEPARATOR)) return resolveId({ ref, state });
+  return ref
+    .split(PATH_SEPARATOR)
+    .map((part) => resolveId({ ref: part, state }))
+    .join(PATH_SEPARATOR);
+}
+
+/*
+  An override attribute name: <child alias>.<property> → <child id>.<property>.
+*/
+function resolveOverrideName({ name, state }: { name: string; state: TranslateState }): string {
+  const dot = name.indexOf(".");
+  return dot === -1 ? name : `${resolveId({ ref: name.slice(0, dot), state })}${name.slice(dot)}`;
+}
+
+/*
+  What an address names, read against the document: the block (a base
+  block for <component>/<child>) and whether it is an instance or one of an
+  instance's children.
+*/
+function readTarget({ doc, id }: { doc: EmailDocument; id: string }): {
+  block: Block | undefined;
+  isInstance: boolean;
+  isInstanceChild: boolean;
+} {
+  try {
+    const address = resolveAddress({ doc, ref: id });
+    if (address.kind === "componentChild") return { block: address.child, isInstance: false, isInstanceChild: false };
+    if (address.kind === "instanceChild") return { block: address.child, isInstance: false, isInstanceChild: true };
+    if (address.kind === "instance") return { block: doc[id], isInstance: true, isInstanceChild: false };
+  } catch {
+    return { block: undefined, isInstance: false, isInstanceChild: false };
+  }
+  return { block: doc[id], isInstance: false, isInstanceChild: false };
 }
 
 function resolveValue({ value, state }: { value: string; state: TranslateState }): string {
@@ -303,6 +404,39 @@ function rawOf({ node, source }: { node: IndexedNode; source: string }): string 
   return source.slice(node.startIndex ?? 0, (node.endIndex ?? source.length - 1) + 1);
 }
 
+/*
+  <use>: the instance id and override keys resolved, URLs expanded, and
+  text overrides translated as written (they carry no lifted styling).
+*/
+function expandUseElement({
+  node,
+  source,
+  state,
+}: {
+  node: IndexedNode;
+  source: string;
+  state: TranslateState;
+}): string {
+  const attributes = Object.entries(node.attribs ?? {}).map(([name, raw]): Attribute => {
+    const value = decodeHTML(raw);
+    if (name === "id") return [name, resolveId({ ref: value, state })];
+    if (name === COMPONENT_TAG) return [name, value];
+    return [resolveOverrideName({ name, state }), resolveValue({ value, state })];
+  });
+  const openTag = `<${USE_TAG}${formatAttributes(attributes)}`;
+  const texts = (node.children ?? []).filter((child) => child.type === "tag");
+  if (texts.length === 0) return `${openTag} />`;
+  const inner = texts
+    .map((child) => {
+      const ref = child.attribs?.[TEXT_OVERRIDE_REF];
+      if (child.name !== "text" || ref === undefined) return rawOf({ node: child, source });
+      const body = translateTextBody({ body: rawInner({ node: child, source }), runStyle: {}, blockTextColor: undefined, state });
+      return `<text ${TEXT_OVERRIDE_REF}=${resolveId({ ref: decodeHTML(ref), state })}>${body}</text>`;
+    })
+    .join("");
+  return `${openTag}>${inner}</${USE_TAG}>`;
+}
+
 function expandElement({
   node,
   source,
@@ -313,6 +447,7 @@ function expandElement({
   state: TranslateState;
 }): string {
   const tagName = node.name ?? "";
+  if (tagName === USE_TAG) return expandUseElement({ node, source, state });
   const isSingleNodeText = SINGLE_NODE_TAGS.has(tagName);
   const blockType = isSingleNodeText ? "text" : tagName;
   const rawAttributes: Attribute[] = Object.entries(node.attribs ?? {}).map(([name, raw]) => [name, decodeHTML(raw)]);
@@ -370,7 +505,9 @@ function expandNodes({
 }
 
 function expandMarkupFragment({ markup, state }: { markup: string; state: TranslateState }): string {
-  return expandNodes({ nodes: parseIndexed(markup), source: markup, state });
+  const nodes = parseIndexed(markup);
+  assignNewBlockIds({ nodes, state });
+  return expandNodes({ nodes, source: markup, state });
 }
 
 /*
@@ -467,16 +604,35 @@ function translateSetLike({
     const expanded = expandAttributes({ attributes: readAttributes(tail), blockType: "root", state });
     return [`set ${ref}${formatAttributes(expanded.properties)}`];
   }
-  const id = resolveId({ ref, state });
-  const block = doc[id];
+  const id = resolveRef({ ref, state });
+  const target = readTarget({ doc, id });
+  if (target.isInstance) {
+    /*
+      Instance overrides: child aliases in the names, handles in the values.
+    */
+    if (verb === "set") {
+      const attributes = readAttributes(tail).map(
+        ([name, value]): Attribute => [resolveOverrideName({ name, state }), resolveValue({ value, state })],
+      );
+      return [`set ${id}${formatAttributes(attributes)}`];
+    }
+    const names = tail.split(/[\s,]+/).filter(Boolean).map((name) => resolveOverrideName({ name, state }));
+    return [`unset ${id} ${names.join(" ")}`];
+  }
+  /*
+    An instance's text child keeps its words exactly as written (overrides
+    carry no lifted styling), so only a base block gets its runs rewritten.
+  */
+  const block = target.isInstanceChild && target.block?.type === "text" ? undefined : target.block;
   if (verb === "set") {
-    const expanded = expandAttributes({ attributes: readAttributes(tail), blockType: block?.type, state });
+    const expanded = expandAttributes({ attributes: readAttributes(tail), blockType: target.block?.type, state });
     const lines = expanded.properties.length === 0 && block?.type === "text" ? [] : [`set ${id}${formatAttributes(expanded.properties)}`];
     if (block?.type === "text") {
       const newTextColor = expanded.properties.find(([name]) => name === "textColor")?.[1];
       lines.push(
         ...rewriteTextRuns({
           block,
+          ref: id,
           change: expanded.runStyle,
           newTextColor: newTextColor ?? getStoredTextColor(block),
           isTextColorChanged: newTextColor !== undefined && newTextColor !== getStoredTextColor(block),
@@ -502,7 +658,7 @@ function translateSetLike({
       /*
         Unsetting the style removes what it stands for on this block.
       */
-      const styleName = state.context.styleNameByBlockId.get(id);
+      const styleName = state.context.styleNameByBlockId.get(target.block?.id ?? id);
       const style = styleName === undefined ? undefined : state.context.stylesByName.get(styleName);
       for (const [styleAttribute] of style?.attributes ?? []) {
         if (styleAttribute === PADDING_SHORTHAND) longNames.push(...PADDING_NAMES);
@@ -519,6 +675,7 @@ function translateSetLike({
     lines.push(
       ...rewriteTextRuns({
         block,
+        ref: id,
         change: runChange,
         newTextColor: isTextColorUnset ? undefined : getStoredTextColor(block),
         isTextColorChanged: isTextColorUnset,
@@ -534,11 +691,16 @@ function translateSetLike({
 */
 function rewriteTextRuns({
   block,
+  ref,
   change,
   newTextColor,
   isTextColorChanged,
 }: {
   block: Block;
+  /*
+    How the script names the block (a stored id or <component>/<child>).
+  */
+  ref: string;
   change: ExpandedAttributes["runStyle"];
   newTextColor: string | undefined;
   isTextColorChanged: boolean;
@@ -553,7 +715,7 @@ function rewriteTextRuns({
   const merged = mergeRunStyle({ base: style, change });
   if (newTextColor === undefined) delete merged.isColorFollowingBlock;
   const applied = applyTextRunStyle({ doc: stripped, style: merged, blockTextColor: newTextColor });
-  return [`text ${block.id} ${serializeTextDoc(applied as Parameters<typeof serializeTextDoc>[0])}`];
+  return [`text ${ref} ${serializeTextDoc(applied as Parameters<typeof serializeTextDoc>[0])}`];
 }
 
 function translateCommand({
@@ -577,8 +739,12 @@ function translateCommand({
     }
     case "text": {
       const [ref, body] = takeFirstWord(rest);
-      const id = resolveId({ ref, state });
-      const block = doc[id];
+      const id = resolveRef({ ref, state });
+      const target = readTarget({ doc, id });
+      if (target.isInstanceChild) {
+        return [`text ${id} ${translateTextBody({ body, runStyle: {}, blockTextColor: undefined, state })}`];
+      }
+      const block = target.block;
       if (block?.type !== "text") return [`text ${id} ${body}`];
       const blockTextColor = getStoredTextColor(block);
       const { style } = liftTextRunStyle({ doc: (block.properties as { text: TextDocLike }).text, blockTextColor });
@@ -592,9 +758,11 @@ function translateCommand({
       const [ref, markup] = takeFirstWord(rest);
       return [`replace ${resolveId({ ref, state })} ${expandMarkupFragment({ markup, state })}`];
     }
-    case "remove": {
+    case "remove":
+    case "detach":
+    case "component": {
       const [ref, tail] = takeFirstWord(rest);
-      return [`remove ${resolveId({ ref, state })}${tail === "" ? "" : ` ${tail}`}`];
+      return [`${verb} ${resolveRef({ ref, state })}${tail === "" ? "" : ` ${tail}`}`];
     }
     case "move": {
       const [ref, where] = takeFirstWord(rest);
@@ -614,12 +782,18 @@ export function translateLevel2Script({
   doc,
   script,
   context,
+  newIdsByWritten = new Map(),
 }: {
   doc: EmailDocument;
   script: string;
   context: MarkupLevel2Context;
+  /*
+    Pass the same map to every call of one response, so a call can name a
+    block an earlier call inserted under an id of the model's own making.
+  */
+  newIdsByWritten?: Map<string, string>;
 }): TranslateLevel2Result {
-  const state: TranslateState = { context, problems: [] };
+  const state: TranslateState = { context, problems: [], newIdsByWritten };
   let commands: ReturnType<typeof splitEditScript>;
   try {
     commands = splitEditScript(script);
@@ -630,6 +804,7 @@ export function translateLevel2Script({
   const translated: string[] = [];
   for (const command of commands) {
     let lines: string[];
+    state.doc = currentDoc;
     try {
       lines = translateCommand({ verb: command.verb, rest: command.rest, doc: currentDoc, state });
     } catch {

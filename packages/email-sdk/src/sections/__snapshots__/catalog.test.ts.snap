@@ -44,7 +44,7 @@ exports[`template article > renders default-params HTML that matches its snapsho
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -135,7 +135,7 @@ exports[`template circle-list > renders default-params HTML that matches its sna
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -427,7 +427,7 @@ exports[`template code-sample > renders default-params HTML that matches its sna
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -555,7 +555,7 @@ exports[`template comparison > renders default-params HTML that matches its snap
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -1238,7 +1238,7 @@ exports[`template cta > renders default-params HTML that matches its snapshot 1`
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -1367,7 +1367,7 @@ exports[`template deadline-cards > renders default-params HTML that matches its 
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -1544,7 +1544,7 @@ exports[`template feature-columns > renders default-params HTML that matches its
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -1706,7 +1706,7 @@ exports[`template feature-list > renders default-params HTML that matches its sn
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -1881,7 +1881,7 @@ exports[`template footer > renders default-params HTML that matches its snapshot
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -2015,7 +2015,7 @@ exports[`template footer-detailed > renders default-params HTML that matches its
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -2240,7 +2240,7 @@ exports[`template footer-social > renders default-params HTML that matches its s
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -2393,7 +2393,7 @@ exports[`template header > renders default-params HTML that matches its snapshot
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -2536,7 +2536,7 @@ exports[`template header-centered > renders default-params HTML that matches its
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -2662,7 +2662,7 @@ exports[`template headline-product > renders default-params HTML that matches it
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -2715,7 +2715,7 @@ exports[`template headline-product > renders default-params HTML that matches it
                                     data-id="__react-email-column"
                                     style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                     <h1
-                                      style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:center;word-wrap:break-word;word-break:break-word;font-size:32px;line-height:1.05;font-weight:bold;margin:0;letter-spacing:-1px">
+                                      style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:center;word-wrap:break-word;word-break:break-word;font-size:36px;line-height:1.05;font-weight:bold;margin:0;letter-spacing:-1px">
                                       <span
                                         class="flock-display-52"
                                         style="font-size:52px"
@@ -2877,7 +2877,7 @@ exports[`template hero > renders default-params HTML that matches its snapshot 1
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -2911,7 +2911,7 @@ exports[`template hero > renders default-params HTML that matches its snapshot 1
                                     data-id="__react-email-column"
                                     style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                     <h1
-                                      style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:center;word-wrap:break-word;word-break:break-word;font-size:32px;line-height:1.3;font-weight:bold;margin:0">
+                                      style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:center;word-wrap:break-word;word-break:break-word;font-size:36px;line-height:1.3;font-weight:bold;margin:0">
                                       Meet the new release
                                     </h1>
                                     <p
@@ -3018,7 +3018,7 @@ exports[`template hero-arch > renders default-params HTML that matches its snaps
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:48px;padding-bottom:24px;padding-left:24px;padding-right:24px">
+                            style="padding-top:60px;padding-bottom:36px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -3094,7 +3094,7 @@ exports[`template hero-arch > renders default-params HTML that matches its snaps
                                             data-id="__react-email-column"
                                             style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                             <h1
-                                              style="font-family:Helvetica, Arial, sans-serif;color:#ffffff;text-align:left;word-wrap:break-word;word-break:break-word;font-size:32px;line-height:1.05;font-weight:bold;margin:0;letter-spacing:-1px">
+                                              style="font-family:Helvetica, Arial, sans-serif;color:#ffffff;text-align:left;word-wrap:break-word;word-break:break-word;font-size:36px;line-height:1.05;font-weight:bold;margin:0;letter-spacing:-1px">
                                               <span
                                                 class="flock-display-44"
                                                 style="font-size:44px"
@@ -3227,7 +3227,7 @@ exports[`template hero-collage > renders default-params HTML that matches its sn
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -3374,7 +3374,7 @@ exports[`template hero-collage > renders default-params HTML that matches its sn
                                     data-id="__react-email-column"
                                     style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                     <h1
-                                      style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:left;word-wrap:break-word;word-break:break-word;font-size:32px;line-height:1.05;font-weight:bold;margin:0;letter-spacing:-1px">
+                                      style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:left;word-wrap:break-word;word-break:break-word;font-size:36px;line-height:1.05;font-weight:bold;margin:0;letter-spacing:-1px">
                                       <span
                                         class="flock-display-52"
                                         style="font-size:52px"
@@ -3511,7 +3511,7 @@ exports[`template hero-corner > renders default-params HTML that matches its sna
                               <tbody>
                                 <tr>
                                   <td
-                                    style="background-color:rgba(0,0,0,0.55);padding-top:120px;padding-bottom:96px;padding-left:24px;padding-right:24px">
+                                    style="background-color:rgba(0,0,0,0.55);padding-top:132px;padding-bottom:108px;padding-left:24px;padding-right:24px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -3579,7 +3579,7 @@ exports[`template hero-corner > renders default-params HTML that matches its sna
                                                     data-id="__react-email-column"
                                                     style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                                     <h1
-                                                      style="font-family:Helvetica, Arial, sans-serif;color:#ffffff;text-align:left;word-wrap:break-word;word-break:break-word;font-size:32px;line-height:1.05;font-weight:bold;margin:0;letter-spacing:-1px">
+                                                      style="font-family:Helvetica, Arial, sans-serif;color:#ffffff;text-align:left;word-wrap:break-word;word-break:break-word;font-size:36px;line-height:1.05;font-weight:bold;margin:0;letter-spacing:-1px">
                                                       <span
                                                         class="flock-display-44"
                                                         style="font-size:44px"
@@ -3739,7 +3739,7 @@ exports[`template hero-inset > renders default-params HTML that matches its snap
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:48px;padding-bottom:24px;padding-left:24px;padding-right:24px">
+                            style="padding-top:60px;padding-bottom:36px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -3775,7 +3775,7 @@ exports[`template hero-inset > renders default-params HTML that matches its snap
                                     data-id="__react-email-column"
                                     style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                     <h1
-                                      style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:left;word-wrap:break-word;word-break:break-word;font-size:32px;line-height:1.05;font-weight:bold;margin:0;letter-spacing:-1px">
+                                      style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:left;word-wrap:break-word;word-break:break-word;font-size:36px;line-height:1.05;font-weight:bold;margin:0;letter-spacing:-1px">
                                       <span
                                         class="flock-display-48"
                                         style="font-size:48px"
@@ -3801,7 +3801,8 @@ exports[`template hero-inset > renders default-params HTML that matches its snap
                                     <img
                                       alt="Hero photograph"
                                       src="https://placehold.co/1200x800.png"
-                                      style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1.5;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto;border-radius:66px" />
+                                      style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1.5;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto;border-radius:66px"
+                                      width="552" />
                                   </td>
                                 </tr>
                               </tbody>
@@ -3932,7 +3933,7 @@ exports[`template hero-overlay > renders default-params HTML that matches its sn
                               <tbody>
                                 <tr>
                                   <td
-                                    style="background-color:rgba(0,0,0,0.55);padding-top:120px;padding-bottom:96px;padding-left:24px;padding-right:24px">
+                                    style="background-color:rgba(0,0,0,0.55);padding-top:132px;padding-bottom:108px;padding-left:24px;padding-right:24px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -3970,7 +3971,7 @@ exports[`template hero-overlay > renders default-params HTML that matches its sn
                                             data-id="__react-email-column"
                                             style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                             <h1
-                                              style="font-family:Helvetica, Arial, sans-serif;color:#ffffff;text-align:center;word-wrap:break-word;word-break:break-word;font-size:32px;line-height:1.05;font-weight:bold;margin:0;letter-spacing:-1px">
+                                              style="font-family:Helvetica, Arial, sans-serif;color:#ffffff;text-align:center;word-wrap:break-word;word-break:break-word;font-size:36px;line-height:1.05;font-weight:bold;margin:0;letter-spacing:-1px">
                                               <span
                                                 class="flock-display-52"
                                                 style="font-size:52px"
@@ -4120,7 +4121,7 @@ exports[`template hero-split > renders default-params HTML that matches its snap
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -4147,7 +4148,7 @@ exports[`template hero-split > renders default-params HTML that matches its snap
                                             data-id="__react-email-column"
                                             style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                             <h1
-                                              style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:left;word-wrap:break-word;word-break:break-word;font-size:32px;line-height:1.3;font-weight:bold;margin:0">
+                                              style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:left;word-wrap:break-word;word-break:break-word;font-size:36px;line-height:1.3;font-weight:bold;margin:0">
                                               Ship email your whole team loves
                                             </h1>
                                             <p
@@ -4211,7 +4212,7 @@ exports[`template hero-split > renders default-params HTML that matches its snap
                                               class="flock-fill-row"
                                               alt="Product preview"
                                               src="https://placehold.co/600x600.png"
-                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;width:100%;aspect-ratio:0.9594;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto" />
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;width:100%;aspect-ratio:0.7787;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto" />
                                           </td>
                                         </tr>
                                       </tbody>
@@ -4285,7 +4286,7 @@ exports[`template hero-type > renders default-params HTML that matches its snaps
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:48px;padding-bottom:24px;padding-left:24px;padding-right:24px">
+                            style="padding-top:60px;padding-bottom:36px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -4321,7 +4322,7 @@ exports[`template hero-type > renders default-params HTML that matches its snaps
                                     data-id="__react-email-column"
                                     style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                     <h1
-                                      style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:center;word-wrap:break-word;word-break:break-word;font-size:32px;line-height:1.05;font-weight:bold;margin:0;letter-spacing:-1px">
+                                      style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:center;word-wrap:break-word;word-break:break-word;font-size:36px;line-height:1.05;font-weight:bold;margin:0;letter-spacing:-1px">
                                       <span
                                         class="flock-display-60"
                                         style="font-size:60px"
@@ -4446,7 +4447,7 @@ exports[`template image-gallery > renders default-params HTML that matches its s
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -4596,7 +4597,7 @@ exports[`template image-mosaic > renders default-params HTML that matches its sn
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -4782,7 +4783,7 @@ exports[`template image-mosaic-flip > renders default-params HTML that matches i
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -4965,7 +4966,7 @@ exports[`template image-rows > renders default-params HTML that matches its snap
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -4993,7 +4994,7 @@ exports[`template image-rows > renders default-params HTML that matches its snap
                                             <img
                                               alt="Farmer holding coffee cherries"
                                               src="https://placehold.co/800x600.png"
-                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1.3333333333333333;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto;border-radius:71px 0px 71px 0px" />
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1.3333333333333333;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto;border-radius:32px" />
                                           </td>
                                         </tr>
                                       </tbody>
@@ -5059,7 +5060,31 @@ exports[`template image-rows > renders default-params HTML that matches its snap
                                 <tr style="width:100%">
                                   <td
                                     data-id="__react-email-column"
-                                    style="width:55%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:12px">
+                                    style="width:45%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:0px;padding-right:12px">
+                                    <table
+                                      align="center"
+                                      width="100%"
+                                      border="0"
+                                      cellpadding="0"
+                                      cellspacing="0"
+                                      role="presentation">
+                                      <tbody style="width:100%">
+                                        <tr style="width:100%">
+                                          <td
+                                            data-id="__react-email-column"
+                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
+                                            <img
+                                              alt="Freshly roasted beans cooling"
+                                              src="https://placehold.co/800x600.png"
+                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1.3333333333333333;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto;border-radius:32px" />
+                                          </td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
+                                  </td>
+                                  <td
+                                    data-id="__react-email-column"
+                                    style="width:55%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:12px;padding-right:0px">
                                     <table
                                       align="center"
                                       width="100%"
@@ -5082,30 +5107,6 @@ exports[`template image-rows > renders default-params HTML that matches its snap
                                               same week, so it reaches you at
                                               its best.
                                             </p>
-                                          </td>
-                                        </tr>
-                                      </tbody>
-                                    </table>
-                                  </td>
-                                  <td
-                                    data-id="__react-email-column"
-                                    style="width:45%;vertical-align:middle;padding-top:0px;padding-bottom:0px;padding-left:12px;padding-right:0px">
-                                    <table
-                                      align="center"
-                                      width="100%"
-                                      border="0"
-                                      cellpadding="0"
-                                      cellspacing="0"
-                                      role="presentation">
-                                      <tbody style="width:100%">
-                                        <tr style="width:100%">
-                                          <td
-                                            data-id="__react-email-column"
-                                            style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
-                                            <img
-                                              alt="Freshly roasted beans cooling"
-                                              src="https://placehold.co/800x600.png"
-                                              style="display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto;aspect-ratio:1.3333333333333333;object-fit:cover;object-position:50% 30%;margin-left:auto;margin-right:auto;border-radius:0px 71px 0px 71px" />
                                           </td>
                                         </tr>
                                       </tbody>
@@ -5179,7 +5180,7 @@ exports[`template image-trio > renders default-params HTML that matches its snap
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -5406,7 +5407,7 @@ exports[`template letter > renders default-params HTML that matches its snapshot
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -5575,7 +5576,7 @@ exports[`template link-index > renders default-params HTML that matches its snap
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -5904,7 +5905,7 @@ exports[`template numbered-grid > renders default-params HTML that matches its s
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -6144,7 +6145,7 @@ exports[`template offer > renders default-params HTML that matches its snapshot 
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:48px;padding-bottom:24px;padding-left:24px;padding-right:24px">
+                            style="padding-top:60px;padding-bottom:36px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -6180,7 +6181,7 @@ exports[`template offer > renders default-params HTML that matches its snapshot 
                                     data-id="__react-email-column"
                                     style="padding-top:0px;padding-bottom:24px;padding-left:0px;padding-right:0px">
                                     <h1
-                                      style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:center;word-wrap:break-word;word-break:break-word;font-size:32px;line-height:1.05;font-weight:bold;margin:0;letter-spacing:-1px">
+                                      style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:center;word-wrap:break-word;word-break:break-word;font-size:36px;line-height:1.05;font-weight:bold;margin:0;letter-spacing:-1px">
                                       <span
                                         class="flock-display-44"
                                         style="font-size:44px"
@@ -6381,7 +6382,7 @@ exports[`template pricing > renders default-params HTML that matches its snapsho
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -6399,7 +6400,7 @@ exports[`template pricing > renders default-params HTML that matches its snapsho
                                       Pro
                                     </h3>
                                     <h1
-                                      style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:center;word-wrap:break-word;word-break:break-word;font-size:32px;line-height:1.3;font-weight:bold;margin:0">
+                                      style="font-family:Helvetica, Arial, sans-serif;color:#111111;text-align:center;word-wrap:break-word;word-break:break-word;font-size:36px;line-height:1.3;font-weight:bold;margin:0">
                                       $29
                                     </h1>
                                     <p
@@ -6567,7 +6568,7 @@ exports[`template product > renders default-params HTML that matches its snapsho
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -6731,7 +6732,7 @@ exports[`template product-grid > renders default-params HTML that matches its sn
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -7138,7 +7139,7 @@ exports[`template quote-band > renders default-params HTML that matches its snap
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:48px;padding-bottom:24px;padding-left:24px;padding-right:24px">
+                            style="padding-top:60px;padding-bottom:36px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -7246,7 +7247,7 @@ exports[`template quote-portrait > renders default-params HTML that matches its 
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:48px;padding-bottom:24px;padding-left:24px;padding-right:24px">
+                            style="padding-top:60px;padding-bottom:36px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -7376,7 +7377,7 @@ exports[`template stats > renders default-params HTML that matches its snapshot 
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:48px;padding-bottom:24px;padding-left:24px;padding-right:24px">
+                            style="padding-top:60px;padding-bottom:36px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -7538,7 +7539,7 @@ exports[`template stats-grid > renders default-params HTML that matches its snap
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -7760,7 +7761,7 @@ exports[`template steps > renders default-params HTML that matches its snapshot 
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -8084,7 +8085,7 @@ exports[`template testimonial > renders default-params HTML that matches its sna
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"
@@ -8175,7 +8176,7 @@ exports[`template testimonial-columns > renders default-params HTML that matches
                       <tbody>
                         <tr style="width:100%">
                           <td
-                            style="padding-top:24px;padding-bottom:0px;padding-left:24px;padding-right:24px">
+                            style="padding-top:36px;padding-bottom:12px;padding-left:24px;padding-right:24px">
                             <table
                               align="center"
                               width="100%"

@@ -9,6 +9,7 @@ import {
   styleOf,
   visibleTextNodes,
   type El,
+  type Node,
   type Parsed,
 } from "./html";
 
@@ -65,7 +66,8 @@ export interface ContentImage {
 
 /*
   Pictures that carry the email's imagery: not logos, tracking pixels, section
-  divider shapes or sample placeholders. Background images count too.
+  divider shapes, sample placeholders or pictures a pixel sidecar marked as
+  flat color. Background images count too.
 */
 export function contentImages(
   parsed: Parsed,
@@ -77,6 +79,7 @@ export function contentImages(
       image.isTrackingPixel ||
       image.isLogo ||
       isSample(image.src) ||
+      parsed.flatImages.has(image.src) ||
       dividerShapeOf(image.src) !== null
     )
       continue;
@@ -84,7 +87,7 @@ export function contentImages(
   }
   for (const el of parsed.elements) {
     const url = backgroundImageUrl(el);
-    if (url !== null && !isSample(url))
+    if (url !== null && !isSample(url) && !parsed.flatImages.has(url))
       out.push({ element: el, identity: imageIdentity(url) });
   }
   return out;
@@ -193,7 +196,7 @@ export function signatureKey(signature: SectionSignature): string {
   ].join(".");
 }
 
-function columnCells(row: El): El[] {
+export function columnCells(row: El): El[] {
   return row.children.filter(
     (child): child is El =>
       "attribs" in child &&
@@ -333,7 +336,10 @@ export function documentShape(
   ---------------------------------------------------------------------------
 */
 
-function pad(el: El, side: "left" | "right" | "top" | "bottom"): number {
+export function pad(
+  el: El,
+  side: "left" | "right" | "top" | "bottom",
+): number {
   const style = styleOf(el);
   const explicit = Number.parseFloat(style[`padding-${side}`] ?? "");
   if (!Number.isNaN(explicit)) return explicit;
@@ -354,7 +360,7 @@ function pad(el: El, side: "left" | "right" | "top" | "bottom"): number {
   from the section's max-width. Approximate by design: it is used to compare
   columns with each other, not to measure them.
 */
-function innerWidth(cell: El): number {
+export function innerWidth(cell: El): number {
   return outerWidth(cell) - pad(cell, "left") - pad(cell, "right");
 }
 
@@ -378,7 +384,7 @@ function outerWidth(cell: El): number {
     : (base * Number.parseFloat(percent[1])) / 100;
 }
 
-function aspectOf(img: El): number | null {
+export function aspectOf(img: El): number | null {
   const style = styleOf(img);
   const ratio = Number.parseFloat(style["aspect-ratio"] ?? "");
   if (!Number.isNaN(ratio) && ratio > 0) return ratio;
@@ -587,4 +593,97 @@ function columnImageHeight(column: El, context: GridContext): number | null {
     total += pad(cell, "top") + pad(cell, "bottom");
   }
   return total;
+}
+
+/*
+  ---------------------------------------------------------------------------
+  Image shapes
+  ---------------------------------------------------------------------------
+*/
+
+function hasRoundedStyle(el: El): boolean {
+  const style = styleOf(el);
+  const radius = style["border-radius"] ?? "";
+  // Any non-zero length or percentage in the shorthand ("50%", "8px",
+  // "0 0 12px 12px", "100px 100px 0 0").
+  const hasRadius =
+    /(?:^|[\s/])0*[1-9]\d*(?:\.\d+)?(?:px|%|em|rem)?(?=$|[\s/])/.test(radius);
+  const hasCorner = Object.entries(style).some(
+    ([name, value]) =>
+      /^border-(?:top|bottom)-(?:left|right)-radius$/.test(name) &&
+      /[1-9]/.test(value),
+  );
+  const hasMask = Object.entries(style).some(
+    ([name, value]) =>
+      /^(?:-webkit-)?(?:clip-path|mask(?:-image)?)$/.test(name) &&
+      value !== "none",
+  );
+  return hasRadius || hasCorner || hasMask;
+}
+
+/*
+  A shaped or rounded picture: border-radius (circle 50%, pill, arch, leaf,
+  tab, drop, soft and a plain corner radius are all that declaration), a
+  corner longhand, or a clip-path or mask, on the image itself, on the link
+  around it or on the cell it sits in (up to two wrappers up).
+*/
+export function hasImageShape(element: El): boolean {
+  return [element, ...ancestors(element).slice(0, 2)].some((el) =>
+    hasRoundedStyle(el),
+  );
+}
+
+/*
+  ---------------------------------------------------------------------------
+  Leaves in document order
+  ---------------------------------------------------------------------------
+*/
+
+export type DocumentLeaf =
+  | { kind: "hr"; element: El }
+  | { kind: "image" | "text" | "link"; element: El };
+
+/*
+  What a reader would see, top to bottom: rules, pictures (not tracking
+  pixels), text and links. Hidden content and spacing never appear, so two
+  rules that are adjacent here have nothing but spacing between them.
+*/
+export function documentLeaves(from: Parsed | El): DocumentLeaf[] {
+  const leaves: DocumentLeaf[] = [];
+  function visit(node: Node | El): void {
+    if (node.type === "text") {
+      const parent = node.parent;
+      const text = (node as { data: string }).data.trim();
+      if (
+        text.length > 0 &&
+        parent !== null &&
+        parent !== undefined &&
+        "attribs" in parent &&
+        !["style", "script", "title"].includes((parent as El).name) &&
+        !isHidden(parent as El)
+      )
+        leaves.push({ kind: "text", element: parent as El });
+      return;
+    }
+    if (!("attribs" in node)) {
+      if ("children" in node) for (const c of node.children as Node[]) visit(c);
+      return;
+    }
+    const el = node as El;
+    if (el.name === "hr") {
+      if (!isHidden(el)) leaves.push({ kind: "hr", element: el });
+      return;
+    }
+    if (el.name === "img") {
+      const width = Number.parseFloat(el.attribs.width ?? "");
+      if (!isHidden(el) && !(Number.isFinite(width) && width <= 1))
+        leaves.push({ kind: "image", element: el });
+      return;
+    }
+    if (backgroundImageUrl(el) !== null && !isHidden(el))
+      leaves.push({ kind: "image", element: el });
+    for (const child of el.children as Node[]) visit(child);
+  }
+  visit("root" in from ? (from.root as unknown as Node) : from);
+  return leaves;
 }

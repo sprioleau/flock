@@ -1,7 +1,13 @@
 import { getMarkupStaticInstructions, MARKUP_SKILLS, MARKUP_STATIC_INSTRUCTIONS } from "@/app/api/chat/markup-variant";
 import { generateDocumentOutline } from "@flock/agent";
-import { renderToHTML } from "@flock/email-sdk";
-import { toMarkup, toMarkupLevel2, type MarkupLevel } from "@flock/markup";
+import { getShouldTeachComponents, renderToHTML } from "@flock/email-sdk";
+import { buildMarkupLevel2Context, toMarkup, toMarkupLevel2, type MarkupLevel } from "@flock/markup";
+import {
+  buildInstancesDocument,
+  buildRepeatedDocument,
+  RELABEL_SCRIPT_INSTANCES,
+  RELABEL_SCRIPT_REPEATED,
+} from "./component-fixture";
 import { buildConversationRequests } from "./conversation-fixture";
 import { countTokens } from "./count-tokens";
 import { buildBenchBrands, buildBenchDocuments, getStarbucksHeroLaunch } from "./fixtures";
@@ -45,6 +51,12 @@ export interface ConversationRequestScore {
   */
   stablePrefixTokens: number | null;
   stablePrefixShare: number | null;
+  /*
+    The same shared prefix with tool declarations ahead of the system text,
+    the order Gemini's implicit cache was measured to use (see
+    serializeRequestToolsFirst). Null for the first request.
+  */
+  stablePrefixTokensToolsFirst: number | null;
 }
 
 export interface Scoreboard {
@@ -90,6 +102,12 @@ export interface Scoreboard {
       by padding the prefix or worsened by shrinking it.
     */
     cumulativeUncachedInputTokens: number;
+    /*
+      The same count with tools ahead of the system text, as Gemini caches
+      it: a request whose active tools differ from the one before shares
+      almost nothing with it.
+    */
+    cumulativeUncachedInputTokensToolsFirst: number;
     meanStablePrefixShare: number;
   };
   /*
@@ -109,6 +127,28 @@ export interface Scoreboard {
       mean: MarkupBreakdown;
     };
     conversation: ConversationScore;
+  };
+  /*
+    Component instances (see component-fixture.ts). The component grammar
+    is auto-included only for a document that already uses components or
+    repeats a section worth converting (getShouldTeachComponents):
+    `autoIncluded` counts how many bench documents get it (the rest are sent
+    exactly what they were before) and the static instructions an
+    auto-included request carries, both budgeted. Then one heavily repeated
+    email written out in full and as components with instances, and the
+    edit script for one request against each (informational).
+  */
+  componentInstances: {
+    autoIncluded: { benchDocuments: number; totalBenchDocuments: number; repeatedFixture: boolean };
+    staticInstructionTokens: { level1: number; level2: number };
+    document: {
+      level1: { repeated: number; instances: number };
+      level2: { repeated: number; instances: number };
+    };
+    relabelScript: {
+      level1: { repeated: number; instances: number };
+      level2: { repeated: number; instances: number };
+    };
   };
 }
 
@@ -149,6 +189,31 @@ function serializeRequest({
   return [system, toolsJson, ...messages.map((message) => JSON.stringify(message))].join("\n");
 }
 
+/*
+  The order Gemini's implicit cache actually compares, measured on
+  gemini-3.5-flash-lite on 2026-12-15: the same request twice was served
+  6,057 tokens from cache, and the same request with one tool declaration
+  appended at the END of the tool list was served none. So declarations
+  come before the system text in the cached prefix, and any change in the
+  active tool set invalidates the whole cache. serializeRequest above keeps
+  the old system-first order so its budget stays comparable.
+*/
+function serializeRequestToolsFirst({
+  system,
+  toolsJson,
+  messages,
+}: {
+  system: string;
+  toolsJson: string;
+  messages: readonly unknown[];
+}): string {
+  return [toolsJson, system, ...messages.map((message) => JSON.stringify(message))].join("\n");
+}
+
+function countSharedPrefixTokens(previous: string | null, text: string): number | null {
+  return previous === null ? null : countTokens(text.slice(0, getCommonPrefixLength(previous, text)));
+}
+
 function scoreDocuments(htmlByName: ReadonlyMap<string, string>) {
   const perDocument = buildBenchDocuments().map(({ name, doc }) => {
     const markup = toMarkup(doc);
@@ -187,10 +252,13 @@ function scoreConversation(markupLevel: MarkupLevel = 1): ConversationScore {
   const { doc } = getStarbucksHeroLaunch();
   const allDeclarations = buildAllMarkupToolDeclarations(doc);
   const serialized: string[] = [];
+  const serializedToolsFirst: string[] = [];
   const requests = buildConversationRequests({ markupLevel }).map((request, index): ConversationRequestScore => {
     const toolsJson = serializeToolDeclarations(pickActiveDeclarations(allDeclarations, request.activeToolNames));
     const text = serializeRequest({ system: request.system, toolsJson, messages: request.messages });
     serialized.push(text);
+    const textToolsFirst = serializeRequestToolsFirst({ system: request.system, toolsJson, messages: request.messages });
+    serializedToolsFirst.push(textToolsFirst);
     const inputTokens = countTokens(text);
     const previous = index === 0 ? null : serialized[index - 1]!;
     const stablePrefixTokens =
@@ -204,6 +272,7 @@ function scoreConversation(markupLevel: MarkupLevel = 1): ConversationScore {
       activeToolCount: request.activeToolNames.length,
       stablePrefixTokens,
       stablePrefixShare: stablePrefixTokens === null ? null : roundShare(stablePrefixTokens / inputTokens),
+      stablePrefixTokensToolsFirst: countSharedPrefixTokens(index === 0 ? null : serializedToolsFirst[index - 1]!, textToolsFirst),
     };
   });
   const shares = requests.flatMap((request) => (request.stablePrefixShare === null ? [] : [request.stablePrefixShare]));
@@ -212,6 +281,10 @@ function scoreConversation(markupLevel: MarkupLevel = 1): ConversationScore {
     cumulativeInputTokens: requests.reduce((sum, request) => sum + request.inputTokens, 0),
     cumulativeUncachedInputTokens: requests.reduce(
       (sum, request) => sum + request.inputTokens - (request.stablePrefixTokens ?? 0),
+      0,
+    ),
+    cumulativeUncachedInputTokensToolsFirst: requests.reduce(
+      (sum, request) => sum + request.inputTokens - (request.stablePrefixTokensToolsFirst ?? 0),
       0,
     ),
     meanStablePrefixShare: roundShare(mean(shares)),
@@ -228,6 +301,46 @@ function scoreLevel2(): Scoreboard["level2"] {
     documentTokens: { perDocument, meanMarkup: roundTokens(mean(perDocument.map((entry) => entry.markup))) },
     markupBreakdown: { mean: scoreMarkupBreakdown(2) },
     conversation: scoreConversation(2),
+  };
+}
+
+/*
+  A level 1 script with every stored id it names swapped for its level 2
+  alias, which is what a model reading the level 2 view writes.
+*/
+function toLevel2Script({ script, doc }: { script: string; doc: Parameters<typeof toMarkup>[0] }): string {
+  const { aliasById } = buildMarkupLevel2Context(doc).aliases;
+  return script.replace(/\b[a-z]{3}_[a-z0-9]{4}\b/g, (id) => aliasById.get(id) ?? id);
+}
+
+function scoreComponentInstances(): Scoreboard["componentInstances"] {
+  const repeated = buildRepeatedDocument();
+  const instances = buildInstancesDocument();
+  const benchDocuments = buildBenchDocuments();
+  return {
+    autoIncluded: {
+      benchDocuments: benchDocuments.filter(({ doc }) => getShouldTeachComponents(doc)).length,
+      totalBenchDocuments: benchDocuments.length,
+      repeatedFixture: getShouldTeachComponents(repeated),
+    },
+    staticInstructionTokens: {
+      level1: countTokens(getMarkupStaticInstructions(1, { shouldTeachComponents: getShouldTeachComponents(repeated) })),
+      level2: countTokens(getMarkupStaticInstructions(2, { shouldTeachComponents: getShouldTeachComponents(repeated) })),
+    },
+    document: {
+      level1: { repeated: countTokens(toMarkup(repeated)), instances: countTokens(toMarkup(instances)) },
+      level2: {
+        repeated: countTokens(toMarkupLevel2(repeated).markup),
+        instances: countTokens(toMarkupLevel2(instances).markup),
+      },
+    },
+    relabelScript: {
+      level1: { repeated: countTokens(RELABEL_SCRIPT_REPEATED), instances: countTokens(RELABEL_SCRIPT_INSTANCES) },
+      level2: {
+        repeated: countTokens(toLevel2Script({ script: RELABEL_SCRIPT_REPEATED, doc: repeated })),
+        instances: countTokens(toLevel2Script({ script: RELABEL_SCRIPT_INSTANCES, doc: instances })),
+      },
+    },
   };
 }
 
@@ -280,5 +393,6 @@ export async function computeScoreboard(): Promise<Scoreboard> {
     brandBlockTokens: { perKit, mean: roundTokens(mean(Object.values(perKit))) },
     conversation: scoreConversation(),
     level2: scoreLevel2(),
+    componentInstances: scoreComponentInstances(),
   };
 }

@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { imageAnalysisFields } from "./model/imageRegions";
 
 /*
   Phase 4.1 — Convex as the document source of truth.
@@ -414,6 +415,22 @@ export default defineSchema({
     */
     .index("by_updatedAtMs", ["updatedAtMs"]),
 
+  /*
+    Image addresses held inside component data (a definition on the root
+    row, an instance's overrides on its section row), one row per address
+    per block row. The per-row `imageSrc` column can hold one address and
+    sees only image blocks, so without this the asset delete check could
+    not see an image that only a component uses. Kept in step by
+    model/blockRows.ts on every block row write and delete.
+  */
+  componentImageRefs: defineTable({
+    documentId: v.id("documents"),
+    blockId: v.string(),
+    url: v.string(),
+  })
+    .index("by_url", ["url"])
+    .index("by_documentId_and_blockId", ["documentId", "blockId"]),
+
   blocks: defineTable({
     documentId: v.id("documents"),
     /*
@@ -624,6 +641,15 @@ export default defineSchema({
           alt: v.optional(v.string()),
           width: v.optional(v.number()),
           height: v.optional(v.number()),
+          /*
+            ADDITIVE + OPTIONAL safe zone (convex/model/imageRegions.ts):
+            text, face, logo and subject boxes, focal point and analysis
+            version. Absent means never analysed.
+          */
+          regions: imageAnalysisFields.regions,
+          focalPoint: imageAnalysisFields.focalPoint,
+          isPhoto: imageAnalysisFields.isPhoto,
+          analysisVersion: imageAnalysisFields.analysisVersion,
         }),
       ),
     ),
@@ -999,6 +1025,14 @@ export default defineSchema({
       kind:"logo"/"social-card" — the scrape origin (brand-kit provenance).
     */
     sourceUrl: v.optional(v.string()),
+    /*
+      ADDITIVE + OPTIONAL safe zone (convex/model/imageRegions.ts): what one
+      analysis of this file found (text, face, logo and subject boxes), its
+      focal point, the image's size in px and the analysis version. Written
+      by imageRegions.saveImageAnalysis, never by register. Absent means
+      never analysed, and every crop then behaves as before.
+    */
+    ...imageAnalysisFields,
     createdAtMs: v.number(),
     updatedAtMs: v.number(),
   })

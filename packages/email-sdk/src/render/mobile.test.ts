@@ -136,6 +136,46 @@ describe("multi-column rows on phones", () => {
     expect(html).not.toContain("flock-gutter");
   });
 
+  /*
+    Batch 04, Allbirds at 390px: three tiles titled "Merino wool",
+    "Eucalyptus tree fiber" and "Sugar cane" broke "Eucalyptus" mid-word,
+    since a third of a phone is narrower than the word at heading size.
+  */
+  function threeTileRow(titles: readonly string[]): Block[] {
+    const ids = ["col_aaa1", "col_aaa2", "col_aaa3"];
+    return [
+      { id: "row_aaaa", type: "row", parentId: "sec_aaaa", childrenIds: ids, properties: {} },
+      ...titles.flatMap((title, index) => [
+        { id: ids[index]!, type: "column", parentId: "row_aaaa", childrenIds: [`txt_aaa${index + 1}`], properties: { widthPercent: 33 } },
+        {
+          id: `txt_aaa${index + 1}`,
+          type: "text",
+          parentId: ids[index]!,
+          childrenIds: [],
+          properties: {
+            text: {
+              type: "doc",
+              content: [
+                { type: "heading", attrs: { level: 3 }, content: [{ type: "text", text: title }] },
+                { type: "paragraph", content: [{ type: "text", text: "Soft and cozy." }] },
+              ],
+            },
+          },
+        },
+      ]),
+    ] as Block[];
+  }
+
+  it("stacks three tiles when a title word is wider than a third of a phone", async () => {
+    const html = await renderToHTML(documentWith(["row_aaaa"], threeTileRow(["Merino wool", "Eucalyptus tree fiber", "Sugar cane"])));
+    expect(html.match(/class="flock-stack[^"]*"/g)).toHaveLength(3);
+  });
+
+  it("keeps three tiles of short words side by side", async () => {
+    const html = await renderToHTML(documentWith(["row_aaaa"], threeTileRow(["Merino wool", "Tree fiber", "Sugar cane"])));
+    expect(html).not.toContain("flock-stack");
+  });
+
   it("keeps a column painted with a photo when its row stacks, even though it holds only a spacer", async () => {
     const blocks = twoColumnRow(RUNNING_COPY, "");
     const photoColumn = blocks.find((block) => block.id === "col_gapp");

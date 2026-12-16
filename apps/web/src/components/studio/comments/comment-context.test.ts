@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { createSampleDocument, type BlockId } from "@flock/email-sdk";
+import {
+  applyOperation,
+  createSampleDocument,
+  expandComponentInstances,
+  getExpandedBlockOrigins,
+  toCommentAnchorBlockId,
+  type BlockId,
+} from "@flock/email-sdk";
+import { buildInstancesDocument } from "@/lib/bench/component-fixture";
 import {
   buildCommentAnchorContext,
   extractBlockTextSnippet,
@@ -71,5 +79,22 @@ describe("toAnchorFraction", () => {
     expect(toAnchorFraction({ pointerCoordinate: 150, rectStart: 100, rectSize: 200 })).toBe(0.25);
     expect(toAnchorFraction({ pointerCoordinate: 50, rectStart: 100, rectSize: 200 })).toBe(0);
     expect(toAnchorFraction({ pointerCoordinate: 400, rectStart: 100, rectSize: 200 })).toBe(1);
+  });
+});
+
+describe("comments inside a component instance", () => {
+  it("stay attached to their block through a detach and orphan only when it is removed", () => {
+    const stored = buildInstancesDocument();
+    const [headingId] = [...getExpandedBlockOrigins(stored)].find(
+      ([, origin]) => origin.instanceId === "sec_pr02" && origin.childId === "txt_a001",
+    )!;
+    const anchor = { blockId: toCommentAnchorBlockId({ storedDoc: stored, blockId: headingId }), x: 0.5, y: 0.5 };
+    expect(anchor.blockId).toBe("sec_pr02/txt_a001");
+    expect(getIsCommentOrphaned({ comment: { anchor }, doc: expandComponentInstances(stored) })).toBe(false);
+
+    const detached = applyOperation(stored, { name: "detachInstance", blockId: "sec_pr02" });
+    expect(detached.isOk && getIsCommentOrphaned({ comment: { anchor }, doc: detached.doc })).toBe(false);
+    const removed = detached.isOk && applyOperation(detached.doc, { name: "removeBlock", blockId: headingId });
+    expect(removed && removed.isOk && getIsCommentOrphaned({ comment: { anchor }, doc: removed.doc })).toBe(true);
   });
 });

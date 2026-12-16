@@ -21,9 +21,13 @@ export interface Budgets {
   meanBrandBlockTokens: number;
   conversationCumulativeInputTokens: number;
   conversationUncachedInputTokens: number;
+  conversationUncachedInputTokensToolsFirst: number;
   staticInstructionTokensLevel2: number;
   meanMarkupDocumentTokensLevel2: number;
   conversationCumulativeInputTokensLevel2: number;
+  componentAutoIncludedBenchDocuments: number;
+  staticInstructionTokensWithComponents: number;
+  staticInstructionTokensWithComponentsLevel2: number;
 }
 
 export type BudgetKey = keyof Budgets;
@@ -89,6 +93,12 @@ export const BUDGET_METRICS: readonly BudgetMetric[] = [
     read: (scoreboard) => scoreboard.conversation.cumulativeUncachedInputTokens,
   },
   {
+    key: "conversationUncachedInputTokensToolsFirst",
+    label: "Conversation input outside the stable prefix, tools before system as Gemini caches (tokens)",
+    direction: "lower",
+    read: (scoreboard) => scoreboard.conversation.cumulativeUncachedInputTokensToolsFirst,
+  },
+  {
     key: "staticInstructionTokensLevel2",
     label: "Level 2: static instructions (tokens)",
     direction: "lower",
@@ -105,6 +115,24 @@ export const BUDGET_METRICS: readonly BudgetMetric[] = [
     label: "Level 2: conversation cumulative input (tokens)",
     direction: "lower",
     read: (scoreboard) => scoreboard.level2.conversation.cumulativeInputTokens,
+  },
+  {
+    key: "componentAutoIncludedBenchDocuments",
+    label: "Bench documents sent the component grammar (should stay 0)",
+    direction: "lower",
+    read: (scoreboard) => scoreboard.componentInstances.autoIncluded.benchDocuments,
+  },
+  {
+    key: "staticInstructionTokensWithComponents",
+    label: "Static instructions with the auto-included component grammar (tokens)",
+    direction: "lower",
+    read: (scoreboard) => scoreboard.componentInstances.staticInstructionTokens.level1,
+  },
+  {
+    key: "staticInstructionTokensWithComponentsLevel2",
+    label: "Level 2: static instructions with the auto-included component grammar (tokens)",
+    direction: "lower",
+    read: (scoreboard) => scoreboard.componentInstances.staticInstructionTokens.level2,
   },
 ];
 

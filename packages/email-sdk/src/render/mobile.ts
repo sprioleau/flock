@@ -224,8 +224,63 @@ function textLengthOf(node: EmailTreeNode): number {
 }
 
 /*
+  WORDS WIDER THAN A PHONE COLUMN. Three tiles side by side leave each about
+  a third of a 375px phone: batch 04's Allbirds tiles broke "Eucalyptus"
+  mid-word at heading size. A row of three or more columns stacks when any
+  word in it is estimated wider than its column would be on a phone.
+  Estimated from the document alone, like the rest of this file: a word's
+  width is its length times a share of its font size (wide for headings,
+  which are bold), the font size its own textStyle mark or the heading
+  level's usual size.
+*/
+const PHONE_REFERENCE_CONTENT_PX = 375 - 48;
+const HEADING_GLYPH_EM = 0.6;
+const BODY_GLYPH_EM = 0.5;
+const HEADING_SIZE_BY_LEVEL: Readonly<Record<number, number>> = { 1: 32, 2: 26, 3: 20, 4: 18, 5: 16, 6: 16 };
+const BODY_SIZE_PX = 16;
+
+function widestWordPx(node: EmailTreeNode): number {
+  const { block } = node;
+  let widest = 0;
+  if (block.type === "text") {
+    for (const textNode of block.properties.text.content) {
+      const level = textNode.type === "heading" ? Number((textNode.attrs as { level?: number } | undefined)?.level ?? 2) : null;
+      for (const inline of textNode.content ?? []) {
+        if (inline.type !== "text") continue;
+        const markSize = (inline.marks ?? [])
+          .map((mark) => (mark.type === "textStyle" ? parsePixels(mark.attrs.fontSize ?? "") : undefined))
+          .find((size) => size !== undefined);
+        const size = markSize ?? (level === null ? BODY_SIZE_PX : (HEADING_SIZE_BY_LEVEL[level] ?? BODY_SIZE_PX));
+        const em = level === null ? BODY_GLYPH_EM : HEADING_GLYPH_EM;
+        for (const word of inline.text.split(/\s+/)) {
+          /*
+            Punctuation may hang past the edge; only the letters must fit.
+          */
+          const letters = word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+          widest = Math.max(widest, letters.length * size * em);
+        }
+      }
+    }
+  }
+  return node.children.reduce((max, child) => Math.max(max, widestWordPx(child)), widest);
+}
+
+function getHasWordWiderThanPhoneColumn(columns: EmailTreeNode[]): boolean {
+  const contentColumns = columns.filter((column) => !isGutterColumn(column));
+  if (contentColumns.length < 3) return false;
+  return contentColumns.some((column) => {
+    const percent =
+      column.block.type === "column" && column.block.properties.widthPercent !== undefined
+        ? column.block.properties.widthPercent
+        : 100 / contentColumns.length;
+    return widestWordPx(column) > (PHONE_REFERENCE_CONTENT_PX * percent) / 100;
+  });
+}
+
+/*
   Does this row stack on phones? Only a row of two or more columns, and only
-  when one of them carries running copy.
+  when one of them carries running copy, a word too wide for a phone
+  column, or a mosaic or arch layout.
 */
 export function shouldStackRowOnMobile(row: EmailTreeNode): boolean {
   const columns = row.children.filter((child) => child.block.type === "column");
@@ -233,7 +288,8 @@ export function shouldStackRowOnMobile(row: EmailTreeNode): boolean {
     columns.length > 1 &&
     (columns.some((column) => textLengthOf(column) >= STACKING_TEXT_LENGTH) ||
       getIsMosaicRow(columns) ||
-      getIsArchedPhotoRow(columns))
+      getIsArchedPhotoRow(columns) ||
+      getHasWordWiderThanPhoneColumn(columns))
   );
 }
 

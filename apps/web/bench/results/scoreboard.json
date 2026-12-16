@@ -42,7 +42,7 @@
         "json": 4744,
         "markup": 2467,
         "outline": 1059,
-        "html": 7096
+        "html": 7184
       },
       {
         "name": "starbucks/Hero launch",
@@ -98,7 +98,7 @@
       "json": 4773,
       "markup": 2494,
       "outline": 991,
-      "html": 7269
+      "html": 7278
     }
   },
   "markupBreakdown": {
@@ -128,47 +128,52 @@
         "messageTokens": 7649,
         "activeToolCount": 9,
         "stablePrefixTokens": null,
-        "stablePrefixShare": null
+        "stablePrefixShare": null,
+        "stablePrefixTokensToolsFirst": null
       },
       {
         "request": 2,
-        "inputTokens": 14380,
+        "inputTokens": 14378,
         "systemTokens": 3654,
         "toolTokens": 4202,
-        "messageTokens": 6524,
+        "messageTokens": 6522,
         "activeToolCount": 10,
         "stablePrefixTokens": 4324,
-        "stablePrefixShare": 0.3007
+        "stablePrefixShare": 0.3007,
+        "stablePrefixTokensToolsFirst": 670
       },
       {
         "request": 3,
-        "inputTokens": 14553,
+        "inputTokens": 14551,
         "systemTokens": 3654,
         "toolTokens": 4202,
-        "messageTokens": 6697,
+        "messageTokens": 6695,
         "activeToolCount": 10,
         "stablePrefixTokens": 9931,
-        "stablePrefixShare": 0.6824
+        "stablePrefixShare": 0.6825,
+        "stablePrefixTokensToolsFirst": 9931
       },
       {
         "request": 4,
-        "inputTokens": 14740,
+        "inputTokens": 14738,
         "systemTokens": 3654,
         "toolTokens": 4202,
-        "messageTokens": 6884,
+        "messageTokens": 6882,
         "activeToolCount": 10,
         "stablePrefixTokens": 10101,
-        "stablePrefixShare": 0.6853
+        "stablePrefixShare": 0.6854,
+        "stablePrefixTokensToolsFirst": 10101
       },
       {
         "request": 5,
-        "inputTokens": 15064,
+        "inputTokens": 15062,
         "systemTokens": 3654,
         "toolTokens": 4202,
-        "messageTokens": 7208,
+        "messageTokens": 7206,
         "activeToolCount": 10,
         "stablePrefixTokens": 10295,
-        "stablePrefixShare": 0.6834
+        "stablePrefixShare": 0.6835,
+        "stablePrefixTokensToolsFirst": 10295
       },
       {
         "request": 6,
@@ -178,11 +183,13 @@
         "messageTokens": 5844,
         "activeToolCount": 7,
         "stablePrefixTokens": 4323,
-        "stablePrefixShare": 0.4076
+        "stablePrefixShare": 0.4076,
+        "stablePrefixTokensToolsFirst": 669
       }
     ],
-    "cumulativeInputTokens": 83225,
-    "cumulativeUncachedInputTokens": 44251,
+    "cumulativeInputTokens": 83217,
+    "cumulativeUncachedInputTokens": 44243,
+    "cumulativeUncachedInputTokensToolsFirst": 51551,
     "meanStablePrefixShare": 0.5519
   },
   "level2": {
@@ -199,7 +206,7 @@
         },
         {
           "name": "patagonia/Season sale",
-          "markup": 1436
+          "markup": 1435
         },
         {
           "name": "starbucks/Hero launch",
@@ -211,7 +218,7 @@
         },
         {
           "name": "starbucks/Season sale",
-          "markup": 1495
+          "markup": 1494
         },
         {
           "name": "allbirds/Hero launch",
@@ -223,7 +230,7 @@
         },
         {
           "name": "allbirds/Season sale",
-          "markup": 1492
+          "markup": 1491
         },
         {
           "name": "sdk-demo",
@@ -251,47 +258,52 @@
           "messageTokens": 6569,
           "activeToolCount": 9,
           "stablePrefixTokens": null,
-          "stablePrefixShare": null
+          "stablePrefixShare": null,
+          "stablePrefixTokensToolsFirst": null
         },
         {
           "request": 2,
-          "inputTokens": 13280,
+          "inputTokens": 13278,
           "systemTokens": 3634,
           "toolTokens": 4202,
-          "messageTokens": 5444,
+          "messageTokens": 5442,
           "activeToolCount": 10,
           "stablePrefixTokens": 4304,
-          "stablePrefixShare": 0.3241
+          "stablePrefixShare": 0.3241,
+          "stablePrefixTokensToolsFirst": 670
         },
         {
           "request": 3,
-          "inputTokens": 13441,
+          "inputTokens": 13439,
           "systemTokens": 3634,
           "toolTokens": 4202,
-          "messageTokens": 5605,
+          "messageTokens": 5603,
           "activeToolCount": 10,
           "stablePrefixTokens": 9911,
-          "stablePrefixShare": 0.7374
+          "stablePrefixShare": 0.7375,
+          "stablePrefixTokensToolsFirst": 9911
         },
         {
           "request": 4,
-          "inputTokens": 13597,
+          "inputTokens": 13595,
           "systemTokens": 3634,
           "toolTokens": 4202,
-          "messageTokens": 5761,
+          "messageTokens": 5759,
           "activeToolCount": 10,
           "stablePrefixTokens": 10077,
-          "stablePrefixShare": 0.7411
+          "stablePrefixShare": 0.7412,
+          "stablePrefixTokensToolsFirst": 10077
         },
         {
           "request": 5,
-          "inputTokens": 13880,
+          "inputTokens": 13878,
           "systemTokens": 3634,
           "toolTokens": 4202,
-          "messageTokens": 6044,
+          "messageTokens": 6042,
           "activeToolCount": 10,
           "stablePrefixTokens": 10240,
-          "stablePrefixShare": 0.7378
+          "stablePrefixShare": 0.7379,
+          "stablePrefixTokensToolsFirst": 10240
         },
         {
           "request": 6,
@@ -301,12 +313,45 @@
           "messageTokens": 4675,
           "activeToolCount": 7,
           "stablePrefixTokens": 4303,
-          "stablePrefixShare": 0.4569
+          "stablePrefixShare": 0.4569,
+          "stablePrefixTokensToolsFirst": 669
         }
       ],
-      "cumulativeInputTokens": 76397,
-      "cumulativeUncachedInputTokens": 37562,
+      "cumulativeInputTokens": 76389,
+      "cumulativeUncachedInputTokens": 37554,
+      "cumulativeUncachedInputTokensToolsFirst": 44822,
       "meanStablePrefixShare": 0.5995
+    }
+  },
+  "componentInstances": {
+    "autoIncluded": {
+      "benchDocuments": 0,
+      "totalBenchDocuments": 10,
+      "repeatedFixture": true
+    },
+    "staticInstructionTokens": {
+      "level1": 3959,
+      "level2": 3932
+    },
+    "document": {
+      "level1": {
+        "repeated": 1734,
+        "instances": 1374
+      },
+      "level2": {
+        "repeated": 1369,
+        "instances": 1139
+      }
+    },
+    "relabelScript": {
+      "level1": {
+        "repeated": 95,
+        "instances": 37
+      },
+      "level2": {
+        "repeated": 89,
+        "instances": 33
+      }
     }
   }
 }

@@ -1,12 +1,13 @@
 import "server-only";
 import { z } from "zod";
 import {
-  buildComposedDrafts,
   checkDocumentIntegrity,
   emailDocumentSchema,
+  expandComponentInstances,
+  getComponents,
+  getInstanceIds,
   getSectionTemplate,
   renderToHTML,
-  resolveCreateDraftCommand,
   type CreateDraftInput,
   type EmailDocument,
 } from "@flock/email-sdk";
@@ -24,11 +25,13 @@ import { runStoredContentAction, type StoredDocumentBackend } from "@/lib/headle
 import { deriveRecipientKey } from "@/lib/auth/send-meter";
 import { sendTestEmailWithResend } from "@/app/api/chat/send-test-email";
 import { computeNextDraftName } from "@/components/studio/drafts/draft-naming";
-import { deriveBrandCompositionTreatment } from "@/components/studio/drafts/brand-composition-treatment";
-import { readDefaultBrandThemeGlobals } from "@/components/studio/drafts/theme-candidates";
 import type { McpCaller } from "./caller";
 import { McpToolError } from "./errors";
-import { fillBrandImagesInOps } from "./brand-images";
+import { composeMcpDrafts } from "./compose-mcp-drafts";
+import { after } from "next/server";
+import { analyzeAndStoreImageRegions, createImageRegionsStore } from "@/lib/image-regions/store-image-regions";
+import { buildSafeZoneMap, listUnanalyzedUrls, type StoredImageAnalysis } from "@/lib/image-regions/safe-zone-map";
+import { prepareBrandKitLogo } from "./brand-logo-check";
 import { silentProgress, type ToolProgress } from "./progress";
 import { captureEmailScreenshot, type EmailScreenshot, type EmailScreenshotWidth } from "./email-screenshot";
 
@@ -57,6 +60,10 @@ interface LoadedDraft {
   canvasId: Id<"canvases">;
   name: string;
   doc: EmailDocument;
+  /*
+    The document as stored: component instances unexpanded.
+  */
+  storedDoc: EmailDocument;
 }
 
 /*
@@ -83,8 +90,33 @@ export async function loadOwnedDraft(caller: McpCaller, documentKey: string): Pr
     documentId: payload.documentId,
     canvasId: payload.canvasId,
     name: payload.name,
-    doc: parsed.data,
+    /*
+      Component instances expanded into ordinary blocks: the outline, the
+      previews, the export and every block lookup see the email as it
+      renders, and an edit_email on one of those blocks is written back as
+      an override or a detach (runStoredContentAction). The very same
+      document when there are no components.
+    */
+    doc: expandComponentInstances(parsed.data),
+    storedDoc: parsed.data,
   };
+}
+
+/*
+  One line per component for the outline: where its copies are and what an
+  edit inside one does. Empty for a document without components.
+*/
+export function describeComponentInstances(storedDoc: EmailDocument): string {
+  const components = getComponents(storedDoc) ?? {};
+  const lines = Object.entries(components).flatMap(([componentId, definition]) => {
+    const instanceIds = getInstanceIds(storedDoc, componentId);
+    return instanceIds.length === 0 ? [] : [`- "${definition.name}": sections ${instanceIds.join(", ")}`];
+  });
+  if (lines.length === 0) return "";
+  return [
+    "Repeated sections (component instances): editing words, images, links, button labels or colors inside one changes only that section; any other edit inside one turns that section into ordinary blocks first.",
+    ...lines,
+  ].join("\n");
 }
 
 export function buildEditorUrl({ origin, documentId }: { origin: string; documentId: string }): string {
@@ -157,7 +189,12 @@ export async function getDraftOutline({
     documentId: draft.documentId,
     name: draft.name,
     editorUrl: buildEditorUrl({ origin, documentId: draft.documentId }),
-    outline: generateDocumentOutline({ doc: draft.doc, options: { maxTextChars: 160 } }),
+    outline: [
+      generateDocumentOutline({ doc: draft.doc, options: { maxTextChars: 160 } }),
+      describeComponentInstances(draft.storedDoc),
+    ]
+      .filter((part) => part.length > 0)
+      .join("\n\n"),
   };
 }
 
@@ -465,7 +502,6 @@ export async function createDrafts({
   assertSectionParamsAreValid(drafts);
   progress.setTotal(1 + drafts.length * 2);
   await progress.step("drafts.preparing");
-  const command = resolveCreateDraftCommand({ drafts });
   const notes: string[] = [];
 
   const firstName = computeNextDraftName({
@@ -497,7 +533,7 @@ export async function createDrafts({
   }
   const resolvedKit = await caller.convex.query(api.brandKits.getBrandKitForCanvas, { canvasId });
   if (resolvedKit !== null) {
-    brandKit = resolvedKit.kit as unknown as BrandKit;
+    brandKit = await prepareBrandKitLogo({ brandKit: resolvedKit.kit as unknown as BrandKit });
     if (brandKit.notes !== undefined && brandKit.notes.length > 0) {
       notes.push(
         `Brand notes for ${brandKit.name} apply to these drafts. If a draft breaks one, fix it with edit_email:\n${brandKit.notes}`,
@@ -507,34 +543,44 @@ export async function createDrafts({
 
   const seedPayload = await caller.convex.query(api.documents.getDocument, { documentId: first.documentId });
   const seedDoc = emailDocumentSchema.parse(seedPayload?.doc);
-  const themeGlobals =
-    brandKit === null ? undefined : (readDefaultBrandThemeGlobals({ brandKit, sourceGlobals: null }) ?? undefined);
-  const brandTreatment = brandKit === null ? null : deriveBrandCompositionTreatment(brandKit);
-  const composed = buildComposedDrafts({
-    sourceDoc: seedDoc,
-    command,
-    shouldCarryOverSourceCopy: false,
-    ...(themeGlobals === undefined ? {} : { themeGlobals }),
-    ...(brandTreatment === null ? {} : { brandTreatment }),
-  });
 
   /*
-    The caller's own uploads and generated images join the photo pool after
-    the brand kit's (see brand-images.ts). A failed lookup only narrows the pool.
+    The caller's library rows that belong to the active brand join the photo
+    pool after the brand kit's; another brand's never do (see
+    selectBrandLibraryImages in brand-images.ts). A failed lookup only
+    narrows the pool.
   */
-  const libraryImages = await caller.convex
+  const libraryRows = await caller.convex
     .query(api.assets.listForSession, { sessionId: caller.sessionId })
-    .then((rows) => rows.map((row) => ({ url: row.url, kind: row.kind })))
     .catch(() => []);
+  /*
+    Safe zones (lib/image-regions): the crop guard keeps masks and the
+    banner crop off text, faces and logos baked into the photos. Photos not
+    analysed yet are analysed after the response, for the next call.
+  */
+  const brandPhotos = brandKit?.sourceImages ?? [];
+  const analysedImages: StoredImageAnalysis[] = [...brandPhotos, ...libraryRows];
+  const safeZones = buildSafeZoneMap(analysedImages);
+  scheduleImageRegions({ caller, urls: listUnanalyzedUrls(analysedImages) });
+  const libraryImages = libraryRows.map((row) => ({
+    url: row.url,
+    kind: row.kind,
+    name: row.name,
+    ...(row.alt === undefined ? {} : { alt: row.alt }),
+    ...(row.prompt === undefined ? {} : { prompt: row.prompt }),
+    ...(row.sourceUrl === undefined ? {} : { sourceUrl: row.sourceUrl }),
+  }));
+  const composed = await composeMcpDrafts({ seedDoc, drafts, brandKit, libraryImages, safeZones });
 
   const existingNames = [firstName];
   const backend = createConvexBackend(caller);
   const previews: DraftPreview[] = [];
   for (let index = 0; index < composed.length; index += 1) {
-    const plan = composed[index];
-    if (plan === undefined) {
+    const entry = composed[index];
+    if (entry === undefined) {
       continue;
     }
+    const { plan, ops } = entry;
     const label = plan.name ?? `Draft ${index + 1}`;
     await progress.step("drafts.composing", { index: index + 1, count: composed.length, name: label });
     let documentId = first.documentId;
@@ -555,7 +601,7 @@ export async function createDrafts({
     }
     const applied = await backend.applyOperations({
       documentId,
-      ops: fillBrandImagesInOps({ ops: plan.ops, brandKit, libraryImages }),
+      ops,
       context: {
         authorId: caller.userId,
         undoOwnerId: caller.sessionId,
@@ -717,4 +763,30 @@ export async function sendTestEmail({
     throw new McpToolError(`The test email was not sent: ${outcome.message}`, { code: "UPSTREAM_FAILED", next: "Try send_test_email again in a moment." });
   }
   return caller.email;
+}
+
+/*
+  Analyse the caller's unanalysed photos after the response (the MCP route
+  runs inside a request, so after() is available; outside one, as in tests,
+  it is skipped). Never delays or fails the tool call.
+*/
+function scheduleImageRegions({ caller, urls }: { caller: McpCaller; urls: readonly string[] }): void {
+  if (urls.length === 0) return;
+  try {
+    after(async () => {
+      await analyzeAndStoreImageRegions({
+        urls,
+        sessionId: caller.sessionId,
+        store: createImageRegionsStore({
+          sessionId: caller.sessionId,
+          query: (query, args) => caller.convex.query(query, args),
+          mutation: (mutation, args) => caller.convex.mutation(mutation, args),
+        }),
+      });
+    });
+  } catch {
+    /*
+      No request scope: nothing to schedule.
+    */
+  }
 }

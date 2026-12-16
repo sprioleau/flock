@@ -361,3 +361,62 @@ export function resolveAccentBandColors({
     solid: getSurfaceContrast(color, ground) >= INVERSE_MIN_CONTRAST ? color : undefined,
   };
 }
+
+/*
+  Whether a color reads as white (or paper): lightness above the accent
+  bound, whatever its hue.
+*/
+export function isNearWhiteColor(color: string): boolean {
+  const hsl = toHsl(color);
+  return hsl !== undefined && hsl.lightness > ACCENT_MAX_LIGHTNESS;
+}
+
+/*
+  A panel color for a page that is itself a color (a band that must not be
+  white): the first candidate that is not white and stands apart from the
+  ground by ACCENT_BAND_MIN_CONTRAST and by PANEL_MIN_DISTANCE (so a shaped
+  divider can still mark its edge), real colors before neutrals; failing
+  that a shade of the ground itself, moved away from it until it stands
+  apart, as long as that shade is not white. Candidates come best first: the
+  photo's colors, then the brand palette, then the theme's brand colors.
+*/
+export const PANEL_MIN_DISTANCE = 48;
+
+function getColorDistance(first: string, second: string): number {
+  const [a, b] = [parseHex(first) ?? [0, 0, 0], parseHex(second) ?? [0, 0, 0]];
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+}
+
+export function pickPanelColor({
+  ground,
+  candidates,
+}: {
+  ground: string;
+  candidates: readonly string[];
+}): string | undefined {
+  const normalizedGround = normalizeHex(ground, WHITE);
+  const usable = candidates
+    .map((candidate) => parseHex(candidate) === undefined ? undefined : normalizeHex(candidate, candidate))
+    .filter((candidate): candidate is string => candidate !== undefined)
+    .filter(
+      (candidate) =>
+        !isNearWhiteColor(candidate) &&
+        getSurfaceContrast(candidate, normalizedGround) >= ACCENT_BAND_MIN_CONTRAST &&
+        getColorDistance(candidate, normalizedGround) >= PANEL_MIN_DISTANCE,
+    );
+  const picked = usable.find((candidate) => isChromaticColor(candidate)) ?? usable[0];
+  if (picked !== undefined) {
+    return picked;
+  }
+  const extreme = farthestExtreme(normalizedGround);
+  for (let step = 1; step <= MIX_STEPS; step += 1) {
+    const shade = mixHex({ from: normalizedGround, to: extreme, amount: step / MIX_STEPS });
+    if (
+      getSurfaceContrast(shade, normalizedGround) >= ACCENT_BAND_MIN_CONTRAST &&
+      getColorDistance(shade, normalizedGround) >= PANEL_MIN_DISTANCE
+    ) {
+      return isNearWhiteColor(shade) ? undefined : shade;
+    }
+  }
+  return undefined;
+}

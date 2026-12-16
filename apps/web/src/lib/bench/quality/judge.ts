@@ -1,4 +1,4 @@
-import { parseHtml } from "./html";
+import { parseHtml, type ImageFacts } from "./html";
 import { RULES } from "./rules";
 import { SEVERITY_WEIGHTS, type Defect, type JudgeResult } from "./types";
 
@@ -30,10 +30,13 @@ export function scoreDefects(defects: readonly Defect[]): number {
 
 /*
   The rules-based quality judge. Pure: rendered email HTML in, defects and a
-  0 to 100 score out.
+  0 to 100 score out. Pixel facts about the pictures are optional.
 */
-export function judgeEmailHtml(html: string): JudgeResult {
-  const parsed = parseHtml(html);
+export function judgeEmailHtml(
+  html: string,
+  facts?: ImageFacts,
+): JudgeResult {
+  const parsed = parseHtml(html, facts);
   const defects = RULES.flatMap((rule) => rule.check(parsed));
   const score = scoreDefects(defects);
   return { defects, score, meetsBar: meetsQualityBar(defects, score) };

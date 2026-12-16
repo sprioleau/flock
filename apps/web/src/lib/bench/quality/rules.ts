@@ -8,11 +8,13 @@ import {
 import {
   ancestors,
   backgroundImageUrl,
+  chainValue,
   countWords,
   describeImages,
   findSections,
   isHidden,
   locate,
+  pxOf,
   styleOf,
   textOf,
   visibleTextNodes,
@@ -21,14 +23,29 @@ import {
   type Parsed,
 } from "./html";
 import {
+  columnCells,
   contentImages,
+  describeColor,
   dividerShapeOf,
+  hasImageShape,
   documentShape,
   findGridIssues,
   isSameColor,
+  documentLeaves,
   leafSequence,
   sectionColors,
 } from "./structure";
+import { estimateScreens } from "./screens";
+import {
+  alignmentSequence,
+  alignmentZigzags,
+  headingAndBodySizes,
+  maskUses,
+  ruleSpacing,
+  sectionGaps,
+  shortStackedItems,
+  sparseImageTextRows,
+} from "./layout";
 import type { Defect, Severity } from "./types";
 
 /*
@@ -69,7 +86,24 @@ export const QUALITY_THRESHOLDS = {
     three.
   */
   minContentImages: 3,
-  sectionsPerImage: 2,
+  /*
+    Email Love audit (55 emails): image-led emails carry about two content
+    images per screen of 900px (median 7 over 3.55 screens). That is the
+    target. The line a real email must clear is lower: three quarters of the
+    target (1.5 per screen) because the audit's minimum was 3 at every length
+    from 2.5 screens up, so the median is a goal and not a pass mark.
+  */
+  imagesPerScreenTarget: 2,
+  imagesPerScreenFloorShare: 0.75,
+  /*
+    Past this many screens an email needs at least minContentImages pictures.
+  */
+  shortScreens: 2.5,
+  /*
+    no-image-shape applies to an image-led email at least this long.
+  */
+  shapeMinScreens: 2.5,
+  shapeMinImages: 3,
   /*
     The logo belongs in the header: the first bands of the email.
   */
@@ -83,6 +117,58 @@ export const QUALITY_THRESHOLDS = {
     More than this share of body words in a serif family is a serif email.
   */
   maxSerifShare: 0.5,
+  /*
+    A picture beside text wants text covering at least this share of the
+    picture's height; two or more rows under it read as half-empty rows.
+    Calibration round 2: every alternating-row draft the owner faulted ("3 rows
+    with short text should be 3 columns", "lacks text to justify rows") sat
+    at 0.28 to 0.55.
+  */
+  maxRowTextFill: 0.6,
+  minSparseRows: 2,
+  /*
+    Calibration round 3: a picture column under this share of its row is a
+    thumbnail, and short copy beside it is a list item the owner liked (the
+    preferred design's photo rows sit at 27%). The rows he faulted in round 2
+    gave the picture 45%.
+  */
+  minRowPhotoShare: 1 / 3,
+  /*
+    Full-width items (a heading and a line) whose lines fill under this share
+    of the row, stacked this many deep, would read better as columns.
+  */
+  maxItemLineShare: 0.5,
+  minStackedItems: 3,
+  /*
+    One non-rectangular mask in more than this many places (rows of columns
+    or sections) is a gimmick. Three arches in one grid row are one place;
+    an arch on the hero and on one grid was liked, so two places are fine.
+  */
+  maxMaskPlaces: 2,
+  /*
+    White space between two text sections on the same background.
+  */
+  minSectionGapPx: 32,
+  /*
+    The largest heading should be at least this many times the body size.
+  */
+  minHeadingToBodyRatio: 2.5,
+  /*
+    A band color whose every channel is at least this is white.
+  */
+  minWhiteChannel: 0xf8,
+  /*
+    More than this many bands framed by a pair of shaped dividers repeats the
+    effect.
+  */
+  maxFramedBands: 1,
+  /*
+    A plain divider whose space to the next heading is at least this many
+    times its space to the copy above, and at least minRuleSpaceDifferencePx
+    more, sits off center (round 3 note: 32px above, 72px below).
+  */
+  maxRuleSpaceRatio: 2,
+  minRuleSpaceDifferencePx: 24,
 } as const;
 
 export interface Rule {
@@ -152,22 +238,38 @@ export function countRealImages(parsed: Parsed): number {
 }
 
 /*
+  How many content images an email of this length should carry: three quarters
+  of the audit's two-per-screen target (1.5 per screen, rounded), at least one,
+  and at least three once the email is longer than 2.5 screens (the audit's
+  minimum at every length from there up). See screens.ts for how length is
+  estimated and how far to trust it.
+*/
+export function requiredImages(screens: number): number {
+  const scaled = Math.round(
+    screens *
+      QUALITY_THRESHOLDS.imagesPerScreenTarget *
+      QUALITY_THRESHOLDS.imagesPerScreenFloorShare,
+  );
+  const floor =
+    screens > QUALITY_THRESHOLDS.shortScreens
+      ? QUALITY_THRESHOLDS.minContentImages
+      : 1;
+  return Math.max(floor, scaled);
+}
+
+/*
   Text-only is a blocker (the biggest visual lever is missing entirely); fewer
-  pictures than the email's length calls for is a major. This replaces the old
-  no-real-image rule so the text-only case is one defect, not two.
+  pictures than the email's rendered length calls for is a major.
 */
 const imagePoor: Rule = {
   id: "image-poor",
   severity: "major",
   summary:
-    "Too few real content images for the length of the email (blocker when there are none). Logos, icons, dividers and placeholders do not count.",
+    "Too few real content images for the estimated length of the email (about 2 per 900px screen is the audit target, 1.5 per screen is the line, at least 3 past 2.5 screens). Blocker when there are none. Logos, icons, dividers and placeholders do not count.",
   check: (parsed) => {
     const count = countRealImages(parsed);
-    const sections = findSections(parsed).length;
-    const required = Math.max(
-      QUALITY_THRESHOLDS.minContentImages,
-      Math.ceil(sections / QUALITY_THRESHOLDS.sectionsPerImage),
-    );
+    const screens = estimateScreens(parsed);
+    const required = requiredImages(screens);
     if (count === 0)
       return [
         defect("image-poor", {
@@ -181,7 +283,7 @@ const imagePoor: Rule = {
       ? [
           defect("image-poor", {
             severity: "major",
-            message: `Image-poor: ${count} real image(s) across ${sections} section(s), want at least ${required}.`,
+            message: `Image-poor: ${count} real image(s) over about ${screens.toFixed(1)} screen(s), want at least ${required} (target ${Math.round(screens * QUALITY_THRESHOLDS.imagesPerScreenTarget)}).`,
             locator: "document",
           }),
         ]
@@ -197,7 +299,7 @@ function isLogoCandidate(
   const hasLogoName =
     /logo/i.test(image.element.attribs.alt ?? "") || /logo/i.test(image.src);
   if (hasLogoName) return true;
-  // A small image with no logo name: a logo unless it is icon-sized.
+  /* A small image with no logo name: a logo unless it is icon-sized. */
   return image.width !== null && image.width >= 48 && image.width < 200;
 }
 
@@ -498,19 +600,6 @@ const noCta: Rule = {
         ],
 };
 
-function chainValue(start: El, property: string): string | undefined {
-  for (const el of [start, ...ancestors(start)]) {
-    const value = styleOf(el)[property];
-    if (value !== undefined) return value;
-  }
-  return undefined;
-}
-
-function pxOf(value: string | undefined): number | null {
-  const match = /^\s*(\d+(?:\.\d+)?)px/.exec(value ?? "");
-  return match?.[1] === undefined ? null : Number.parseFloat(match[1]);
-}
-
 function isBold(el: El): boolean {
   if (/^h[1-6]$/.test(el.name) || el.name === "strong" || el.name === "b")
     return true;
@@ -721,7 +810,7 @@ const htmlTooLarge: Rule = {
   <hr>. Both are readable from the HTML, so the signature is reliable. A
   "straight" shape is a flat seam, not a decorative one.
 */
-function isShapeDividerSection(parsed: Parsed, section: El): boolean {
+export function isShapeDividerSection(parsed: Parsed, section: El): boolean {
   const images = parsed.elements.filter(
     (el) => el.name === "img" && ancestors(el).includes(section),
   );
@@ -790,36 +879,56 @@ const unevenGrid: Rule = {
   },
 };
 
+/*
+  Every section on one background color (a photo band is imagery, not a color
+  band, and does not rescue the rest).
+*/
+function isFlatColor(parsed: Parsed): boolean {
+  const sections = findSections(parsed);
+  if (sections.length < 2) return false;
+  /*
+    A background color change between sections is a valid transition (40 of
+    154 audited transitions), so any two distinct band colors end the rule.
+    The band is the section's own background, or the full-bleed wrapper
+    color around it when the section sets none. No shaped divider is ever
+    required.
+  */
+  const colors = sections
+    .map(sectionColors)
+    .filter((item) => !item.hasBackgroundImage)
+    .map((item) => item.inner ?? item.outer);
+  const known = colors.filter((color) => color !== null);
+  const first = known[0];
+  return (
+    first === undefined ||
+    (known.length === colors.length &&
+      known.every((color) => isSameColor(color, first)))
+  );
+}
+
+/*
+  Minor since calibration round 3. With the content held fixed the owner rated
+  a one-color design the same as the banded design in 6 of 14 pairs and
+  preferred the banded one in 7, so a one-color email loses one minor here
+  and one more from plain-hero: the credit for color is bounded at the 6
+  points of the "same" band.
+*/
 const flatColor: Rule = {
   id: "flat-color",
-  severity: "major",
+  severity: "minor",
   summary:
-    "Every section has the same background color: no brand or accent band, so the email has no color variety.",
-  check: (parsed) => {
-    const sections = findSections(parsed);
-    if (sections.length < 2) return [];
-    const colors = sections
-      .map(sectionColors)
-      .filter((item) => !item.hasBackgroundImage)
-      .map((item) => item.inner);
-    const known = colors.filter((color) => color !== null);
-    const first = known[0];
-    const isFlat =
-      first === undefined ||
-      (known.length === colors.length &&
-        known.every((color) => isSameColor(color, first)));
-    // A photo band is imagery, not a color band; it does not rescue the rest.
-    return isFlat
+    "Every section has the same background color: no brand or accent band, so the email has no color variety. A color change between adjacent sections is a valid transition; no shaped divider is required.",
+  check: (parsed) =>
+    isFlatColor(parsed)
       ? [
           defect("flat-color", {
-            severity: "major",
+            severity: "minor",
             message:
               "Every section sits on the same background color; no brand or accent color is used as a band.",
             locator: "document",
           }),
         ]
-      : [];
-  },
+      : [],
 };
 
 const SERIF_FAMILIES =
@@ -843,33 +952,131 @@ export function fontClassOf(
   return "other";
 }
 
+/*
+  Web-safe serif stacks an email falls back to when nobody chose a face. When
+  the first family is one of these, the copy is in the generic fallback serif
+  (Georgia, Times and friends). When a named brand face comes first (Playfair
+  Display, a licensed face, anything not on this list) the serif was chosen on
+  purpose and is left alone.
+*/
+const GENERIC_SERIF_FIRST =
+  /^(?:georgia|times(?: new roman)?|palatino(?: linotype)?|book antiqua|cambria|serif)$/i;
+
+export function isGenericFallbackSerif(
+  fontFamily: string | undefined,
+): boolean {
+  if (fontFamily === undefined) return false;
+  const first = (fontFamily.split(",")[0] ?? "")
+    .trim()
+    .replace(/^["']|["']$/g, "");
+  return GENERIC_SERIF_FIRST.test(first);
+}
+
+/*
+  Words of body copy (headings excluded) by font class: a generic fallback
+  serif, any other serif, sans, other.
+*/
+export function bodyFontWords(parsed: Parsed): {
+  genericSerif: number;
+  serif: number;
+  sans: number;
+} {
+  const words = { genericSerif: 0, serif: 0, sans: 0 };
+  for (const { text, parent } of visibleTextNodes(parsed)) {
+    if ([parent, ...ancestors(parent)].some((el) => /^h[1-6]$/.test(el.name)))
+      continue;
+    const count = countWords(text);
+    if (count < 3) continue;
+    const family = chainValue(parent, "font-family");
+    const kind = fontClassOf(family);
+    if (kind === "serif") {
+      words.serif += count;
+      if (isGenericFallbackSerif(family)) words.genericSerif += count;
+    } else if (kind === "sans") words.sans += count;
+  }
+  return words;
+}
+
 const serifBody: Rule = {
   id: "serif-body",
   severity: "minor",
   summary:
-    "Body copy is set in a serif family. Sans serif is the default; a brand may call for serif, so this is only a minor.",
+    "Body copy is set in a generic fallback serif stack (Georgia or Times with no named brand face first). Sans is the default (89% of 55 audited emails); a named serif face is read as a deliberate brand choice and is not flagged.",
   check: (parsed) => {
-    let serif = 0;
-    let sans = 0;
-    for (const { text, parent } of visibleTextNodes(parsed)) {
-      if ([parent, ...ancestors(parent)].some((el) => /^h[1-6]$/.test(el.name)))
-        continue;
-      const words = countWords(text);
-      if (words < 3) continue;
-      const kind = fontClassOf(chainValue(parent, "font-family"));
-      if (kind === "serif") serif += words;
-      else if (kind === "sans") sans += words;
-    }
-    const total = serif + sans;
-    return total > 0 && serif / total > QUALITY_THRESHOLDS.maxSerifShare
+    const words = bodyFontWords(parsed);
+    const total = words.serif + words.sans;
+    return total > 0 &&
+      words.genericSerif / total > QUALITY_THRESHOLDS.maxSerifShare
       ? [
           defect("serif-body", {
             severity: "minor",
-            message: `${serif} of ${total} body words are set in a serif family.`,
+            message: `${words.genericSerif} of ${total} body words are set in a generic fallback serif (Georgia or Times with no brand face before it).`,
             locator: "document",
           }),
         ]
       : [];
+  },
+};
+
+/*
+  Real emails shape their pictures often (audit: rounded corners in 17 of 55,
+  circles 14, cut-outs 15, arches 4). A longer image-led email whose pictures
+  are all hard rectangles loses a little. The renderer writes every shape
+  (circle, pill, arches, leaf, tab, drop, soft and the corner radius) as a
+  non-zero border-radius on the <img> (see ImageBlockView), so that is the
+  signature; a radius or mask on the image's own cell counts too.
+*/
+const noImageShape: Rule = {
+  id: "no-image-shape",
+  severity: "minor",
+  summary:
+    "A longer image-led email (over 2.5 screens, 3 or more content images) where no content image has a rounded or shaped treatment (border-radius on the image or its cell, a circle, arch or mask).",
+  check: (parsed) => {
+    const images = contentImages(parsed, isSampleImage);
+    if (images.length < QUALITY_THRESHOLDS.shapeMinImages) return [];
+    const screens = estimateScreens(parsed);
+    if (screens <= QUALITY_THRESHOLDS.shapeMinScreens) return [];
+    if (images.some((image) => hasImageShape(image.element))) return [];
+    return [
+      defect("no-image-shape", {
+        severity: "minor",
+        message: `All ${images.length} content images are hard rectangles over about ${screens.toFixed(1)} screens; real emails round, circle or arch at least one.`,
+        locator: "document",
+      }),
+    ];
+  },
+};
+
+/*
+  Two plain rules with nothing but spacing between them. The audit found 36 of
+  154 transitions next to another divider, always one composed stack (an
+  ornament between hairlines, a band framed by rules); two unrelated plain
+  dividers never stacked. A composed stack has text, an image or a shape
+  between its rules, so it is not touched.
+*/
+const stackedDividers: Rule = {
+  id: "stacked-dividers",
+  severity: "major",
+  summary:
+    "Two plain horizontal rules with nothing but spacing between them (no text, image, button or shape divider).",
+  check: (parsed) => {
+    const out: Defect[] = [];
+    let previous: El | null = null;
+    for (const leaf of documentLeaves(parsed)) {
+      if (leaf.kind === "hr") {
+        if (previous !== null)
+          out.push(
+            defect("stacked-dividers", {
+              severity: "major",
+              message:
+                "Two plain dividers sit back to back with only spacing between them.",
+              locator: locate(leaf.element),
+            }),
+          );
+        previous = leaf.element;
+      } else previous = null;
+    }
+    return out;
   },
 };
 
@@ -907,6 +1114,349 @@ const lowVariety: Rule = {
   },
 };
 
+function countedImages(parsed: Parsed): Set<El> {
+  return new Set(
+    contentImages(parsed, isSampleImage).map((image) => image.element),
+  );
+}
+
+/*
+  Owner, calibration round 2: "leaf mask strange and overused", "shapes nice
+  in moderation", "mask shapes make sense for the image content". One shape
+  for a whole grid is a treatment; the same cut on picture after picture down
+  the email is a gimmick. Uniform rounded corners are not a mask.
+*/
+const maskOveruse: Rule = {
+  id: "mask-overuse",
+  severity: "minor",
+  summary:
+    "One non-rectangular image mask (leaf, arch, circle, pill, tab or drop) repeated in more than two places (rows of columns or sections). A whole grid in one shape is one place.",
+  check: (parsed) => {
+    const images = contentImages(parsed, isSampleImage).map(
+      (image) => image.element,
+    );
+    return maskUses(parsed, images)
+      .filter((use) => use.places > QUALITY_THRESHOLDS.maxMaskPlaces)
+      .map((use) =>
+        defect("mask-overuse", {
+          severity: "minor",
+          message: `The ${use.shape} mask is used on ${use.images.length} images in ${use.places} places; vary the shapes or keep one to a single grid.`,
+          locator: locate(use.images[0]!),
+        }),
+      );
+  },
+};
+
+/*
+  Owner, calibration round 2: "3 rows with short text should be 3 columns",
+  "3-row section lacks text to justify rows". Two cases: pictures beside a
+  caption too short to fill the row, and full-width items whose one line
+  fills under half the row.
+*/
+const sparseTextRows: Rule = {
+  id: "sparse-text-rows",
+  severity: "major",
+  summary:
+    "Stacked rows whose text fills well under the row: two or more picture-and-text rows where the text covers under 60% of the picture's height (thumbnails under a third of the row are exempt), or three or more full-width heading-and-line items under half a line each. They would read better as columns.",
+  check: (parsed) => {
+    const counted = countedImages(parsed);
+    const out: Defect[] = [];
+    const sparse = sparseImageTextRows(parsed, {
+      isCounted: (img) => counted.has(img),
+      maxFill: QUALITY_THRESHOLDS.maxRowTextFill,
+      minPhotoShare: QUALITY_THRESHOLDS.minRowPhotoShare,
+    });
+    if (sparse.length >= QUALITY_THRESHOLDS.minSparseRows)
+      out.push(
+        defect("sparse-text-rows", {
+          severity: "major",
+          message: `${sparse.length} picture-and-text rows carry text covering ${sparse.map((row) => `${Math.round(row.fill * 100)}%`).join(", ")} of the picture's height; short copy like this reads better as columns.`,
+          locator: locate(sparse[0]!.row),
+        }),
+      );
+    for (const run of shortStackedItems(
+      parsed,
+      QUALITY_THRESHOLDS.maxItemLineShare,
+    ))
+      if (run.length >= QUALITY_THRESHOLDS.minStackedItems)
+        out.push(
+          defect("sparse-text-rows", {
+            severity: "major",
+            message: `${run.length} full-width items of one short line each are stacked as rows; they would read better as columns.`,
+            locator: locate(run[0]!),
+          }),
+        );
+    return out;
+  },
+};
+
+/*
+  Owner, calibration round 2: "alignment zigzag (left hero, centered text,
+  right image)". Three bands in a row on three different sides.
+*/
+const alignmentZigzag: Rule = {
+  id: "alignment-zigzag",
+  severity: "minor",
+  summary:
+    "Three adjacent bands sit on three different sides (left, center and right), so the eye zigzags down the email. Header and footer excluded.",
+  check: (parsed) => {
+    const counted = countedImages(parsed);
+    const sequence = alignmentSequence(parsed, (img) => counted.has(img));
+    const zigzags = alignmentZigzags(sequence);
+    return zigzags > 0
+      ? [
+          defect("alignment-zigzag", {
+            severity: "minor",
+            message: `Alignment changes side ${zigzags} time(s) across three adjacent bands (${sequence.join(", ")}).`,
+            locator: "document",
+          }),
+        ]
+      : [];
+  },
+};
+
+/*
+  Owner, calibration round 2: "needs more vertical spacing and section
+  padding". The smallest white gap between two text sections that share a
+  background.
+*/
+const tightSectionGap: Rule = {
+  id: "tight-section-gap",
+  severity: "minor",
+  summary:
+    "Two adjacent text sections on the same background have under 32px of padding between them (section and block paddings, from inline styles).",
+  check: (parsed) => {
+    const tight = sectionGaps(parsed).filter(
+      (gap) => gap.gapPx < QUALITY_THRESHOLDS.minSectionGapPx,
+    );
+    return tight.length > 0
+      ? [
+          defect("tight-section-gap", {
+            severity: "minor",
+            message: `${tight.length} section gap(s) under ${QUALITY_THRESHOLDS.minSectionGapPx}px (smallest ${Math.min(...tight.map((gap) => gap.gapPx))}px).`,
+            locator: locate(tight[0]!.below),
+          }),
+        ]
+      : [];
+  },
+};
+
+/*
+  Owner, calibration round 2: "more heading vs body size contrast".
+*/
+const weakHeadingContrast: Rule = {
+  id: "weak-heading-contrast",
+  severity: "minor",
+  summary:
+    "The largest heading is under 2.5 times the body text size, so the hierarchy reads flat.",
+  check: (parsed) => {
+    const { headingPx, bodyPx } = headingAndBodySizes(parsed);
+    if (headingPx === null || bodyPx === null) return [];
+    const ratio = headingPx / bodyPx;
+    return ratio < QUALITY_THRESHOLDS.minHeadingToBodyRatio
+      ? [
+          defect("weak-heading-contrast", {
+            severity: "minor",
+            message: `The largest heading is ${headingPx}px over ${bodyPx}px body text (${ratio.toFixed(2)}x, want ${QUALITY_THRESHOLDS.minHeadingToBodyRatio}x).`,
+            locator: "document",
+          }),
+        ]
+      : [];
+  },
+};
+
+/*
+  Calibration round 3: with the content held fixed, the design that put the
+  hero on a color band won 21 of the 23 decided pairs it was in. A hero on
+  the email's own background is the plainest opening. Minor: the gap stays
+  inside the "same" band for pairs the owner rated alike.
+*/
+function heroOf(parsed: Parsed): { section: El; surface: string } | null {
+  const shape = documentShape(parsed, {
+    isSample: isSampleImage,
+    isButtonLike,
+  });
+  const hero = shape.sections[shape.heroIndex];
+  const section = findSections(parsed)[shape.heroIndex];
+  if (hero === undefined || section === undefined || shape.sections.length < 3)
+    return null;
+  return { section, surface: hero.surface };
+}
+
+const plainHero: Rule = {
+  id: "plain-hero",
+  severity: "minor",
+  summary:
+    "The hero sits on the email's own background: no color band or background photo marks the opening. Skipped when flat-color already charges a one-color email.",
+  check: (parsed) => {
+    const hero = heroOf(parsed);
+    if (hero === null || hero.surface !== "base") return [];
+    return [
+      defect("plain-hero", {
+        severity: "minor",
+        message:
+          "The hero sits on the same background as the body; a brand color band or a background photo would mark the opening.",
+        locator: locate(hero.section),
+      }),
+    ];
+  },
+};
+
+/*
+  Calibration round 3: of the two designs that open on the plain background,
+  the owner preferred the full-width hero picture over a split hero with a
+  small inset picture in 4 of the 5 pairs where both had a photo. The banded
+  design uses the same inset and won, so the inset only counts against a
+  plain hero. A one-color email already pays flat-color and plain-hero, and
+  a third minor would push it past the "same" band from the banded design
+  the owner rated alike, so the rule skips it.
+*/
+const smallHeroImage: Rule = {
+  id: "small-hero-image",
+  severity: "minor",
+  summary:
+    "The hero's picture is a small inset beside the headline (in a column) on the plain background, so the opening has neither a full-width picture nor a color band.",
+  check: (parsed) => {
+    const hero = heroOf(parsed);
+    if (hero === null || hero.surface !== "base" || isFlatColor(parsed))
+      return [];
+    const counted = countedImages(parsed);
+    const pictures = [...counted].filter((image) =>
+      ancestors(image).includes(hero.section),
+    );
+    if (pictures.length === 0) return [];
+    const isInset = pictures.every((image) =>
+      ancestors(image).some(
+        (el) =>
+          el.name === "tr" &&
+          columnCells(el).length >= 2 &&
+          ancestors(el).includes(hero.section),
+      ),
+    );
+    return isInset
+      ? [
+          defect("small-hero-image", {
+            severity: "minor",
+            message:
+              "The hero picture is a small inset beside the headline on the plain background; a full-width picture or a color band would carry the opening.",
+            locator: locate(pictures[0]!),
+          }),
+        ]
+      : [];
+  },
+};
+
+interface ShapedEdge {
+  shape: string;
+  top: Rgba;
+  bottom: Rgba;
+}
+
+const DIVIDER_COLORS = /\/d\/v1\/[a-z]+-(?:down|up)-\d{1,3}-\d{1,2}-([0-9a-f]{6})-([0-9a-f]{6})/i;
+
+/*
+  The shaped section dividers in reading order, with the band color above
+  and below each edge (the renderer writes both into the picture's URL).
+*/
+function shapedEdges(parsed: Parsed): ShapedEdge[] {
+  const out: ShapedEdge[] = [];
+  for (const el of parsed.elements) {
+    if (el.name !== "img") continue;
+    const src = el.attribs.src ?? "";
+    const shape = dividerShapeOf(src);
+    const colors = DIVIDER_COLORS.exec(src);
+    const top = parseColor(`#${colors?.[1] ?? ""}`);
+    const bottom = parseColor(`#${colors?.[2] ?? ""}`);
+    if (shape === null || top === null || bottom === null) continue;
+    out.push({ shape, top, bottom });
+  }
+  return out;
+}
+
+function isWhite(color: Rgba): boolean {
+  return Math.min(color.r, color.g, color.b) >= QUALITY_THRESHOLDS.minWhiteChannel;
+}
+
+/*
+  Owner, calibration round 3: "the white wavy section should be a color band;
+  do not overuse the wavy divider though it feels organic". A pair of shaped
+  edges (one into a band, one out of it to the color it came from) frames
+  that band. Framing a white band inside a colored email spends the shape on
+  the plainest band, and more than one framed band repeats the effect.
+*/
+const shapedBand: Rule = {
+  id: "shaped-band",
+  severity: "minor",
+  summary:
+    "A pair of shaped dividers frames a white band inside a colored email, or more than one band is framed by a shaped pair.",
+  check: (parsed) => {
+    const edges = shapedEdges(parsed);
+    const framed: { outside: Rgba; band: Rgba; shape: string }[] = [];
+    for (let index = 0; index + 1 < edges.length; index += 1) {
+      const into = edges[index]!;
+      const back = edges[index + 1]!;
+      if (
+        into.shape === back.shape &&
+        isSameColor(into.bottom, back.top) &&
+        isSameColor(into.top, back.bottom) &&
+        !isSameColor(into.top, into.bottom)
+      ) {
+        framed.push({ outside: into.top, band: into.bottom, shape: into.shape });
+        index += 1;
+      }
+    }
+    const out: Defect[] = [];
+    const whiteBand = framed.find(
+      (pair) => isWhite(pair.band) && !isWhite(pair.outside),
+    );
+    if (whiteBand !== undefined)
+      out.push(
+        defect("shaped-band", {
+          severity: "minor",
+          message: `A shaped ${whiteBand.shape} pair frames a white band inside a ${describeColor(whiteBand.outside)} email; the framed band should carry a color.`,
+          locator: "document",
+        }),
+      );
+    if (framed.length > QUALITY_THRESHOLDS.maxFramedBands)
+      out.push(
+        defect("shaped-band", {
+          severity: "minor",
+          message: `${framed.length} bands are framed by shaped divider pairs; one framed band keeps the effect special.`,
+          locator: "document",
+        }),
+      );
+    return out;
+  },
+};
+
+/*
+  Owner, calibration round 3: "big padding above a heading but the next
+  divider sits much closer to the paragraph above it; spacing is
+  inconsistent". A plain rule should sit in the middle of the gap it divides.
+*/
+const unevenRhythm: Rule = {
+  id: "uneven-rhythm",
+  severity: "minor",
+  summary:
+    "A plain divider sits much closer to the copy above it than to the heading below it, so the vertical rhythm is inconsistent.",
+  check: (parsed) => {
+    const uneven = ruleSpacing(parsed).filter(
+      ({ abovePx, belowPx }) =>
+        belowPx >= QUALITY_THRESHOLDS.maxRuleSpaceRatio * abovePx &&
+        belowPx - abovePx >= QUALITY_THRESHOLDS.minRuleSpaceDifferencePx,
+    );
+    return uneven.length > 0
+      ? [
+          defect("uneven-rhythm", {
+            severity: "minor",
+            message: `${uneven.length} divider(s) sit ${uneven[0]!.abovePx}px under the copy above but ${uneven[0]!.belowPx}px over the next heading.`,
+            locator: locate(uneven[0]!.rule),
+          }),
+        ]
+      : [];
+  },
+};
+
 export const RULES: readonly Rule[] = [
   placeholderImage,
   imagePoor,
@@ -928,5 +1478,16 @@ export const RULES: readonly Rule[] = [
   unevenGrid,
   flatColor,
   serifBody,
+  noImageShape,
+  stackedDividers,
   lowVariety,
+  maskOveruse,
+  sparseTextRows,
+  alignmentZigzag,
+  tightSectionGap,
+  weakHeadingContrast,
+  plainHero,
+  smallHeroImage,
+  shapedBand,
+  unevenRhythm,
 ];

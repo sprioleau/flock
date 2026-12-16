@@ -16,12 +16,32 @@ export interface Parsed {
     Every element, in document order.
   */
   elements: El[];
+  /*
+    Image sources a pixel sidecar marked as flat color (see ImageFacts).
+  */
+  flatImages: ReadonlySet<string>;
 }
 
-export function parseHtml(html: string): Parsed {
+/*
+  Optional pixel facts about the email's pictures, keyed by the img src
+  exactly as it appears in the HTML. The rules read HTML only, so they cannot
+  tell a photo from a flat blob of color behind an opaque storage URL; a
+  sidecar produced by any pixel tool can. A flat image is not counted as a
+  photo. See bench/README.md for the format.
+*/
+export interface ImageFacts {
+  images: Record<string, { isFlatColor?: boolean }>;
+}
+
+export function parseHtml(html: string, facts?: ImageFacts): Parsed {
   const root = parseDocument(html);
   const elements = DomUtils.findAll(() => true, root.children) as El[];
-  return { html, root, elements };
+  const flatImages = new Set(
+    Object.entries(facts?.images ?? {})
+      .filter(([, fact]) => fact.isFlatColor === true)
+      .map(([src]) => src),
+  );
+  return { html, root, elements, flatImages };
 }
 
 const styleCache = new WeakMap<object, Record<string, string>>();
@@ -194,6 +214,45 @@ export interface ImageInfo {
   isLogo: boolean;
 }
 
+/*
+  Smallest width at which a picture in a grid is a product tile rather than a
+  social or feature icon.
+*/
+const GRID_TILE_MIN_PX = 80;
+
+function isColumnCell(el: El): boolean {
+  return el.name === "td" && el.attribs["data-id"] === "__react-email-column";
+}
+
+/*
+  A picture in one of two or more side-by-side columns that each hold a
+  picture at least GRID_TILE_MIN_PX wide: a product or story grid. A 160px
+  tile in a three-column grid is content, not a logo, even though it is
+  logo-sized.
+*/
+function isGridTile(
+  element: El,
+  { width, all }: { width: number | null; all: El[] },
+): boolean {
+  if (width === null || width < GRID_TILE_MIN_PX) return false;
+  const row = ancestors(element).find(
+    (el) => el.name === "tr" && el.children.filter((c) => "attribs" in c && isColumnCell(c as El)).length >= 2,
+  );
+  if (row === undefined) return false;
+  const columns = row.children.filter(
+    (child): child is El => "attribs" in child && isColumnCell(child as El),
+  );
+  const tiles = columns.filter((column) =>
+    all.some(
+      (img) =>
+        img.name === "img" &&
+        (widthOf(img) ?? 0) >= GRID_TILE_MIN_PX &&
+        ancestors(img).includes(column),
+    ),
+  );
+  return tiles.length >= 2;
+}
+
 export function describeImages(parsed: Parsed): ImageInfo[] {
   return parsed.elements
     .filter((el) => el.name === "img")
@@ -209,7 +268,9 @@ export function describeImages(parsed: Parsed): ImageInfo[] {
         /logo/i.test(alt) ||
         /logo/i.test(src) ||
         /280x80/.test(src) ||
-        (width !== null && width < 200);
+        (width !== null &&
+          width < 200 &&
+          !isGridTile(element, { width, all: parsed.elements }));
       return { element, src, width, isTrackingPixel, isLogo };
     });
 }
@@ -225,4 +286,21 @@ export function locate(element: El, limit = 140): string {
   const text = textOf(element).slice(0, 40);
   const snippet = text.length > 0 ? `${open}${text}` : open;
   return snippet.length > limit ? `${snippet.slice(0, limit - 3)}...` : snippet;
+}
+
+/*
+  The nearest value of a CSS property on the element or its ancestors (inline
+  styles only; this is the inheritance the email clients apply to text).
+*/
+export function chainValue(start: El, property: string): string | undefined {
+  for (const el of [start, ...ancestors(start)]) {
+    const value = styleOf(el)[property];
+    if (value !== undefined) return value;
+  }
+  return undefined;
+}
+
+export function pxOf(value: string | undefined): number | null {
+  const match = /^\s*(\d+(?:\.\d+)?)px/.exec(value ?? "");
+  return match?.[1] === undefined ? null : Number.parseFloat(match[1]);
 }

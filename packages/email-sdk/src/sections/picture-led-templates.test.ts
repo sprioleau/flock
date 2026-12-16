@@ -138,7 +138,11 @@ describe("image-trio", () => {
 });
 
 describe("image-rows", () => {
-  it("swaps the photo's side on every row and mirrors its shape", () => {
+  /*
+    Owner, calibration round 2: the leaf on every row was "strange and
+    overused" and photos swapping sides zigzagged the eye.
+  */
+  it("keeps every photo on the left with plain rounded corners, never a leaf", () => {
     const built = buildFrom("image-rows", {
       features: [
         { title: "One", body: "First row." },
@@ -152,12 +156,8 @@ describe("image-rows", () => {
       const firstChild = built.children.find((block) => block.id === firstColumn.childrenIds[0]);
       return firstChild?.type === "image" ? "left" : "right";
     });
-    expect(photoSides).toEqual(["left", "right", "left"]);
-    expect(imagesOf(built.children).map((image) => image.properties.shape)).toEqual([
-      "leaf",
-      "leaf-mirrored",
-      "leaf",
-    ]);
+    expect(photoSides).toEqual(["left", "left", "left"]);
+    expect(imagesOf(built.children).map((image) => image.properties.shape)).toEqual(["soft", "soft", "soft"]);
   });
 
   it("refuses a feature list too long for it, so a re-cut never drops a row", () => {

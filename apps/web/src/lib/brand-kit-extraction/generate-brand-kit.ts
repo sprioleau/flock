@@ -63,9 +63,10 @@ import {
   type SemanticVariation,
 } from "./expand-variations";
 import { extractSiteIdentity, MAX_LOGO_VARIANTS } from "./extract-site-identity";
+import { addLogoVariantTones } from "./logo-variant-tone";
 import type { BrandSignals } from "./harvest";
 import { normalizeWebsiteUrl } from "./url-guard";
-import { keepRenderableLogoVariants, pickFirstRenderableImageUrl } from "./verify-image-url";
+import { keepRenderableLogoVariants, pickFirstRenderableImageUrl, rankLogoCandidateUrls } from "./verify-image-url";
 import {
   assembleEmailDesignMarkdown,
   type EmailDesignSections,
@@ -961,9 +962,9 @@ export async function generateBrandKit({
     ? modelOutput.logoUrl
     : null;
   const logoUrlPromise = pickFirstRenderableImageUrl({
-    candidateUrls: [identity.logoUrl, modelLogoUrl],
+    candidateUrls: rankLogoCandidateUrls([identity.logoUrl, modelLogoUrl]),
   });
-  const [logoUrl, logoVariants, faviconUrl, socialImageUrl] = await Promise.all([
+  const [logoUrl, renderableLogoVariants, faviconUrl, socialImageUrl] = await Promise.all([
     logoUrlPromise,
     /*
       Every other logo variant on the site (inverse, mark, footer…) goes
@@ -973,6 +974,11 @@ export async function generateBrandKit({
     pickFirstRenderableImageUrl({ candidateUrls: [identity.faviconUrl] }),
     pickFirstRenderableImageUrl({ candidateUrls: [identity.socialImageUrl] }),
   ]);
+  /*
+    Read each SVG variant's fills so a draft can tell a cream logo (made for a
+    dark band) from an ink one before it lands on a white header.
+  */
+  const logoVariants = await addLogoVariantTones({ variants: renderableLogoVariants });
 
   /*
     The AUTHORED palette (§3): the model names and categorizes, the harvest
@@ -1069,9 +1075,12 @@ export async function generateBrandKit({
     fonts,
     ...(logoUrl === null ? {} : { logoUrl }),
     /*
-      Only worth storing when there is more than the primary alone.
+      Only worth storing when there is more than the primary alone, or the
+      primary carries a note on the background it was drawn for.
     */
-    ...(logoVariants.length > 1 ? { logoVariants } : {}),
+    ...(logoVariants.length > 1 || logoVariants.some((variant) => variant.background !== undefined)
+      ? { logoVariants }
+      : {}),
     ...(faviconUrl === null ? {} : { faviconUrl }),
     ...(socialImageUrl === null ? {} : { socialImageUrl }),
     ...(identity.socialLinks.length > 0

@@ -3,7 +3,7 @@ import type { FunctionReturnType } from "convex/server";
 import { z } from "zod";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import type { BlockId } from "@flock/email-sdk";
+import { toCommentAnchorBlockId, type BlockId } from "@flock/email-sdk";
 import { buildCommentAnchorContext } from "@/components/studio/comments/comment-context";
 import type { McpCaller } from "./caller";
 import { silentProgress, type ToolProgress } from "./progress";
@@ -363,7 +363,15 @@ export async function addComment({
     documentId: draft.documentId,
     sessionId: caller.sessionId,
     authorName: MCP_AUTHOR_NAME,
-    anchor: { blockId: blockId ?? null, x: DEFAULT_ANCHOR_FRACTION, y: DEFAULT_ANCHOR_FRACTION },
+    /*
+      A block inside a component instance anchors as "<instance>/<child>",
+      so the comment survives a detach.
+    */
+    anchor: {
+      blockId: blockId === undefined ? null : toCommentAnchorBlockId({ storedDoc: draft.storedDoc, blockId: blockId as BlockId }),
+      x: DEFAULT_ANCHOR_FRACTION,
+      y: DEFAULT_ANCHOR_FRACTION,
+    },
     context,
     text,
   });

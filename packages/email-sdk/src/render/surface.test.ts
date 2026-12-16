@@ -139,9 +139,9 @@ describe("explicit background overrides the role", () => {
 describe("spacing roles", () => {
   it("scale the section's vertical padding from baseSpacing, with explicit padding still winning", () => {
     const globals: GlobalStyles = { baseSpacing: 20 };
-    expect(resolveBlockStyles(globals, sectionOn({})).paddingTop).toBe(20);
-    expect(resolveBlockStyles(globals, sectionOn({ spacing: "roomy" }))).toMatchObject({ paddingTop: 40, paddingBottom: 20 });
-    expect(resolveBlockStyles(globals, sectionOn({ spacing: "spacious" }))).toMatchObject({ paddingTop: 100, paddingBottom: 80 });
+    expect(resolveBlockStyles(globals, sectionOn({}))).toMatchObject({ paddingTop: 30, paddingBottom: 10 });
+    expect(resolveBlockStyles(globals, sectionOn({ spacing: "roomy" }))).toMatchObject({ paddingTop: 50, paddingBottom: 30 });
+    expect(resolveBlockStyles(globals, sectionOn({ spacing: "spacious" }))).toMatchObject({ paddingTop: 110, paddingBottom: 90 });
     expect(resolveBlockStyles(globals, sectionOn({ spacing: "spacious", paddingTop: 8 })).paddingTop).toBe(8);
   });
 
@@ -150,17 +150,17 @@ describe("spacing roles", () => {
     const quote = sectionOn({ surface: "band", spacing: "roomy" });
     const stats = sectionOn({ surface: "band", spacing: "roomy" });
     expect(resolveSectionStylesInFlow({ globals, section: stats, previousSection: quote }).paddingTop).toBe(0);
-    expect(resolveSectionStylesInFlow({ globals, section: stats, previousSection: undefined }).paddingTop).toBe(48);
+    expect(resolveSectionStylesInFlow({ globals, section: stats, previousSection: undefined }).paddingTop).toBe(60);
     expect(
       resolveSectionStylesInFlow({ globals, section: stats, previousSection: sectionOn({ surface: "inverse" }) }).paddingTop,
-    ).toBe(48);
+    ).toBe(60);
     expect(
       resolveSectionStylesInFlow({ globals, section: sectionOn({ surface: "band", paddingTop: 8 }), previousSection: quote })
         .paddingTop,
     ).toBe(8);
     expect(
       resolveSectionStylesInFlow({ globals, section: sectionOn({}), previousSection: sectionOn({}) }).paddingTop,
-    ).toBe(24);
+    ).toBe(36);
   });
 
   it("rejects unknown roles at the schema", () => {

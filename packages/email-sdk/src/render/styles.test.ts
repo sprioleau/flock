@@ -189,10 +189,16 @@ describe("resolveBlockStyles precedence (defaults → globals → block override
     });
   });
 
+  /*
+    Owner, calibration round 2: "give the email more breathing room". A
+    section opens with one and a half units and closes with half a unit plus
+    its last block's unit, so it reads as 1.5 units above and below its
+    content and two neighbours sit three units apart.
+  */
   it("sections: padding defaults derive from baseSpacing, and carry contentWidth", () => {
     const resolved = resolveBlockStyles({ baseSpacing: 30, contentWidth: 700 }, sectionBlock());
-    expect(resolved.paddingTop).toBe(30);
-    expect(resolved.paddingBottom).toBe(0);
+    expect(resolved.paddingTop).toBe(45);
+    expect(resolved.paddingBottom).toBe(15);
     expect(resolved.paddingLeft).toBe(30);
     expect(resolved.paddingRight).toBe(30);
     expect(resolved.contentWidth).toBe(700);

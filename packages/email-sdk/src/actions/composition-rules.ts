@@ -3,7 +3,7 @@ import { generateBlockId, type RandomFn } from "../schema/ids";
 import { getSectionTemplate } from "../sections/catalog";
 import { hasContentForTemplate, projectParamsOntoTemplate } from "../sections/content-fit";
 import { isCustomSectionPlan } from "../sections/custom-section";
-import type { SectionBuildResult } from "../sections/types";
+import { getTextFit, type SectionBuildResult, type TextFit } from "../sections/types";
 import type { DraftSectionPlan } from "./compose-draft";
 
 /*
@@ -29,11 +29,13 @@ import type { DraftSectionPlan } from "./compose-draft";
      plan wrote it, since nothing else can hold that copy.
   3. ONE ACTION. The lead's call to action is the email's main one. Where it
      has a vague label ("Learn more") and a later button to the same place
-     says something specific, the specific label wins everywhere. A later
-     button to the same place repeats that exact label, and a closing `cta`
-     section always repeats the main action as a real button. A button in a
-     content section with another verb to another place is a secondary
-     action and is set as a text link.
+     says something specific, the specific label replaces every vague label
+     for that place. A label the caller wrote that names its action, and
+     every destination, is never rewritten: a closing `cta` that sends
+     readers somewhere else ("Shop Men" after "Shop Women") keeps its words
+     and its link and stays a real button. A button in a content section
+     with another verb to another place is a secondary action and is set as
+     a text link.
   4. SURFACE. At most two band sections, never two in a row; the rest sit on
      the ground. One calm ground or one or two purposeful bands, never a
      stripe pattern.
@@ -45,6 +47,33 @@ import type { DraftSectionPlan } from "./compose-draft";
   6. NO ECHO. A closing call to action never repeats the lead's headline:
      its own support line takes the headline's place, and one with nothing
      else to say is left out, since the lead already said it.
+
+  7. A PHOTO IN EVERY DRAFT. When the brand has photos, no draft goes out
+     as text alone, however short. A draft with no image slot has its lead
+     re-cut as a picture-led layout its siblings have not used (a photo
+     matted on a band, a split, headline then product), or failing that a
+     text section re-cut as its picture-led sibling. Nothing is added: the
+     draft stays as short as it was planned.
+
+  10. THE FIRST DRAFT LEADS ON A COLOR PANEL. Owner, batch 04: the arch
+     photo on a brand-color panel with a shaped edge won 21 of 29 decided
+     pairs and lost 2 of the 30 it was in. So the first draft of a set of
+     two or more opens on hero-arch where the plan left the lead
+     generic ("hero"), its copy is short enough for the panel's half column
+     and there is a real photo to set in it. Its siblings walk the ladder as
+     before (rule 5), so a set still opens on different layouts. A single
+     draft takes the panel only when the host asks (shouldPreferSinglePanelLead),
+     which it does once the fill shows the photo wants no treatment of its
+     own: type on a calm photo, a banner crop or a subject crop
+     (actions/image-masks, getShouldLeadOnPanel). Whether
+     the photo keeps the arch or shows with rounded corners is the safe-zone
+     verdict's call after the fill (actions/image-masks).
+
+  9. TEXT FITS ITS LAYOUT. Every template declares how much copy its slots
+     hold (textLimits). Stacked photo rows whose copy is a fragment leave
+     half of each row empty, so they become columns; copy too long for a
+     column becomes rows. Rule 2 never re-cuts a section into a layout its
+     copy does not fit.
 
   Eyebrows come only from the plan. A display headline whose plan wrote none
   shows none: the sender's name would only repeat the logo above it.
@@ -325,6 +354,43 @@ export function applyLeadRule(sections: DraftSectionPlan[]): DraftSectionPlan[] 
 }
 
 /*
+  The lead rule 10 prefers for the first draft.
+*/
+export const PANEL_LEAD_TEMPLATE_ID = "hero-arch";
+
+/*
+  Rule 10: the first draft's generic photo lead becomes the arch panel.
+*/
+export function preferPanelLead(
+  plans: DraftSectionPlan[][],
+  {
+    hasBrandPhotos = false,
+    shouldPreferSinglePanelLead = false,
+  }: { hasBrandPhotos?: boolean; shouldPreferSinglePanelLead?: boolean } = {},
+): DraftSectionPlan[][] {
+  const [first, ...siblings] = plans;
+  if (first === undefined || (siblings.length === 0 && !shouldPreferSinglePanelLead)) {
+    return plans;
+  }
+  const leadIndex = findLeadIndex(first);
+  const lead = leadIndex === -1 ? undefined : first[leadIndex];
+  const leadTemplateId = lead === undefined ? undefined : readTemplateId(lead);
+  if (lead === undefined || leadTemplateId === undefined || !GENERIC_LEAD_TEMPLATE_IDS.has(leadTemplateId)) {
+    return plans;
+  }
+  const params = readParams(lead);
+  const hasPhoto = hasSuppliedPhoto(params) || hasBrandPhotos;
+  if (!hasPhoto || !isLeadEligible({ templateId: PANEL_LEAD_TEMPLATE_ID, params })) {
+    return plans;
+  }
+  const recast = recastSection({ section: lead, templateId: PANEL_LEAD_TEMPLATE_ID });
+  if (readTemplateId(recast) !== PANEL_LEAD_TEMPLATE_ID) {
+    return plans;
+  }
+  return [first.map((section, index) => (index === leadIndex ? recast : section)), ...siblings];
+}
+
+/*
   Rule 5: sibling drafts never open on the same lead layout. A draft whose
   lead repeats an earlier sibling's walks the ladder from its own best fit
   and takes the first layout nobody has used that its copy and imagery can
@@ -425,7 +491,7 @@ export function separateAdjacentLayouts(sections: DraftSectionPlan[]): DraftSect
         continue;
       }
       const recast = recastSection({ section: result[index]!, templateId: alternative });
-      if (readTemplateId(recast) === alternative) {
+      if (readTemplateId(recast) === alternative && getSectionTextFit(recast) === "fits") {
         result[index] = recast;
         usedTemplateIds.add(alternative);
         break;
@@ -433,6 +499,40 @@ export function separateAdjacentLayouts(sections: DraftSectionPlan[]): DraftSect
     }
   }
   return result;
+}
+
+/*
+  Rule 9: where copy that misfits a layout goes, by which way it misfits.
+  The first sibling its copy fits wins; with none the section stays.
+*/
+const TEXT_FIT_ALTERNATIVES: Readonly<Record<string, Partial<Record<Exclude<TextFit, "fits">, readonly string[]>>>> = {
+  "image-rows": { "too-short": ["image-trio"] },
+  "image-trio": { "too-long": ["image-rows"] },
+  "feature-list": { "too-short": ["feature-columns"] },
+  "feature-columns": { "too-long": ["feature-list"] },
+};
+
+function getSectionTextFit(section: DraftSectionPlan): TextFit {
+  const templateId = readTemplateId(section);
+  const template = templateId === undefined ? undefined : getSectionTemplate(templateId);
+  return template === undefined ? "fits" : getTextFit({ template, params: readParams(section) });
+}
+
+export function fitTextToLayouts(sections: DraftSectionPlan[]): DraftSectionPlan[] {
+  return sections.map((section) => {
+    const fit = getSectionTextFit(section);
+    const templateId = readTemplateId(section);
+    if (fit === "fits" || templateId === undefined) {
+      return section;
+    }
+    for (const alternative of TEXT_FIT_ALTERNATIVES[templateId]?.[fit] ?? []) {
+      const recast = recastSection({ section, templateId: alternative });
+      if (readTemplateId(recast) === alternative && getSectionTextFit(recast) === "fits") {
+        return recast;
+      }
+    }
+    return section;
+  });
 }
 
 /*
@@ -451,14 +551,15 @@ export interface PrimaryActionResult {
 const CLOSING_ACTION_TEMPLATE_ID = "cta";
 
 /*
-  Rule 3: one primary action, repeated. The lead's button is the primary
-  action: it is the one the email opens on, and it often sits on a photo,
-  where a text link would not read. A later button to the same destination
-  repeats the primary label word for word, and a closing `cta` section takes
-  the primary label and destination whatever it planned, so the email ends
-  on the one action as a real button. In a content section, a button with
-  the primary verb keeps its own object ("Shop the Cruiser"); anything else
-  is a secondary action.
+  Rule 3: one primary action. The lead's button is the primary action: it
+  is the one the email opens on, and it often sits on a photo, where a text
+  link would not read. The caller's own call to action is never rewritten:
+  every destination stays as planned, and a label is replaced only when it
+  names no action ("Learn more") and the plan wrote a specific label for the
+  same destination, which then reads the same on every button to it. A
+  closing `cta` section keeps whatever it planned and always stays a real
+  button. In a content section, a button with the primary verb keeps its
+  own object ("Shop the Cruiser"); anything else is a secondary action.
 */
 export function unifyPrimaryAction(sections: DraftSectionPlan[]): PrimaryActionResult {
   const actions = sections.flatMap((section, index) => {
@@ -481,22 +582,20 @@ export function unifyPrimaryAction(sections: DraftSectionPlan[]): PrimaryActionR
   const primary =
     specificLabel === undefined ? lead : { ...lead, label: specificLabel, verb: readActionVerb(specificLabel) };
   const unified = [...sections];
-  if (specificLabel !== undefined) {
-    const leadSection = unified[lead.index]!;
-    unified[lead.index] = {
-      ...leadSection,
-      params: { ...readParams(leadSection), ctaLabel: specificLabel },
+  for (const action of actions) {
+    if (specificLabel === undefined || action.href !== primary.href || !isVagueActionLabel(action.label)) {
+      continue;
+    }
+    const section = unified[action.index]!;
+    unified[action.index] = {
+      ...section,
+      params: { ...readParams(section), ctaLabel: specificLabel },
     } as DraftSectionPlan;
   }
   const secondaryActionIndexes = new Set<number>();
   for (const action of actions.slice(1)) {
-    const section = unified[action.index]!;
-    const isClosingAction = readTemplateId(section) === CLOSING_ACTION_TEMPLATE_ID;
+    const isClosingAction = readTemplateId(unified[action.index]!) === CLOSING_ACTION_TEMPLATE_ID;
     if (isClosingAction || action.href === primary.href) {
-      unified[action.index] = {
-        ...section,
-        params: { ...readParams(section), ctaLabel: primary.label, ctaHref: primary.href },
-      } as DraftSectionPlan;
       continue;
     }
     if (action.verb !== primary.verb) {
@@ -632,8 +731,174 @@ export function limitBandSurfaces(
 }
 
 /*
+  Lead layouts that carry a photo, in the order rule 7 tries them on a
+  draft that has none: the inset keeps short copy short and crops any photo
+  to a sensible 3:2, the split takes long copy, headline-product sets the
+  type first.
+*/
+const PHOTO_LEAD_TEMPLATE_IDS = ["hero-inset", "hero-split", "headline-product"] as const;
+
+/*
+  Whether a section has a place for a photo. A custom section is built
+  from text, buttons, links and rules only.
+*/
+function getHasPhotoSlot(section: DraftSectionPlan): boolean {
+  const templateId = readTemplateId(section);
+  const template = templateId === undefined ? undefined : getSectionTemplate(templateId);
+  if (template === undefined || template.category === "header" || template.category === "footer") {
+    return false;
+  }
+  return template.contentRequirements.imageCount > 0;
+}
+
+function getHasPhotoSlotTemplate(templateId: string): boolean {
+  return (getSectionTemplate(templateId)?.contentRequirements.imageCount ?? 0) > 0;
+}
+
+/*
+  Rule 7 for one draft: the draft with one section re-cut to carry a photo,
+  or the draft as planned when it already has one or nothing can be re-cut
+  without losing copy. `siblingLeadTemplateIds` are the leads the other
+  drafts of the set open on, tried last so the set still differs.
+*/
+function ensurePhotoSlot({
+  sections,
+  siblingLeadTemplateIds,
+}: {
+  sections: DraftSectionPlan[];
+  siblingLeadTemplateIds: ReadonlySet<string>;
+}): DraftSectionPlan[] {
+  if (sections.some(getHasPhotoSlot)) {
+    return sections;
+  }
+  const leadIndex = findLeadIndex(sections);
+  const lead = leadIndex === -1 ? undefined : sections[leadIndex];
+  if (lead !== undefined && getCategory(lead) === "hero") {
+    const ladder = [
+      ...PHOTO_LEAD_TEMPLATE_IDS.filter((templateId) => !siblingLeadTemplateIds.has(templateId)),
+      ...PHOTO_LEAD_TEMPLATE_IDS.filter((templateId) => siblingLeadTemplateIds.has(templateId)),
+    ];
+    for (const templateId of ladder) {
+      const recast = recastSection({ section: lead, templateId });
+      if (readTemplateId(recast) === templateId) {
+        return sections.map((section, index) => (index === leadIndex ? recast : section));
+      }
+    }
+  }
+  for (let index = 0; index < sections.length; index += 1) {
+    const section = sections[index]!;
+    const templateId = readTemplateId(section);
+    const category = getCategory(section);
+    if (templateId === undefined || category === "header" || category === "footer") {
+      continue;
+    }
+    for (const alternative of (NEIGHBOUR_ALTERNATIVES[templateId] ?? []).filter(getHasPhotoSlotTemplate)) {
+      const recast = recastSection({ section, templateId: alternative });
+      if (readTemplateId(recast) === alternative) {
+        return sections.map((candidate, candidateIndex) => (candidateIndex === index ? recast : candidate));
+      }
+    }
+  }
+  return sections;
+}
+
+/*
+  Rule 7 over a set of sibling drafts.
+*/
+export function ensurePhotoInEveryDraft(plans: DraftSectionPlan[][]): DraftSectionPlan[][] {
+  const result = [...plans];
+  result.forEach((sections, draftIndex) => {
+    const siblingLeadTemplateIds = new Set(
+      result.flatMap((sibling, siblingIndex) => {
+        const leadIndex = siblingIndex === draftIndex ? -1 : findLeadIndex(sibling);
+        const templateId = leadIndex === -1 ? undefined : readTemplateId(sibling[leadIndex]!);
+        return templateId === undefined ? [] : [templateId];
+      }),
+    );
+    result[draftIndex] = ensurePhotoSlot({ sections, siblingLeadTemplateIds });
+  });
+  return result;
+}
+
+/*
+  RULE 8. Photos to spare become photo tiles. A draft that leaves photos
+  unused while it shows a row of text tiles (feature columns or a feature
+  list) re-cuts that row as photo tiles, when the photos left over cover
+  every tile. Sea Wolf's short draft listed "Pre-order bread" and "Or
+  subscribe" as text beside four unused bakery photos. Which photo goes on
+  which tile is still the fill's call, and its caption rules hold: a tile
+  no photo fits is re-cut back to text afterwards.
+
+  Spare photos are counted per draft: the host's photo count less one photo
+  per photo slot section, and one per tile for tile sections.
+*/
+const PHOTO_TILE_ALTERNATIVES: Readonly<Record<string, string>> = {
+  "feature-columns": "image-trio",
+  "feature-list": "image-rows",
+};
+
+function countTiles(section: DraftSectionPlan): number {
+  const params = readParams(section);
+  const tiles = params.features ?? params.items;
+  return Array.isArray(tiles) ? tiles.length : 0;
+}
+
+function countPhotosWanted(section: DraftSectionPlan): number {
+  if (!getHasPhotoSlot(section)) {
+    return 0;
+  }
+  return Math.max(1, countTiles(section));
+}
+
+export function usePhotosToSpare({ sections, photoCount }: { sections: DraftSectionPlan[]; photoCount: number }): DraftSectionPlan[] {
+  let spare = photoCount - sections.reduce((sum, section) => sum + countPhotosWanted(section), 0);
+  return sections.map((section) => {
+    const templateId = readTemplateId(section);
+    const alternative = templateId === undefined ? undefined : PHOTO_TILE_ALTERNATIVES[templateId];
+    const tiles = countTiles(section);
+    if (alternative === undefined || tiles < 2 || tiles > spare) {
+      return section;
+    }
+    const recast = recastSection({ section, templateId: alternative });
+    if (readTemplateId(recast) !== alternative) {
+      return section;
+    }
+    spare -= tiles;
+    return recast;
+  });
+}
+
+export interface CompositionRulesOptions {
+  /*
+    Whether the brand has photos to fill image slots with. Only then does
+    rule 7 give a text-only draft a photo; without photos an image slot
+    would only be removed again or show a placeholder.
+  */
+  hasBrandPhotos?: boolean;
+  /*
+    How many distinct photos the host can fill slots with. When given,
+    rule 8 turns text tiles into photo tiles while photos are left over.
+  */
+  photoCount?: number;
+  /*
+    Whether a lone draft opens on the color panel too (rule 10). The host
+    decides after the fill, once the photo is known.
+  */
+  shouldPreferSinglePanelLead?: boolean;
+}
+
+/*
   Every plan-level rule for one set of sibling drafts, in order.
 */
-export function applyCompositionRules(plans: DraftSectionPlan[][]): DraftSectionPlan[][] {
-  return diversifyBodies(diversifyLeads(plans.map(applyLeadRule))).map(separateAdjacentLayouts);
+export function applyCompositionRules(
+  plans: DraftSectionPlan[][],
+  { hasBrandPhotos = false, photoCount, shouldPreferSinglePanelLead = false }: CompositionRulesOptions = {},
+): DraftSectionPlan[][] {
+  const diversified = diversifyBodies(
+    diversifyLeads(preferPanelLead(plans, { hasBrandPhotos, shouldPreferSinglePanelLead }).map(applyLeadRule)),
+  );
+  const withPhotos = hasBrandPhotos ? ensurePhotoInEveryDraft(diversified) : diversified;
+  const withSpareTiles =
+    photoCount === undefined ? withPhotos : withPhotos.map((sections) => usePhotosToSpare({ sections, photoCount }));
+  return withSpareTiles.map((sections) => separateAdjacentLayouts(fitTextToLayouts(sections)));
 }
