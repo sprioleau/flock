@@ -311,7 +311,7 @@ describe("rule 5: variations differ in structure", () => {
     const plan = [header, hero({ imageSrc: PHOTO }), gallery, features, footer];
     const result = applyCompositionRules([plan, plan, plan]);
     const leads = result.map((sections) => templateIds(sections)[1]);
-    expect(leads).toEqual(["hero", "hero-arch", "hero-split"]);
+    expect(leads).toEqual(["hero-arch", "hero", "hero-split"]);
     const shapes = result.map((sections) => templateIds(sections).join(">"));
     expect(new Set(shapes).size).toBe(3);
     const editorial = result[leads.indexOf("hero-split")]!;
@@ -319,8 +319,8 @@ describe("rule 5: variations differ in structure", () => {
     /*
       The color-panel sibling turns its text-only points into shaped photos.
     */
-    expect(templateIds(result[1]!)).toContain("image-trio");
-    expect(templateIds(result[0]!)).toContain("feature-columns");
+    expect(templateIds(result[0]!)).toContain("image-trio");
+    expect(templateIds(result[1]!)).toContain("feature-columns");
   });
 
   it("reaches a picture-led lead for every sibling of a long set before repeating one", () => {
@@ -342,6 +342,72 @@ describe("rule 5: variations differ in structure", () => {
     const leads = applyCompositionRules([plan, plan]).map((sections) => templateIds(sections)[1]);
     expect(leads).not.toContain("hero-overlay");
     expect(new Set(leads).size).toBe(2);
+  });
+});
+
+describe("rule 10: the first draft leads on a color panel", () => {
+  /*
+    Owner, batch 04: the arch on a brand-color panel with a shaped edge won
+    21 of 29 decided pairs, so it is the first draft's default lead. The
+    siblings still open on other layouts.
+  */
+  it("opens the first draft on the arch panel and its siblings on other leads", () => {
+    const plan = [header, hero({ imageSrc: PHOTO }), features, footer];
+    const leads = applyCompositionRules([plan, plan, plan]).map((sections) => templateIds(sections)[1]);
+    expect(leads[0]).toBe("hero-arch");
+    expect(new Set(leads).size).toBe(3);
+    expect(leads).toContain("hero");
+  });
+
+  it("edges the panel with one wave pair when the plan leaves dividers to the composer", () => {
+    const plan = [header, hero({ imageSrc: PHOTO }), features, footer];
+    const [first] = buildComposedDrafts({
+      sourceDoc: createEmptyDocument(),
+      command: resolveCreateDraftCommand({ drafts: [{ sections: plan }, { sections: plan }] }),
+      shouldCarryOverSourceCopy: false,
+      themeGlobals: { contentBackgroundColor: "#fff4ec", buttonBackgroundColor: "#d1e030", heading1TextColor: "#3c422e" },
+      random: createSeededRandom(11),
+    });
+    const shapes = first!.ops.flatMap((op) =>
+      op.name === "addSection"
+        ? (op.children ?? []).flatMap((block) =>
+            block.type === "image" && block.properties.divider !== undefined ? [block.properties.divider.shape] : [],
+          )
+        : [],
+    );
+    expect(shapes).toEqual(["wave", "wave"]);
+  });
+
+  it("opens a single draft on the panel when the host asks for it", () => {
+    const [sections] = applyCompositionRules([[header, hero({ imageSrc: PHOTO }), footer]], { shouldPreferSinglePanelLead: true });
+    expect(templateIds(sections!)[1]).toBe("hero-arch");
+  });
+
+  it("keeps a single draft's photo lead, which may still take its type on the photo", () => {
+    const [sections] = applyCompositionRules([[header, hero({ imageSrc: PHOTO }), footer]]);
+    expect(templateIds(sections!)[1]).toBe("hero");
+  });
+
+  it("takes the arch when the brand has photos to fill it, though the plan set none", () => {
+    const [sections] = applyCompositionRules([[header, hero({}), footer], [header, hero({}), footer]], { hasBrandPhotos: true });
+    expect(templateIds(sections!)[1]).toBe("hero-arch");
+  });
+
+  it("never draws an arch around a placeholder", () => {
+    const [sections] = applyCompositionRules([[header, hero({}), footer], [header, hero({}), footer]]);
+    expect(templateIds(sections!)[1]).toBe("headline-product");
+  });
+
+  it("keeps copy too long for the panel's half column in a split", () => {
+    const longBody = "Our new boots are out now, resoled by hand in the same workshop, with waxed leather that sheds rain all day and laces that last for years.";
+    const [sections] = applyCompositionRules([[header, hero({ imageSrc: PHOTO, body: longBody }), footer], [header, hero({ imageSrc: PHOTO }), footer]]);
+    expect(templateIds(sections!)[1]).toBe("hero-split");
+  });
+
+  it("leaves a lead the plan chose on purpose", () => {
+    const split: DraftSectionPlan = { templateId: "hero-split", params: { headline: "Short", body: "Out now.", imageSrc: PHOTO } };
+    const [sections] = applyCompositionRules([[header, split, footer], [header, hero({ imageSrc: PHOTO }), footer]]);
+    expect(templateIds(sections!)[1]).toBe("hero-split");
   });
 });
 

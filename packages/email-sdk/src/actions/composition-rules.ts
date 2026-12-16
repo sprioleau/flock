@@ -55,6 +55,20 @@ import type { DraftSectionPlan } from "./compose-draft";
      text section re-cut as its picture-led sibling. Nothing is added: the
      draft stays as short as it was planned.
 
+  10. THE FIRST DRAFT LEADS ON A COLOR PANEL. Owner, batch 04: the arch
+     photo on a brand-color panel with a shaped edge won 21 of 29 decided
+     pairs and lost 2 of the 30 it was in. So the first draft of a set of
+     two or more opens on hero-arch where the plan left the lead
+     generic ("hero"), its copy is short enough for the panel's half column
+     and there is a real photo to set in it. Its siblings walk the ladder as
+     before (rule 5), so a set still opens on different layouts. A single
+     draft takes the panel only when the host asks (shouldPreferSinglePanelLead),
+     which it does once the fill shows the photo wants no treatment of its
+     own: type on a calm photo, a banner crop or a subject crop
+     (actions/image-masks, getShouldLeadOnPanel). Whether
+     the photo keeps the arch or shows with rounded corners is the safe-zone
+     verdict's call after the fill (actions/image-masks).
+
   9. TEXT FITS ITS LAYOUT. Every template declares how much copy its slots
      hold (textLimits). Stacked photo rows whose copy is a fragment leave
      half of each row empty, so they become columns; copy too long for a
@@ -337,6 +351,43 @@ export function applyLeadRule(sections: DraftSectionPlan[]): DraftSectionPlan[] 
   }
   const recast = recastSection({ section: lead, templateId: chosen });
   return sections.map((section, index) => (index === leadIndex ? recast : section));
+}
+
+/*
+  The lead rule 10 prefers for the first draft.
+*/
+export const PANEL_LEAD_TEMPLATE_ID = "hero-arch";
+
+/*
+  Rule 10: the first draft's generic photo lead becomes the arch panel.
+*/
+export function preferPanelLead(
+  plans: DraftSectionPlan[][],
+  {
+    hasBrandPhotos = false,
+    shouldPreferSinglePanelLead = false,
+  }: { hasBrandPhotos?: boolean; shouldPreferSinglePanelLead?: boolean } = {},
+): DraftSectionPlan[][] {
+  const [first, ...siblings] = plans;
+  if (first === undefined || (siblings.length === 0 && !shouldPreferSinglePanelLead)) {
+    return plans;
+  }
+  const leadIndex = findLeadIndex(first);
+  const lead = leadIndex === -1 ? undefined : first[leadIndex];
+  const leadTemplateId = lead === undefined ? undefined : readTemplateId(lead);
+  if (lead === undefined || leadTemplateId === undefined || !GENERIC_LEAD_TEMPLATE_IDS.has(leadTemplateId)) {
+    return plans;
+  }
+  const params = readParams(lead);
+  const hasPhoto = hasSuppliedPhoto(params) || hasBrandPhotos;
+  if (!hasPhoto || !isLeadEligible({ templateId: PANEL_LEAD_TEMPLATE_ID, params })) {
+    return plans;
+  }
+  const recast = recastSection({ section: lead, templateId: PANEL_LEAD_TEMPLATE_ID });
+  if (readTemplateId(recast) !== PANEL_LEAD_TEMPLATE_ID) {
+    return plans;
+  }
+  return [first.map((section, index) => (index === leadIndex ? recast : section)), ...siblings];
 }
 
 /*
@@ -829,6 +880,11 @@ export interface CompositionRulesOptions {
     rule 8 turns text tiles into photo tiles while photos are left over.
   */
   photoCount?: number;
+  /*
+    Whether a lone draft opens on the color panel too (rule 10). The host
+    decides after the fill, once the photo is known.
+  */
+  shouldPreferSinglePanelLead?: boolean;
 }
 
 /*
@@ -836,9 +892,11 @@ export interface CompositionRulesOptions {
 */
 export function applyCompositionRules(
   plans: DraftSectionPlan[][],
-  { hasBrandPhotos = false, photoCount }: CompositionRulesOptions = {},
+  { hasBrandPhotos = false, photoCount, shouldPreferSinglePanelLead = false }: CompositionRulesOptions = {},
 ): DraftSectionPlan[][] {
-  const diversified = diversifyBodies(diversifyLeads(plans.map(applyLeadRule)));
+  const diversified = diversifyBodies(
+    diversifyLeads(preferPanelLead(plans, { hasBrandPhotos, shouldPreferSinglePanelLead }).map(applyLeadRule)),
+  );
   const withPhotos = hasBrandPhotos ? ensurePhotoInEveryDraft(diversified) : diversified;
   const withSpareTiles =
     photoCount === undefined ? withPhotos : withPhotos.map((sections) => usePhotosToSpare({ sections, photoCount }));

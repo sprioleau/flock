@@ -256,6 +256,51 @@ describe("automatic dividers in composed drafts", () => {
     expect(none.dividerCount).toBe(0);
     expect(none.ops).toEqual(stripes);
   });
+
+  /*
+    Owner, batch 04 (Starbucks C): a white panel between two waves on a
+    green page. A shaped divider borders a brand-color band, never a white
+    one.
+  */
+  it("never shapes the edge of a white band on a colored page", () => {
+    const green = { contentBackgroundColor: "#006141" };
+    const { dividerCount } = insertAutoDividers({
+      ops: [
+        sectionOp({ id: "sec_head", index: 0 }),
+        sectionOp({ id: "sec_hero", innerBackgroundColor: "#ffffff", index: 1 }),
+        sectionOp({ id: "sec_body", index: 2 }),
+      ],
+      style: { shape: "wave", direction: "down" },
+      globals: green,
+      usedIds: new Set(),
+      random: createSeededRandom(),
+    });
+    expect(dividerCount).toBe(0);
+  });
+
+  /*
+    Owner, batch 04: "do not overuse the wavy divider". One band gets the
+    wave on both edges; no other seam does.
+  */
+  it("waves one band at most, on both of its edges", () => {
+    const stripes = Array.from({ length: 6 }, (_, index) =>
+      sectionOp({ id: `sec_w${index}0a`, innerBackgroundColor: index % 2 === 0 ? "#ffffff" : "#3c422e", index }),
+    );
+    const { ops, dividerCount } = insertAutoDividers({
+      ops: stripes,
+      style: { shape: "wave", direction: "down" },
+      globals: undefined,
+      usedIds: new Set(),
+      random: createSeededRandom(),
+    });
+    expect(dividerCount).toBe(2);
+    const built = applyOperations(createEmptyDocument(), ops);
+    if (!built.isOk) throw new Error("not buildable");
+    const order = getTopLevelSections(built.doc).map((section) =>
+      getDividerImage(built.doc, section) === null ? section.id : "wave",
+    );
+    expect(order.slice(0, 5)).toEqual(["sec_w00a", "wave", "sec_w10a", "wave", "sec_w20a"]);
+  });
 });
 
 /*
