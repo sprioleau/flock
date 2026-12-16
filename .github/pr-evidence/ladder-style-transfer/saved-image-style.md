@@ -28,9 +28,12 @@ Avoid sterile stock photography, moody dark cinematic lighting, synthetic neon t
 
 ## From Past Campaigns
 
-From the photo descriptions in 4 recent image-led sends (December 2026):
+Read from the photos in 5 image-led Graza sends (Dec 2024 to Jan 2025):
 
-- **Product as the hero (4 of 4).** Stacked Graza gift boxes tied with a green ribbon topped with Drizzle and Sizzle squeeze bottles; the Glass Duo; the Starter Kit with refill cans and a funnel.
-- **The bottle in a moment (3 of 4, a different one each time).** Olive oil chocolate chip cookies with a Sizzle bottle in an oven mitt; hands packing gift boxes into a shipping box; bottles "skating blissfully across frozen ponds of Sizzle". Real hands and real food over posed models, and humor lives in the picture as much as the copy.
-- **Framing.** Full-width photos cut to the 600px column, one subject per photo, copy and button set over or under the image. Each photo reads on its own as you scroll.
-- **Never.** Generic lifestyle stock with no bottle in frame.
+- **The product is always in the shot (5 of 5).** Squeeze bottles, refill cans, chip bags or granola bags with the label facing camera, often several at once in a pile or a lineup.
+- **Food made with the oil (4 of 5).** Close, saturated plates: roasted carrots on labneh, miso sweet potatoes, a turmeric juice shot, green chicken soup, a bowl of chips. Shot overhead or at a low three-quarter angle.
+- **Hands in action (4 of 5).** A pour into a glass, a spoon drizzling, two hands holding cans, a hand pulling a can from a lineup, a hand picking olives.
+- **Light and color (5 of 5).** Either hard warm sunlight with crisp shadows on stone or wood, or bright flash on a saturated colored backdrop. Greens and yellows dominate and match the band the photo sits on.
+- **Framing (4 of 5).** Photos sit inside rounded rectangles with a thin dashed stitch outline on a brand-color band, often in pairs at about 4:5. Doodle characters overlap the photo edges in 3 of 5.
+- **People (2 of 5).** Real people over models: two chefs in a casual portrait, a fan in a mascot costume at a food truck.
+- **Never.** Moody dark light or stock lifestyle shots without a bottle, can or bag.

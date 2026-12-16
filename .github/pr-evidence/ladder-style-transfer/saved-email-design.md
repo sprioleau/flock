@@ -78,27 +78,24 @@ Point of view: First-person plural ('we', 'our'). Formality: Casual, warm, and c
 
 ## Campaign Patterns
 
-Learned from 6 recent Graza sends (December 2026): 4 image-led promos and 2 plain letters.
+Learned from 6 Graza sends (Dec 2024 to Jan 2025): 5 image-led promos and 1 plain letter. Counts below are out of the 5 promos unless they say otherwise.
 
-### Two formats, never mixed
+### The usual build
 
-- **Image-led promo (4 of 6).** Opens with a slim announcement line ("Order by 12/15 to get the goods on time!") then the logo then a full-width hero photo with the headline and button baked in. Then 4 to 10 stacked full-width photos, one product or idea each, every one with its own one-line caption and button. Ends on a "GRAZA | Crazy fresh olive oil" sign-off image, social icons and a small footer. Reach for hero, then image-rows or a product-grid of named products, then a cta.
-- **Letter (2 of 6).** Plain text from a named person with no photos and no button: a 365-word note from Andrew (CEO & Co-founder) and a 95-word note signed "The Graza Gifting Department". Use the letter template with a casual greeting ("Hello," "Dearest Grazoid,").
+- Opens on a slim GRAZA wordmark strip set on a solid brand color (5 of 5): yellow, lime, dark olive or sage.
+- Then a headline panel: hand-lettered display type ("Theme is VeGeTaBLeS", "EVOO Potato Chips", "Refill cans are back in stock") with small doodles of sparkles, potatoes, carrots or chefs on a flat color band (5 of 5). In Flock reach for hero-arch on a brand-color panel or a cta band with a short headline.
+- Then a run of stacked bands, one idea each: photo, two lines of copy, one button (5 of 5). Photos come as side by side pairs or a photo beside its copy in 3 of 5. Reach for image-trio or image-rows, never a plain text grid.
+- Every band switches color: yellow #FBD535, lime #D1E030, mint #9EEF80, cream #F6E6D9 and dark olive #3C422E (5 of 5). Never a white page.
+- Checkerboard strips (black and lime) break the bands in 4 of 5.
+- Closes on a cream panel with the wordmark and "Squeezable Single Origin Extra Virgin Olive Oil." then dashed-edge social tiles (5 of 5).
 
-### Length and rhythm
+### Buttons
 
-- Short: 5 of 6 run under 120 words. The promos carry about 26 words of live text; the copy lives in the captions.
-- One idea per photo. Every product gets a nickname line, not a spec sheet: "The Glass Duo: same, but in fancy glass bottles", "Starter Kit: the Duo + refill cans + funnel!" (4 of 4 promos).
-- Exclamation points and asides are normal ("oh my!!!", "yeah, we could get used to this").
+- Every button is a lime or cream filled pill with a thin dark rim and a hard offset shadow, label in all caps typewriter (5 of 5). Keep the fill: a hollow button is never the move.
+- Labels are jokes, never "Shop now": CHEERS, MISO HUNGRY, ROAST 'N TOAST, GET THE CHIPS, GRAB A BOX, I LOVE SOUP, CRACK A CAN, START HERE. One per band, each different.
 
-### Buttons and type
+### Copy
 
-- One button per photo with a short playful verb in title case: "Shop Gifts", "Bake 'Em", "Gift it", "Get gifting", "Start gifting" (4 of 4 promos). Prefer these over all-caps "SHOP THE TRIO".
-- Headlines are sentence or title case, never all caps; the wordmark is the only all-caps type (4 of 4 promos).
-- Body copy in the live text sections is a classic serif (Playfair Display, falling back to Georgia) in 4 of 6.
-
-### Recurring structure
-
-- Opens with a full-width hero photo (4 of 6), followed straight by more full-width photos (4 of 6), then text (3 of 6).
-- Has a footer with the Brooklyn address and preference links (4 of 6).
-- Deadlines and offers are stated plainly up top: "3 days left", "Four under $50", "10% off at 50 recipients".
+- Short: about 31 to 36 words of live text per promo (5 of 5); the headlines live in the pictures.
+- Centered typewriter body in two or three lines with all caps for the punchline ("ALSO TASTES AMAZING", "BACK, BABY!!!") and stacked exclamation points (5 of 5).
+- Uses lead and the product follows: a juice shot, miso sweet potatoes, green soup, an olive oil martini (3 of 5).
