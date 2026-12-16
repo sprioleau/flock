@@ -725,3 +725,48 @@ describe("shape templates in the studio", () => {
     expect(circles).toHaveLength(3);
   });
 });
+
+/*
+  Round 3: a lone draft whose photo cannot carry type opens on the arch
+  panel in the studio too.
+*/
+describe("the panel lead in the studio", () => {
+  it("opens a lone draft on the arch panel when a face sits where type would go", async () => {
+    const t = createBackend();
+    const photo = "https://cdn.test/portrait.jpg";
+    const face = {
+      regions: { text: [], faces: [{ x: 0.4, y: 0.3, width: 0.2, height: 0.3 }], logo: [], subject: [{ x: 0.4, y: 0.3, width: 0.2, height: 0.3 }] },
+      width: 1200,
+      height: 1000,
+      isPhoto: true,
+    };
+    const canvasId = await seedCanvas(t);
+    const outcome = await createAgentDrafts({
+      convexClient: t,
+      canvasId,
+      sessionId: BROWSER_SESSION_ID,
+      command: resolveCreateDraftCommand({
+        drafts: [
+          {
+            sections: [
+              { templateId: "header", params: { brandName: "Juniper" } },
+              { templateId: "hero", params: { headline: "Meet our growers", body: "The people behind every plant.", imageAlt: "A grower" } },
+              { templateId: "footer", params: { companyName: "Juniper" } },
+            ],
+          },
+        ],
+      }),
+      sourceDoc: createEmptyDocument(),
+      hasIngestedSource: true,
+      authorId: CHAT_ID,
+      pageTheme: null,
+      kitThemes: [],
+      sourceGlobals: null,
+      defaultBrandThemeGlobals: null,
+      imagePool: { photos: [photo], logo: null, safeZones: new Map([[photo, face]]) },
+    });
+    const payload = await t.query(api.documents.getDocument, { documentId: outcome.createdDocumentIds[0]! });
+    const doc = emailDocumentSchema.parse(payload!.doc);
+    expect(Object.values(doc).some((block) => block.type === "section" && block.properties.surface === "inverse")).toBe(true);
+  });
+});

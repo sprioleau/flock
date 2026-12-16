@@ -14,12 +14,22 @@ UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 
 ## Unreleased
 
+Component instances (repeated sections stored once with per-copy overrides). No tool inputs change.
+
+- Every draft tool reads a draft with its component instances expanded into ordinary blocks, so `get_email_outline`, `preview_email`, `export_email_html`, `preview_version` and the screenshots show and name every block as it renders. A draft without components reads exactly as before.
+- `get_email_outline` ends with one line per component naming the sections that are copies of it.
+- `edit_email` on a block inside a copy writes words, images, links, button labels and colors as overrides on that copy only. Any other edit there turns that copy into ordinary blocks and applies the edit in the same undo step.
+
 Batch 04 fixes. No tool inputs or outputs change.
 
 - `create_email_drafts` fills empty photo slots only from library images that belong to the active brand (one of the kit's own images, or taken from the brand's site). Another brand's uploads and generated images never fill a slot, and without a brand no library image does.
 - Feature tiles the caller wrote without photos stay text unless every tile gets a photo, so a row never shows photos over a lone text tile.
 - hero-arch, circle-list and quote-portrait keep their shape wherever it cuts no face, words or logo, and they take the one masked section per draft before any other section.
 - A product shot on a plain backdrop is cropped in to the product (the tightest aspect that keeps it whole) instead of showing a frame of empty backdrop.
+- Round 3 (owner labels on batch 04): in a set of two or more drafts the first draft's plain photo lead opens on the arch photo on a brand-color panel when its copy is short and a photo is available; the siblings still open on other leads. A single draft opens on the panel too unless its photo is calm enough to carry type (the overlay), is a strip (the banner crop) or is a product on a plain backdrop. With dividers left on "auto" the panel gets a wave on both edges.
+- Every draft of a set carries a color band (two at most, never two in a row). A sibling that lost the panel lead takes a brand color band lower down, and the panel lead no longer stops a quote from taking its band.
+- A wave borders one band per draft at most, and no shaped divider borders a white band. On a page that is itself a color, a panel that would paint white takes a brand palette color that stands apart from the page (or a shade of the page) instead.
+- Plain rules between sections sit as far under the copy above as over the heading below (36px each with the default spacing, was 32px and 72px), and a shaped divider sits as far from the copy above as from the heading below.
 
 Batch 03 fixes. No tool inputs or outputs change.
 

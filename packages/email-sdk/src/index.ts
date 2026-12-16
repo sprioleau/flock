@@ -293,7 +293,13 @@ export {
   guardOperationImageCrops,
 } from "./actions/safe-zone-guard";
 export type { GuardedImage, ImageGuardOutcome } from "./actions/safe-zone-guard";
-export { chooseOverlayLeads, getIsMaskedImage, settleImageMasks, SHAPE_TEMPLATE_IDS } from "./actions/image-masks";
+export {
+  chooseOverlayLeads,
+  getIsMaskedImage,
+  getShouldLeadOnPanel,
+  settleImageMasks,
+  SHAPE_TEMPLATE_IDS,
+} from "./actions/image-masks";
 export { cropPlainBackdropsToSubject } from "./actions/subject-crop";
 export type { BrandImageTreatment } from "./actions/image-masks";
 export { balanceAlignment, countAlignmentZigzags } from "./actions/alignment-rhythm";
@@ -324,6 +330,77 @@ export { CodeBlockView } from "./render/blocks/CodeBlockView";
 export type { CodeBlockViewProps } from "./render/blocks/CodeBlockView";
 export { SpacerBlockView } from "./render/blocks/SpacerBlockView";
 export type { SpacerBlockViewProps } from "./render/blocks/SpacerBlockView";
+
+// --- Component instances (components/) ---------------------------------------------------
+export {
+  COMPONENT_OVERRIDABLE_PROPERTIES,
+  componentIdSchema,
+  componentDefinitionSchema,
+  componentInstanceSchema,
+  storedBlockSchema,
+  getComponentInstance,
+  getComponents,
+  getHasComponents,
+  getInstanceIds,
+  getComponentBlockIds,
+  getDefinitionBlocksInOrder,
+  isInstanceSection,
+  generateComponentId,
+} from "./components/schema";
+export type {
+  ComponentId,
+  ComponentDefinition,
+  ComponentDefinitions,
+  ComponentInstance,
+  InstanceOverrides,
+  InstanceSectionBlock,
+} from "./components/schema";
+export {
+  expandComponentInstances,
+  buildInstanceBlocks,
+  getExpandedBlockOrigins,
+  planInstanceIds,
+} from "./components/expand";
+export type { ExpandedBlockOrigin } from "./components/expand";
+export { toCommentAnchorBlockId } from "./components/expand";
+export {
+  COMPONENT_PAYLOAD_PREFIX,
+  MAX_COMPONENT_PAYLOAD_DEPTH,
+  decodeBlockProperties,
+  decodeStoredDocument,
+  decodeStoredOperation,
+  encodeBlockProperties,
+  encodeStoredDocument,
+  encodeStoredOperation,
+  getComponentDepthError,
+  getComponentImageUrls,
+  getNestingDepth,
+  isInstanceAnchor,
+  resolveCommentAnchorBlockId,
+} from "./components/storage";
+export {
+  dispatchStoredContentAction,
+  isComponentOperationName,
+  toStoredOperations,
+} from "./components/translate";
+export type { DispatchStoredContentActionResult, StoredOperationsResult } from "./components/translate";
+export {
+  MIN_REPEATED_SECTIONS,
+  MIN_REPEATED_STRUCTURE_BLOCKS,
+  getRepeatedSectionGroups,
+  getShouldTeachComponents,
+} from "./components/candidates";
+export { COMPONENT_OPERATION_NAMES } from "./components/ops";
+export type {
+  CreateComponentOperation,
+  DissolveComponentOperation,
+  DefineComponentOperation,
+  PlaceInstanceOperation,
+  SetInstanceOverrideOperation,
+  DetachInstanceOperation,
+  ReplaceSectionOperation,
+  ComponentOperationName,
+} from "./components/ops";
 
 // --- Operations (operations/ops) --------------------------------------------------------
 export {

@@ -1,6 +1,8 @@
 import {
   isChromaticColor,
+  isNearWhiteColor,
   pickAccentColor,
+  pickPanelColor,
   resolveAccentBandColors,
   resolveSurfacePalette,
 } from "../render/surface";
@@ -83,6 +85,56 @@ function getCategory(section: ColorBandSection): string {
   return section.templateId === undefined ? "content" : (getSectionTemplate(section.templateId)?.category ?? "content");
 }
 
+/*
+  The index of the section a band suits best, by COLOR_BAND_TEMPLATE_PREFERENCE:
+  never the lead, a header or footer, a section with a photo or a color of
+  its own, or a neighbour of a section that is already a band (rule 4).
+*/
+function pickBandIndex(sections: ColorBandSection[]): number | undefined {
+  const leadIndex = sections.findIndex((section) => {
+    const category = getCategory(section);
+    return category !== "header" && category !== "footer";
+  });
+  const isBandAt = (index: number): boolean => {
+    const section = sections[index];
+    return section !== undefined && isBandSurface(section.properties.surface);
+  };
+  const candidateIndexes = sections.flatMap((section, index) => {
+    const category = getCategory(section);
+    const isEligible =
+      index !== leadIndex &&
+      category !== "header" &&
+      category !== "footer" &&
+      !isBandSurface(section.properties.surface) &&
+      !isBandAt(index - 1) &&
+      !isBandAt(index + 1) &&
+      section.properties.backgroundImageUrl === undefined &&
+      section.properties.innerBackgroundColor === undefined;
+    return isEligible ? [index] : [];
+  });
+  const rank = (index: number): number => {
+    const templateId = sections[index]!.templateId;
+    const position = COLOR_BAND_TEMPLATE_PREFERENCE.findIndex((preferred) => preferred === templateId);
+    return position === -1 ? Number.POSITIVE_INFINITY : position;
+  };
+  return candidateIndexes
+    .filter((index) => Number.isFinite(rank(index)))
+    .sort((first, second) => rank(first) - rank(second))[0];
+}
+
+/*
+  Whether a draft already has a band below its lead. A lead on a color
+  panel (hero-arch) does not count: it opens the email, and a quote further
+  down still takes its own band (two at most, never in a row, rule 4).
+*/
+function getHasBodyBand(sections: ColorBandSection[]): boolean {
+  const leadIndex = sections.findIndex((section) => {
+    const category = getCategory(section);
+    return category !== "header" && category !== "footer";
+  });
+  return sections.some((section, index) => index !== leadIndex && isBandSurface(section.properties.surface));
+}
+
 export function applyColorBand({
   sections,
   globals,
@@ -97,31 +149,10 @@ export function applyColorBand({
   if (accent === undefined || isChromaticColor(ground)) {
     return sections;
   }
-  if (sections.some((section) => isBandSurface(section.properties.surface))) {
+  if (getHasBodyBand(sections)) {
     return sections;
   }
-  const leadIndex = sections.findIndex((section) => {
-    const category = getCategory(section);
-    return category !== "header" && category !== "footer";
-  });
-  const candidateIndexes = sections.flatMap((section, index) => {
-    const category = getCategory(section);
-    const isEligible =
-      index !== leadIndex &&
-      category !== "header" &&
-      category !== "footer" &&
-      section.properties.backgroundImageUrl === undefined &&
-      section.properties.innerBackgroundColor === undefined;
-    return isEligible ? [index] : [];
-  });
-  const rank = (index: number): number => {
-    const templateId = sections[index]!.templateId;
-    const position = COLOR_BAND_TEMPLATE_PREFERENCE.findIndex((preferred) => preferred === templateId);
-    return position === -1 ? Number.POSITIVE_INFINITY : position;
-  };
-  const chosenIndex = candidateIndexes
-    .filter((index) => Number.isFinite(rank(index)))
-    .sort((first, second) => rank(first) - rank(second))[0];
+  const chosenIndex = pickBandIndex(sections);
   if (chosenIndex === undefined) {
     return sections;
   }
@@ -144,4 +175,115 @@ export function applyColorBand({
         }
       : section,
   );
+}
+
+/*
+  EVERY DRAFT OF A SET CARRIES A BAND. Owner, round 3: the drafts that won
+  had a color band; a sibling that loses the panel lead to the variety rule
+  (rule 5) was left one flat color. So in a set of two or more, a draft
+  with no band at all gets one on the section rule 7 would pick:
+  - on a page that is itself a color, a palette color that stands apart
+    from the page (the panel's color, pickPanelColor);
+  - on a light page from a brand with no real color, the theme's own
+    roles: the brand ink turned inside out for a quote or a closing call
+    to action, the theme's band tint for anything else.
+  (A light page from a brand with a real color already got its band from
+  rule 7.) The band limit of rule 4 holds: this adds one band to a draft
+  that has none.
+*/
+export function ensureSetBand({
+  sections,
+  globals,
+  paletteColors = [],
+  imageColors = [],
+}: {
+  sections: ColorBandSection[];
+  globals: GlobalStyles | undefined;
+  paletteColors?: readonly string[];
+  imageColors?: readonly string[];
+}): ColorBandSection[] {
+  const palette = resolveSurfacePalette(globals);
+  const hasBand = sections.some(
+    (section) =>
+      isBandSurface(section.properties.surface) ||
+      (section.properties.innerBackgroundColor !== undefined &&
+        section.properties.innerBackgroundColor.toLowerCase() !== palette.ground),
+  );
+  if (hasBand) {
+    return sections;
+  }
+  const chosenIndex = pickBandIndex(sections);
+  if (chosenIndex === undefined) {
+    return sections;
+  }
+  const chosen = sections[chosenIndex]!;
+  let properties: SectionBlock["properties"];
+  if (!isNearWhiteColor(palette.ground)) {
+    const brandColors = [globals?.buttonBackgroundColor, globals?.linkTextColor, globals?.heading1TextColor].filter(
+      (color): color is string => color !== undefined,
+    );
+    const color = pickPanelColor({ ground: palette.ground, candidates: [...imageColors, ...paletteColors, ...brandColors] });
+    if (color === undefined) {
+      return sections;
+    }
+    properties = { ...chosen.properties, surface: "band", innerBackgroundColor: color };
+  } else {
+    properties = {
+      ...chosen.properties,
+      surface: SOLID_BAND_TEMPLATE_IDS.has(chosen.templateId ?? "") ? "inverse" : "band",
+    };
+  }
+  return sections.map((section, index) => (index === chosenIndex ? { ...section, properties } : section));
+}
+
+/*
+  A PANEL ON A COLORED PAGE IS A BRAND COLOR. Owner, batch 04 (Starbucks C):
+  "the white wavy section should be a color band, another shade of green
+  matching the matcha in the photo or another brand color". On a page that
+  is itself a color, the inverse surface (the page turned inside out) comes
+  out white, so the arch panel read as a white hole between two waves.
+
+  A band or inverse section that would paint near-white on a ground that is
+  not white takes a color instead: the lead photo's colors first, then the
+  brand palette, then the theme's own brand colors, the first that stands
+  apart from the ground; failing all of them, a shade of the ground. Its
+  type is re-resolved against the new color by the renderer, as for every
+  band (render/surface).
+*/
+export function colorPalePanels({
+  sections,
+  globals,
+  paletteColors = [],
+  imageColors = [],
+}: {
+  sections: ColorBandSection[];
+  globals: GlobalStyles | undefined;
+  paletteColors?: readonly string[];
+  imageColors?: readonly string[];
+}): ColorBandSection[] {
+  const palette = resolveSurfacePalette(globals);
+  if (isNearWhiteColor(palette.ground)) {
+    return sections;
+  }
+  const brandColors = [globals?.buttonBackgroundColor, globals?.linkTextColor, globals?.heading1TextColor].filter(
+    (color): color is string => color !== undefined,
+  );
+  const panelColor = pickPanelColor({
+    ground: palette.ground,
+    candidates: [...imageColors, ...paletteColors, ...brandColors],
+  });
+  if (panelColor === undefined) {
+    return sections;
+  }
+  return sections.map((section) => {
+    const { surface, innerBackgroundColor, backgroundImageUrl } = section.properties;
+    if (!isBandSurface(surface) || backgroundImageUrl !== undefined) {
+      return section;
+    }
+    const fill = innerBackgroundColor ?? palette[surface === "band" ? "band" : "inverse"];
+    if (!isNearWhiteColor(fill)) {
+      return section;
+    }
+    return { ...section, properties: { ...section.properties, innerBackgroundColor: panelColor } };
+  });
 }

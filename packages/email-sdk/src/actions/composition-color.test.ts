@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { applyOperation, applyOperations } from "../operations/apply";
-import { getSurfaceContrast, resolveSurfaceGlobals, SURFACE_TEXT_MIN_CONTRAST } from "../render/surface";
+import {
+  getSurfaceContrast,
+  isNearWhiteColor,
+  resolveSurfaceGlobals,
+  resolveSurfacePalette,
+  SURFACE_TEXT_MIN_CONTRAST,
+} from "../render/surface";
 import type { SectionBlock } from "../schema/blocks";
 import type { GlobalStyles } from "../schema/globals";
 import { createEmptyDocument, type EmailDocument } from "../store/document";
@@ -155,5 +161,185 @@ describe("rule 7: color", () => {
     expect(banded.length).toBeGreaterThan(0);
     expect(banded.every((section) => section.properties.innerBackgroundColor === undefined)).toBe(true);
     expect(banded.every((section) => section.properties.outerBackgroundColor === undefined)).toBe(true);
+  });
+});
+
+describe("a panel on a colored page is a brand color, never white", () => {
+  /*
+    Owner, batch 04 (Starbucks C): "the white wavy section should be a color
+    band, another shade of green matching the matcha in the photo or another
+    brand color". On a green page the inverse surface is white, so the arch
+    panel read as a white hole between two waves.
+  */
+  const GREEN_PAGE: GlobalStyles = {
+    emailBackgroundColor: "#f5f1eb",
+    contentBackgroundColor: "#006141",
+    buttonBackgroundColor: "#00754a",
+    buttonTextColor: "#ffffff",
+    heading1TextColor: "#ffffff",
+    paragraphTextColor: "#ffffff",
+    linkTextColor: "#b3d6c9",
+  };
+  const archPanel: DraftSectionPlan = {
+    templateId: "hero-arch",
+    params: { headline: "Bring your cup", body: "Earn 2x Stars.", imageAlt: "Drinks", imageSrc: "https://cdn.example/cup.jpg" },
+  };
+  const panelPlan: DraftSectionPlan[] = [plan[0]!, archPanel, plan[2]!, plan[4]!];
+
+  function composePanel(paletteColors?: string[]): { doc: EmailDocument; panel: SectionBlock } {
+    const [draft] = buildComposedDrafts({
+      sourceDoc: createEmptyDocument(),
+      command: resolveCreateDraftCommand({ drafts: [{ sections: panelPlan, dividers: "wave" }] }),
+      shouldCarryOverSourceCopy: false,
+      themeGlobals: GREEN_PAGE,
+      ...(paletteColors === undefined ? {} : { paletteColors }),
+      random: createSeededRandom(5),
+    });
+    const applied = applyOperations(createEmptyDocument(), draft!.ops);
+    if (!applied.isOk) throw new Error(JSON.stringify(applied.errors));
+    const panel = sectionsInOrder(applied.doc).find((section) => section.properties.surface === "inverse");
+    if (panel === undefined) throw new Error("no panel");
+    return { doc: applied.doc, panel };
+  }
+
+  function fillOf(panel: SectionBlock): string {
+    return panel.properties.innerBackgroundColor ?? resolveSurfacePalette(GREEN_PAGE).inverse;
+  }
+
+  it("paints the panel a brand color that stands apart from the page", () => {
+    const { panel } = composePanel(["#006141", "#00754a", "#f5f1eb"]);
+    const fill = fillOf(panel);
+    expect(isNearWhiteColor(fill)).toBe(false);
+    expect(getSurfaceContrast(fill, GREEN_PAGE.contentBackgroundColor!)).toBeGreaterThanOrEqual(1.5);
+  });
+
+  it("takes a palette color that stands apart before deriving a shade", () => {
+    const { panel } = composePanel(["#006141", "#9cbf6e"]);
+    expect(fillOf(panel)).toBe("#9cbf6e");
+  });
+
+  it("passes over a brand green too close to the page for a divider to mark its edge", () => {
+    const { panel } = composePanel(["#008248", "#9cbf6e"]);
+    expect(fillOf(panel)).toBe("#9cbf6e");
+  });
+
+  it("derives a shade of the page when no brand color stands apart", () => {
+    const [draft] = buildComposedDrafts({
+      sourceDoc: createEmptyDocument(),
+      command: resolveCreateDraftCommand({ drafts: [{ sections: panelPlan }] }),
+      shouldCarryOverSourceCopy: false,
+      themeGlobals: { ...GREEN_PAGE, buttonBackgroundColor: "#00754a", linkTextColor: "#ffffff" },
+      paletteColors: ["#006141", "#f5f1eb"],
+      random: createSeededRandom(5),
+    });
+    const applied = applyOperations(createEmptyDocument(), draft!.ops);
+    if (!applied.isOk) throw new Error(JSON.stringify(applied.errors));
+    const panel = sectionsInOrder(applied.doc).find((section) => section.properties.surface === "inverse")!;
+    const fill = panel.properties.innerBackgroundColor!;
+    expect(isNearWhiteColor(fill)).toBe(false);
+    expect(getSurfaceContrast(fill, GREEN_PAGE.contentBackgroundColor!)).toBeGreaterThanOrEqual(1.5);
+  });
+
+  it("keeps the panel's type readable on its new color", () => {
+    const { panel } = composePanel(["#9cbf6e"]);
+    const onPanel = resolveSurfaceGlobals({ globals: GREEN_PAGE, section: panel })!;
+    for (const color of [onPanel.paragraphTextColor, onPanel.heading1TextColor]) {
+      expect(getSurfaceContrast(color!, fillOf(panel))).toBeGreaterThanOrEqual(SURFACE_TEXT_MIN_CONTRAST);
+    }
+  });
+
+  it("leaves a dark panel on a light page as the theme draws it", () => {
+    const [draft] = buildComposedDrafts({
+      sourceDoc: createEmptyDocument(),
+      command: resolveCreateDraftCommand({ drafts: [{ sections: panelPlan }] }),
+      shouldCarryOverSourceCopy: false,
+      themeGlobals: TERRACOTTA_BRAND,
+      paletteColors: ["#9cbf6e"],
+      random: createSeededRandom(5),
+    });
+    const applied = applyOperations(createEmptyDocument(), draft!.ops);
+    if (!applied.isOk) throw new Error(JSON.stringify(applied.errors));
+    const panel = sectionsInOrder(applied.doc).find((section) => section.properties.surface === "inverse");
+    expect(panel?.properties.innerBackgroundColor).toBeUndefined();
+  });
+});
+
+/*
+  Round 3: a sibling that loses the panel lead to the variety rule still
+  carries a brand color band, so no draft of a set is one flat color, and
+  the panel lead does not stop a quote taking its band.
+*/
+describe("every draft of a set carries a band", () => {
+  const MONO: GlobalStyles = MONOCHROME_BRAND;
+  const GREEN_PAGE: GlobalStyles = {
+    contentBackgroundColor: "#006141",
+    buttonBackgroundColor: "#00754a",
+    heading1TextColor: "#ffffff",
+    paragraphTextColor: "#ffffff",
+    linkTextColor: "#b3d6c9",
+  };
+  const setPlan: DraftSectionPlan[] = [
+    plan[0]!,
+    plan[1]!,
+    { templateId: "article", params: { headline: "Fitted in store", body: "Our staff fit every pair before it leaves." } },
+    plan[2]!,
+    plan[3]!,
+    plan[4]!,
+  ];
+
+  function composeSet(globals: GlobalStyles): SectionBlock[][] {
+    return buildComposedDrafts({
+      sourceDoc: createEmptyDocument(),
+      command: resolveCreateDraftCommand({ drafts: [{ sections: setPlan }, { sections: setPlan }, { sections: setPlan }] }),
+      shouldCarryOverSourceCopy: false,
+      themeGlobals: globals,
+      paletteColors: ["#9cbf6e"],
+      random: createSeededRandom(5),
+    }).map((draft) => {
+      const applied = applyOperations(createEmptyDocument(), draft.ops);
+      if (!applied.isOk) throw new Error(JSON.stringify(applied.errors));
+      return sectionsInOrder(applied.doc).filter((section) => section.childrenIds.length > 1 || section.childrenIds.some((id) => applied.doc[id]?.type !== "image"));
+    });
+  }
+
+  function bandFlags(sections: SectionBlock[], ground: string): boolean[] {
+    return sections.map(
+      (section) =>
+        section.properties.surface === "band" ||
+        section.properties.surface === "inverse" ||
+        (section.properties.innerBackgroundColor !== undefined && section.properties.innerBackgroundColor !== ground),
+    );
+  }
+
+  for (const [name, globals] of [
+    ["a monochrome brand", MONO],
+    ["a brand whose page is green", GREEN_PAGE],
+    ["a brand with a real color", TERRACOTTA_BRAND],
+  ] as const) {
+    it(`gives every draft a band, two at most and never two in a row, for ${name}`, () => {
+      for (const sections of composeSet(globals)) {
+        const flags = bandFlags(sections, globals.contentBackgroundColor!);
+        expect(flags.filter(Boolean).length).toBeGreaterThanOrEqual(1);
+        expect(flags.filter(Boolean).length).toBeLessThanOrEqual(2);
+        expect(flags.some((flag, index) => flag && flags[index + 1] === true)).toBe(false);
+      }
+    });
+  }
+
+  it("still sets the quote on a band when the lead is the color panel", () => {
+    const [draft] = buildComposedDrafts({
+      sourceDoc: createEmptyDocument(),
+      command: resolveCreateDraftCommand({ drafts: [{ sections: setPlan }] }),
+      shouldCarryOverSourceCopy: false,
+      themeGlobals: TERRACOTTA_BRAND,
+      shouldPreferSinglePanelLead: true,
+      random: createSeededRandom(5),
+    });
+    const applied = applyOperations(createEmptyDocument(), draft!.ops);
+    if (!applied.isOk) throw new Error(JSON.stringify(applied.errors));
+    expect(sectionsInOrder(applied.doc).some((section) => section.properties.surface === "inverse")).toBe(true);
+    const bands = coloredSections(applied.doc);
+    expect(bands).toHaveLength(1);
+    expect(JSON.stringify(bands.map((band) => band.childrenIds.map((id) => applied.doc[id])))).toContain("twenty minutes");
   });
 });

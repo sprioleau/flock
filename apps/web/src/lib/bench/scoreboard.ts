@@ -1,7 +1,13 @@
 import { getMarkupStaticInstructions, MARKUP_SKILLS, MARKUP_STATIC_INSTRUCTIONS } from "@/app/api/chat/markup-variant";
 import { generateDocumentOutline } from "@flock/agent";
-import { renderToHTML } from "@flock/email-sdk";
-import { toMarkup, toMarkupLevel2, type MarkupLevel } from "@flock/markup";
+import { getShouldTeachComponents, renderToHTML } from "@flock/email-sdk";
+import { buildMarkupLevel2Context, toMarkup, toMarkupLevel2, type MarkupLevel } from "@flock/markup";
+import {
+  buildInstancesDocument,
+  buildRepeatedDocument,
+  RELABEL_SCRIPT_INSTANCES,
+  RELABEL_SCRIPT_REPEATED,
+} from "./component-fixture";
 import { buildConversationRequests } from "./conversation-fixture";
 import { countScriptedToolSetChanges } from "./markup-model-metrics";
 import { buildModelConversations } from "./markup-model-turns";
@@ -130,6 +136,28 @@ export interface Scoreboard {
       mean: MarkupBreakdown;
     };
     conversation: ConversationScore;
+  };
+  /*
+    Component instances (see component-fixture.ts). The component grammar
+    is auto-included only for a document that already uses components or
+    repeats a section worth converting (getShouldTeachComponents):
+    `autoIncluded` counts how many bench documents get it (the rest are sent
+    exactly what they were before) and the static instructions an
+    auto-included request carries, both budgeted. Then one heavily repeated
+    email written out in full and as components with instances, and the
+    edit script for one request against each (informational).
+  */
+  componentInstances: {
+    autoIncluded: { benchDocuments: number; totalBenchDocuments: number; repeatedFixture: boolean };
+    staticInstructionTokens: { level1: number; level2: number };
+    document: {
+      level1: { repeated: number; instances: number };
+      level2: { repeated: number; instances: number };
+    };
+    relabelScript: {
+      level1: { repeated: number; instances: number };
+      level2: { repeated: number; instances: number };
+    };
   };
 }
 
@@ -285,6 +313,46 @@ function scoreLevel2(): Scoreboard["level2"] {
   };
 }
 
+/*
+  A level 1 script with every stored id it names swapped for its level 2
+  alias, which is what a model reading the level 2 view writes.
+*/
+function toLevel2Script({ script, doc }: { script: string; doc: Parameters<typeof toMarkup>[0] }): string {
+  const { aliasById } = buildMarkupLevel2Context(doc).aliases;
+  return script.replace(/\b[a-z]{3}_[a-z0-9]{4}\b/g, (id) => aliasById.get(id) ?? id);
+}
+
+function scoreComponentInstances(): Scoreboard["componentInstances"] {
+  const repeated = buildRepeatedDocument();
+  const instances = buildInstancesDocument();
+  const benchDocuments = buildBenchDocuments();
+  return {
+    autoIncluded: {
+      benchDocuments: benchDocuments.filter(({ doc }) => getShouldTeachComponents(doc)).length,
+      totalBenchDocuments: benchDocuments.length,
+      repeatedFixture: getShouldTeachComponents(repeated),
+    },
+    staticInstructionTokens: {
+      level1: countTokens(getMarkupStaticInstructions(1, { shouldTeachComponents: getShouldTeachComponents(repeated) })),
+      level2: countTokens(getMarkupStaticInstructions(2, { shouldTeachComponents: getShouldTeachComponents(repeated) })),
+    },
+    document: {
+      level1: { repeated: countTokens(toMarkup(repeated)), instances: countTokens(toMarkup(instances)) },
+      level2: {
+        repeated: countTokens(toMarkupLevel2(repeated).markup),
+        instances: countTokens(toMarkupLevel2(instances).markup),
+      },
+    },
+    relabelScript: {
+      level1: { repeated: countTokens(RELABEL_SCRIPT_REPEATED), instances: countTokens(RELABEL_SCRIPT_INSTANCES) },
+      level2: {
+        repeated: countTokens(toLevel2Script({ script: RELABEL_SCRIPT_REPEATED, doc: repeated })),
+        instances: countTokens(toLevel2Script({ script: RELABEL_SCRIPT_INSTANCES, doc: instances })),
+      },
+    },
+  };
+}
+
 export async function computeScoreboard(): Promise<Scoreboard> {
   const { doc: toolDoc } = getStarbucksHeroLaunch();
   const allDeclarations = buildAllMarkupToolDeclarations(toolDoc);
@@ -335,5 +403,6 @@ export async function computeScoreboard(): Promise<Scoreboard> {
     conversation: scoreConversation(),
     scriptedToolSetChanges: countScriptedToolSetChanges(buildModelConversations()),
     level2: scoreLevel2(),
+    componentInstances: scoreComponentInstances(),
   };
 }

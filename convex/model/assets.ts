@@ -186,8 +186,20 @@ export async function findAssetUsage(
     return { isInUse: true, draftNames: [], otherDraftCount: 0 };
   }
 
+  /*
+    Images used only inside component data (a definition or an instance's
+    overrides) are invisible to by_imageSrc; componentImageRefs holds them.
+  */
+  const componentRefs = await ctx.db
+    .query("componentImageRefs")
+    .withIndex("by_url", (q) => q.eq("url", args.url))
+    .take(MAX_BLOCK_ROWS_FOR_USAGE_PER_URL + 1);
+  if (componentRefs.length > MAX_BLOCK_ROWS_FOR_USAGE_PER_URL) {
+    return { isInUse: true, draftNames: [], otherDraftCount: 0 };
+  }
+
   const referencingDocumentIds = new Set<Id<"documents">>();
-  for (const row of blockRows) {
+  for (const row of [...blockRows, ...componentRefs]) {
     referencingDocumentIds.add(row.documentId);
   }
   if (referencingDocumentIds.size === 0) {

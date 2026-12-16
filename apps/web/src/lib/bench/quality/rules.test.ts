@@ -35,6 +35,7 @@ const PHOTO_2 = `<img src="https://cdn.example.com/photo-2.jpg" alt="Beans in a 
 const PHOTO_3 = `<img src="https://cdn.example.com/photo-3.jpg" alt="A pour over" width="552"/>`;
 const LOGO = `<img src="https://cdn.example.com/brand-logo.png" alt="Example logo" width="140"/>`;
 const BAND = "#1f3a5f";
+const HERO_TINT = "#f4efe6";
 
 function section(inner: string, background = "#ffffff"): string {
   return `<table width="100%" style="max-width:600px;width:100%;background-color:${background}"><tbody><tr><td style="padding:24px">${inner}</td></tr></tbody></table>`;
@@ -45,6 +46,7 @@ interface Options {
   readonly image?: string;
   readonly otherImages?: readonly string[];
   readonly bandColor?: string;
+  readonly heroColor?: string;
   readonly cta?: string;
   readonly footer?: string;
   readonly preheader?: string;
@@ -54,8 +56,9 @@ interface Options {
 }
 
 /*
-  A clean email: a real logo, three distinct photos, a brand-colored band, five
-  differently shaped sections and a sans serif body. It trips no rule.
+  A clean email: a real logo, three distinct photos, a hero on a tinted band,
+  a brand-colored band, five differently shaped sections and a sans serif
+  body. It trips no rule.
 */
 function goodEmail(options: Options = {}): string {
   const logo = options.logo ?? LOGO;
@@ -74,7 +77,7 @@ function goodEmail(options: Options = {}): string {
     `<div style="display:none;max-height:0">A short preview line for the inbox</div>`;
   return `<html><body style="background-color:#eeeeee">${preheader}
     ${section(logo)}
-    ${section(`<h1 style="font-size:40px;color:#111111">A calm headline</h1><p style="font-size:16px;color:#333333;${SANS}">${options.bodyText ?? WORDS}</p>${image}`)}
+    ${section(`<h1 style="font-size:40px;color:#111111">A calm headline</h1><p style="font-size:16px;color:#333333;${SANS}">${options.bodyText ?? WORDS}</p>${image}`, options.heroColor ?? HERO_TINT)}
     ${section(`<h2 style="font-size:22px;color:#ffffff">Why it works</h2><p style="font-size:16px;color:#ffffff;${SANS}">${WORDS}</p>${others[0] ?? ""}${cta}`, options.bandColor ?? BAND)}
     ${options.sectionsAfterBand ?? ""}
     ${section(`<p style="font-size:16px;color:#333333;${SANS}">${WORDS}</p>${others[1] ?? ""}${options.extraSection ?? ""}`)}
@@ -491,12 +494,12 @@ describe("flat-color", () => {
     expect(rulesIn(goodEmail())).not.toContain("flat-color");
   });
   test("fails when every section shares one background", () => {
-    expect(rulesIn(goodEmail({ bandColor: "#ffffff" }))).toContain(
+    expect(rulesIn(goodEmail({ bandColor: "#ffffff", heroColor: "#ffffff" }))).toContain(
       "flat-color",
     );
   });
   test("a barely different shade is not a color band", () => {
-    expect(rulesIn(goodEmail({ bandColor: "#fafafa" }))).toContain(
+    expect(rulesIn(goodEmail({ bandColor: "#fafafa", heroColor: "#ffffff" }))).toContain(
       "flat-color",
     );
   });
@@ -547,7 +550,7 @@ describe("low-variety", () => {
     });
     expect(shape.keys).toEqual([
       "1col.noimg.nobtn.nohead.base",
-      "1col.img.nobtn.head.base",
+      "1col.img.nobtn.head.color",
       "1col.img.btn.head.color",
       "1col.img.nobtn.nohead.base",
       "1col.noimg.nobtn.nohead.base",

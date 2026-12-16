@@ -26,6 +26,9 @@ export interface Budgets {
   meanMarkupDocumentTokensLevel2: number;
   conversationCumulativeInputTokensLevel2: number;
   scriptedToolSetChanges: number;
+  componentAutoIncludedBenchDocuments: number;
+  staticInstructionTokensWithComponents: number;
+  staticInstructionTokensWithComponentsLevel2: number;
 }
 
 export type BudgetKey = keyof Budgets;
@@ -119,6 +122,24 @@ export const BUDGET_METRICS: readonly BudgetMetric[] = [
     label: "Scripted bench turns whose declared tool set changed (each one empties Gemini's implicit cache)",
     direction: "lower",
     read: (scoreboard) => scoreboard.scriptedToolSetChanges,
+  },
+  {
+    key: "componentAutoIncludedBenchDocuments",
+    label: "Bench documents sent the component grammar (should stay 0)",
+    direction: "lower",
+    read: (scoreboard) => scoreboard.componentInstances.autoIncluded.benchDocuments,
+  },
+  {
+    key: "staticInstructionTokensWithComponents",
+    label: "Static instructions with the auto-included component grammar (tokens)",
+    direction: "lower",
+    read: (scoreboard) => scoreboard.componentInstances.staticInstructionTokens.level1,
+  },
+  {
+    key: "staticInstructionTokensWithComponentsLevel2",
+    label: "Level 2: static instructions with the auto-included component grammar (tokens)",
+    direction: "lower",
+    read: (scoreboard) => scoreboard.componentInstances.staticInstructionTokens.level2,
   },
 ];
 

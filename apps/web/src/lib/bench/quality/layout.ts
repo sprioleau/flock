@@ -231,14 +231,21 @@ export interface SparseRow {
 /*
   Rows of a picture beside text whose text covers well under the picture's
   height: a short caption in a tall half-empty row. Fill is the estimated text
-  height over the picture's height.
+  height over the picture's height. A thumbnail (a picture column narrower
+  than minPhotoShare of the row) is skipped: short copy beside a small photo
+  reads as a list item, not a half-empty row.
 */
 export function sparseImageTextRows(
   parsed: Parsed,
   {
     isCounted,
     maxFill,
-  }: { isCounted: (img: El) => boolean; maxFill: number },
+    minPhotoShare = 0,
+  }: {
+    isCounted: (img: El) => boolean;
+    maxFill: number;
+    minPhotoShare?: number;
+  },
 ): SparseRow[] {
   const out: SparseRow[] = [];
   for (const row of parsed.elements) {
@@ -261,9 +268,11 @@ export function sparseImageTextRows(
     if (photoColumn === undefined || copyColumn === undefined) continue;
     const image = imagesOf(photoColumn)[0]!;
     const photoWidth = innerWidth(photoColumn);
+    const copyWidth = innerWidth(copyColumn);
+    if (photoWidth < minPhotoShare * (photoWidth + copyWidth)) continue;
     const photoHeight = photoWidth / (aspectOf(image) ?? DEFAULT_PHOTO_ASPECT);
     if (photoHeight <= 0) continue;
-    const fill = textHeightPx(copyColumn, innerWidth(copyColumn)) / photoHeight;
+    const fill = textHeightPx(copyColumn, copyWidth) / photoHeight;
     if (fill < maxFill) out.push({ row, fill });
   }
   return out;
@@ -541,6 +550,72 @@ export function sectionGaps(parsed: Parsed): SectionGap[] {
       belowSpace;
     out.push({ above, below, gapPx });
   }
+  return out;
+}
+
+export interface RuleSpacing {
+  rule: El;
+  abovePx: number;
+  belowPx: number;
+}
+
+function sectionOf(cell: El, sections: readonly El[]): El | undefined {
+  return sections.find((section) => ancestors(cell).includes(section));
+}
+
+/*
+  The white space on each side of every plain divider (an hr) that has copy
+  above it and a heading right below it: the divider block's own padding,
+  spacer blocks, the padding of the neighbouring block and, where the
+  neighbour is in another section, both sections' paddings.
+*/
+export function ruleSpacing(parsed: Parsed): RuleSpacing[] {
+  const sections = findSections(parsed);
+  const cells = parsed.elements.filter(isLeafCell);
+  const out: RuleSpacing[] = [];
+  function spaceTo(
+    from: number,
+    step: 1 | -1,
+  ): { space: number; cell: El } | null {
+    const origin = cells[from]!;
+    let space = 0;
+    for (let index = from + step; index >= 0 && index < cells.length; index += step) {
+      const cell = cells[index]!;
+      if (isSpacerCell(cell)) {
+        space += pxOf(styleOf(cell).height) ?? 0;
+        continue;
+      }
+      space += pad(cell, step === 1 ? "top" : "bottom");
+      const here = sectionOf(origin, sections);
+      const there = sectionOf(cell, sections);
+      if (here !== there) {
+        const hereCell = here === undefined ? null : sectionCell(here);
+        const thereCell = there === undefined ? null : sectionCell(there);
+        space +=
+          (hereCell === null ? 0 : pad(hereCell, step === 1 ? "bottom" : "top")) +
+          (thereCell === null ? 0 : pad(thereCell, step === 1 ? "top" : "bottom"));
+      }
+      return { space, cell };
+    }
+    return null;
+  }
+  cells.forEach((cell, index) => {
+    const rule = descendants(cell).find((el) => el.name === "hr");
+    if (rule === undefined || visibleTextNodes(cell).length > 0) return;
+    const above = spaceTo(index, -1);
+    const below = spaceTo(index, 1);
+    if (above === null || below === null) return;
+    if (visibleTextNodes(above.cell).length === 0) return;
+    const opensOnHeading = descendants(below.cell).some((el) =>
+      /^h[1-6]$/.test(el.name),
+    );
+    if (!opensOnHeading) return;
+    out.push({
+      rule,
+      abovePx: above.space + pad(cell, "top"),
+      belowPx: below.space + pad(cell, "bottom"),
+    });
+  });
   return out;
 }
 

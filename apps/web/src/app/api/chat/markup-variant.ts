@@ -12,6 +12,7 @@ import {
   buildMarkupLevel2Context,
   compileEditScript,
   formatMarkupLevel2Header,
+  getEditGrammar,
   resolveAliasReference,
   toMarkup,
   toMarkupLevel2,
@@ -213,7 +214,41 @@ export const MARKUP_STATIC_INSTRUCTIONS_LEVEL_2: string = [
   HTML_IMPORT_REFINEMENT_NOTE,
 ].join("\n\n");
 
-export function getMarkupStaticInstructions(level: MarkupLevel): string {
+/*
+  For a document that uses components or repeats a section worth
+  converting (getShouldTeachComponents), the grammar also teaches components
+  (packages/markup/src/component-grammar.ts). Built once per level, so the
+  prompt stays a constant prefix; every other document gets the constants
+  above untouched.
+*/
+const MARKUP_STATIC_INSTRUCTIONS_WITH_COMPONENTS: Readonly<Record<MarkupLevel, string>> = {
+  1: [
+    buildMarkupStaticCore({
+      grammar: getEditGrammar({ level: 1, shouldTeachComponents: true }),
+      propertySheet: PROPERTY_SHEET,
+    }),
+    MARKUP_SKILL_LIST,
+    USER_FACING_CONDUCT_NOTE,
+    DOCUMENT_CONTEXT_NOTE_MARKUP,
+    HTML_IMPORT_REFINEMENT_NOTE,
+  ].join("\n\n"),
+  2: [
+    buildMarkupStaticCore({
+      grammar: getEditGrammar({ level: 2, shouldTeachComponents: true }),
+      propertySheet: PROPERTY_SHEET_LEVEL_2,
+    }),
+    MARKUP_SKILL_LIST,
+    USER_FACING_CONDUCT_NOTE,
+    DOCUMENT_CONTEXT_NOTE_MARKUP,
+    HTML_IMPORT_REFINEMENT_NOTE,
+  ].join("\n\n"),
+};
+
+export function getMarkupStaticInstructions(
+  level: MarkupLevel,
+  { shouldTeachComponents = false }: { shouldTeachComponents?: boolean } = {},
+): string {
+  if (shouldTeachComponents) return MARKUP_STATIC_INSTRUCTIONS_WITH_COMPONENTS[level];
   return level === 2 ? MARKUP_STATIC_INSTRUCTIONS_LEVEL_2 : MARKUP_STATIC_INSTRUCTIONS;
 }
 

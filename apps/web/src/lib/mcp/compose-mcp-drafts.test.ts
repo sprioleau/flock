@@ -269,3 +269,51 @@ describe("composeMcpDrafts (batch 04)", () => {
     expect((await compose(false))?.properties.aspect).toBeUndefined();
   });
 });
+
+/*
+  Round 3: a lone draft opens on the arch panel when its photo asks for no
+  treatment of its own, and keeps type on a calm photo.
+*/
+describe("composeMcpDrafts (round 3: the panel lead for a single draft)", () => {
+  const PHOTO = "https://kit.test/api/storage/cups";
+  const plan = [
+    header,
+    { templateId: "hero", params: { headline: "Bring your cup", body: "Earn 2x Stars with a clean cup.", imageAlt: "Cups", imageSrc: PHOTO, ctaLabel: "Join", ctaHref: "https://acme.test" } },
+    cta,
+    footer,
+  ];
+  function zoneWith(faces: { x: number; y: number; width: number; height: number }[], subject = faces) {
+    return { regions: { text: [], faces, logo: [], subject }, focalPoint: { x: 0.5, y: 0.5 }, width: 1200, height: 1000, isPhoto: true };
+  }
+
+  async function leadOf(safeZone: ReturnType<typeof zoneWith>) {
+    const plans = await composeMcpDrafts({
+      seedDoc: createEmptyDocument(),
+      brandKit: kitWith({ name: "Acme" }),
+      libraryImages: [],
+      measure: measureFrom({ [PHOTO]: { format: "jpeg", width: 1200, height: 1000 } }),
+      safeZones: new Map([[PHOTO, safeZone]]),
+      drafts: [{ sections: plan }],
+    });
+    return plans[0]!.plan.sectionTemplateIds;
+  }
+
+  it("opens on the panel when a face sits where the type would go", async () => {
+    const templates = Object.values(await leadOf(zoneWith([{ x: 0.4, y: 0.3, width: 0.2, height: 0.3 }])));
+    expect(templates).toContain("hero-arch");
+  });
+
+  it("keeps a calm photo free to carry the type", async () => {
+    const plans = await composeMcpDrafts({
+      seedDoc: createEmptyDocument(),
+      brandKit: kitWith({ name: "Acme" }),
+      libraryImages: [],
+      measure: measureFrom({ [PHOTO]: { format: "jpeg", width: 1200, height: 1000 } }),
+      safeZones: new Map([[PHOTO, zoneWith([], [{ x: 0, y: 0.8, width: 0.3, height: 0.2 }])]]),
+      drafts: [{ sections: plan }],
+    });
+    const [doc] = docs(plans);
+    expect(Object.values(plans[0]!.plan.sectionTemplateIds)).not.toContain("hero-arch");
+    expect(Object.values(doc!).some((block) => block.type === "section" && block.properties.backgroundImageUrl === PHOTO)).toBe(true);
+  });
+});

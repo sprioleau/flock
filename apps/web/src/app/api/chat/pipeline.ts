@@ -1,6 +1,6 @@
 import { api } from "@convex/_generated/api";
 import { fetchAuthQuery } from "@/lib/auth/auth-server";
-import type { ActionContext, BlockId, EmailDocument } from "@flock/email-sdk";
+import { expandComponentInstances, type ActionContext, type BlockId, type EmailDocument } from "@flock/email-sdk";
 import {
   convertToModelMessages,
   generateText,
@@ -409,7 +409,7 @@ async function runStreamingPipeline(
     modelId,
     isUsingMockModel,
     messages,
-    doc,
+    doc: requestDoc,
     selectedBlockId,
     threadId,
     sessionId,
@@ -417,6 +417,14 @@ async function runStreamingPipeline(
     traceId,
     writer,
   } = input;
+  /*
+    The browser sends the document as stored. The markup variant reads
+    component instances as <component> and <use>; the other variants only
+    know ordinary blocks, so they get every instance expanded (the browser
+    store writes their edits back as overrides). The same object when the
+    document has no components.
+  */
+  const doc = isUsingMarkup ? requestDoc : expandComponentInstances(requestDoc);
 
   const requestStartMs = performance.now();
   let firstChunkMs: number | undefined;

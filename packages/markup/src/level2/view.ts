@@ -1,10 +1,19 @@
 import {
   DEFAULT_GLOBAL_STYLES,
   ROOT_BLOCK_ID,
+  getComponentInstance,
+  getHasComponents,
   type Block,
   type BlockId,
   type EmailDocument,
 } from "@flock/email-sdk";
+import {
+  COMPONENT_TAG,
+  TEXT_OVERRIDE_REF,
+  USE_TAG,
+  getDefinitions,
+  splitInstanceOverrides,
+} from "../components";
 import {
   INNER_TEXT_PROPERTY_BY_TYPE,
   escapeText,
@@ -415,21 +424,68 @@ export interface MarkupLevel2View {
 interface BuiltViews {
   context: MarkupLevel2Context;
   viewsById: Map<BlockId, BlockView>;
+  /*
+    The document the views were built over: the document itself, or (when
+    it uses components) the document with every definition's blocks added
+    as leading sections, so definitions get aliases, styles and defaults
+    like any other block.
+  */
+  viewDoc: EmailDocument;
+  definitions: ReturnType<typeof getDefinitions>;
+}
+
+/*
+  A document that uses components, seen as one where each definition's
+  section leads the email. Only the view reads it.
+*/
+function buildComponentViewDocument(doc: EmailDocument): EmailDocument {
+  const definitions = Object.values(getDefinitions(doc));
+  const root = doc[ROOT_BLOCK_ID]!;
+  const { globals } = root.properties as { globals?: unknown };
+  const viewDoc: EmailDocument = { ...doc };
+  for (const definition of definitions) Object.assign(viewDoc, definition.blocks);
+  viewDoc[ROOT_BLOCK_ID] = {
+    ...root,
+    childrenIds: [...definitions.map((definition) => definition.rootId), ...root.childrenIds],
+    properties: globals === undefined ? {} : { globals },
+  } as Block;
+  return viewDoc;
+}
+
+/*
+  The URLs instances override count toward the asset table too, so a
+  handle declared for the base also shortens the instances' photos.
+*/
+function buildComponentAssetDocument(doc: EmailDocument, viewDoc: EmailDocument): EmailDocument {
+  const assetDoc: EmailDocument = { ...viewDoc };
+  const definitions = getDefinitions(doc);
+  for (const block of Object.values(doc)) {
+    const instance = getComponentInstance(block);
+    if (instance === undefined) continue;
+    for (const [childId, properties] of Object.entries(instance.overrides)) {
+      const child = definitions[instance.componentId]?.blocks[childId];
+      if (child === undefined) continue;
+      assetDoc[`${block.id}/${childId}`] = { ...child, properties } as Block;
+    }
+  }
+  return assetDoc;
 }
 
 function buildViews(doc: EmailDocument): BuiltViews {
-  const renderContexts = buildRenderContexts(doc);
-  const assets = buildAssetTable(doc);
+  const hasComponents = getHasComponents(doc);
+  const viewDoc = hasComponents ? buildComponentViewDocument(doc) : doc;
+  const renderContexts = buildRenderContexts(viewDoc);
+  const assets = buildAssetTable(hasComponents ? buildComponentAssetDocument(doc, viewDoc) : doc);
   const textRunStyleByBlockId = new Map<BlockId, TextRunStyle>();
   const viewsById = new Map<BlockId, BlockView>();
-  for (const block of Object.values(doc)) {
-    if (block.id === ROOT_BLOCK_ID) continue;
+  for (const block of Object.values(viewDoc)) {
+    if (block.id === ROOT_BLOCK_ID || getComponentInstance(block) !== undefined) continue;
     viewsById.set(
       block.id,
       buildBlockView({ block, context: renderContexts.get(block.id), assets, textRunStyleByBlockId }),
     );
   }
-  const ordered = collectInDocumentOrder(doc).flatMap((id) => {
+  const ordered = collectInDocumentOrder(viewDoc).flatMap((id) => {
     const view = viewsById.get(id);
     return view === undefined ? [] : [view];
   });
@@ -441,8 +497,10 @@ function buildViews(doc: EmailDocument): BuiltViews {
     if (firstName === "s" && typeof firstValue === "string") styleNameByBlockId.set(view.block.id, firstValue);
   }
   return {
-    context: { aliases: buildIdAliases(doc), assets, stylesByName, textRunStyleByBlockId, styleNameByBlockId },
+    context: { aliases: buildIdAliases(viewDoc), assets, stylesByName, textRunStyleByBlockId, styleNameByBlockId },
     viewsById,
+    viewDoc,
+    definitions: getDefinitions(doc),
   };
 }
 
@@ -477,6 +535,7 @@ function serializeBlockView({
   built: BuiltViews;
 }): string[] {
   const block = doc[blockId];
+  if (getComponentInstance(block) !== undefined) return serializeUseLevel2({ block: block!, built });
   const view = built.viewsById.get(blockId);
   if (block === undefined || view === undefined) return [];
   const padding = "";
@@ -504,6 +563,50 @@ function serializeBlockView({
     ...block.childrenIds.flatMap((childId) => serializeBlockView({ doc, blockId: childId, depth: depth + 1, built })),
     `${padding}</${block.type}>`,
   ];
+}
+
+/*
+  An instance as <use>: override keys use the children's aliases and URLs
+  their handles. Text overrides are written as stored (no lifted styling).
+*/
+function serializeUseLevel2({ block, built }: { block: Block; built: BuiltViews }): string[] {
+  const instance = getComponentInstance(block)!;
+  const { aliasById } = built.context.aliases;
+  const { attributes, texts } = splitInstanceOverrides({
+    definition: built.definitions[instance.componentId],
+    overrides: instance.overrides,
+  });
+  const shown = attributes.map(([name, value]): [string, unknown] => {
+    const dot = name.indexOf(".");
+    const childId = dot === -1 ? undefined : name.slice(0, dot);
+    const property = dot === -1 ? name : name.slice(dot + 1);
+    const key = childId === undefined ? property : `${aliasById.get(childId) ?? childId}.${property}`;
+    return [key, toHandle({ name: property, value, assets: built.context.assets })];
+  });
+  const id = aliasById.get(block.id) ?? block.id;
+  const openTag = `<${USE_TAG} id=${id} ${COMPONENT_TAG}=${instance.componentId}${formatAttributeList(shown)}`;
+  if (texts.length === 0) return [`${openTag} />`];
+  return [
+    `${openTag}>`,
+    ...texts.map(
+      ([childId, text]) =>
+        `<text ${TEXT_OVERRIDE_REF}=${aliasById.get(childId) ?? childId}>${serializeTextDoc(
+          replaceLinkHrefs({ doc: text as TextDocLike, assets: built.context.assets }) as Parameters<typeof serializeTextDoc>[0],
+        )}</text>`,
+    ),
+    `</${USE_TAG}>`,
+  ];
+}
+
+/*
+  Each definition once, in level 2 spelling, before the sections.
+*/
+function serializeComponentsLevel2(built: BuiltViews): string[] {
+  return Object.entries(built.definitions).flatMap(([componentId, definition]) => [
+    `<${COMPONENT_TAG} id=${componentId} name=${formatLevel2Value(definition.name)}>`,
+    ...serializeBlockView({ doc: built.viewDoc, blockId: definition.rootId, depth: 1, built }),
+    `</${COMPONENT_TAG}>`,
+  ]);
 }
 
 /*
@@ -536,8 +639,9 @@ export function toMarkupLevel2(doc: EmailDocument): MarkupLevel2View {
   const lines = [
     ...formatHeader(built.context),
     `<email${formatAttributeList(buildThemeAttributes(globals))}>`,
+    ...(getHasComponents(doc) ? serializeComponentsLevel2(built) : []),
     ...(root?.childrenIds ?? []).flatMap((sectionId) =>
-      serializeBlockView({ doc, blockId: sectionId, depth: 1, built }),
+      serializeBlockView({ doc: built.viewDoc, blockId: sectionId, depth: 1, built }),
     ),
     "</email>",
   ];
@@ -550,7 +654,8 @@ export function toMarkupLevel2(doc: EmailDocument): MarkupLevel2View {
 */
 export function blockToMarkupLevel2(doc: EmailDocument, blockId: BlockId): string {
   if (blockId === ROOT_BLOCK_ID) return toMarkupLevel2(doc).markup;
-  return serializeBlockView({ doc, blockId, depth: 0, built: buildViews(doc) }).join("\n");
+  const built = buildViews(doc);
+  return serializeBlockView({ doc: built.viewDoc, blockId, depth: 0, built }).join("\n");
 }
 
 /*
