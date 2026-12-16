@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "convex/react";
 import { MessageCircleIcon } from "lucide-react";
 import { api } from "@convex/_generated/api";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { resolveCommentAnchorBlockId, type EmailDocument } from "@flock/email-sdk";
 import { useEditorStore } from "@/lib/editor-store";
 import { resolvePointerPosition } from "../presence/PointerPresenceOverlay";
 import { getLocalCommentAuthorName } from "./comment-author";
@@ -70,7 +71,7 @@ export function CommentPinsOverlay() {
     }
     const nextPositions = new Map<string, { left: number; top: number }>();
     for (const comment of comments) {
-      const position = resolvePinPosition({ anchor: comment.anchor, overlayElement });
+      const position = resolvePinPosition({ anchor: comment.anchor, overlayElement, doc: activeDoc });
       if (position !== null) {
         nextPositions.set(comment.commentId, position);
       }
@@ -135,17 +136,26 @@ const PIN_SCREEN_WIDTH_PX = 32;
 function resolvePinPosition({
   anchor,
   overlayElement,
+  doc,
 }: {
   anchor: CommentThread["anchor"];
   overlayElement: HTMLElement;
+  /*
+    The expanded document, to resolve an anchor inside a component instance.
+  */
+  doc: EmailDocument;
 }): { left: number; top: number } | null {
   const overlayRect = overlayElement.getBoundingClientRect();
   const scale =
     overlayElement.offsetWidth > 0 ? overlayRect.width / overlayElement.offsetWidth : 1;
   if (anchor.blockId !== null) {
+    const blockId = resolveCommentAnchorBlockId({ document: doc, anchorBlockId: anchor.blockId });
+    if (blockId === null) {
+      return null;
+    }
     const canvasRoot = overlayElement.closest<HTMLElement>("[data-dnd-canvas-root]");
     const blockElement = (canvasRoot ?? document).querySelector<HTMLElement>(
-      `[data-block-id="${CSS.escape(anchor.blockId)}"]`,
+      `[data-block-id="${CSS.escape(blockId)}"]`,
     );
     if (blockElement === null) {
       return null;

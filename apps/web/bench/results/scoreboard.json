@@ -322,5 +322,36 @@
       "cumulativeUncachedInputTokensToolsFirst": 44822,
       "meanStablePrefixShare": 0.5995
     }
+  },
+  "componentInstances": {
+    "autoIncluded": {
+      "benchDocuments": 0,
+      "totalBenchDocuments": 10,
+      "repeatedFixture": true
+    },
+    "staticInstructionTokens": {
+      "level1": 3959,
+      "level2": 3932
+    },
+    "document": {
+      "level1": {
+        "repeated": 1734,
+        "instances": 1374
+      },
+      "level2": {
+        "repeated": 1369,
+        "instances": 1139
+      }
+    },
+    "relabelScript": {
+      "level1": {
+        "repeated": 95,
+        "instances": 37
+      },
+      "level2": {
+        "repeated": 89,
+        "instances": 33
+      }
+    }
   }
 }

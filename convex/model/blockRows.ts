@@ -1,3 +1,4 @@
+import { encodeBlockProperties, getComponentImageUrls } from "@flock/email-sdk";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 
@@ -37,20 +38,46 @@ export function getBlockImageSrc(block: {
   return typeof src === "string" ? src : undefined;
 }
 
+/*
+  Component data (a definition on the root row, an instance's overrides) is
+  stored as JSON strings so a row stays far under Convex's 16-level nesting
+  limit; model/emailDocuments.ts assembleEmailDocument decodes it. Every
+  other block's properties are stored as they are.
+*/
+async function syncComponentImageRefs(
+  ctx: MutationCtx,
+  args: { documentId: Id<"documents">; blockId: string; properties: Record<string, unknown> },
+): Promise<void> {
+  const urls = new Set(getComponentImageUrls({ properties: args.properties }));
+  const existing = await ctx.db
+    .query("componentImageRefs")
+    .withIndex("by_documentId_and_blockId", (q) => q.eq("documentId", args.documentId).eq("blockId", args.blockId))
+    .collect();
+  for (const row of existing) {
+    if (urls.has(row.url)) urls.delete(row.url);
+    else await ctx.db.delete(row._id);
+  }
+  for (const url of urls) {
+    await ctx.db.insert("componentImageRefs", { documentId: args.documentId, blockId: args.blockId, url });
+  }
+}
+
 export async function insertBlockRow(
   ctx: MutationCtx,
   args: BlockRowFields & { documentId: Id<"documents">; blockId: string },
 ): Promise<Id<"blocks">> {
   const imageSrc = getBlockImageSrc(args);
-  return await ctx.db.insert("blocks", {
+  const rowId = await ctx.db.insert("blocks", {
     documentId: args.documentId,
     blockId: args.blockId,
     type: args.type,
     parentId: args.parentId,
     childrenIds: args.childrenIds,
-    properties: args.properties,
+    properties: encodeBlockProperties(args.properties),
     ...(imageSrc === undefined ? {} : { imageSrc }),
   });
+  await syncComponentImageRefs(ctx, args);
+  return rowId;
 }
 
 /*
@@ -63,5 +90,23 @@ export async function patchBlockRow(
   rowId: Id<"blocks">,
   fields: BlockRowFields,
 ): Promise<void> {
-  await ctx.db.patch(rowId, { ...fields, imageSrc: getBlockImageSrc(fields) });
+  await ctx.db.patch(rowId, {
+    ...fields,
+    properties: encodeBlockProperties(fields.properties),
+    imageSrc: getBlockImageSrc(fields),
+  });
+  const row = await ctx.db.get(rowId);
+  if (row !== null) await syncComponentImageRefs(ctx, { documentId: row.documentId, blockId: row.blockId, properties: fields.properties });
+}
+
+/*
+  Delete a block row and the component image references it held.
+*/
+export async function deleteBlockRow(ctx: MutationCtx, row: Doc<"blocks">): Promise<void> {
+  await ctx.db.delete(row._id);
+  const refs = await ctx.db
+    .query("componentImageRefs")
+    .withIndex("by_documentId_and_blockId", (q) => q.eq("documentId", row.documentId).eq("blockId", row.blockId))
+    .collect();
+  for (const ref of refs) await ctx.db.delete(ref._id);
 }

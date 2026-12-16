@@ -79,6 +79,10 @@ export interface ClearContentStore {
   */
   doc: EmailDocument;
   /*
+    The same document as stored (component instances unexpanded).
+  */
+  storedDoc: EmailDocument;
+  /*
     The anonymous session id — the author of the ops, so THEY can undo them.
   */
   authorId: string | null;
@@ -87,7 +91,10 @@ export interface ClearContentStore {
     settles any held property gesture first, so the clear is not folded
     into it and the server keeps the local order).
   */
-  dispatchBatch: (operations: Operation[], options: DispatchBatchOptions) => { isOk: boolean };
+  dispatchBatch: (
+    operations: Operation[],
+    options: DispatchBatchOptions,
+  ) => { isOk: true; ops: Operation[] } | { isOk: false };
 }
 
 export type ClearContentOutcome =
@@ -282,6 +289,7 @@ export function clearContent({
     mutations that one client runs one after another (about ten seconds on
     production), and Undo and the next edit queued behind all of them.
   */
+  const storedBefore = store.storedDoc;
   const result = store.dispatchBatch(operations, {
     caller: "frontend",
     author: "user",
@@ -298,10 +306,16 @@ export function clearContent({
   if (!result.isOk) {
     return { kind: "failed", message: CLEAR_CONTENT_FAILED_MESSAGE };
   }
+  /*
+    The revert replays inverses of what was SAVED: for a block inside a
+    component instance that is an override, not the plan's own op. Without
+    components the saved ops are the plan and this is the plan's inverses.
+  */
+  const saved = applyOperations(storedBefore, result.ops);
   return {
     kind: "cleared",
     batchId,
     operationCount: operations.length,
-    inverseOps: plan.inverses,
+    inverseOps: saved.isOk ? saved.inverses : plan.inverses,
   };
 }

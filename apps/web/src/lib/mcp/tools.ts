@@ -3,6 +3,9 @@ import { z } from "zod";
 import {
   checkDocumentIntegrity,
   emailDocumentSchema,
+  expandComponentInstances,
+  getComponents,
+  getInstanceIds,
   getSectionTemplate,
   renderToHTML,
   type CreateDraftInput,
@@ -57,6 +60,10 @@ interface LoadedDraft {
   canvasId: Id<"canvases">;
   name: string;
   doc: EmailDocument;
+  /*
+    The document as stored: component instances unexpanded.
+  */
+  storedDoc: EmailDocument;
 }
 
 /*
@@ -83,8 +90,33 @@ export async function loadOwnedDraft(caller: McpCaller, documentKey: string): Pr
     documentId: payload.documentId,
     canvasId: payload.canvasId,
     name: payload.name,
-    doc: parsed.data,
+    /*
+      Component instances expanded into ordinary blocks: the outline, the
+      previews, the export and every block lookup see the email as it
+      renders, and an edit_email on one of those blocks is written back as
+      an override or a detach (runStoredContentAction). The very same
+      document when there are no components.
+    */
+    doc: expandComponentInstances(parsed.data),
+    storedDoc: parsed.data,
   };
+}
+
+/*
+  One line per component for the outline: where its copies are and what an
+  edit inside one does. Empty for a document without components.
+*/
+export function describeComponentInstances(storedDoc: EmailDocument): string {
+  const components = getComponents(storedDoc) ?? {};
+  const lines = Object.entries(components).flatMap(([componentId, definition]) => {
+    const instanceIds = getInstanceIds(storedDoc, componentId);
+    return instanceIds.length === 0 ? [] : [`- "${definition.name}": sections ${instanceIds.join(", ")}`];
+  });
+  if (lines.length === 0) return "";
+  return [
+    "Repeated sections (component instances): editing words, images, links, button labels or colors inside one changes only that section; any other edit inside one turns that section into ordinary blocks first.",
+    ...lines,
+  ].join("\n");
 }
 
 export function buildEditorUrl({ origin, documentId }: { origin: string; documentId: string }): string {
@@ -157,7 +189,12 @@ export async function getDraftOutline({
     documentId: draft.documentId,
     name: draft.name,
     editorUrl: buildEditorUrl({ origin, documentId: draft.documentId }),
-    outline: generateDocumentOutline({ doc: draft.doc, options: { maxTextChars: 160 } }),
+    outline: [
+      generateDocumentOutline({ doc: draft.doc, options: { maxTextChars: 160 } }),
+      describeComponentInstances(draft.storedDoc),
+    ]
+      .filter((part) => part.length > 0)
+      .join("\n\n"),
   };
 }
 

@@ -1,4 +1,4 @@
-import { emailDocumentSchema } from "@flock/email-sdk";
+import { emailDocumentSchema, encodeStoredDocument } from "@flock/email-sdk";
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { resolveOwnerIdOrNull } from "./authIdentity";
@@ -91,7 +91,7 @@ export const provisionDemoBrandCanvas = mutation({
       await ctx.db.insert("snapshots", {
         documentId,
         version: 0,
-        doc: draft.doc as Record<string, unknown>,
+        doc: encodeStoredDocument(draft.doc) as Record<string, unknown>,
         createdAtMs: now,
       });
       await createTextBlockSyncDocs({

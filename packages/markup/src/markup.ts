@@ -1,11 +1,23 @@
 import {
   ROOT_BLOCK_ID,
   generateBlockId,
+  getComponentInstance,
+  getHasComponents,
   type Block,
   type BlockId,
   type BlockType,
+  type ComponentDefinition,
+  type ComponentDefinitions,
   type EmailDocument,
 } from "@flock/email-sdk";
+import {
+  COMPONENT_TAG,
+  TEXT_OVERRIDE_REF,
+  USE_TAG,
+  getDefinitions,
+  readInstanceOverrides,
+  splitInstanceOverrides,
+} from "./components";
 import { decodeHTML } from "entities";
 import { parseDocument } from "htmlparser2";
 import {
@@ -193,6 +205,9 @@ function serializeBlock({
   const block = doc[blockId];
   if (block === undefined) return [];
   const padding = shouldIndent ? "  ".repeat(depth) : "";
+  if (getComponentInstance(block) !== undefined) {
+    return serializeUse({ doc, block, depth, shouldIndent });
+  }
   const properties = { ...(block.properties as Record<string, unknown>) };
   let innerText = "";
   if (block.type === "text") {
@@ -219,6 +234,61 @@ function serializeBlock({
 }
 
 /*
+  An instance section: <use> with only its overrides (see ./components.ts).
+*/
+function serializeUse({
+  doc,
+  block,
+  depth,
+  shouldIndent,
+}: {
+  doc: EmailDocument;
+  block: Block;
+  depth: number;
+  shouldIndent: boolean;
+}): string[] {
+  const padding = shouldIndent ? "  ".repeat(depth) : "";
+  const instance = getComponentInstance(block)!;
+  const { attributes, texts } = splitInstanceOverrides({
+    definition: getDefinitions(doc)[instance.componentId],
+    overrides: instance.overrides,
+  });
+  const openTag = `${padding}<${USE_TAG} id=${block.id} ${COMPONENT_TAG}=${instance.componentId}${formatAttributes(
+    Object.fromEntries(attributes),
+  )}`;
+  if (texts.length === 0) return [`${openTag} />`];
+  const childPadding = shouldIndent ? "  ".repeat(depth + 1) : "";
+  return [
+    `${openTag}>`,
+    ...texts.map(
+      ([childId, text]) =>
+        `${childPadding}<text ${TEXT_OVERRIDE_REF}=${childId}>${serializeTextDoc(text as { content?: TextNodeLike[] })}</text>`,
+    ),
+    `${padding}</${USE_TAG}>`,
+  ];
+}
+
+/*
+  Every component definition, shown once before the sections.
+*/
+export function serializeComponents({
+  doc,
+  depth,
+  shouldIndent,
+}: {
+  doc: EmailDocument;
+  depth: number;
+  shouldIndent: boolean;
+}): string[] {
+  const padding = shouldIndent ? "  ".repeat(depth) : "";
+  return Object.entries(getDefinitions(doc)).flatMap(([componentId, definition]) => [
+    `${padding}<${COMPONENT_TAG} id=${componentId} name=${formatAttributeValue(definition.name)}>`,
+    ...serializeBlock({ doc: definition.blocks, blockId: definition.rootId, depth: depth + 1, shouldIndent }),
+    `${padding}</${COMPONENT_TAG}>`,
+  ]);
+}
+
+/*
   The whole document as markup.
 */
 export function toMarkup(doc: EmailDocument, options: ToMarkupOptions = {}): string {
@@ -228,6 +298,7 @@ export function toMarkup(doc: EmailDocument, options: ToMarkupOptions = {}): str
     root?.type === "root" ? ((root.properties.globals ?? {}) as Record<string, unknown>) : {};
   const lines = [
     `<email${formatAttributes(globals)}>`,
+    ...(getHasComponents(doc) ? serializeComponents({ doc, depth: 1, shouldIndent }) : []),
     ...(root?.childrenIds ?? []).flatMap((sectionId) =>
       serializeBlock({ doc, blockId: sectionId, depth: 1, shouldIndent }),
     ),
@@ -456,28 +527,100 @@ export function parseBlocks({
   source,
   parentId,
   takenIds,
+  components,
 }: {
   source: string;
   parentId: BlockId;
   takenIds: ReadonlySet<BlockId>;
+  /*
+    The document's component definitions, so a <use> tag can be read.
+  */
+  components?: ComponentDefinitions;
 }): ParsedBlocks {
-  return readBlockElements({ elements: parseFragment(source).filter(isElement), parentId, takenIds });
+  return readBlockElements({ elements: parseFragment(source).filter(isElement), parentId, takenIds, components });
+}
+
+/*
+  A <use> tag as an instance section.
+*/
+function readUseElement({
+  element,
+  id,
+  blockParentId,
+  components,
+}: {
+  element: ParsedElement;
+  id: BlockId;
+  blockParentId: BlockId;
+  components: ComponentDefinitions;
+}): Block {
+  const componentId = element.attribs[COMPONENT_TAG];
+  if (componentId === undefined || componentId === "") {
+    throw new MarkupError(`<${USE_TAG}> needs ${COMPONENT_TAG}=<component id>.`);
+  }
+  const definition: ComponentDefinition | undefined = components[componentId];
+  if (definition === undefined) {
+    const known = Object.keys(components);
+    throw new MarkupError(
+      `No component has the id ${componentId}.${known.length === 0 ? "" : ` Components: ${known.join(", ")}.`}`,
+    );
+  }
+  const texts: [BlockId, unknown][] = [];
+  for (const child of element.children.filter(isElement)) {
+    const ref = child.attribs[TEXT_OVERRIDE_REF];
+    if (child.name !== "text" || ref === undefined) {
+      throw new MarkupError(
+        `Inside <${USE_TAG}> only <text ${TEXT_OVERRIDE_REF}=<child id>>…</text> overrides are allowed; write other overrides as <childId>.<property>=value.`,
+      );
+    }
+    texts.push([ref, parseTextDoc(child.children)]);
+  }
+  const attributes = Object.fromEntries(
+    Object.entries(element.attribs).map(([name, rawValue]) => [name, decodeText(rawValue)]),
+  );
+  return {
+    id,
+    type: "section",
+    parentId: blockParentId,
+    childrenIds: [],
+    properties: {
+      instance: {
+        componentId,
+        overrides: readInstanceOverrides({ attributes, texts, definition, parseValue: parseAttributeValue }),
+      },
+    },
+  } as unknown as Block;
 }
 
 function readBlockElements({
   elements,
   parentId,
   takenIds,
+  components = {},
 }: {
   elements: readonly ParsedElement[];
   parentId: BlockId;
   takenIds: ReadonlySet<BlockId>;
+  components?: ComponentDefinitions;
 }): ParsedBlocks {
   const usedIds = new Set(takenIds);
   const blocks: Record<BlockId, Block> = {};
 
   const readBlock = ({ element, blockParentId }: { element: ParsedElement; blockParentId: BlockId }): BlockId => {
     const blockType = element.name;
+    if (blockType === USE_TAG) {
+      let id = element.attribs.id;
+      if (id === undefined || id === "") {
+        do {
+          id = generateBlockId("section");
+        } while (usedIds.has(id));
+      } else if (usedIds.has(id)) {
+        throw new MarkupError(`The id ${id} is already in use. Leave id off new blocks and one is made for you.`);
+      }
+      usedIds.add(id);
+      blocks[id] = readUseElement({ element, id, blockParentId, components });
+      return id;
+    }
     if (!BLOCK_TAGS.has(blockType) || blockType === "root") {
       throw new MarkupError(
         `<${blockType}> is not a block. Blocks are: ${[...BLOCK_TAGS].filter((tag) => tag !== "root").join(", ")}.`,
@@ -535,21 +678,54 @@ export function fromMarkup(source: string): EmailDocument {
   const emailElement = parseFragment(source).filter(isElement).find((node) => node.name === "email");
   if (emailElement === undefined) throw new MarkupError("Expected an <email> root tag.");
   const globals = readTypedAttributes({ attribs: emailElement.attribs, kinds: GLOBAL_STYLE_KINDS });
-  const sectionElements = emailElement.children.filter(isElement);
+  const allElements = emailElement.children.filter(isElement);
+  const components = readComponentElements(allElements.filter((element) => element.name === COMPONENT_TAG));
+  const sectionElements = allElements.filter((element) => element.name !== COMPONENT_TAG);
   const doc: EmailDocument = {};
   const { topLevelIds, blocks } =
     sectionElements.length === 0
       ? { topLevelIds: [], blocks: {} }
-      : readBlockElements({ elements: sectionElements, parentId: ROOT_BLOCK_ID, takenIds: new Set([ROOT_BLOCK_ID]) });
+      : readBlockElements({
+          elements: sectionElements,
+          parentId: ROOT_BLOCK_ID,
+          takenIds: new Set([ROOT_BLOCK_ID]),
+          components,
+        });
   doc[ROOT_BLOCK_ID] = {
     id: ROOT_BLOCK_ID,
     type: "root",
     parentId: null,
     childrenIds: topLevelIds,
-    properties: { globals },
+    properties: Object.keys(components).length === 0 ? { globals } : { globals, components },
   } as unknown as Block;
   Object.assign(doc, blocks);
   return doc;
+}
+
+/*
+  <component id=… name=…><section …>…</section></component> elements as
+  definitions. Their blocks are a namespace of their own.
+*/
+function readComponentElements(elements: readonly ParsedElement[]): ComponentDefinitions {
+  const components: ComponentDefinitions = {};
+  for (const element of elements) {
+    const componentId = element.attribs.id;
+    const sections = element.children.filter(isElement);
+    if (componentId === undefined || sections.length !== 1 || sections[0]!.name !== "section") {
+      throw new MarkupError(`A <${COMPONENT_TAG}> needs an id and exactly one <section> inside.`);
+    }
+    const { topLevelIds, blocks } = readBlockElements({
+      elements: sections,
+      parentId: ROOT_BLOCK_ID,
+      takenIds: new Set([ROOT_BLOCK_ID]),
+    });
+    components[componentId] = {
+      name: decodeText(element.attribs.name ?? componentId),
+      rootId: topLevelIds[0]!,
+      blocks,
+    };
+  }
+  return components;
 }
 
 /*

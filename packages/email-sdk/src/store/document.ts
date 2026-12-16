@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { blockSchema, type Block } from "../schema/blocks";
+import { storedBlockSchema } from "../components/schema";
+import type { Block } from "../schema/blocks";
 import { blockIdSchema, ROOT_BLOCK_ID, type BlockId } from "../schema/ids";
 
 /*
@@ -15,7 +16,7 @@ export type EmailDocument = Record<BlockId, Block>;
   nesting, reachability) is checked separately by checkDocumentIntegrity.
 */
 export const emailDocumentSchema = z
-  .record(blockIdSchema, blockSchema)
+  .record(blockIdSchema, storedBlockSchema)
   .describe(
     "A flat email document: every block keyed by its id. Structure is expressed through parentId/childrenIds pointers, never nesting.",
   );
