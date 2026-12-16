@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createGoogleGenerativeAI, google } from "@ai-sdk/google";
 import { dispatchContentAction, getAction, SECTION_TEMPLATE_IDS, type EmailDocument } from "@flock/email-sdk";
 import {
@@ -44,7 +44,17 @@ import { chatActionRegistry } from "@/app/api/chat/registry";
 import { LOAD_SKILL_TOOL_NAME } from "@/app/api/chat/skills";
 import { getSkillsUsedSinceLastUserMessage } from "@/lib/clef/chat-skill-route";
 import { toAISDKToolDefinitions } from "@flock/email-sdk";
-import { RESULTS_DIRECTORY } from "./bench-files";
+import { MARKUP_MODEL_BUDGETS_PATH, RESULTS_DIRECTORY } from "./bench-files";
+import {
+  checkMarkupModelBudgets,
+  countToolSetChanges,
+  summarizeCaching,
+  tightenMarkupModelBudgets,
+  type CallUsage,
+  type MarkupModelBudgets,
+  type MarkupModelMeasures,
+  type RequestToolSet,
+} from "./markup-model-metrics";
 import { buildModelConversations, type ModelConversation, type ModelTurn } from "./markup-model-turns";
 
 /*
@@ -108,6 +118,13 @@ const LEVELS: readonly MarkupLevel[] = process.env.BENCH_LEVELS === "1" ? [1] : 
 const MAX_AUTO_CONTINUATIONS_PER_TURN = 4;
 const MODEL_ID = process.env.GEMINI_MODEL_ID ?? DEFAULT_GEMINI_MODEL_ID;
 const JSON_PATH = `${RESULTS_DIRECTORY}markup-model.json`;
+/*
+  The level 1 ratchet: cached share, model calls per edit and edit success.
+  Checked only on a full run (every conversation, every turn run), within
+  MARKUP_MODEL_NOISE_MARGINS. BENCH_UPDATE_BUDGETS=1 locks in improvements.
+*/
+const MODEL_BUDGETS_PATH = MARKUP_MODEL_BUDGETS_PATH;
+const IS_UPDATING_BUDGETS = process.env.BENCH_UPDATE_BUDGETS === "1";
 const MARKDOWN_PATH = `${RESULTS_DIRECTORY}markup-model.md`;
 const THOUGHT_SIGNATURE_PATTERN = /thought.?signature/i;
 const FIXTURE_TOOL_NAMES: ReadonlySet<string> = new Set(["readWebPage", "createDraft"]);
@@ -158,6 +175,10 @@ interface TurnMeter {
   unknownTemplateIds: string[];
   templateIdsNamed: string[];
   apiErrors: string[];
+  /*
+    Every successful call's input and cached tokens, repairs included.
+  */
+  callUsages: CallUsage[];
 }
 
 function createTurnMeter(): TurnMeter {
@@ -173,6 +194,7 @@ function createTurnMeter(): TurnMeter {
     unknownTemplateIds: [],
     templateIdsNamed: [],
     apiErrors: [],
+    callUsages: [],
   };
 }
 
@@ -182,6 +204,11 @@ const runState = {
   isQuotaExhausted: false,
   quotaMessage: null as string | null,
   meter: createTurnMeter(),
+  /*
+    The tools declared on every main-loop step (repair re-asks declare only
+    the failed tool and are left out), in call order.
+  */
+  stepToolSets: [] as Array<RequestToolSet & { level: MarkupLevel }>,
 };
 
 function sleep(milliseconds: number): Promise<void> {
@@ -263,6 +290,10 @@ const meteringMiddleware: LanguageModelMiddleware = {
         runState.meter.outputTokens += readNumber(result.usage.outputTokens);
         runState.meter.reasoningTokens += readNested(result.usage.outputTokens, "reasoning");
         runState.meter.cachedInputTokens += readNested(result.usage.inputTokens, "cacheRead");
+        runState.meter.callUsages.push({
+          inputTokens: readNumber(result.usage.inputTokens),
+          cachedTokens: readNested(result.usage.inputTokens, "cacheRead"),
+        });
         recordWarnings(result.warnings);
         for (const part of result.content) {
           if (part.type !== "tool-call") continue;
@@ -436,6 +467,7 @@ export interface TurnResult {
   templateIdsNamed: string[];
   unknownTemplateIds: string[];
   apiErrors: string[];
+  callUsages: CallUsage[];
   finalReply: string;
 }
 
@@ -528,7 +560,11 @@ async function runTurn({
         tools,
         maxRetries: 0,
         stopWhen: stepCountIs(MAX_STEP_COUNT + 1),
-        prepareStep: async () => ({ activeTools: getMarkupActiveToolNames(loadedSkillNames) }),
+        prepareStep: async () => {
+          const activeTools = getMarkupActiveToolNames(loadedSkillNames);
+          runState.stepToolSets.push({ conversation: `${conversation.name}#${level}`, level, toolSetKey: activeTools.join(",") });
+          return { activeTools };
+        },
         repairToolCall: createToolCallRepairer({
           model,
           schemaOnlyTools: buildRepairToolSet(
@@ -618,6 +654,7 @@ async function runTurn({
       templateIdsNamed: meter.templateIdsNamed,
       unknownTemplateIds: meter.unknownTemplateIds,
       apiErrors: meter.apiErrors,
+      callUsages: meter.callUsages,
       finalReply: replyText.slice(0, 400),
     },
     history: currentHistory,
@@ -659,6 +696,24 @@ export interface LevelSummary {
   templateIdsNamed: number;
   unknownTemplateIds: number;
   apiErrors: number;
+  /*
+    Model calls per edit turn, repairs and continuations included.
+  */
+  meanCallsPerTurn: number;
+  /*
+    From usageMetadata.cachedContentTokenCount over every call.
+  */
+  cachedShare: number;
+  meanCachedTokensPerCall: number;
+  meanUncachedTokensPerCall: number;
+  meanUncachedTokensPerTurn: number;
+  callsWithCacheHitShare: number;
+  /*
+    Main-loop steps whose declared tools differ from the step before in the
+    same conversation.
+  */
+  toolSetChanges: number;
+  toolSetSteps: number;
 }
 
 function mean(values: readonly number[]): number {
@@ -700,6 +755,21 @@ function summarize(level: MarkupLevel, results: readonly TurnResult[]): LevelSum
     templateIdsNamed: run.reduce((sum, result) => sum + result.templateIdsNamed.length, 0),
     unknownTemplateIds: run.reduce((sum, result) => sum + result.unknownTemplateIds.length, 0),
     apiErrors: run.reduce((sum, result) => sum + result.apiErrors.length, 0),
+    ...summarizeTurnCaching(run),
+    toolSetChanges: countToolSetChanges(runState.stepToolSets.filter((step) => step.level === level)),
+    toolSetSteps: runState.stepToolSets.filter((step) => step.level === level).length,
+  };
+}
+
+function summarizeTurnCaching(run: readonly TurnResult[]) {
+  const caching = summarizeCaching(run.flatMap((result) => result.callUsages));
+  return {
+    meanCallsPerTurn: mean(run.map((result) => result.callCount)),
+    cachedShare: caching.cachedShare,
+    meanCachedTokensPerCall: caching.meanCachedTokensPerCall,
+    meanUncachedTokensPerCall: caching.meanUncachedTokensPerCall,
+    meanUncachedTokensPerTurn: mean(run.map((result) => result.inputTokens - result.cachedInputTokens)),
+    callsWithCacheHitShare: caching.callsWithCacheHitShare,
   };
 }
 
@@ -747,6 +817,13 @@ function formatMarkdown({
     `| Clean turns (no repair, no error) | ${summaries.map((summary) => summary.cleanTurns).join(" | ")} |`,
     `| Mean input tokens per clean turn | ${summaries.map((summary) => formatNumber(summary.meanInputTokensPerCleanTurn)).join(" | ")} |`,
     `| Mean input tokens per call on clean turns | ${summaries.map((summary) => formatNumber(summary.meanInputTokensPerCallOnCleanTurns)).join(" | ")} |`,
+    `| Model calls per edit turn | ${summaries.map((summary) => formatNumber(summary.meanCallsPerTurn, 2)).join(" | ")} |`,
+    `| Cached share of input tokens | ${summaries.map((summary) => formatPercent(summary.cachedShare)).join(" | ")} |`,
+    `| Mean cached tokens per call | ${summaries.map((summary) => formatNumber(summary.meanCachedTokensPerCall)).join(" | ")} |`,
+    `| Mean uncached tokens per call | ${summaries.map((summary) => formatNumber(summary.meanUncachedTokensPerCall)).join(" | ")} |`,
+    `| Mean uncached tokens per turn | ${summaries.map((summary) => formatNumber(summary.meanUncachedTokensPerTurn)).join(" | ")} |`,
+    `| Calls with any cache hit | ${summaries.map((summary) => formatPercent(summary.callsWithCacheHitShare)).join(" | ")} |`,
+    `| Steps whose tool set changed | ${summaries.map((summary) => `${summary.toolSetChanges} of ${summary.toolSetSteps}`).join(" | ")} |`,
     `| Mean output tokens per turn | ${summaries.map((summary) => formatNumber(summary.meanOutputTokens)).join(" | ")} |`,
     `| of which reasoning | ${summaries.map((summary) => formatNumber(summary.meanReasoningTokens)).join(" | ")} |`,
     `| Thought-signature API errors | ${summaries.map((summary) => summary.thoughtSignatureErrors).join(" | ")} |`,
@@ -757,15 +834,44 @@ function formatMarkdown({
     "",
     "## Turns",
     "",
-    "| Level | Turn | Result | Requests | Repairs | In | Out | Tools | Why it failed |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    "| Level | Turn | Result | Requests | Calls | Repairs | In | Cached | Out | Tools | Why it failed |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ...results.map(
       (result) =>
-        `| ${result.level} | ${result.turnId} | ${result.status} | ${result.requestCount} | ${result.repairHookAttempts + result.applyFailures} | ${formatNumber(result.inputTokens)} | ${formatNumber(result.outputTokens)} | ${escapeCell(result.toolNames.join(", "))} | ${escapeCell(result.status === "failed" ? [result.failureReason, ...result.applyErrors, ...result.apiErrors].filter(Boolean).join("; ").slice(0, 300) : "")} |`,
+        `| ${result.level} | ${result.turnId} | ${result.status} | ${result.requestCount} | ${result.callCount} | ${result.repairHookAttempts + result.applyFailures} | ${formatNumber(result.inputTokens)} | ${formatNumber(result.cachedInputTokens)} | ${formatNumber(result.outputTokens)} | ${escapeCell(result.toolNames.join(", "))} | ${escapeCell(result.status === "failed" ? [result.failureReason, ...result.applyErrors, ...result.apiErrors].filter(Boolean).join("; ").slice(0, 300) : "")} |`,
     ),
     "",
   ];
   return lines.join("\n");
+}
+
+/*
+  The level 1 ratchet (bench/markup-model-budgets.json). A partial run (a
+  conversation filter, a turn limit or turns a quota cut off) is reported
+  but never checked against or written to the budgets.
+*/
+function checkModelRatchet({ summaries, isFullRun }: { summaries: readonly LevelSummary[]; isFullRun: boolean }): void {
+  const levelOne = summaries.find((summary) => summary.level === 1);
+  if (levelOne === undefined || !isFullRun || levelOne.turnsNotRun > 0 || !existsSync(MODEL_BUDGETS_PATH)) {
+    process.stdout.write("Ratchet not checked: not a full level 1 run.\n");
+    return;
+  }
+  const measures: MarkupModelMeasures = {
+    cachedShare: levelOne.cachedShare,
+    callsPerEdit: levelOne.meanCallsPerTurn,
+    editSuccessRate: levelOne.successRate,
+  };
+  const budgets = (JSON.parse(readFileSync(MODEL_BUDGETS_PATH, "utf8")) as { level1: MarkupModelBudgets }).level1;
+  const failures = checkMarkupModelBudgets(measures, budgets);
+  if (failures.length > 0) {
+    throw new Error(
+      `Markup model ratchet: ${failures.map((failure) => `${failure.key} measured ${failure.measured.toFixed(3)} against ${failure.budget}`).join("; ")}. See bench/README.md.`,
+    );
+  }
+  if (IS_UPDATING_BUDGETS) {
+    writeFileSync(MODEL_BUDGETS_PATH, `${JSON.stringify({ level1: tightenMarkupModelBudgets(measures, budgets) }, null, 2)}\n`);
+  }
+  process.stdout.write("Ratchet: level 1 is within its budgets.\n");
 }
 
 test(
@@ -822,6 +928,7 @@ test(
     const markdown = formatMarkdown({ summaries, results, startedAt, totalCalls: runState.totalCalls, quotaMessage: runState.quotaMessage });
     writeFileSync(MARKDOWN_PATH, markdown);
     process.stdout.write(`\n${markdown}\n`);
+    checkModelRatchet({ summaries, isFullRun: CONVERSATION_FILTERS.length === 0 && TURN_LIMIT === Infinity });
   },
   3 * 60 * 60 * 1000,
 );
