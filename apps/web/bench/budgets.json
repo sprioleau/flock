@@ -12,5 +12,6 @@
   "conversationCumulativeInputTokensLevel2": 76389,
   "componentAutoIncludedBenchDocuments": 0,
   "staticInstructionTokensWithComponents": 3959,
-  "staticInstructionTokensWithComponentsLevel2": 3932
+  "staticInstructionTokensWithComponentsLevel2": 3932,
+  "conversationUncachedInputTokensToolsFirst": 51551
 }

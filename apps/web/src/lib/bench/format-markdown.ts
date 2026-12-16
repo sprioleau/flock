@@ -157,6 +157,11 @@ export function formatScoreboardMarkdown(scoreboard: Scoreboard, budgets: Budget
           formatNumber(conversation.cumulativeUncachedInputTokens),
           formatNumber(level2.conversation.cumulativeUncachedInputTokens),
         ],
+        [
+          "Conversation input outside the stable prefix, tools before system",
+          formatNumber(conversation.cumulativeUncachedInputTokensToolsFirst),
+          formatNumber(level2.conversation.cumulativeUncachedInputTokensToolsFirst),
+        ],
       ],
     ),
     table(

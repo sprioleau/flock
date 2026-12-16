@@ -3,7 +3,7 @@ import type { Operation } from "../operations/ops";
 import type { Block, ImageBlock } from "../schema/blocks";
 import type { ImageSafeZone } from "../render/safe-zone";
 import { buildComposedDrafts, resolveCreateDraftCommand, type DraftSectionPlan } from "./compose-draft";
-import { chooseOverlayLeads, getIsMaskedImage, settleImageMasks } from "./image-masks";
+import { chooseOverlayLeads, getIsMaskedImage, getShouldLeadOnPanel, settleImageMasks } from "./image-masks";
 import { createEmptyDocument } from "../store/document";
 
 /*
@@ -299,5 +299,48 @@ describe("type on the lead photo when the photo allows it", () => {
     ]);
     const overlaid = chooseOverlayLeads({ drafts: [first, second], safeZones, random: createSeededRandom(9) });
     expect(overlaid.filter((ops) => leadOf(ops).section.properties.backgroundImageUrl !== undefined)).toHaveLength(1);
+  });
+});
+
+/*
+  Round 3: a single draft opens on the arch panel too, unless its photo
+  takes type (the overlay), is a strip (the banner crop) or is a product on
+  a plain backdrop (the subject crop).
+*/
+describe("a single draft leads on the panel where its photo asks for no other treatment", () => {
+  const hero: DraftSectionPlan = {
+    templateId: "hero",
+    params: { headline: "Spring plants are in", body: "Come see the new arrivals.", imageAlt: "Shop", imageSrc: "https://cdn.test/planned.jpg", ctaLabel: "Visit", ctaHref: SITE },
+  };
+  const SRC = "https://cdn.test/a-1.jpg";
+  const CALM = zone({ subject: [{ x: 0, y: 0.8, width: 0.3, height: 0.2 }], size: { width: 1600, height: 1000 } });
+  const FACE = zone({ subject: [], size: { width: 1600, height: 1000 }, faces: [{ x: 0.45, y: 0.35, width: 0.1, height: 0.2 }] });
+
+  function filledLead(): Operation[] {
+    const [ops] = compose([[header, hero, footer]]);
+    return fill(ops!, "a");
+  }
+
+  it("leads on the panel when type cannot sit on the photo", () => {
+    expect(getShouldLeadOnPanel({ ops: filledLead(), safeZones: new Map([[SRC, FACE]]), imageAspects: new Map() })).toBe(true);
+  });
+
+  it("leaves a calm photo to take its type", () => {
+    expect(getShouldLeadOnPanel({ ops: filledLead(), safeZones: new Map([[SRC, CALM]]), imageAspects: new Map() })).toBe(false);
+  });
+
+  it("leaves a strip of a photo to the banner crop", () => {
+    expect(getShouldLeadOnPanel({ ops: filledLead(), safeZones: new Map(), imageAspects: new Map([[SRC, 3.6]]) })).toBe(false);
+  });
+
+  it("leaves a product on a plain backdrop to the subject crop", () => {
+    expect(
+      getShouldLeadOnPanel({ ops: filledLead(), safeZones: new Map(), imageAspects: new Map(), plainBackdropSrcs: new Set([SRC]) }),
+    ).toBe(false);
+  });
+
+  it("leaves a lead with copy too long for the panel", () => {
+    const [ops] = compose([[header, { ...hero, params: { ...hero.params, headline: "Every spring plant you could want, in from our growers this week" } }, footer]]);
+    expect(getShouldLeadOnPanel({ ops: fill(ops!, "a"), safeZones: new Map([[SRC, FACE]]), imageAspects: new Map() })).toBe(false);
   });
 });

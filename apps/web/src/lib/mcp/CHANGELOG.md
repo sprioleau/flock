@@ -26,6 +26,10 @@ Batch 04 fixes. No tool inputs or outputs change.
 - Feature tiles the caller wrote without photos stay text unless every tile gets a photo, so a row never shows photos over a lone text tile.
 - hero-arch, circle-list and quote-portrait keep their shape wherever it cuts no face, words or logo, and they take the one masked section per draft before any other section.
 - A product shot on a plain backdrop is cropped in to the product (the tightest aspect that keeps it whole) instead of showing a frame of empty backdrop.
+- Round 3 (owner labels on batch 04): in a set of two or more drafts the first draft's plain photo lead opens on the arch photo on a brand-color panel when its copy is short and a photo is available; the siblings still open on other leads. A single draft opens on the panel too unless its photo is calm enough to carry type (the overlay), is a strip (the banner crop) or is a product on a plain backdrop. With dividers left on "auto" the panel gets a wave on both edges.
+- Every draft of a set carries a color band (two at most, never two in a row). A sibling that lost the panel lead takes a brand color band lower down, and the panel lead no longer stops a quote from taking its band.
+- A wave borders one band per draft at most, and no shaped divider borders a white band. On a page that is itself a color, a panel that would paint white takes a brand palette color that stands apart from the page (or a shade of the page) instead.
+- Plain rules between sections sit as far under the copy above as over the heading below (36px each with the default spacing, was 32px and 72px), and a shaped divider sits as far from the copy above as from the heading below.
 
 Batch 03 fixes. No tool inputs or outputs change.
 

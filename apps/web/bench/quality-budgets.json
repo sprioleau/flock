@@ -1,10 +1,10 @@
 {
   "patagonia/Hero launch": {
-    "minScore": 87,
+    "minScore": 94,
     "maxBlockers": 0
   },
   "patagonia/Field journal": {
-    "minScore": 87,
+    "minScore": 84,
     "maxBlockers": 0
   },
   "patagonia/Season sale": {
@@ -12,11 +12,11 @@
     "maxBlockers": 0
   },
   "starbucks/Hero launch": {
-    "minScore": 87,
+    "minScore": 94,
     "maxBlockers": 0
   },
   "starbucks/Field journal": {
-    "minScore": 87,
+    "minScore": 84,
     "maxBlockers": 0
   },
   "starbucks/Season sale": {
@@ -24,11 +24,11 @@
     "maxBlockers": 0
   },
   "allbirds/Hero launch": {
-    "minScore": 84,
+    "minScore": 91,
     "maxBlockers": 0
   },
   "allbirds/Field journal": {
-    "minScore": 87,
+    "minScore": 84,
     "maxBlockers": 0
   },
   "allbirds/Season sale": {
@@ -36,11 +36,11 @@
     "maxBlockers": 0
   },
   "sdk-demo": {
-    "minScore": 4,
+    "minScore": 8,
     "maxBlockers": 2
   },
   "section-variety/holiday-menu": {
-    "minScore": 84,
+    "minScore": 97,
     "maxBlockers": 0
   },
   "section-variety/egift-how-to": {

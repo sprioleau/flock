@@ -2,7 +2,7 @@
   "entries": [
     {
       "name": "patagonia/Hero launch",
-      "score": 87,
+      "score": 94,
       "blockers": 0,
       "meetsBar": true,
       "defects": [
@@ -14,7 +14,7 @@
         },
         {
           "rule": "flat-color",
-          "severity": "major",
+          "severity": "minor",
           "message": "Every section sits on the same background color; no brand or accent color is used as a band.",
           "locator": "document"
         }
@@ -43,7 +43,7 @@
     },
     {
       "name": "patagonia/Field journal",
-      "score": 87,
+      "score": 84,
       "blockers": 0,
       "meetsBar": true,
       "defects": [
@@ -58,6 +58,12 @@
           "severity": "minor",
           "message": "The email has no hidden preheader text.",
           "locator": "body"
+        },
+        {
+          "rule": "plain-hero",
+          "severity": "minor",
+          "message": "The hero sits on the same background as the body; a brand color band or a background photo would mark the opening.",
+          "locator": "<table style=\"max-width:600px;width:100%;background-color:#f5f5f5\">Field notesThe making of Lightweight Syn"
         }
       ],
       "heroSignature": "1col.noimg.nobtn.head.base",
@@ -133,7 +139,7 @@
     },
     {
       "name": "starbucks/Hero launch",
-      "score": 87,
+      "score": 94,
       "blockers": 0,
       "meetsBar": true,
       "defects": [
@@ -145,7 +151,7 @@
         },
         {
           "rule": "flat-color",
-          "severity": "major",
+          "severity": "minor",
           "message": "Every section sits on the same background color; no brand or accent color is used as a band.",
           "locator": "document"
         }
@@ -174,7 +180,7 @@
     },
     {
       "name": "starbucks/Field journal",
-      "score": 87,
+      "score": 84,
       "blockers": 0,
       "meetsBar": true,
       "defects": [
@@ -189,6 +195,12 @@
           "severity": "minor",
           "message": "The email has no hidden preheader text.",
           "locator": "body"
+        },
+        {
+          "rule": "plain-hero",
+          "severity": "minor",
+          "message": "The hero sits on the same background as the body; a brand color band or a background photo would mark the opening.",
+          "locator": "<table style=\"max-width:600px;width:100%;background-color:#f5f1eb\">Field notesThe making of Holiday BlendSk"
         }
       ],
       "heroSignature": "1col.noimg.nobtn.head.base",
@@ -270,7 +282,7 @@
     },
     {
       "name": "allbirds/Hero launch",
-      "score": 84,
+      "score": 91,
       "blockers": 0,
       "meetsBar": true,
       "defects": [
@@ -282,7 +294,7 @@
         },
         {
           "rule": "flat-color",
-          "severity": "major",
+          "severity": "minor",
           "message": "Every section sits on the same background color; no brand or accent color is used as a band.",
           "locator": "document"
         },
@@ -317,7 +329,7 @@
     },
     {
       "name": "allbirds/Field journal",
-      "score": 87,
+      "score": 84,
       "blockers": 0,
       "meetsBar": true,
       "defects": [
@@ -332,6 +344,12 @@
           "severity": "minor",
           "message": "The email has no hidden preheader text.",
           "locator": "body"
+        },
+        {
+          "rule": "plain-hero",
+          "severity": "minor",
+          "message": "The hero sits on the same background as the body; a brand color band or a background photo would mark the opening.",
+          "locator": "<table style=\"max-width:600px;width:100%;background-color:#e0dacf\">Field notesThe making of Canvas CruiserS"
         }
       ],
       "heroSignature": "1col.noimg.nobtn.head.base",
@@ -413,7 +431,7 @@
     },
     {
       "name": "sdk-demo",
-      "score": 4,
+      "score": 8,
       "blockers": 2,
       "meetsBar": false,
       "defects": [
@@ -455,7 +473,7 @@
         },
         {
           "rule": "flat-color",
-          "severity": "major",
+          "severity": "minor",
           "message": "Every section sits on the same background color; no brand or accent color is used as a band.",
           "locator": "document"
         },
@@ -464,6 +482,12 @@
           "severity": "major",
           "message": "Low variety: 3 distinct section shape(s), want at least 4.",
           "locator": "document"
+        },
+        {
+          "rule": "plain-hero",
+          "severity": "minor",
+          "message": "The hero sits on the same background as the body; a brand color band or a background photo would mark the opening.",
+          "locator": "<table style=\"max-width:600px;width:100%;background-color:#ffffff\">Your spring lot has landedHi there — the"
         }
       ],
       "heroSignature": "1col.noimg.btn.head.base",
@@ -492,7 +516,7 @@
     },
     {
       "name": "section-variety/holiday-menu",
-      "score": 87,
+      "score": 97,
       "blockers": 0,
       "meetsBar": true,
       "defects": [
@@ -501,12 +525,6 @@
           "severity": "minor",
           "message": "The email has no hidden preheader text.",
           "locator": "body"
-        },
-        {
-          "rule": "sparse-text-rows",
-          "severity": "major",
-          "message": "3 picture-and-text rows carry text covering 52%, 52%, 52% of the picture's height; short copy like this reads better as columns.",
-          "locator": "<tr style=\"width:100%\">Snowcap collectionA pillowy layer of mar"
         }
       ],
       "heroSignature": "1col.img.btn.head.color",
@@ -647,7 +665,7 @@
       }
     }
   ],
-  "meanScore": 84.1,
+  "meanScore": 85.9,
   "meetsBarCount": 13,
   "variety": {
     "documents": 14,
