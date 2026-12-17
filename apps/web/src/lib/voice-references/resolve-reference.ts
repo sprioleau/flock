@@ -52,6 +52,11 @@ export interface CanvasSnapshot {
     Drafts in the viewport, in reading order (top row first, left to right).
   */
   frames: SnapshotFrame[];
+  /*
+    Every draft on the canvas in the same order, in view or not. "The third
+    one" falls back to these, as a guess, when zoom leaves fewer in view.
+  */
+  allFrames?: SnapshotFrame[];
   sections: SnapshotSection[];
 }
 
@@ -210,6 +215,22 @@ export function resolveReference(input: ResolveInput): ResolvedReference {
             : match.position;
       const frame = frames[position];
       if (frame === undefined) {
+        const allFrames = snapshot.allFrames ?? [];
+        const fallbackPosition =
+          match.position === "last"
+            ? allFrames.length - 1
+            : match.position === "middle"
+              ? Math.floor((allFrames.length - 1) / 2)
+              : match.position;
+        const fallback = allFrames[fallbackPosition];
+        if (fallback !== undefined) {
+          return {
+            ...base,
+            status: "guess",
+            target: { documentId: fallback.documentId, level: "draft" },
+            reason: `Only ${frames.length} draft${frames.length === 1 ? " is" : "s are"} in view, so this is the ${ORDINAL_WORDS[fallbackPosition] ?? `#${fallbackPosition + 1}`} on the whole canvas`,
+          };
+        }
         return {
           ...base,
           status: "unresolved",

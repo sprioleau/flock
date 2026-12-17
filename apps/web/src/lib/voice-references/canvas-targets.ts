@@ -334,10 +334,10 @@ function readSection({ section, documentId }: { section: HTMLElement; documentId
   right), and every section of those drafts.
 */
 export function readCanvasSnapshot(): CanvasSnapshot {
-  const visible = listFrames()
+  const ordered = listFrames()
     .map((frame) => ({ frame, rect: frame.getBoundingClientRect() }))
-    .filter(({ rect }) => isInViewport(rect))
     .sort((a, b) => (Math.abs(a.rect.top - b.rect.top) > 80 ? a.rect.top - b.rect.top : a.rect.left - b.rect.left));
+  const visible = ordered.filter(({ rect }) => isInViewport(rect));
   const sections: SnapshotSection[] = [];
   for (const { frame } of visible) {
     const documentId = frame.getAttribute("data-document-id");
@@ -350,11 +350,13 @@ export function readCanvasSnapshot(): CanvasSnapshot {
       }
     }
   }
+  const toSnapshotFrame = ({ frame }: { frame: HTMLElement }) => ({
+    documentId: frame.getAttribute("data-document-id") ?? "",
+    name: readFrameName(frame),
+  });
   return {
-    frames: visible.map(({ frame }) => ({
-      documentId: frame.getAttribute("data-document-id") ?? "",
-      name: readFrameName(frame),
-    })),
+    frames: visible.map(toSnapshotFrame),
+    allFrames: ordered.map(toSnapshotFrame),
     sections,
   };
 }

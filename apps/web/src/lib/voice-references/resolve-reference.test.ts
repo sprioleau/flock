@@ -127,6 +127,20 @@ describe("spatial references", () => {
     expect(reference).toMatchObject({ status: "unresolved", reason: "Only 3 drafts are in view" });
   });
 
+  it("guesses from the whole canvas when zoom leaves fewer drafts in view", () => {
+    const matches = scanReferences({ text: "use the third one" });
+    const resolved = resolveAll({
+      text: "use the third one",
+      matches,
+      previous: new Map(),
+      trail: [],
+      now: 0,
+      isListening: false,
+      snapshot: { ...SNAPSHOT, frames: SNAPSHOT.frames.slice(0, 1), allFrames: SNAPSHOT.frames },
+    });
+    expect(resolved.get(matches[0].key)).toMatchObject({ status: "guess", target: { documentId: "d3" } });
+  });
+
   it("reads 'on the right' relative to the thing just mentioned", () => {
     const references = run({ text: "make the first one look like the one on the right" });
     expect(references[1].target?.documentId).toBe("d2");
