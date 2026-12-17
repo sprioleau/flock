@@ -98,7 +98,7 @@ export async function analyzeCampaigns({
   for (const id of ids) {
     drafts.push(await loadOwnedDraft(caller, id));
   }
-  const digest = digestCampaigns(drafts.map((draft) => ({ name: draft.name, doc: draft.doc })));
+  const digest = digestCampaigns(drafts.map((draft) => ({ name: draft.name, doc: draft.doc, documentId: draft.documentId })));
   const previews: DraftPreview[] = [];
   if (includeScreenshots) {
     for (const draft of drafts) {
@@ -120,6 +120,7 @@ export const LEARNING_GUIDE = [
   "3. In email-design.md, add or rewrite a \"## Campaign Patterns\" section: the usual opening, the section order that recurs, the section kinds to reach for (by the Flock section template that matches, from list_section_templates: for example hero-arch, hero-collage, hero-overlay, image-trio, image-rows, image-mosaic, product-grid, quote-band, letter), how photos are cut (shape, aspect, rounding), button shape and fill, headline case, typical length. Update Signature Moves where the campaigns show a stronger move.",
   "4. In image-style.md, describe the photography the campaigns use: subjects, framing, crops and shapes, light, colour, and what never appears.",
   "5. Only write what at least two campaigns show, and say how many. Then save_brand_style_docs and show the person what changed.",
+  "6. For each recurring module above, call save_brand_component with its documentId and sectionIds and a name and useWhen in the brand's terms (\"Product spotlight\", \"Recipe band\"). New emails for this brand are then built with create_brand_draft from these components, so they look like the brand's own sends.",
 ].join("\n");
 
 /*

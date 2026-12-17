@@ -1,0 +1,157 @@
+import { describe, expect, it } from "vitest";
+import type { Block, EmailDocument } from "@flock/email-sdk";
+import { importHtmlEmail } from "../html-email-import";
+import {
+  ComponentError,
+  describeComponent,
+  describeSlots,
+  fillComponent,
+  liftComponent,
+  missingFills,
+  rewriteTextDoc,
+} from "./brand-component";
+
+/*
+  Components are lifted from documents the real importer produced, since a
+  past campaign reaches Flock that way: one thin section per table.
+*/
+
+function table(inner: string, background = "#f4efe6"): string {
+  return `<table width="600" style="background-color:${background}"><tr><td>${inner}</td></tr></table>`;
+}
+
+const SPOTLIGHT = [
+  table(`<img src="https://cdn.test/bottle.jpg" width="600" alt="A squeeze bottle of olive oil on a counter">`),
+  table(`<h2 style="font-family:Georgia;color:#1f3d2b">Meet Sizzle</h2>`),
+  table(`<p>Our everyday cooking oil, in a bottle you can squeeze.</p>`),
+  table(`<a href="https://x.test/sizzle" style="background-color:#1f3d2b;color:#ffffff;border-radius:999px;padding:12px 24px;display:inline-block">Shop Sizzle</a>`),
+].join("");
+
+const PROMO = table(`<p>Free shipping on orders over $50</p>`, "#1f3d2b");
+
+function campaign(): EmailDocument {
+  return importHtmlEmail({ html: `<html><body>${SPOTLIGHT}${PROMO}</body></html>` }).document;
+}
+
+function sectionIds(doc: EmailDocument): string[] {
+  const root = doc.root;
+  return root?.type === "root" ? [...root.childrenIds] : [];
+}
+
+describe("liftComponent", () => {
+  it("merges consecutive thin sections on one background into a single section", () => {
+    const doc = campaign();
+    const ids = sectionIds(doc);
+    const blocks = liftComponent({ doc, sectionIds: ids.slice(0, 4) });
+    expect(blocks[0]!.type).toBe("section");
+    expect(blocks[0]!.childrenIds).toHaveLength(4);
+    expect(blocks.slice(1).every((block) => block.id !== ids[1])).toBe(true);
+    const kinds = describeSlots(blocks).map((slot) => slot.kind);
+    expect(kinds).toEqual(["image", "text", "text", "button"]);
+  });
+
+  it("refuses sections on different backgrounds", () => {
+    const doc = campaign();
+    const ids = sectionIds(doc);
+    expect(() => liftComponent({ doc, sectionIds: ids.slice(3, 5) })).toThrow(ComponentError);
+  });
+
+  it("refuses sections that are not consecutive or not in the draft", () => {
+    const doc = campaign();
+    const ids = sectionIds(doc);
+    expect(() => liftComponent({ doc, sectionIds: [ids[0]!, ids[2]!] })).toThrow(/consecutive/);
+    expect(() => liftComponent({ doc, sectionIds: ["nope"] })).toThrow(/section of that draft/);
+    expect(() => liftComponent({ doc, sectionIds: [] })).toThrow(ComponentError);
+  });
+});
+
+describe("describeSlots", () => {
+  it("names each slot with its role, a sample and a size", () => {
+    const doc = campaign();
+    const slots = describeSlots(liftComponent({ doc, sectionIds: sectionIds(doc).slice(0, 4) }));
+    expect(slots.map((slot) => slot.role)).toEqual(["image", "heading2", "paragraph", "button"]);
+    expect(slots[1]!.sample).toBe("Meet Sizzle");
+    expect(slots[3]!.sample).toBe("Shop Sizzle");
+    expect(slots[0]!.width).toBe(600);
+    const text = describeComponent({ componentId: "c1", name: "Product spotlight", useWhen: "One product", slots });
+    expect(text).toContain("**Product spotlight** (componentId c1): One product");
+    expect(text).toContain('heading2, 2 words: "Meet Sizzle"');
+  });
+});
+
+describe("fillComponent", () => {
+  function spotlight(): Block[] {
+    const doc = campaign();
+    return liftComponent({ doc, sectionIds: sectionIds(doc).slice(0, 4) });
+  }
+
+  it("writes new copy and images with fresh ids, keeping the reference's styling", () => {
+    const blocks = spotlight();
+    const [image, heading, body, button] = describeSlots(blocks);
+    const { section, children } = fillComponent({
+      blocks,
+      usedIds: new Set(blocks.map((block) => block.id)),
+      fills: {
+        [image!.slotId]: { src: "https://cdn.test/drizzle.jpg", alt: "Drizzle on a salad" },
+        [heading!.slotId]: { text: "Drizzle is back" },
+        [body!.slotId]: { text: "The finishing oil, back in stock." },
+        [button!.slotId]: { label: "Shop Drizzle", href: "https://x.test/drizzle" },
+      },
+    });
+    expect(section.parentId).toBe("root");
+    expect(blocks.some((block) => block.id === section.id)).toBe(false);
+    const filledSlots = describeSlots([section, ...children]);
+    expect(filledSlots.map((slot) => slot.sample)).toEqual(["Drizzle on a salad", "Drizzle is back", "The finishing oil, back in stock.", "Shop Drizzle"]);
+    expect(filledSlots[1]!.role).toBe("heading2");
+    const firstMarks = (block: Block | undefined) =>
+      block?.type === "text" ? (block.properties.text.content[0]?.content?.[0] as { marks?: unknown } | undefined)?.marks : undefined;
+    const originalMarks = firstMarks(blocks.find((block) => block.id === heading!.slotId));
+    expect(originalMarks).toBeDefined();
+    expect(firstMarks(children.find((block) => block.id === filledSlots[1]!.slotId))).toEqual(originalMarks);
+  });
+
+  it("prunes a removed slot and its empty containers", () => {
+    const blocks = spotlight();
+    const slots = describeSlots(blocks);
+    const fills = Object.fromEntries(slots.map((slot) => [slot.slotId, { keep: true } as const]));
+    fills[slots[2]!.slotId] = { remove: true } as never;
+    const { section, children } = fillComponent({ blocks, fills, usedIds: new Set() });
+    expect(describeSlots([section, ...children])).toHaveLength(3);
+    expect(children.every((block) => block.type === "text" || block.type === "image" || block.type === "button" || block.childrenIds.length > 0)).toBe(true);
+  });
+
+  it("refuses unknown slots, missing slots and fills of the wrong kind", () => {
+    const blocks = spotlight();
+    const slots = describeSlots(blocks);
+    const keepAll = Object.fromEntries(slots.map((slot) => [slot.slotId, { keep: true } as const]));
+    expect(() => fillComponent({ blocks, fills: { ...keepAll, bogus: { keep: true } }, usedIds: new Set() })).toThrow(/Unknown slot/);
+    expect(() => fillComponent({ blocks, fills: {}, usedIds: new Set() })).toThrow(/Fill, keep or remove/);
+    expect(() =>
+      fillComponent({ blocks, fills: { ...keepAll, [slots[0]!.slotId]: { text: "not an image" } }, usedIds: new Set() }),
+    ).toThrow(/is an image/);
+    const removeAll = Object.fromEntries(slots.map((slot) => [slot.slotId, { remove: true } as const]));
+    expect(() => fillComponent({ blocks, fills: removeAll, usedIds: new Set() })).toThrow(/nothing is left/);
+  });
+});
+
+describe("missingFills", () => {
+  it("does not ask for the logo", () => {
+    const slots = [
+      { slotId: "a", kind: "image" as const, role: "logo", sample: "Logo", wordCount: 0 },
+      { slotId: "b", kind: "text" as const, role: "paragraph", sample: "Hi", wordCount: 1 },
+    ];
+    expect(missingFills({ slots, fills: {} })).toEqual(["b"]);
+  });
+});
+
+describe("rewriteTextDoc", () => {
+  it("splits paragraphs on blank lines and breaks on single newlines", () => {
+    const original = rewriteTextDoc({
+      textDoc: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "x", marks: [{ type: "bold" }] }] }] } as never,
+      text: "One\ntwo\n\nThree",
+    });
+    expect(original.content).toHaveLength(2);
+    expect(original.content[0]!.content!.map((run) => run.type)).toEqual(["text", "hardBreak", "text"]);
+    expect((original.content[1]!.content![0] as { marks?: unknown[] }).marks).toEqual([{ type: "bold" }]);
+  });
+});

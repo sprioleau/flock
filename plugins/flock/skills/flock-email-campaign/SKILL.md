@@ -33,7 +33,8 @@ When the person has past emails (HTML, view-in-browser links or exports), learn 
 1. `import_email` each one. Pass the first import's `emailId` to the rest so they sit side by side on one canvas, and tell the person they can open it to see them.
 2. `analyze_campaigns` on that email. Read the digest for what recurs, and look at every screenshot: many brands bake their design into full-width images, and only the pictures show the type, colour, photo crops and shapes.
 3. `get_brand_style_docs`, then `save_brand_style_docs` with both docs rewritten whole: a "Campaign Patterns" section in email-design.md (opening, section order, section kinds by Flock template name, photo shapes, buttons, headline case, length) and the photography in image-style.md. Write only what two or more campaigns show.
-4. Show the person what you saved, then draft as usual. Every later draft, review, generated image and the in-app agent follow the saved docs.
+4. `save_brand_component` for each recurring module the digest lists (its `documentId` and `sectionIds`), named the way a designer would and with when to use it.
+5. Show the person what you saved. For a new email for that brand, `list_brand_components` and build it with `create_brand_draft` on the same email as the references, so the person sees it beside them: the brand's own modules in its usual order, new copy at about each sample's length, new photos in every photo slot. Use catalog sections only for a module the brand has none for. Every later draft, review, generated image and the in-app agent also follow the saved docs.
 
 ## 3. Draft one to three genuinely different options
 

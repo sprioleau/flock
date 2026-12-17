@@ -114,3 +114,25 @@ describe("compressRuns", () => {
     expect(compressRuns(["header", "image", "image", "image", "footer", "footer"])).toEqual(["header", "image ×3", "footer ×2"]);
   });
 });
+
+describe("recurring modules", () => {
+  it("finds the module the brand repeats and says where each copy lives", () => {
+    const set = digestCampaigns(
+      ["a", "b", "c"].map((name) => ({ name, documentId: `doc-${name}`, doc: importHtmlEmail({ html: designedEmail() }).document })),
+    );
+    expect(set.recurringModules.length).toBeGreaterThan(0);
+    const hero = set.recurringModules.find((item) => item.kind.startsWith("hero"));
+    expect(hero).toBeDefined();
+    expect(set.markdown).toContain("## Recurring modules");
+    expect(set.markdown).toContain("doc-a");
+    expect(set.campaigns[0]!.modules.every((item) => item.sectionIds.length > 0 && item.signature.length > 0)).toBe(true);
+  });
+
+  it("finds nothing recurring in one-off layouts", () => {
+    const set = digestCampaigns([
+      { name: "letter", doc: importHtmlEmail({ html: letterEmail() }).document },
+      { name: "sliced", doc: importHtmlEmail({ html: imageSlicedEmail(3) }).document },
+    ]);
+    expect(set.recurringModules.filter((item) => item.kind !== "footer")).toEqual([]);
+  });
+});

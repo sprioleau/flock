@@ -54,6 +54,15 @@ Composition round 2. No tool inputs change; `list_section_templates` shows each 
 - No three neighbouring bands start on three different sides: a picture beside text is mirrored, or a centred band set on the left, to remove the zigzag.
 - More room between and inside sections (half a spacing unit more above and below each) and level-1 headings at 36px, over 2.5 times the body text.
 
+## 1.22.0 (2026-12-17)
+
+Build new emails from a brand's own modules. Three new tools; no existing input changes.
+
+- `analyze_campaigns` now lists the modules the campaigns repeat (the same layout in two or more emails), with the draft and section ids of each copy, and its guide asks the agent to save them.
+- `save_brand_component` lifts one module (1 to 6 consecutive sections; thin imported sections on one background are merged) out of an imported email and keeps it on the brand kit, with a name and when to use it. It returns the module's slots: every text, button, link and photo a new email fills.
+- `list_brand_components` shows a brand's components with their slots, the reference's own content and its length.
+- `create_brand_draft` builds one draft from filled components (and catalog sections where the brand has none) on an existing email, such as the canvas holding the references, or a new one. Every slot must be filled, kept or removed, so a reference's old copy never ships by accident; nothing is created if any section is wrong.
+
 ## 1.21.0 (2026-12-15)
 
 Learn a brand's style from its past campaigns. Three new tools; no existing input changes.
