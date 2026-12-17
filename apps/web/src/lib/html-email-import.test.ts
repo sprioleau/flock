@@ -6,6 +6,65 @@ import {
   importHtmlEmail,
 } from "./html-email-import";
 
+type ImportedDocument = ReturnType<typeof importHtmlEmail>["document"];
+
+interface ImportedBlock {
+  id: string;
+  type: string;
+  parentId: string | null;
+  childrenIds: string[];
+  properties: Record<string, unknown>;
+}
+
+function blocksOf(document: ImportedDocument): ImportedBlock[] {
+  return Object.values(document) as unknown as ImportedBlock[];
+}
+
+function blockOf(document: ImportedDocument, id: string): ImportedBlock {
+  return document[id] as unknown as ImportedBlock;
+}
+
+/*
+  The text block whose copy contains the phrase.
+*/
+function textWith(document: ImportedDocument, phrase: string): ImportedBlock {
+  const block = blocksOf(document).find((candidate) => candidate.type === "text" && JSON.stringify(candidate.properties.text).includes(phrase));
+  if (block === undefined) throw new Error(`No text block contains "${phrase}"`);
+  return block;
+}
+
+/*
+  The block's ancestors from its parent up to its section.
+*/
+function ancestorsOf(document: ImportedDocument, id: string): ImportedBlock[] {
+  const ancestors: ImportedBlock[] = [];
+  let parentId = blockOf(document, id).parentId;
+  while (parentId !== null && parentId !== "root") {
+    const parent = blockOf(document, parentId);
+    ancestors.push(parent);
+    parentId = parent.parentId;
+  }
+  return ancestors;
+}
+
+/*
+  The leaf blocks under a block, in reading order.
+*/
+function leavesUnder(document: ImportedDocument, id: string): ImportedBlock[] {
+  const block = blockOf(document, id);
+  if (!["section", "row", "column"].includes(block.type)) return [block];
+  return block.childrenIds.flatMap((childId) => leavesUnder(document, childId));
+}
+
+/*
+  How many rows sit on the deepest path from a section down.
+*/
+function rowDepth(document: ImportedDocument, id: string): number {
+  const block = blockOf(document, id);
+  const deepest = Math.max(0, ...block.childrenIds.map((childId) => rowDepth(document, childId)));
+  return block.type === "row" ? deepest + 1 : deepest;
+}
+
 describe("importHtmlEmail", () => {
   it("sanitizes active content and maps a static table email to an editable document", () => {
     const result = importHtmlEmail({
@@ -19,7 +78,7 @@ describe("importHtmlEmail", () => {
 
     expect(result.document.root.childrenIds).toHaveLength(1);
     const blockTypes = Object.values(result.document).map((block) => block.type);
-    expect(blockTypes).toEqual(expect.arrayContaining(["section", "row", "column", "text", "button", "image"]));
+    expect(blockTypes).toEqual(expect.arrayContaining(["section", "text", "button", "image"]));
     expect(checkDocumentIntegrity(result.document).isValid).toBe(true);
     expect(result.sanitizedHtml).not.toMatch(/script|javascript:|<style/i);
     expect(result.sanitizedHtml).toContain("https://cdn.example.com/hero.png");
@@ -84,31 +143,15 @@ describe("importHtmlEmail", () => {
       html: `<body><div role="article"><table><tbody><tr><td><table><tbody><tr><td style="background-image:url('https://cdn.example.com/hero.jpg');background-size:cover;background-position:center top;background-repeat:no-repeat;background-color:#221100"><table><tbody><tr><td><a href="https://example.com"><img src="https://cdn.example.com/logo.png" width="106" height="106" alt="Logo"></a><p>Hero copy</p></td></tr></tbody></table></td></tr></tbody></table></td></tr></tbody></table></div></body>`,
     });
 
-    const blocks = Object.values(result.document);
-    expect(blocks.some((block) =>
+    const backgroundBlock = blocksOf(result.document).find((block) =>
       ["section", "row", "column"].includes(block.type) &&
-      "backgroundImageUrl" in block.properties &&
       block.properties.backgroundImageUrl === "https://cdn.example.com/hero.jpg" &&
       block.properties.backgroundPosition === "top center"
-    )).toBe(true);
-    expect(blocks.some((block) =>
-      block.type === "image" &&
-      block.properties.src === "https://cdn.example.com/logo.png" &&
-      block.properties.href === "https://example.com/"
-    )).toBe(true);
-
-    const backgroundColumn = blocks.find((block) =>
-      block.type === "column" &&
-      "backgroundImageUrl" in block.properties &&
-      block.properties.backgroundImageUrl === "https://cdn.example.com/hero.jpg"
-    ) as { childrenIds: string[] } | undefined;
-    expect(backgroundColumn).toBeDefined();
-    expect(backgroundColumn?.childrenIds.some((childId) =>
-      result.document[childId]?.type === "image"
-    )).toBe(true);
-    expect(backgroundColumn?.childrenIds.some((childId) =>
-      result.document[childId]?.type === "text"
-    )).toBe(true);
+    );
+    expect(backgroundBlock).toBeDefined();
+    const leaves = leavesUnder(result.document, backgroundBlock!.id);
+    expect(leaves.map((leaf) => leaf.type)).toEqual(["image", "text"]);
+    expect(leaves[0]!.properties).toMatchObject({ src: "https://cdn.example.com/logo.png", href: "https://example.com/" });
   });
 
   it("rejects unsafe, malformed, merged, gradient, and multilayer backgrounds with warnings", () => {
@@ -341,18 +384,17 @@ describe("importHtmlEmail", () => {
     expect(JSON.stringify(result.document)).toContain("Footer links");
   });
 
-  it("imports a filled table inset in a band as a card column on the band", () => {
+  it("maps an inset table's own box onto the row it becomes inside the band", () => {
     const result = importHtmlEmail({
       html: `<html><body><table width="600" bgcolor="#b5f1f9"><tr><td style="padding:12px 24px"><table width="100%" bgcolor="#ffffff" style="border-radius:8px;border:2px solid #027e6f"><tr><td style="padding:16px"><p>Grammarly Pro</p></td></tr></table></td></tr></table></body></html>`,
     });
-    const text = Object.values(result.document).find((block) => JSON.stringify(block.properties).includes("Grammarly Pro")) as { parentId: string };
-    const column = result.document[text.parentId] as { type: string; parentId: string; properties: Record<string, unknown> };
-    const row = result.document[column.parentId] as { parentId: string };
-    const section = result.document[row.parentId] as { properties: Record<string, unknown> };
-    expect(column.type).toBe("column");
-    expect(column.properties).toMatchObject({ backgroundColor: "#ffffff", borderRadius: 8, borderSize: 2, borderColor: "#027e6f" });
-    expect(String(section.properties.innerBackgroundColor).toLowerCase()).toBe("#b5f1f9");
-    expect(section.properties).toMatchObject({ paddingLeft: 24, paddingRight: 24 });
+    const text = textWith(result.document, "Grammarly Pro");
+    const [column, row, section] = ancestorsOf(result.document, text.id);
+    expect(column).toMatchObject({ type: "column", properties: expect.objectContaining({ paddingTop: 16, paddingLeft: 16 }) });
+    expect(row).toMatchObject({ type: "row", properties: expect.objectContaining({ backgroundColor: "#ffffff", borderRadius: 8, borderSize: 2, borderColor: "#027e6f" }) });
+    expect(section!.type).toBe("section");
+    expect(String(section!.properties.innerBackgroundColor).toLowerCase()).toBe("#b5f1f9");
+    expect(section!.properties).toMatchObject({ paddingLeft: 24, paddingRight: 24, paddingTop: 12, paddingBottom: 12 });
   });
 
   it("carries a wrapper table's inset through to the tables it holds", () => {
@@ -390,66 +432,78 @@ describe("importHtmlEmail", () => {
     expect(section?.properties).toMatchObject({ paddingLeft: 24, paddingRight: 24, paddingTop: 12, paddingBottom: 12 });
   });
 
-  it("keeps the side gutters of a table set narrower by a percentage", () => {
+  it("places a table narrower than its space as a centered row of its measured width", () => {
     const result = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td><table width="92%" align="center"><tr><td><p>Inset copy</p></td></tr></table></td></tr></table></body></html>`,
     });
-    const sections = (result.document.root as { childrenIds: string[] }).childrenIds.map(
-      (id) => result.document[id] as { properties: { paddingLeft?: number; paddingRight?: number } },
-    );
-    expect(sections.some((section) => section.properties.paddingLeft === 24 && section.properties.paddingRight === 24)).toBe(true);
+    const [column, row] = ancestorsOf(result.document, textWith(result.document, "Inset copy").id);
+    expect(row!.properties.align).toBe("center");
+    expect(column!.properties.width).toBe(552);
   });
 
-  it("keeps a rounded card's nested content inside the card", () => {
+  it("keeps the content of a rounded table's nested tables inside its box", () => {
     const result = importHtmlEmail({
       html: `<html><body><table width="600" bgcolor="#ffffff"><tr><td style="padding:0 40px"><table width="100%" bgcolor="#e8ebe6" style="border-radius:15px"><tr><td style="padding:20px"><table width="100%"><tr><td><img src="https://example.com/xero.png" width="40" alt="Xero"></td></tr></table><table width="100%"><tr><td><h3>How do I connect?</h3></td></tr></table><p>It is quick.</p></td></tr></table></td></tr></table></body></html>`,
     });
-    const cards = Object.values(result.document).filter(
-      (block) => block.type === "column" && (block.properties as { borderRadius?: number }).borderRadius === 15,
-    ) as { childrenIds: string[] }[];
-    expect(cards).toHaveLength(1);
-    expect(cards[0]!.childrenIds.map((id) => result.document[id]!.type)).toEqual(["image", "text", "text"]);
+    const rounded = blocksOf(result.document).filter((block) => block.properties.borderRadius === 15);
+    expect(rounded).toHaveLength(1);
+    expect(rounded[0]!.properties.backgroundColor).toBe("#e8ebe6");
+    expect(leavesUnder(result.document, rounded[0]!.id).map((leaf) => leaf.type)).toEqual(["image", "text", "text"]);
   });
 
   it("reads a padding shorthand that starts with a bare zero", () => {
     const result = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td style="padding:0 30px 35px"><p>Copy</p></td></tr></table></body></html>`,
     });
-    const column = Object.values(result.document).find((block) => block.type === "column") as { properties: Record<string, unknown> };
-    expect(column.properties).toMatchObject({ paddingTop: 0, paddingRight: 30, paddingBottom: 35, paddingLeft: 30 });
+    const section = ancestorsOf(result.document, textWith(result.document, "Copy").id).at(-1)!;
+    expect(section.properties).toMatchObject({ paddingTop: 0, paddingRight: 30, paddingBottom: 35, paddingLeft: 30 });
   });
 
-  it("drops side padding that only centers the email in a wider page", () => {
+  it("measures the content width from the outermost fixed-width container", () => {
     const result = importHtmlEmail({
       html: `<html><body><div style="max-width:700px"><table width="100%" bgcolor="#f5f5f5"><tr><td style="padding:10px 50px"><table width="100%" bgcolor="#d5fae2"><tr><td><h1>HERE'S 50% OFF</h1></td></tr></table></td></tr></table></div></body></html>`,
     });
-    const sections = (result.document.root as { childrenIds: string[] }).childrenIds.map((id) => result.document[id] as { properties: Record<string, unknown> });
-    expect(sections.every((section) => (section.properties.paddingLeft ?? 0) === 0 && (section.properties.paddingRight ?? 0) === 0)).toBe(true);
+    expect((result.document.root as { properties: { globals: { contentWidth?: number } } }).properties.globals.contentWidth).toBe(700);
+    const [, row, section] = ancestorsOf(result.document, textWith(result.document, "50% OFF").id);
+    expect(row!.properties.backgroundColor).toBe("#d5fae2");
+    expect(section!.properties).toMatchObject({ innerBackgroundColor: "#f5f5f5", paddingLeft: 50, paddingRight: 50 });
   });
 
-  it("merges a card drawn as stacked one-cell rows into one card", () => {
+  it("takes the narrower box inside a page-colored wrapper as the content width", () => {
+    const result = importHtmlEmail({
+      html: `<html><body style="background-color:#f5f5f5"><div style="background-color:#f5f5f5;max-width:700px"><table width="100%" bgcolor="#f5f5f5"><tr><td style="padding:0 50px"><div style="background-color:#ffffff;max-width:600px"><table width="100%" bgcolor="#ffffff"><tr><td><p>Inside the email</p></td></tr></table></div></td></tr></table></div></body></html>`,
+    });
+    const globals = (result.document.root as { properties: { globals: Record<string, unknown> } }).properties.globals;
+    expect(globals).toMatchObject({ contentWidth: 600, emailBackgroundColor: "#f5f5f5" });
+    const section = ancestorsOf(result.document, textWith(result.document, "Inside the email").id).at(-1)!;
+    expect(section.properties).toMatchObject({ innerBackgroundColor: "#ffffff", paddingLeft: 0, paddingRight: 0 });
+  });
+
+  it("keeps a drawn table of stacked rows as one box holding a row per table row", () => {
     const result = importHtmlEmail({
       html: `<html><body><table width="600" bgcolor="#ffffff"><tr><td style="padding:0 40px"><table width="100%" bgcolor="#ECEFEB" style="border-radius:15px"><tr><td align="center" style="padding-top:35px"><img src="https://example.com/xero.png" width="50" alt="Xero"></td></tr><tr><td style="padding:15px 30px 10px"><h2>How do I connect?</h2></td></tr><tr><td style="padding:0 30px 35px"><p>It is quick.</p></td></tr></table></td></tr></table></body></html>`,
     });
-    const cards = Object.values(result.document).filter(
-      (block) => block.type === "column" && (block.properties as { borderRadius?: number }).borderRadius === 15,
-    ) as { childrenIds: string[]; properties: Record<string, unknown> }[];
-    expect(cards).toHaveLength(1);
-    expect(cards[0]!.childrenIds.map((id) => result.document[id]!.type)).toEqual(["spacer", "image", "spacer", "text", "spacer", "text", "spacer"]);
-    expect(cards[0]!.properties).toMatchObject({ paddingLeft: 30, paddingRight: 30 });
+    const boxes = blocksOf(result.document).filter((block) => block.properties.borderRadius === 15);
+    expect(boxes).toHaveLength(1);
+    expect(boxes[0]!.type).toBe("column");
+    expect(boxes[0]!.childrenIds.map((id) => blockOf(result.document, id).type)).toEqual(["row", "row", "row"]);
+    expect(leavesUnder(result.document, boxes[0]!.id).map((leaf) => leaf.type)).toEqual(["image", "text", "text"]);
+    const headingColumn = ancestorsOf(result.document, textWith(result.document, "How do I connect").id)[0]!;
+    expect(headingColumn.properties).toMatchObject({ paddingTop: 15, paddingLeft: 30, paddingRight: 30, paddingBottom: 10 });
   });
 
-  it("keeps an icon beside the title, badge and price laid out in a row nested in its neighbour", () => {
+  it("turns a table nested in a cell into a row nested in that cell's column", () => {
     const result = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td width="45"><img src="https://example.com/fathom.png" width="45" alt="Fathom"></td><td><table width="100%"><tbody><tr><td><p>Fathom</p></td><td width="48"><img src="https://example.com/free.png" width="40" alt="Free"></td><td width="36"><p>$180</p></td></tr></tbody></table></td></tr></table></body></html>`,
     });
-    const rows = Object.values(result.document).filter((block) => block.type === "row") as { childrenIds: string[] }[];
-    const row = rows.find((candidate) => candidate.childrenIds.length === 4);
-    expect(row).toBeDefined();
     expect((result.document.root as { childrenIds: string[] }).childrenIds).toHaveLength(1);
-    const widths = row!.childrenIds.map((id) => (result.document[id] as { properties: { widthPercent: number } }).properties.widthPercent);
-    expect(widths[1]).toBeGreaterThan(70);
-    expect(widths[0]).toBeLessThan(10);
+    const [innerColumn, innerRow, hostColumn, outerRow] = ancestorsOf(result.document, textWith(result.document, "$180").id);
+    expect([innerColumn!.type, innerRow!.type, hostColumn!.type, outerRow!.type]).toEqual(["column", "row", "column", "row"]);
+    expect(innerRow!.childrenIds).toHaveLength(3);
+    expect(outerRow!.childrenIds).toHaveLength(2);
+    const outerWidths = outerRow!.childrenIds.map((id) => blockOf(result.document, id).properties.widthPercent as number);
+    expect(outerWidths[0]).toBeLessThan(10);
+    expect(outerWidths[1]).toBeGreaterThan(90);
   });
 
   it("keeps inline-block builder columns side by side and drops empty gutters", () => {
@@ -457,14 +511,27 @@ describe("importHtmlEmail", () => {
       `<div class="dys-column-per-32" style="display:inline-block;width:100%"><table><tr><td><p>${text}</p></td></tr></table></div>`;
     const gutter = `<div class="dys-column-per-2" style="display:inline-block;width:100%"><table bgcolor="#ffffff"><!-- spacer --></table></div>`;
     const result = importHtmlEmail({
-      html: `<html><body><table width="600" bgcolor="#004038"><tr><td style="font-size:0">${column("Upgrade")}<!--[if mso]></td><td><![endif]-->${gutter}${column("Email gifts")}${gutter}${column("Activate")}</td></tr></table></body></html>`,
+      html: `<html><head><style>@media only screen and (min-width:480px){.dys-column-per-32{width:32%!important}.dys-column-per-2{width:2%!important}}</style></head><body><table width="600" bgcolor="#004038"><tr><td style="font-size:0">${column("Upgrade")}<!--[if mso]></td><td><![endif]-->${gutter}${column("Email gifts")}${gutter}${column("Activate")}</td></tr></table></body></html>`,
     });
-    const rows = Object.values(result.document).filter((block) => block.type === "row") as { childrenIds: string[] }[];
+    const rows = blocksOf(result.document).filter((block) => block.type === "row");
     const threeUp = rows.find((row) => row.childrenIds.length === 3);
     expect(threeUp).toBeDefined();
-    const texts = threeUp!.childrenIds.map((id) => JSON.stringify(result.document[id]) + JSON.stringify((result.document[id] as { childrenIds: string[] }).childrenIds.map((child) => result.document[child])));
-    expect(texts[0]).toContain("Upgrade");
-    expect(texts[2]).toContain("Activate");
+    expect(threeUp!.childrenIds.map((id) => leavesUnder(result.document, id).map((leaf) => JSON.stringify(leaf.properties.text)).join(""))).toEqual([
+      expect.stringContaining("Upgrade"),
+      expect.stringContaining("Email gifts"),
+      expect.stringContaining("Activate"),
+    ]);
+  });
+
+  it("stacks inline-block columns that each fill the line", () => {
+    const column = (text: string) =>
+      `<div class="mj-column-per-100" style="display:inline-block;width:100%"><table width="100%"><tr><td><p>${text}</p></td></tr></table></div>`;
+    const result = importHtmlEmail({
+      html: `<html><head><style>@media only screen and (min-width:480px){.mj-column-per-100{width:100%!important}}</style></head><body><div style="max-width:600px">${column("First")}${column("Second")}</div></body></html>`,
+    });
+    expect(blocksOf(result.document).some((block) => block.type === "row")).toBe(false);
+    const order = ["First", "Second"].map((phrase) => JSON.stringify(result.document).indexOf(phrase));
+    expect(order[0]).toBeLessThan(order[1]!);
   });
 
   it("keeps floated left and right tables side by side, like a footer's links and address", () => {
@@ -521,11 +588,13 @@ describe("importHtmlEmail", () => {
     const result = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td><table style="width:560px"><tr><td valign="top"><table align="left" style="float:left"><tr><td style="width:274px"><table width="100%"><tr><td align="right">${badge("https://example.com/play.png")}</td></tr></table></td><td style="width:10px"></td></tr></table></td><td valign="top"><table align="right" style="float:right"><tr><td style="width:276px"><table width="100%"><tr><td align="left">${badge("https://example.com/store.png")}</td></tr></table></td></tr></table></td></tr></table></td></tr></table></body></html>`,
     });
-    const images = Object.values(result.document).filter((block) => block.type === "image") as { parentId: string }[];
-    const rowOf = (columnId: string) => (result.document[columnId] as { parentId: string }).parentId;
+    const images = blocksOf(result.document).filter((block) => block.type === "image");
     expect(images).toHaveLength(2);
-    expect(rowOf(images[0]!.parentId)).toBe(rowOf(images[1]!.parentId));
-    expect(images.map((image) => (image as unknown as { properties: { align?: string } }).properties.align)).toEqual(["right", "left"]);
+    const outerRows = images.map((image) => ancestorsOf(result.document, image.id).filter((block) => block.type === "row").at(-1)!);
+    expect(outerRows[0]!.id).toBe(outerRows[1]!.id);
+    const outerColumns = images.map((image) => ancestorsOf(result.document, image.id).find((block) => block.parentId === outerRows[0]!.id)!.id);
+    expect(outerColumns[0]).not.toBe(outerColumns[1]);
+    expect(images.map((image) => image.properties.align)).toEqual(["right", "left"]);
   });
 
   it("keeps the brand web fonts the email's stacks name and reports the ones it cannot load", () => {
@@ -550,12 +619,12 @@ describe("importHtmlEmail", () => {
     expect(json.match(/"type":"strike"/g)).toHaveLength(2);
   });
 
-  it("keeps side-by-side cells centered against each other", () => {
+  it("aligns side-by-side cells vertically as HTML does, centered unless they say otherwise", () => {
     const result = importHtmlEmail({
-      html: `<html><body><table width="600"><tr><td valign="middle"><p>Monthly</p></td><td style="vertical-align:middle"><p>$15.00 USD</p><p>per month</p></td><td><p>Select</p></td></tr></table></body></html>`,
+      html: `<html><body><table width="600"><tr><td valign="middle"><p>Monthly</p></td><td style="vertical-align:bottom"><p>$15.00 USD</p><p>per month</p></td><td valign="top"><p>Top</p></td><td><p>Select</p></td></tr></table></body></html>`,
     });
-    const row = Object.values(result.document).find((block) => block.type === "row" && block.childrenIds.length === 3)!;
-    expect(row.childrenIds.map((id) => (result.document[id]!.properties as { verticalAlign?: string }).verticalAlign)).toEqual(["middle", "middle", undefined]);
+    const row = blocksOf(result.document).find((block) => block.type === "row" && block.childrenIds.length === 4)!;
+    expect(row.childrenIds.map((id) => blockOf(result.document, id).properties.verticalAlign)).toEqual(["middle", "bottom", undefined, "middle"]);
   });
 
   it("draws a card whose content sits side by side on its row", () => {
@@ -587,32 +656,30 @@ describe("importHtmlEmail", () => {
     expect(divider.properties).toMatchObject({ color: "#a8a8a8", thickness: 1, paddingTop: 34, paddingBottom: 0 });
   });
 
-  it("centers a cell's content in the cell's fixed height", () => {
+  it("keeps a cell's fixed height as the column's minimum height", () => {
     const result = importHtmlEmail({
-      html: `<html><body><table width="600"><tr><td align="left" height="82" valign="middle"><img src="https://example.com/logo.png" width="157" height="34" alt="Logo"></td><td align="right" height="82" valign="middle"><a href="https://example.com" style="font-size:14px;line-height:20px">Redeem your offer</a></td></tr></table></body></html>`,
+      html: `<html><body><table width="600"><tr><td align="left" height="82" valign="middle"><img src="https://example.com/logo.png" width="157" height="34" alt="Logo"></td><td align="right" style="height:82px;vertical-align:bottom"><a href="https://example.com" style="font-size:14px;line-height:20px">Redeem your offer</a></td></tr></table></body></html>`,
     });
-    const columns = Object.values(result.document).filter((block) => block.type === "column") as Array<{ properties: Record<string, unknown> }>;
-    expect(columns.map((column) => [column.properties.paddingTop, column.properties.paddingBottom])).toEqual([[24, 24], [31, 31]]);
+    const columns = blocksOf(result.document).filter((block) => block.type === "column");
+    expect(columns.map((column) => [column.properties.minHeight, column.properties.verticalAlign])).toEqual([[82, "middle"], [82, "bottom"]]);
   });
 
-  it("keeps a narrow centered fixed-width row to the middle of the email", () => {
+  it("centers a narrow fixed-width row with its cells at their pixel widths", () => {
     const result = importHtmlEmail({
-      html: `<html><body><table width="600"><tr><td align="center"><table align="center" width="320"><tr><td align="center" width="80"><img src="https://example.com/a.png" width="12" height="20" alt="a"></td><td align="center" width="80"><img src="https://example.com/b.png" width="20" height="20" alt="b"></td><td align="center" width="80"><img src="https://example.com/c.png" width="20" height="20" alt="c"></td><td align="center" width="80"><img src="https://example.com/d.png" width="20" height="20" alt="d"></td></tr></table></td></tr></table></body></html>`,
+      html: `<html><body><table width="600"><tr><td align="center"><h2>Follow us</h2><table align="center" width="320"><tr><td align="center" width="80"><p>a</p></td><td align="center" width="80"><p>b</p></td><td align="center" width="80"><p>c</p></td><td align="center" width="80"><p>d</p></td></tr></table></td></tr></table></body></html>`,
     });
-    const icons = Object.values(result.document).find((block) => block.type === "row" && block.childrenIds.length === 4)!;
-    let sectionId: string | null = icons.parentId;
-    while (sectionId !== null && result.document[sectionId]!.type !== "section") sectionId = result.document[sectionId]!.parentId;
-    const insets = [sectionId, icons.id].map((id) => result.document[id!]!.properties as Record<string, unknown>);
-    expect(insets.reduce((sum, properties) => sum + (Number(properties.paddingLeft) || 0), 0)).toBe(140);
+    const row = blocksOf(result.document).find((block) => block.type === "row" && block.childrenIds.length === 4)!;
+    expect(row.properties.align).toBe("center");
+    expect(row.childrenIds.map((id) => blockOf(result.document, id).properties.width)).toEqual([80, 80, 80, 80]);
   });
 
-  it("does not count a text cell's padding on both its column and its text", () => {
+  it("does not count a text cell's padding on both its box and its text", () => {
     const result = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td align="center" style="font-size:14px;padding-left:45px;padding-right:45px">View web version and unsubscribe here.</td></tr></table></body></html>`,
     });
-    const column = Object.values(result.document).find((block) => block.type === "column") as { properties: Record<string, unknown> };
-    const text = Object.values(result.document).find((block) => block.type === "text") as { properties: Record<string, unknown> };
-    expect(column.properties.paddingLeft).toBe(45);
+    const text = textWith(result.document, "View web version");
+    const holder = ancestorsOf(result.document, text.id)[0]!;
+    expect(holder.properties.paddingLeft).toBe(45);
     expect(text.properties.paddingLeft ?? 0).toBe(0);
   });
 
@@ -689,16 +756,16 @@ describe("importHtmlEmail", () => {
     expect(sections).not.toContain("transparent");
   });
 
-  it("does not paint a button's cell fill across the whole column", () => {
+  it("draws a shrink-wrapped cell's fill as the button it holds, and keeps a full-width cell's fill as a band", () => {
     const result = importHtmlEmail({
-      html: `<html><body><table width="600"><tr><td bgcolor="#027E6F" style="background:#027E6F;border-radius:6px"><a href="https://example.com/pro" style="background:#027E6F;color:#ffffff;border-radius:6px;padding:16px 32px;display:inline-block">Get Pro</a></td></tr></table><table width="600"><tr><td style="background-color:#004038"><p>On a band</p></td></tr></table></body></html>`,
+      html: `<html><body><table width="600"><tr><td align="center"><table><tr><td bgcolor="#027E6F" style="background:#027E6F;border-radius:6px;padding:16px 32px"><a href="https://example.com/pro" style="color:#ffffff">Get Pro</a></td></tr></table></td></tr></table><table width="600"><tr><td style="background-color:#004038;padding:20px"><a href="https://example.com/more" style="color:#ffffff">Learn more</a></td></tr></table></body></html>`,
     });
-    const columns = Object.values(result.document).filter((block) => block.type === "column") as Array<{
-      properties: Record<string, unknown>;
-    }>;
-    expect(columns.map((column) => column.properties.backgroundColor)).toEqual([undefined, "#004038"]);
-    const button = Object.values(result.document).find((block) => block.type === "button") as { properties: Record<string, unknown> };
-    expect(button.properties.backgroundColor).toBe("#027e6f");
+    const button = blocksOf(result.document).find((block) => block.type === "button")!;
+    expect(button.properties).toMatchObject({ label: "Get Pro", backgroundColor: expect.stringMatching(/^#027e6f$/i), borderRadius: 6, verticalPadding: 16, horizontalPadding: 32, align: "center" });
+    expect(ancestorsOf(result.document, button.id).some((block) => block.properties.backgroundColor !== undefined)).toBe(false);
+    const link = blocksOf(result.document).find((block) => block.type === "link")!;
+    const band = ancestorsOf(result.document, link.id).at(-1)!;
+    expect(band.properties.innerBackgroundColor).toBe("#004038");
   });
 
   it("keeps a button drawn with the background shorthand and a placeholder link", () => {
@@ -735,21 +802,17 @@ describe("side-by-side cells with layout tables inside", () => {
     expect(image.properties).toMatchObject({ align: "left" });
   });
 
-  it("does not count a cell's inset twice when a heading sits above a nested table in that cell", () => {
+  it("keeps a heading and the table below it in one cell's box, counting its inset once", () => {
     const html = `<html><body><table width="600"><tr><td style="padding:36px 40px 8px"><p style="margin:0 0 28px">What it checks</p><table width="100%"><tr><td width="96"><img src="https://cdn.test/icon.png" width="72" alt=""></td><td><p>Patterns, not guesses</p></td></tr></table></td></tr></table></body></html>`;
     const { document } = importHtmlEmail({ html });
-    const [headingSectionId, listSectionId] = (document.root as { childrenIds: string[] }).childrenIds;
-    const headingColumn = document[document[document[headingSectionId!]!.childrenIds[0]!]!.childrenIds[0]!]!;
-    const listSection = document[listSectionId!]!;
-    const inset = (properties: Record<string, unknown>, side: string) => (typeof properties[side] === "number" ? (properties[side] as number) : 0);
-    /*
-      Heading's own 28px gap only: neither the cell's bottom inset under
-      the heading nor its top inset above the list.
-    */
-    expect(inset(headingColumn.properties, "paddingBottom") + inset(listSection.properties, "paddingTop")).toBe(0);
-    expect(inset(headingColumn.properties, "paddingTop") + inset(document[headingSectionId!]!.properties, "paddingTop")).toBe(36);
-    expect(inset(listSection.properties, "paddingBottom")).toBe(8);
-    expect(inset(listSection.properties, "paddingLeft")).toBe(40);
+    const heading = textWith(document, "What it checks");
+    const section = blockOf(document, heading.parentId!);
+    expect(section.type).toBe("section");
+    expect(section.properties).toMatchObject({ paddingTop: 36, paddingBottom: 8, paddingLeft: 40, paddingRight: 40 });
+    expect(heading.properties.paddingBottom).toBe(28);
+    expect(section.childrenIds.map((id) => blockOf(document, id).type)).toEqual(["text", "row"]);
+    const row = blockOf(document, section.childrenIds[1]!);
+    expect(row.childrenIds.map((id) => blockOf(document, id).properties.paddingTop)).toEqual([0, 0]);
   });
 
   it("keeps a builder's icon row as one row instead of a section per icon", () => {
@@ -767,17 +830,123 @@ describe("side-by-side cells with layout tables inside", () => {
     expect(images.map((image) => image.type === "image" && image.properties.alt)).toEqual(["instagram", "twitter", "facebook", "tiktok", "youtube"]);
   });
 
-  it("keeps a cell's own side-by-side layout side by side with its neighbours", () => {
+  it("nests a cell's own side-by-side table as a row inside that cell's column", () => {
     const inner = `<table><tr><td><p>Left words here</p></td><td><p>Right words here</p></td></tr></table>`;
     const html = `<html><body><table width="600"><tr><td>${inner}</td><td><p>Beside it</p></td></tr></table></body></html>`;
     const { document } = importHtmlEmail({ html });
-    const rows = Object.values(document).filter((block) => block.type === "row");
-    /*
-      The inner pair now joins the outer row, so all three read side by side.
-    */
-    const threeUp = rows.find((row) => row.childrenIds.length === 3);
-    expect(threeUp).toBeDefined();
-    const text = threeUp!.childrenIds.map((columnId) => JSON.stringify(document[columnId]!.childrenIds.map((id) => document[id])));
-    expect(text.map((column) => ["Left", "Right", "Beside"].findIndex((word) => column.includes(word)))).toEqual([0, 1, 2]);
+    const outerRow = ancestorsOf(document, textWith(document, "Beside it").id)[1]!;
+    expect(outerRow.childrenIds).toHaveLength(2);
+    const [firstColumn, secondColumn] = outerRow.childrenIds;
+    const nestedRow = blockOf(document, blockOf(document, firstColumn!).childrenIds[0]!);
+    expect(nestedRow.type).toBe("row");
+    expect(nestedRow.childrenIds.map((id) => JSON.stringify(leavesUnder(document, id).map((leaf) => leaf.properties.text)))).toEqual([
+      expect.stringContaining("Left words"),
+      expect.stringContaining("Right words"),
+    ]);
+    expect(JSON.stringify(leavesUnder(document, secondColumn!).map((leaf) => leaf.properties.text))).toContain("Beside it");
+  });
+});
+
+describe("generic layout mapping", () => {
+  it("adds no row for tables and cells that draw nothing around their content", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="100%"><tr><td><table width="100%"><tr><td><table width="100%"><tr><td><p>Deep copy</p></td></tr></table></td></tr></table></td></tr></table></body></html>`,
+    });
+    const text = textWith(document, "Deep copy");
+    expect(blockOf(document, text.parentId!).type).toBe("section");
+    expect(blocksOf(document).some((block) => block.type === "row")).toBe(false);
+  });
+
+  it("turns cellspacing and border-spacing into the gap between columns", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600" cellspacing="12"><tr><td><p>One</p></td><td><p>Two</p></td></tr></table><table width="600" style="border-spacing:8px"><tr><td><p>Three</p></td><td><p>Four</p></td></tr></table></body></html>`,
+    });
+    const rows = blocksOf(document).filter((block) => block.type === "row");
+    expect(rows.map((row) => row.properties.gap)).toEqual([12, 8]);
+  });
+
+  it("maps a cell's border, corners, gradient and shadow onto its column", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td style="border:2px dashed #cccccc;border-radius:12px;background-image:linear-gradient(90deg,#ff0000,#0000ff);box-shadow:0 4px 12px rgba(0,0,0,0.2);padding:10px"><p>Boxed</p></td><td><p>Plain</p></td></tr></table></body></html>`,
+    });
+    const column = ancestorsOf(document, textWith(document, "Boxed").id)[0]!;
+    expect(column.properties).toMatchObject({
+      borderSize: 2,
+      borderColor: "#cccccc",
+      borderStyle: "dashed",
+      borderRadius: 12,
+      backgroundGradient: { from: "#ff0000", to: "#0000ff", angle: 90 },
+      shadow: { x: 0, y: 4, blur: 12, color: "rgba(0,0,0,0.2)" },
+      paddingTop: 10,
+    });
+    const plain = ancestorsOf(document, textWith(document, "Plain").id)[0]!;
+    expect(plain.properties.borderSize).toBeUndefined();
+  });
+
+  it("pads every cell by the table's cellpadding when a cell sets none", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600" cellpadding="14"><tr><td><p>Padded</p></td><td style="padding:2px"><p>Own</p></td></tr></table></body></html>`,
+    });
+    expect(ancestorsOf(document, textWith(document, "Padded").id)[0]!.properties).toMatchObject({ paddingTop: 14, paddingLeft: 14 });
+    expect(ancestorsOf(document, textWith(document, "Own").id)[0]!.properties).toMatchObject({ paddingTop: 2, paddingLeft: 2 });
+  });
+
+  it("places an image at the left unless the cell or table around it centers it", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td><img src="https://cdn.test/a.png" width="100" alt="a"></td></tr><tr><td align="center"><img src="https://cdn.test/b.png" width="100" alt="b"></td></tr><tr><td><img src="https://cdn.test/c.png" width="100" alt="c" style="display:block;margin:0 auto"></td></tr></table></body></html>`,
+    });
+    const images = blocksOf(document).filter((block) => block.type === "image");
+    expect(images.map((image) => image.properties.align)).toEqual(["left", "center", "center"]);
+  });
+
+  it("never nests rows deeper than the editor allows and keeps the innermost content in reading order", () => {
+    const nest = (inner: string, label: string) => `<table width="100%" bgcolor="#eeeeee"><tr><td style="padding:4px"><p>${label}</p></td><td style="padding:4px">${inner}</td></tr></table>`;
+    const html = `<html><body>${nest(nest(nest(nest(nest("<p>Innermost</p>", "Fifth"), "Fourth"), "Third"), "Second"), "First")}</body></html>`;
+    const { document } = importHtmlEmail({ html });
+    for (const sectionId of (document.root as { childrenIds: string[] }).childrenIds) {
+      expect(rowDepth(document, sectionId)).toBeLessThanOrEqual(3);
+    }
+    const json = JSON.stringify(leavesUnder(document, (document.root as { childrenIds: string[] }).childrenIds[0]!).map((leaf) => leaf.properties.text));
+    const order = ["First", "Second", "Third", "Fourth", "Fifth", "Innermost"].map((label) => json.indexOf(label));
+    expect(order.every((position) => position >= 0)).toBe(true);
+    expect([...order].sort((left, right) => left - right)).toEqual(order);
+  });
+
+  it("reads a bgcolor written as bare hex digits as that color", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td><h2>Above</h2><table width="160" align="center" bgcolor="5caad2"><tr><td style="padding:10px"><p>SHOP NOW</p></td></tr></table></td></tr></table></body></html>`,
+    });
+    const column = ancestorsOf(document, textWith(document, "SHOP NOW").id)[0]!;
+    expect(column.properties).toMatchObject({ backgroundColor: "#5caad2", width: 160 });
+  });
+
+  it("lays images set inline in one cell side by side, placed where the cell aligns them", () => {
+    const icon = (name: string) => `<a href="https://x.test/${name}"><img src="https://cdn.test/${name}.png" width="24" alt="${name}"></a>`;
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td align="center">${icon("facebook")} ${icon("instagram")} ${icon("x")}</td></tr></table></body></html>`,
+    });
+    const row = blocksOf(document).find((block) => block.type === "row")!;
+    expect(row.properties.align).toBe("center");
+    expect(row.childrenIds.map((id) => blockOf(document, id).properties.width)).toEqual(["fit", "fit", "fit"]);
+    expect(row.childrenIds.map((id) => blockOf(document, blockOf(document, id).childrenIds[0]!).properties.alt)).toEqual(["facebook", "instagram", "x"]);
+  });
+
+  it("keeps loose text between headings as paragraphs of its own", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td><h1>Heading 1</h1><strong>Getting started:</strong> Customize your template.<br><br>After you enter your content, <a href="https://example.com/x">style it</a>.<h2>Heading 2</h2></td></tr></table></body></html>`,
+    });
+    const texts = blocksOf(document).filter((block) => block.type === "text").map((block) => JSON.stringify(block.properties.text));
+    expect(texts).toHaveLength(3);
+    expect(texts[1]).toContain("Getting started:");
+    expect(texts[1]).toContain("After you enter your content");
+    expect(texts[2]).toContain("Heading 2");
+  });
+
+  it("keeps a lone link with a placeholder href so its text is not lost", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td align="right"><a href="#" style="color:#027E6F">Redeem your offer</a><img src="https://cdn.test/arrow.png" width="20" alt="arrow"></td></tr></table></body></html>`,
+    });
+    const link = blocksOf(document).find((block) => block.type === "link");
+    expect(link?.properties).toMatchObject({ text: "Redeem your offer", href: "#", align: "right" });
   });
 });

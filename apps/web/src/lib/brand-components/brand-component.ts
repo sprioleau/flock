@@ -173,13 +173,22 @@ function keepSectionInsets({
     onto its rows, inside a card's border where a row is a card).
   */
   const byIdForLeaves = new Map(descendants.map((block) => [block.id, block] as const));
-  const isSpacerOnly = (section: SectionBlock) => {
-    const leaves = section.childrenIds
-      .flatMap((rowId) => byIdForLeaves.get(rowId)?.childrenIds ?? [])
-      .flatMap((columnId) => byIdForLeaves.get(columnId)?.childrenIds ?? [])
-      .map((leafId) => byIdForLeaves.get(leafId));
+  /*
+    Every leaf in a section at any depth: leaves may sit straight under the
+    section or inside rows nested in columns.
+  */
+  function leavesUnder(blockId: string): (Block | undefined)[] {
+    const block = byIdForLeaves.get(blockId);
+    if (block === undefined) return [];
+    if (block.type === "section" || block.type === "row" || block.type === "column") {
+      return block.childrenIds.flatMap((childId) => leavesUnder(childId));
+    }
+    return [block];
+  }
+  function isSpacerOnly(section: SectionBlock): boolean {
+    const leaves = section.childrenIds.flatMap((childId) => leavesUnder(childId));
     return leaves.length > 0 && leaves.every((leaf) => leaf?.type === "spacer");
-  };
+  }
   const spacerOnly = sections.map(isSpacerOnly);
   const sided = known.filter((_, index) => !spacerOnly[index]);
   const sideSource = sided.length > 0 ? sided : known;

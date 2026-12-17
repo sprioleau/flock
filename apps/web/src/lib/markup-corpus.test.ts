@@ -183,7 +183,11 @@ describe("markup conformance on very tall emails", () => {
       const { document: doc } = importHtmlEmail({ html: email.html, baseUrl: "https://example.com/" });
       const sectionIds = (doc.root?.childrenIds ?? []) as string[];
       expect(sectionIds.length).toBeGreaterThan(100);
-      expect(Object.keys(doc).length).toBeGreaterThan(1000);
+      /*
+        Many blocks per stitched email; nested layout without wrapper rows
+        keeps the count well under the old flattened output's.
+      */
+      expect(Object.keys(doc).length).toBeGreaterThan(500);
 
       const back = fromMarkup(toMarkup(doc));
       expect(normalize(back)).toEqual(normalize(doc));
