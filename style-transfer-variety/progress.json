@@ -1,7 +1,7 @@
 {
- "updated": "2026-12-17T15:12:26.389Z",
- "stage": "generate-drafts",
- "stage_note": "Email Love set at 62 from 51 with no drops on the other 37; now generating drafts for Summer Fridays, Italic, The Economist, TRIP and Huion",
+ "updated": "2026-12-17T15:19:50.421Z",
+ "stage": "review",
+ "stage_note": "Drafts made for Summer Fridays, Italic and TRIP; Economist and Huion wait on a dev Convex push",
  "runs": [
   {
    "id": "before",
@@ -8423,8 +8423,12 @@
   "No per-link underline-off",
   "Cards nested 4+ rows deep flatten",
   "Rows cannot be dragged into a column in the editor",
-  "Email Love S3 images return 403 locally, so imports show alt text",
-  "Golden Goose (50) and Williams Sonoma (53) not yet studied"
+  "Email Love S3 images return 403 locally, so image-sliced brands (Summer Fridays, Italic) give picture-only components",
+  "Economist and Huion drafts wait on a dev Convex push (naturalSize)",
+  "analyze_campaigns needs 2+ campaigns; one-email brands are duplicated as a workaround",
+  "Parallel scrape_brand can return the wrong kit",
+  "No general link-tile footer grid (Italic)",
+  "Kit globals scraped from a bad page fight component styling (TRIP)"
  ],
  "screenshots": [
   {
@@ -8534,6 +8538,12 @@
    "title": "Email Love: williams sonoma",
    "run": "el6",
    "caption": "Email Love public preview beside the Flock import (source images 403 locally)"
+  },
+  {
+   "path": "style-transfer-variety/06-brand-drafts-sf-italic-trip.png",
+   "title": "New drafts from learned style docs and components",
+   "run": "el7",
+   "caption": "Summer Fridays, Italic and TRIP drafts built from each brand style docs and saved components with real product photos"
   }
  ]
 }
