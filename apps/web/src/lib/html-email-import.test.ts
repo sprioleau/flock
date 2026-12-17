@@ -979,6 +979,17 @@ describe("generic layout mapping", () => {
     expect(rows.map((row) => row.properties.gap)).toEqual([12, 8]);
   });
 
+  it("turns an empty fixed-width gutter cell between columns into the row's gap, so a link group keeps its spacing", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td align="right"><table align="right" style="width:1%"><tr><td style="white-space:nowrap"><a href="https://example.com/a">Fleece</a></td><td width="18" style="width:18px;font-size:0px;line-height:0px">&nbsp;</td><td style="white-space:nowrap"><a href="https://example.com/b">Repairs</a></td></tr></table></td></tr></table></body></html>`,
+    });
+    const fleece = blocksOf(document).find((block) => block.type === "link" && JSON.stringify(block.properties).includes("Fleece"))!;
+    const row = ancestorsOf(document, fleece.id).find((block) => block.type === "row")!;
+    expect(row.properties.gap).toBe(18);
+    expect(row.childrenIds).toHaveLength(2);
+    expect(row.childrenIds.every((id) => blockOf(document, id).childrenIds.length > 0)).toBe(true);
+  });
+
   it("maps a cell's border, corners, gradient and shadow onto its column", () => {
     const { document } = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td style="border:2px dashed #cccccc;border-radius:12px;background-image:linear-gradient(90deg,#ff0000,#0000ff);box-shadow:0 4px 12px rgba(0,0,0,0.2);padding:10px"><p>Boxed</p></td><td><p>Plain</p></td></tr></table></body></html>`,

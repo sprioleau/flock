@@ -2028,15 +2028,48 @@ function convertTableInto(table: Element, parentId: string, depth: number, avail
   }
 }
 
+/*
+  A gutter cell: nothing in it but a non-breaking space, nothing drawn and
+  a small fixed width. Builders put one between two columns as the space
+  between them (a menu's links, a logo and its nav). The width it declares
+  is the gap.
+*/
+function gutterWidth(cell: Element, context: ConversionContext): number | null {
+  const width = pixelValue(cell.attribs.width) ?? pixelValue(styleDeclarations(cell.attribs.style ?? "").width);
+  if (width === undefined || width < 1 || width > 80) return null;
+  if (textContent(cell.children).length > 0 || imageDescendants(cell).length > 0) return null;
+  const hasElements = cell.children.some((child) => child.type === "tag" && child.name.toLowerCase() !== "br");
+  if (hasElements || hasSurface(readCellBox(cell, context).surface)) return null;
+  return width;
+}
+
+/*
+  The row's cells without the gutters between them, and the gap those
+  gutters stood for. Gutters at the row's edges are left alone: they pad
+  rather than separate.
+*/
+function withoutGutters(cells: Element[], context: ConversionContext): { cells: Element[]; gutter: number } {
+  if (cells.length < 3) return { cells, gutter: 0 };
+  const widths = cells.map((cell) => gutterWidth(cell, context));
+  const innerGutters = widths.map((width, index) => (width !== null && index > 0 && index < cells.length - 1 && widths[index - 1] === null && widths[index + 1] === null ? width : null));
+  const gutters = innerGutters.filter((width): width is number => width !== null);
+  if (gutters.length === 0) return { cells, gutter: 0 };
+  return {
+    cells: cells.filter((_, index) => innerGutters[index] === null),
+    gutter: Math.round(gutters.reduce((sum, width) => sum + width, 0) / gutters.length),
+  };
+}
+
 function convertRowInto(
   row: Element,
   parentId: string,
   depth: number,
   available: number,
-  { placement, gap, tableBox }: { placement: Placement; gap: number; tableBox?: BoxStyle },
+  { placement, gap: cellSpacing, tableBox }: { placement: Placement; gap: number; tableBox?: BoxStyle },
   context: ConversionContext,
 ): void {
-  const cells = cellsOf(row);
+  const { cells, gutter } = withoutGutters(cellsOf(row), context);
+  const gap = cellSpacing + (gutter > 0 ? gutter + cellSpacing : 0);
   if (cells.length === 0) return;
   const rowBox = readBoxStyle(row, context);
   const surface = { ...(tableBox !== undefined && hasSurface(tableBox.surface) ? tableBox.surface : {}), ...(hasSurface(rowBox.surface) ? rowBox.surface : {}) };
