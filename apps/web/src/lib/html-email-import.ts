@@ -144,6 +144,7 @@ export type HtmlImportWarningCode =
   | "relative-url-removed"
   | "tracking-pixel-removed"
   | "hidden-content-removed"
+  | "web-font-unavailable"
   | "source-too-large";
 
 export interface HtmlImportWarning {
@@ -947,7 +948,7 @@ function inlineNodes(nodes: ChildNode[], context: ConversionContext, inheritedMa
     if (name === "strong" || name === "b") marks = addTextMark(marks, { type: "bold" });
     if (name === "em" || name === "i") marks = addTextMark(marks, { type: "italic" });
     if (name === "u") marks = addTextMark(marks, { type: "underline" });
-    if (name === "s") marks = addTextMark(marks, { type: "strike" });
+    if (name === "s" || name === "strike" || name === "del" || isLineThrough(node)) marks = addTextMark(marks, { type: "strike" });
     marks = addTextStyleMark(marks, typographyMarks(context.computedStyles.get(node) ?? {}));
     if (/^(?:bold|bolder|[6-9]00)$/i.test(context.computedStyles.get(node)?.["font-weight"] ?? "")) {
       marks = addTextMark(marks, { type: "bold" });
@@ -964,12 +965,20 @@ function inlineNodes(nodes: ChildNode[], context: ConversionContext, inheritedMa
   return output;
 }
 
+/*
+  Struck-through text drawn with CSS (a was-price beside a sale price).
+*/
+function isLineThrough(element: Element): boolean {
+  return /(?:^|;)\s*text-decoration(?:-line)?\s*:[^;]*line-through/i.test(element.attribs.style ?? "");
+}
+
 function textBlockFromElement(element: Element, context: ConversionContext, level?: 1 | 2 | 3): string | null {
   let inheritedMarks: Array<Record<string, unknown>> = [];
   inheritedMarks = addTextStyleMark(inheritedMarks, typographyMarks(readComputedStyles(element, context, SAFE_TEXT_STYLE_PROPERTIES)));
   if (/^(?:bold|bolder|[6-9]00)$/i.test(readComputedStyles(element, context, SAFE_CSS_PROPERTIES)["font-weight"] ?? "")) {
     inheritedMarks = addTextMark(inheritedMarks, { type: "bold" });
   }
+  if (isLineThrough(element)) inheritedMarks = addTextMark(inheritedMarks, { type: "strike" });
   const content = inlineNodes(element.children, context, inheritedMarks);
   if (content.length === 0) return null;
   const styles = readComputedStyles(element, context, SAFE_CSS_PROPERTIES);
@@ -1773,6 +1782,94 @@ function serializeNode(node: ChildNode, context: ConversionContext): string {
   return `<${name}${attributes.length > 0 ? ` ${attributes.join(" ")}` : ""}>${children}</${name}>`;
 }
 
+const EMAIL_SAFE_FONTS = new Set([
+  "arial", "helvetica", "helvetica neue", "verdana", "tahoma", "trebuchet ms", "georgia", "times", "times new roman",
+  "courier", "courier new", "garamond", "palatino", "lucida grande", "segoe ui", "system-ui", "-apple-system",
+  "blinkmacsystemfont", "roboto", "sans-serif", "serif", "monospace", "inherit", "swiss",
+]);
+
+/*
+  Brand web fonts the source loads: @font-face rules in its stylesheets
+  and font stylesheets it links (Google Fonts). Kept on the document when
+  a font-family stack in the email names them, so they render where web
+  fonts work; the stacks keep their email-safe fallbacks for the rest.
+  Brand fonts named first in a stack with no loadable source are reported.
+*/
+function firstFamily(stack: string): string | null {
+  const first = stack.replace(/!important/gi, "").split(",")[0]!.trim().replace(/^['"]|['"]$/g, "").trim();
+  return first.length === 0 || /^(?:inherit|initial|unset|revert)$/i.test(first) ? null : first;
+}
+
+function addWebFonts(nodes: ChildNode[], context: ConversionContext): void {
+  const usedFamilies = new Map<string, string>();
+  const styleTexts: string[] = [];
+  const links: string[] = [];
+  (function walk(children: ChildNode[]) {
+    for (const node of children) {
+      if (node.type === "style") {
+        styleTexts.push(node.children.map((child) => (child.type === "text" ? child.data : "")).join(""));
+        continue;
+      }
+      if (node.type !== "tag") continue;
+      if (node.name.toLowerCase() === "link" && /\bstylesheet\b/i.test(node.attribs.rel ?? "") && node.attribs.href !== undefined) links.push(node.attribs.href);
+      const stack = /(?:^|;)\s*font-family\s*:\s*([^;]+)/i.exec(node.attribs.style ?? "")?.[1];
+      if (stack !== undefined) {
+        const first = firstFamily(stack);
+        if (first !== null) usedFamilies.set(first.toLowerCase(), first);
+      }
+      walk(node.children);
+    }
+  })(nodes);
+  for (const css of styleTexts) {
+    for (const match of css.matchAll(/font-family\s*:\s*([^;}]+)/gi)) {
+      const first = firstFamily(match[1]!);
+      if (first !== null && !/@font-face/i.test(css.slice(Math.max(0, match.index! - 200), match.index!).split("}").pop() ?? "")) {
+        usedFamilies.set(first.toLowerCase(), usedFamilies.get(first.toLowerCase()) ?? first);
+      }
+    }
+  }
+  const fonts: { family: string; url: string; weight?: string; style?: "normal" | "italic" }[] = [];
+  const isUsed = (family: string) => usedFamilies.has(family.toLowerCase());
+  for (const css of styleTexts) {
+    for (const face of css.matchAll(/@font-face\s*\{([^}]*)\}/gi)) {
+      const body = face[1]!;
+      const family = /font-family\s*:\s*['"]?([^;'"]+)['"]?/i.exec(body)?.[1]?.trim();
+      const rawUrl = /url\(\s*['"]?([^'")\s]+)['"]?\s*\)/i.exec(body)?.[1];
+      if (family === undefined || rawUrl === undefined || !isUsed(family)) continue;
+      const url = safeUrl(rawUrl, context);
+      if (url === null || !/^https:\/\//.test(url)) continue;
+      const weight = /font-weight\s*:\s*(normal|bold|[1-9]00)\b/i.exec(body)?.[1]?.toLowerCase();
+      const style = /font-style\s*:\s*(italic|normal)\b/i.exec(body)?.[1]?.toLowerCase() as "normal" | "italic" | undefined;
+      fonts.push({ family, url, ...(weight === undefined ? {} : { weight }), ...(style === undefined ? {} : { style }) });
+    }
+  }
+  for (const href of links) {
+    const url = safeUrl(href, context);
+    if (url === null || !/^https:\/\//.test(url)) continue;
+    const parsed = new URL(url);
+    if (parsed.hostname !== "fonts.googleapis.com") continue;
+    const families = parsed.searchParams.getAll("family").flatMap((value) => value.split("|")).map((value) => value.split(":")[0]!.replace(/\+/g, " ").trim());
+    for (const family of families) {
+      if (isUsed(family)) fonts.push({ family, url });
+    }
+  }
+  const unique = fonts.filter((font, index) => fonts.findIndex((other) => other.url === font.url && other.family === font.family) === index).slice(0, 8);
+  if (unique.length > 0) {
+    (context.document.root as { properties: Record<string, unknown> }).properties.webFonts = unique;
+  }
+  const loaded = new Set(unique.map((font) => font.family.toLowerCase()));
+  const missing = [...usedFamilies.entries()]
+    .filter(([key]) => !loaded.has(key) && !EMAIL_SAFE_FONTS.has(key))
+    .map(([, family]) => family);
+  if (missing.length > 0) {
+    warn(
+      context.report,
+      "web-font-unavailable",
+      `No loadable web font was found for ${missing.join(", ")}; those stacks fall back to their email-safe fonts.`,
+    );
+  }
+}
+
 function sourceBody(documentNodes: ChildNode[]): Element | null {
   for (const node of documentNodes) {
     if (node.type !== "tag") continue;
@@ -2026,6 +2123,7 @@ export function importHtmlEmail({ html, baseUrl }: { html: string; baseUrl?: str
     }
   }
   pinUnsetSpacing(context);
+  addWebFonts(sourceNodes, context);
   const parsedDocument = emailDocumentSchema.safeParse(context.document);
   if (!parsedDocument.success || !checkDocumentIntegrity(context.document).isValid) {
     throw new HtmlEmailImportError("invalid-document", "The HTML could not be converted into a valid editable email.");

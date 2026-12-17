@@ -7,7 +7,7 @@ import { stripEmptyColumnSlots } from "../store/empty-slots";
 import { checkDocumentIntegrity } from "../store/integrity";
 import { inflate, type EmailTreeNode } from "../store/tree";
 import type { GlobalStyles } from "../schema/globals";
-import type { SectionBlock } from "../schema/blocks";
+import { webFontSchema, type SectionBlock, type WebFont } from "../schema/blocks";
 import { DocumentIntegrityError } from "./errors";
 import { withEstimatedFillRowRatios } from "./estimate-fill-row";
 import { resolveBlockStyles, resolveColumnStylesInRow, resolveSectionStylesInFlow } from "./styles";
@@ -318,6 +318,28 @@ export interface RenderToReactEmailOptions {
   previewText?: string;
 }
 
+/*
+  The head entries for the document's web fonts: a stylesheet link for a
+  stylesheet address, an @font-face rule for a font file. Nothing at all
+  for a document without web fonts, so its head is unchanged.
+*/
+export function buildWebFontHead(webFonts: readonly WebFont[] | undefined): { stylesheets: string[]; fontFaces: string | undefined } {
+  const fonts = (webFonts ?? []).filter((font) => webFontSchema.safeParse(font).success);
+  const isFontFile = (url: string) => /\.(?:woff2?|ttf|otf)(?:[?#]|$)/i.test(new URL(url).pathname);
+  const stylesheets = [...new Set(fonts.filter((font) => !isFontFile(font.url)).map((font) => font.url))];
+  const formatOf = (url: string) => {
+    const extension = /\.(woff2?|ttf|otf)(?:[?#]|$)/i.exec(new URL(url).pathname)?.[1]?.toLowerCase();
+    return extension === "ttf" ? "truetype" : extension === "otf" ? "opentype" : extension;
+  };
+  const faces = fonts
+    .filter((font) => isFontFile(font.url))
+    .map(
+      (font) =>
+        `@font-face{font-family:'${font.family}';src:url('${font.url}') format('${formatOf(font.url)}');font-weight:${font.weight ?? "normal"};font-style:${font.style ?? "normal"};}`,
+    );
+  return { stylesheets, fontFaces: faces.length === 0 ? undefined : faces.join("") };
+}
+
 export function renderToReactEmail(
   storedDocument: EmailDocument,
   options: RenderToReactEmailOptions = {},
@@ -354,11 +376,16 @@ export function renderToReactEmail(
     document needs none, so the head is then exactly what it always was.
   */
   const mobileStyles = buildMobileStyles(tree);
+  const webFonts = buildWebFontHead(tree.block.properties.webFonts);
 
   return (
     <Html lang="en">
       <Head>
         {subject ? <title>{subject}</title> : null}
+        {webFonts.stylesheets.map((href) => (
+          <link key={href} rel="stylesheet" href={href} />
+        ))}
+        {webFonts.fontFaces === undefined ? null : <style dangerouslySetInnerHTML={{ __html: webFonts.fontFaces }} />}
         {mobileStyles === undefined ? null : <style dangerouslySetInnerHTML={{ __html: mobileStyles }} />}
       </Head>
       {previewText ? <Preview useTitleTag={false}>{previewText}</Preview> : null}

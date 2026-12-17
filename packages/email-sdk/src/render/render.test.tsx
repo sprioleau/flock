@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createSampleDocument, type EmailDocument } from "../store/document";
 import { checkDocumentIntegrity } from "../store/integrity";
 import { DocumentIntegrityError } from "./errors";
+import { emailDocumentSchema } from "../store/document";
 import { renderToHTML } from "./render-to-html";
 import { renderToJSON } from "./render-to-json";
 import { renderToPlainText } from "./render-to-plain-text";
@@ -27,6 +28,31 @@ describe("golden fixtures (plan §1.4: globals-only, overrides-only, mixed)", ()
   it.each(fixtures)("%s fixture HTML matches its snapshot", async (_name, createFixture) => {
     const html = await renderToHTML(createFixture(), { isPretty: true });
     expect(html).toMatchSnapshot();
+  });
+});
+
+describe("web fonts", () => {
+  it("loads a font file through @font-face and a stylesheet through a link, and nothing without web fonts", async () => {
+    const document = createBlockOverridesOnlyFixture();
+    const plain = await renderToHTML(document);
+    (document.root as { properties: Record<string, unknown> }).properties.webFonts = [
+      { family: "Inter", url: "https://cdn.example.com/fonts/inter-bold.otf", weight: "bold" },
+      { family: "Open Sans", url: "https://fonts.googleapis.com/css?family=Open+Sans:400,700" },
+    ];
+    const html = await renderToHTML(document);
+    expect(html).toContain("@font-face{font-family:'Inter';src:url('https://cdn.example.com/fonts/inter-bold.otf') format('opentype');font-weight:bold;font-style:normal;}");
+    expect(html).toContain('<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Open+Sans:400,700"');
+    expect(plain).not.toContain("@font-face");
+    expect(plain).not.toContain('rel="stylesheet"');
+  });
+
+  it("refuses a web font address that could break out of the CSS", () => {
+    expect(() =>
+      emailDocumentSchema.parse({
+        ...createBlockOverridesOnlyFixture(),
+        root: { id: "root", type: "root", parentId: null, childrenIds: [], properties: { webFonts: [{ family: "Evil", url: "https://x.example/a.woff2');}body{color:red" }] } },
+      }),
+    ).toThrow();
   });
 });
 

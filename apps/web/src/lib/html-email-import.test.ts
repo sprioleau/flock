@@ -528,6 +528,28 @@ describe("importHtmlEmail", () => {
     expect(images.map((image) => (image as unknown as { properties: { align?: string } }).properties.align)).toEqual(["right", "left"]);
   });
 
+  it("keeps the brand web fonts the email's stacks name and reports the ones it cannot load", () => {
+    const result = importHtmlEmail({
+      html: `<html><head><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet"><link href="https://fonts.googleapis.com/css?family=Open+Sans:400,700" rel="stylesheet"><style>@font-face { font-family: 'Grotesk'; src: url('https://cdn.example.com/fonts/grotesk-bold.woff2') format('woff2'); font-weight: 700; }</style></head><body><table width="600"><tr><td><p style="font-family:Inter, Helvetica, Arial, sans-serif">Body</p><h1 style="font-family:'Grotesk', Arial, sans-serif">Heading</h1><p style="font-family:averta, helvetica, arial, sans-serif">Proprietary</p><p style="font-family:inherit!important">Inherited</p></td></tr></table></body></html>`,
+    });
+    const webFonts = (result.document.root as { properties: { webFonts?: unknown } }).properties.webFonts;
+    expect(webFonts).toEqual([
+      { family: "Grotesk", url: "https://cdn.example.com/fonts/grotesk-bold.woff2", weight: "700" },
+      { family: "Inter", url: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" },
+    ]);
+    const detail = result.report.warnings.find((warning) => warning.code === "web-font-unavailable")?.detail;
+    expect(detail).toContain("averta");
+    expect(detail).not.toContain("inherit");
+  });
+
+  it("keeps a was-price struck through with CSS", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td><div style="color:#73716D;text-decoration:line-through;">$180</div><p>Now <span style="text-decoration: line-through">$30</span> free</p></td></tr></table></body></html>`,
+    });
+    const json = JSON.stringify(result.document);
+    expect(json.match(/"type":"strike"/g)).toHaveLength(2);
+  });
+
   it("turns a fixed-height empty cell into a spacer of that height", () => {
     const result = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td><p>Above</p></td></tr><tr><td height="24" style="font-size:24px;line-height:24px">&nbsp;</td></tr><tr><td><p>Below</p></td></tr></table></body></html>`,

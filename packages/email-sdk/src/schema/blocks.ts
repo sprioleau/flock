@@ -382,6 +382,33 @@ export const borderStyleSchema = z
 /*
   The document root. Exactly one per document; id is literally "root".
 */
+/*
+  One web font the email loads: a font file (woff2, woff, ttf or otf) read
+  through @font-face, or a stylesheet such as Google Fonts that declares
+  its own faces.
+*/
+export const webFontSchema = z
+  .strictObject({
+    family: z
+      .string()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9 _-]{0,59}$/, "A font family name: letters, digits, spaces, hyphens or underscores")
+      .describe('The family name the font-family stacks use, e.g. "Inter".'),
+    url: z
+      .string()
+      .url()
+      .regex(/^https:\/\/[^\s'"()<>\\]+$/, "Web fonts load over https, from an address with no quotes, brackets or spaces")
+      .describe("https address of the font file (.woff2, .woff, .ttf, .otf) or of a stylesheet that declares the faces (Google Fonts)."),
+    weight: z
+      .string()
+      .regex(/^(?:normal|bold|[1-9]00)$/)
+      .optional()
+      .describe('For a font file: the weight it holds, "normal", "bold" or 100–900. Default "normal".'),
+    style: z.enum(["normal", "italic"]).optional().describe('For a font file: "normal" or "italic". Default "normal".'),
+  })
+  .describe("A web font the email loads.");
+
+export type WebFont = z.infer<typeof webFontSchema>;
+
 export const rootBlockSchema = z
   .strictObject({
     id: rootBlockIdSchema,
@@ -397,8 +424,15 @@ export const rootBlockSchema = z
           .describe(
             "Document-wide styles resolved beneath block-level overrides at render time. Omit for all renderer defaults.",
           ),
+        webFonts: z
+          .array(webFontSchema)
+          .max(8)
+          .optional()
+          .describe(
+            "Brand web fonts loaded in the email's head so the font-family stacks that name them render in clients that support web fonts (Apple Mail, iOS Mail, some Android clients). Every stack must still end in email-safe fallbacks, which Gmail and Outlook show instead. Omit for none.",
+          ),
       })
-      .describe("Root properties: the document-wide global styles."),
+      .describe("Root properties: the document-wide global styles and web fonts."),
   })
   .describe(
     'The document root. Carries global styles and the ordered list of sections. There is exactly one, with id "root".',
