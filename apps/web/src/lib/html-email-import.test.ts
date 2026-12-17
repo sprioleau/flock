@@ -342,20 +342,17 @@ describe("importHtmlEmail", () => {
     });
   });
 
-  it("reports non-representable line height and margin, and bakes a stylesheet text-transform into the words", () => {
+  it("reports non-representable margin, keeps line height and bakes a stylesheet text-transform into the words", () => {
     const result = importHtmlEmail({
       html: `<html><head><style>.copy { line-height: 1.5; text-transform: uppercase; margin: 12px; }</style></head><body><p class="copy">Copy</p></body></html>`,
     });
 
     const unsupported = result.report.warnings.filter((warning) => warning.code === "unsupported-feature");
-    expect(unsupported).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ detail: expect.stringContaining("line-height") }),
-        expect.objectContaining({ detail: expect.stringContaining("margin") }),
-      ]),
-    );
+    expect(unsupported).toEqual(expect.arrayContaining([expect.objectContaining({ detail: expect.stringContaining("margin") })]));
+    expect(unsupported.some((warning) => warning.detail.includes("line-height"))).toBe(false);
     expect(unsupported.some((warning) => warning.detail.includes("text-transform"))).toBe(false);
     textWith(result.document, "COPY");
+    expect(blocksOf(result.document).find((block) => block.type === "text")?.properties.lineHeight).toBe(1.5);
   });
   it("leaves out preheader text and mobile-only copies hidden with display:none", () => {
     const result = importHtmlEmail({
@@ -893,6 +890,37 @@ describe("generic layout mapping", () => {
     });
     const images = blocksOf(document).filter((block) => block.type === "image");
     expect(images.map((image) => image.properties.width)).toEqual([undefined, 120]);
+  });
+
+  it("keeps the line height and letter spacing a text block was set in", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td style="font-size:11px;line-height:15px;color:#555">Fine print that sits tight under the offer.</td></tr><tr><td style="line-height:1.6"><span style="font-size:20px;letter-spacing:3px">EYEBROW LABEL</span></td></tr><tr><td><p>Plain copy</p></td></tr></table></body></html>`,
+    });
+    const texts = blocksOf(document).filter((block) => block.type === "text").map((block) => block.properties);
+    expect(texts).toHaveLength(3);
+    expect(texts[0].lineHeight).toBeCloseTo(15 / 11, 2);
+    expect(texts[1].lineHeight).toBeCloseTo(1.6, 2);
+    expect(texts[1].letterSpacing).toBe(3);
+    expect(texts[2].lineHeight).toBeUndefined();
+    expect(texts[2].letterSpacing).toBeUndefined();
+  });
+
+  it("turns an empty paragraph drawn with a top border into a divider, whatever order the border is written in", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td><p>Above</p></td></tr><tr><td style="font-size:0px;padding:0"><p style="border-top:solid 1px #ececec;font-size:1px;margin:0px auto;width:100%;"></p></td></tr><tr><td><p>Below</p></td></tr></table></body></html>`,
+    });
+    const leaves = blocksOf(document).filter((block) => ["text", "divider", "spacer"].includes(block.type));
+    expect(leaves.map((block) => block.type)).toEqual(["text", "divider", "text"]);
+    expect(leaves[1].properties).toMatchObject({ color: "#ececec", thickness: 1 });
+  });
+
+  it("keeps a blank paragraph as the line of space it shows", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td><div style="font-size:14px;line-height:1.2"><p style="margin:0;font-size:16px">One</p><p style="margin:0;font-size:16px">&nbsp;</p><p style="margin:0;font-size:16px">Two</p></div></td></tr></table></body></html>`,
+    });
+    const leaves = blocksOf(document).filter((block) => block.type === "text" || block.type === "spacer");
+    expect(leaves.map((block) => block.type)).toEqual(["text", "spacer", "text"]);
+    expect(leaves[1].properties.height).toBe(19);
   });
 
   it("reads malformed markup in the order a browser shows it", () => {

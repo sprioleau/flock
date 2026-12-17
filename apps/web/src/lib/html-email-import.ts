@@ -1,6 +1,6 @@
 import { parse as parseHtml5 } from "parse5";
 import type { EmailDocument } from "@flock/email-sdk";
-import { MAX_NESTED_ROW_DEPTH, checkDocumentIntegrity, emailDocumentSchema } from "@flock/email-sdk";
+import { MAX_NESTED_ROW_DEPTH, TEXT_LETTER_SPACING_RANGE, TEXT_LINE_HEIGHT_RANGE, checkDocumentIntegrity, emailDocumentSchema } from "@flock/email-sdk";
 
 /* eslint-disable max-params */
 
@@ -190,7 +190,6 @@ const INHERITED_CSS_PROPERTIES = new Set([
 const MAX_STYLESHEET_RULES = 256;
 const MAX_STYLESHEET_DECLARATIONS = 2048;
 const UNREPRESENTED_CSS_PROPERTIES = new Set([
-  "line-height",
   "margin",
   "margin-bottom",
   "margin-left",
@@ -1014,7 +1013,7 @@ function textBlockFromElement(element: Element, context: ConversionContext, leve
   }
   if (isLineThrough(element)) inheritedMarks = addTextMark(inheritedMarks, { type: "strike" });
   const content = inlineNodes(element.children, context, inheritedMarks);
-  if (content.length === 0) return null;
+  if (content.length === 0) return blankLine(element, context);
   const styles = readComputedStyles(element, context, SAFE_CSS_PROPERTIES);
   const paragraph = level === undefined
     ? { type: "paragraph", content }
@@ -1033,11 +1032,79 @@ function textBlockFromElement(element: Element, context: ConversionContext, leve
       })(),
       ...(styles.color !== undefined ? { textColor: styles.color } : {}),
       ...(readBackgroundColor(element, context) === undefined ? {} : { backgroundColor: readBackgroundColor(element, context) }),
+      ...readTextRhythm(element, context),
       ...naturalMarginBottom(element),
       ...readBlockSpacing(element, context),
     },
   } as never;
   return blockId;
+}
+
+/*
+  A paragraph holding only a non-breaking space is how builders leave one
+  line of space between paragraphs; it becomes a spacer that tall.
+*/
+function blankLine(element: Element, context: ConversionContext): string | null {
+  function rawText(nodes: ChildNode[]): string {
+    return nodes.map((node) => (node.type === "text" ? node.data : node.type === "tag" ? rawText(node.children) : "")).join("");
+  }
+  const raw = rawText(element.children);
+  if (borderRule(element.attribs.style ?? "") !== null) return spacerFromCell(element, "pending", context);
+  if (element.name.toLowerCase() !== "p" || !raw.includes("\u00a0") || raw.replace(/[\s\u00a0]/g, "") !== "") return null;
+  const styles = context.computedStyles.get(element) ?? {};
+  const fontSize = Number.parseFloat(styles["font-size"] ?? "");
+  const size = Number.isFinite(fontSize) && fontSize > 0 ? fontSize : 14;
+  const lineHeight = styles["line-height"];
+  const ratio = lineHeight === undefined ? 1.2 : lineHeight.endsWith("px") ? Number.parseFloat(lineHeight) / size : Number.parseFloat(lineHeight);
+  const height = Math.round(size * (Number.isFinite(ratio) && ratio > 0 ? ratio : 1.2));
+  if (height < 4 || height > 80) return null;
+  const spacerId = context.ids.next("spacer");
+  context.document[spacerId] = { id: spacerId, type: "spacer", parentId: "pending", childrenIds: [], properties: { height } } as never;
+  return spacerId;
+}
+
+/*
+  The line height and letter spacing a block of copy was set in. They are
+  read from the element and from any wrapper inside it that holds all of
+  its text (a span around a whole line), the innermost one winning, since
+  that is where builders usually put them.
+*/
+function readTextRhythm(element: Element, context: ConversionContext): { lineHeight?: number; letterSpacing?: number } {
+  const text = textContent(element.children).trim();
+  const chain: Element[] = [element];
+  for (let node = element; ;) {
+    const covering = node.children.find((child): child is Element => child.type === "tag" && textContent(child.children).trim() === text);
+    if (covering === undefined) break;
+    chain.push(covering);
+    node = covering;
+  }
+  function innermost(read: (node: Element) => string | undefined): string | undefined {
+    for (let index = chain.length - 1; index >= 0; index -= 1) {
+      const value = read(chain[index]);
+      if (value !== undefined) return value;
+    }
+    return undefined;
+  }
+  const computed = (property: string) => (node: Element) => context.computedStyles.get(node)?.[property];
+  const fontSize = Number.parseFloat(innermost(computed("font-size")) ?? "");
+  const size = Number.isFinite(fontSize) && fontSize > 0 ? fontSize : 14;
+  const rhythm: { lineHeight?: number; letterSpacing?: number } = {};
+  const lineHeight = innermost(computed("line-height"));
+  if (lineHeight !== undefined) {
+    const ratio = lineHeight.endsWith("px") ? Number.parseFloat(lineHeight) / size : Number.parseFloat(lineHeight);
+    if (Number.isFinite(ratio) && ratio >= TEXT_LINE_HEIGHT_RANGE.min) rhythm.lineHeight = Math.min(TEXT_LINE_HEIGHT_RANGE.max, Math.round(ratio * 100) / 100);
+  }
+  let spacing: string | undefined = innermost((node) => styleDeclarations(node.attribs.style ?? "")["letter-spacing"]);
+  for (let node = parentElement(element); spacing === undefined && node !== null; node = parentElement(node)) {
+    spacing = styleDeclarations(node.attribs.style ?? "")["letter-spacing"];
+  }
+  const spacingMatch = /^(-?\d+(?:\.\d+)?)(px|em)$/.exec((spacing ?? "").trim().toLowerCase());
+  if (spacingMatch !== null) {
+    const pixels = spacingMatch[2] === "em" ? Number(spacingMatch[1]) * size : Number(spacingMatch[1]);
+    const clamped = Math.max(TEXT_LETTER_SPACING_RANGE.min, Math.min(TEXT_LETTER_SPACING_RANGE.max, Math.round(pixels * 10) / 10));
+    if (clamped !== 0) rhythm.letterSpacing = clamped;
+  }
+  return rhythm;
 }
 
 /*
@@ -1104,8 +1171,8 @@ function spacerFromCell(cell: Element, parentId: string, context: ConversionCont
   /*
     An empty cell drawn with one solid border edge is a hairline rule.
   */
-  const rule = /(?:^|;)\s*border-(?:top|bottom)\s*:\s*(\d+(?:\.\d+)?)px\s+solid\s+(#[0-9a-f]{3,8}|rgba?\([^)]*\)|[a-z]+)/.exec(style);
-  if (rule !== null && Number(rule[1]) > 0 && Number(rule[1]) <= 8) {
+  const rule = borderRule(style) ?? soleChildRule(cell);
+  if (rule !== null) {
     const dividerId = context.ids.next("divider");
     context.document[dividerId] = {
       id: dividerId,
@@ -1113,13 +1180,13 @@ function spacerFromCell(cell: Element, parentId: string, context: ConversionCont
       parentId,
       childrenIds: [],
       properties: {
-        color: rule[2],
-        thickness: Math.round(Number(rule[1])),
+        color: rule.color,
+        thickness: rule.thickness,
         /*
           A rule drawn on the edge of a tall empty cell sits that far from
           what is above or below it; the cell's height is that gap.
         */
-        ...ruleGap(cell, style, Math.round(Number(rule[1])), rule[0].includes("border-bottom")),
+        ...ruleGap(cell, style, rule.thickness, rule.isBottomEdge),
       },
     } as never;
     return dividerId;
@@ -1129,6 +1196,31 @@ function spacerFromCell(cell: Element, parentId: string, context: ConversionCont
   const spacerId = context.ids.next("spacer");
   context.document[spacerId] = { id: spacerId, type: "spacer", parentId, childrenIds: [], properties: { height: Math.round(height) } } as never;
   return spacerId;
+}
+
+/*
+  A solid top or bottom border, written in any order ("1px solid #eee" or
+  "solid 1px #eee"), thin enough to read as a hairline rule.
+*/
+function borderRule(style: string): { thickness: number; color: string; isBottomEdge: boolean } | null {
+  const match = /(?:^|;)\s*border-(top|bottom)\s*:\s*([^;]+)/.exec(style.toLowerCase());
+  if (match === null) return null;
+  const parts: string[] = match[2].trim().match(/rgba?\([^)]*\)|\S+/g) ?? [];
+  if (!parts.includes("solid")) return null;
+  const width = parts.find((part) => /^\d+(?:\.\d+)?px$/.test(part));
+  const color = parts.find((part) => part !== "solid" && part !== width && /^(?:#[0-9a-f]{3,8}|rgba?\([^)]*\)|[a-z]+)$/.test(part));
+  const thickness = Math.round(Number.parseFloat(width ?? ""));
+  if (color === undefined || !Number.isFinite(thickness) || thickness <= 0 || thickness > 8) return null;
+  return { thickness, color, isBottomEdge: match[1] === "bottom" };
+}
+
+/*
+  MJML and similar builders draw a divider as an empty paragraph with a top
+  border inside an otherwise empty cell.
+*/
+function soleChildRule(cell: Element): ReturnType<typeof borderRule> {
+  const children = cell.children.filter((child): child is Element => child.type === "tag");
+  return children.length === 1 && ["p", "div"].includes(children[0].name.toLowerCase()) ? borderRule(children[0].attribs.style ?? "") ?? soleChildRule(children[0]) : null;
 }
 
 function ruleGap(cell: Element, style: string, thickness: number, isBottomEdge: boolean): { paddingTop: number; paddingBottom: number } {
