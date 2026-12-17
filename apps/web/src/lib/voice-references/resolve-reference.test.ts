@@ -210,6 +210,8 @@ describe("colour names", () => {
     expect(colorMatchesName({ color: "rgb(31, 122, 77)", name: "green" })).toBe(true);
     expect(colorMatchesName({ color: "rgb(17, 17, 17)", name: "black" })).toBe(true);
     expect(colorMatchesName({ color: "rgb(244, 239, 230)", name: "blue" })).toBe(false);
+    expect(colorMatchesName({ color: "#1f6f5c", name: "green" })).toBe(true);
+    expect(colorMatchesName({ color: "#1f6f5c", name: "teal" })).toBe(true);
     expect(colorMatchesName({ color: "rgba(47, 111, 214, 0)", name: "blue" })).toBe(false);
   });
 });

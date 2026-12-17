@@ -322,8 +322,12 @@ export function resolveReference(input: ResolveInput): ResolvedReference {
           candidates.push(candidate);
         }
       }
-      const description = `${match.color} ${match.attribute}`;
       const article = /^[aeiou]/.test(match.color) ? "an" : "a";
+      /*
+        A background match may come from a photo or an inner band, so it is
+        described as the colour itself rather than "a teal background".
+      */
+      const isBackground = match.attribute === "background";
       const scopeName =
         scopeDocumentId === null
           ? ""
@@ -340,17 +344,22 @@ export function resolveReference(input: ResolveInput): ResolvedReference {
         };
       }
       if (candidates.length === 1) {
-        return { ...base, status: "resolved", target: candidates[0], reason: `Matched “${description}”${scopeName}` };
+        return { ...base, status: "resolved", target: candidates[0], reason: `Matched “${match.color}${isBackground ? "" : ` ${match.attribute}`}”${scopeName}` };
       }
       if (candidates.length === 0) {
-        return { ...base, status: "unresolved", target: null, reason: `Nothing in view has ${article} ${description}${scopeName}` };
+        return { ...base, status: "unresolved", target: null, reason: isBackground
+            ? `Nothing in view is ${match.color}${scopeName}`
+            : `Nothing in view has ${article} ${match.color} ${match.attribute}${scopeName}`,
+        };
       }
       return {
         ...base,
         status: "ambiguous",
         target: null,
         candidates,
-        reason: `${candidates.length} things in view have ${article} ${description}. Pick one.`,
+        reason: isBackground
+          ? `${candidates.length} things in view are ${match.color}. Pick one.`
+          : `${candidates.length} things in view have ${article} ${match.color} ${match.attribute}. Pick one.`,
       };
     }
   }

@@ -1,4 +1,4 @@
-import { isVisibleColor } from "./color-names";
+import { isVisibleColor, parseCssColor } from "./color-names";
 import type { CanvasTarget } from "./pointer-trail";
 import type { CanvasSnapshot, ReferenceTarget, SnapshotSection } from "./resolve-reference";
 import type { ReferenceBlockKind } from "./scan-references";
@@ -262,6 +262,18 @@ function readFillShares(section: HTMLElement): { color: string; share: number }[
     .slice(0, 6);
 }
 
+/*
+  A section's most visible colour that is not near-white (its photo or band
+  often says more than its background), for the pill swatch.
+*/
+function dominantFill(section: HTMLElement): string | null {
+  const colourful = readFillShares(section).find((fill) => {
+    const parsed = parseCssColor(fill.color);
+    return fill.share >= 0.2 && parsed !== null && parsed.lightness < 0.94;
+  });
+  return colourful?.color ?? readFill(section);
+}
+
 function blockKindOf({ element, type }: { element: HTMLElement; type: string | undefined }): ReferenceBlockKind | null {
   if (type === "image") {
     return "image";
@@ -411,6 +423,11 @@ export function describeTarget(target: ReferenceTarget): TargetDescription | nul
               : `“${snippet}”`
             : labels[kind],
     draftName,
-    swatch: kind === "button" ? readFill(element.querySelector<HTMLElement>("a") ?? element) : readFill(element),
+    swatch:
+      kind === "button"
+        ? readFill(element.querySelector<HTMLElement>("a") ?? element)
+        : kind === "section"
+          ? dominantFill(element)
+          : readFill(element),
   };
 }

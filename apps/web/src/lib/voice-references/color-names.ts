@@ -81,8 +81,12 @@ const HUE_BANDS: Partial<Record<ReferenceColorName, [number, number]>> = {
   coral: [0, 25],
   orange: [15, 42],
   yellow: [42, 68],
-  green: [70, 165],
-  teal: [165, 195],
+  /*
+    Green and teal overlap on purpose: a deep green like #1f6f5c sits at
+    166°, and people call it green as often as teal.
+  */
+  green: [70, 178],
+  teal: [158, 195],
   blue: [195, 255],
   navy: [205, 250],
   purple: [255, 290],
