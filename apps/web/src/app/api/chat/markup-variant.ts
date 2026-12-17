@@ -105,12 +105,16 @@ const SKILL_DESCRIPTION_OVERRIDES: Readonly<Record<string, string>> = {
   "header", "hero", "footer", "columns", "divider" (removing one is an
   edit), "link", "background", "colour", "font", "bold", "logo", "banner",
   "issue", "problem", "check", "improve", "draft", "open the".
+
+  Moving or reordering whole sections does load layout: without its section
+  catalog the model anchored a section move on the wrong neighbour in 6 of 9
+  real-model runs, and with it 4 of 4 passed.
 */
 const SKILL_CUE_OVERRIDES: Readonly<Record<string, RegExp>> = {
   "brand-and-style":
     /\b(other|another|every|all( of)?( my| the)?|each) drafts?\b|\bapply (this |the |my )?(theme|style|look) to\b/i,
   layout:
-    /\b(re-?design\w*|rebuild\w*|revamp\w*|overhaul\w*|start over|from scratch|whole email|entire (email|draft)|variations?|catalog|templates?|slant(ed|s)?|wav(y|es?)|zigzags?|curved)\b|\b(add|insert|append|include|put|build|create)\b[^.?!:]{0,30}\b(sections?|testimonials?|dividers?)\b|\b(add|insert|append|include|build|create)\s+(a|an|another|one more)\s+(new\s+)?(hero|footer|header)\b/i,
+    /\b(re-?design\w*|rebuild\w*|revamp\w*|overhaul\w*|start over|from scratch|whole email|entire (email|draft)|variations?|catalog|templates?|slant(ed|s)?|wav(y|es?)|zigzags?|curved)\b|\b(add|insert|append|include|put|build|create)\b[^.?!:]{0,30}\b(sections?|testimonials?|dividers?)\b|\b(move|moving|reorder\w*|rearrang\w*|swap)\b[^.?!:]{0,40}\bsections?\b|\b(add|insert|append|include|build|create)\s+(a|an|another|one more)\s+(new\s+)?(hero|footer|header)\b/i,
   images:
     /\b(generate|create|draw|design|find|search|pick|choose|swap|replace|new|different|another|stock|make (me )?(a|an|some))\b[^.?!:]{0,30}\b(images?|photos?|photography|pictures?|illustrat\w*|graphics?|visuals?|artwork)\b|\b(asset library|my library|my assets|image library|photo library)\b/i,
   "review-and-send":

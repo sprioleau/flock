@@ -192,7 +192,7 @@
     "cumulativeUncachedInputTokensToolsFirst": 51450,
     "meanStablePrefixShare": 0.5148
   },
-  "scriptedToolSetChanges": 4,
+  "scriptedToolSetChanges": 6,
   "level2": {
     "staticInstructionTokens": 3634,
     "documentTokens": {

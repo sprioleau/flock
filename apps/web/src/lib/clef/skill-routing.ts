@@ -26,7 +26,7 @@ const SKILL_QUESTIONS: Readonly<Record<string, string>> = {
   "brand-and-style":
     "Does the request ask to apply a saved brand kit or theme to a whole draft (for example 'apply my brand kit', 'use the Allbirds theme on this draft')? Changing individual colors, fonts or text styles does NOT count.",
   layout:
-    "Does the request need whole-section building: redesigning or rebuilding the entire email, adding a new prebuilt section (hero, footer, testimonials, columns, stats band, product grid), adding a shaped divider (slant, wave, curve, zigzag) or proposing section variations? Fixing a heading, link, color, spacing or other setting inside an existing section, or moving or removing a section, does NOT count.",
+    "Does the request need whole-section building: redesigning or rebuilding the entire email, adding a new prebuilt section (hero, footer, testimonials, columns, stats band, product grid), adding a shaped divider (slant, wave, curve, zigzag) or proposing section variations or moving and reordering whole sections? Fixing a heading, link, color, spacing or other setting inside an existing section, moving a block inside a section or removing a section, does NOT count.",
   images:
     "Does the request need a picture the email does not have yet: finding a photo or logo in the person's library, choosing a different or new photo, or generating an image or illustration? Changing an existing image's size, crop, corners, alignment, alt text or link, or putting in an image URL the person gave, does NOT count.",
   "review-and-send":
