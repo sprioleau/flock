@@ -1,0 +1,8539 @@
+{
+ "updated": "2026-12-17T15:12:26.389Z",
+ "stage": "generate-drafts",
+ "stage_note": "Email Love set at 62 from 51 with no drops on the other 37; now generating drafts for Summer Fridays, Italic, The Economist, TRIP and Huion",
+ "runs": [
+  {
+   "id": "before",
+   "name": "Wise and Grammarly baseline",
+   "date": "2026-12-17T02:35:55.277Z",
+   "commit": "e127024~",
+   "summary": "First 9 references before brand tuning"
+  },
+  {
+   "id": "local0",
+   "name": "Brand tuning step 0",
+   "date": "2026-12-17T02:36:55.491Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local1",
+   "name": "Brand tuning step 1",
+   "date": "2026-12-17T02:37:09.507Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local2",
+   "name": "Brand tuning step 2",
+   "date": "2026-12-17T02:40:50.271Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local3",
+   "name": "Brand tuning step 3",
+   "date": "2026-12-17T02:41:51.867Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local4",
+   "name": "Brand tuning step 4",
+   "date": "2026-12-17T02:42:35.851Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local5",
+   "name": "Brand tuning step 5",
+   "date": "2026-12-17T02:43:58.812Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local6",
+   "name": "Brand tuning step 6",
+   "date": "2026-12-17T02:45:35.573Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local7",
+   "name": "Brand tuning step 7",
+   "date": "2026-12-17T02:46:18.045Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local8",
+   "name": "Brand tuning step 8",
+   "date": "2026-12-17T02:46:51.870Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local9",
+   "name": "Brand tuning step 9",
+   "date": "2026-12-17T02:48:50.562Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local10",
+   "name": "Brand tuning step 10",
+   "date": "2026-12-17T02:50:27.291Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local11",
+   "name": "Brand tuning step 11",
+   "date": "2026-12-17T02:52:15.888Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local12",
+   "name": "Brand tuning step 12",
+   "date": "2026-12-17T02:53:20.311Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local13",
+   "name": "Brand tuning step 13",
+   "date": "2026-12-17T02:54:35.781Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local14",
+   "name": "Brand tuning step 14",
+   "date": "2026-12-17T02:55:29.583Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local15",
+   "name": "Brand tuning step 15",
+   "date": "2026-12-17T02:56:02.312Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local16",
+   "name": "Brand tuning step 16",
+   "date": "2026-12-17T02:56:30.813Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local17",
+   "name": "Brand tuning step 17",
+   "date": "2026-12-17T02:58:09.056Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local18",
+   "name": "Brand tuning step 18",
+   "date": "2026-12-17T02:59:56.201Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local19",
+   "name": "Brand tuning step 19",
+   "date": "2026-12-17T03:00:43.960Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local20",
+   "name": "Brand tuning step 20",
+   "date": "2026-12-17T03:04:18.061Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local21",
+   "name": "Brand tuning step 21",
+   "date": "2026-12-17T03:05:00.108Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local22",
+   "name": "Brand tuning step 22",
+   "date": "2026-12-17T03:06:08.694Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local23",
+   "name": "Brand tuning step 23",
+   "date": "2026-12-17T03:08:59.719Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local24",
+   "name": "Brand tuning step 24",
+   "date": "2026-12-17T03:20:18.461Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local25",
+   "name": "Brand tuning step 25",
+   "date": "2026-12-17T03:29:28.030Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local26",
+   "name": "Brand tuning step 26",
+   "date": "2026-12-17T03:31:42.405Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local27",
+   "name": "Brand tuning step 27",
+   "date": "2026-12-17T04:31:31.545Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "local28",
+   "name": "Brand tuning step 28",
+   "date": "2026-12-17T04:32:25.773Z",
+   "commit": "e127024..6c11d49",
+   "summary": "Hand-tuned importer rules on Wise and Grammarly (overfit era)"
+  },
+  {
+   "id": "base29",
+   "name": "Branch with brand tuning (15 refs)",
+   "date": "2026-12-17T04:56:24.598Z",
+   "commit": "6c11d49",
+   "summary": "Graza collapsed under brand-specific card rules"
+  },
+  {
+   "id": "oldbase",
+   "name": "Importer before the branch (15 refs)",
+   "date": "2026-12-17T04:56:51.123Z",
+   "commit": "main",
+   "summary": "Reference point for Graza"
+  },
+  {
+   "id": "head30",
+   "name": "Baseline on all 37 references",
+   "date": "2026-12-17T05:05:56.948Z",
+   "commit": "6c11d49",
+   "summary": "Branch head before the layout primitives"
+  },
+  {
+   "id": "v1",
+   "name": "Generic importer iteration 1",
+   "date": "2026-12-17T05:31:08.982Z",
+   "commit": "8c3c3af (wip)",
+   "summary": "Importer rewrite onto primitives"
+  },
+  {
+   "id": "v2",
+   "name": "Generic importer iteration 2",
+   "date": "2026-12-17T05:33:04.352Z",
+   "commit": "8c3c3af (wip)",
+   "summary": "Importer rewrite onto primitives"
+  },
+  {
+   "id": "v3",
+   "name": "Generic importer iteration 3",
+   "date": "2026-12-17T05:33:55.912Z",
+   "commit": "8c3c3af (wip)",
+   "summary": "Importer rewrite onto primitives"
+  },
+  {
+   "id": "v4",
+   "name": "Generic importer iteration 4",
+   "date": "2026-12-17T05:36:07.719Z",
+   "commit": "8c3c3af (wip)",
+   "summary": "Importer rewrite onto primitives"
+  },
+  {
+   "id": "v5",
+   "name": "Generic importer iteration 5",
+   "date": "2026-12-17T05:37:39.408Z",
+   "commit": "8c3c3af (wip)",
+   "summary": "Importer rewrite onto primitives"
+  },
+  {
+   "id": "v6",
+   "name": "Generic importer iteration 6",
+   "date": "2026-12-17T05:38:44.420Z",
+   "commit": "8c3c3af (wip)",
+   "summary": "Importer rewrite onto primitives"
+  },
+  {
+   "id": "v7",
+   "name": "Generic importer iteration 7",
+   "date": "2026-12-17T05:39:57.983Z",
+   "commit": "8c3c3af (wip)",
+   "summary": "Importer rewrite onto primitives"
+  },
+  {
+   "id": "v8",
+   "name": "Generic importer iteration 8",
+   "date": "2026-12-17T05:41:49.241Z",
+   "commit": "8c3c3af (wip)",
+   "summary": "Importer rewrite onto primitives"
+  },
+  {
+   "id": "v9",
+   "name": "Generic importer iteration 9",
+   "date": "2026-12-17T05:43:05.525Z",
+   "commit": "8c3c3af (wip)",
+   "summary": "Importer rewrite onto primitives"
+  },
+  {
+   "id": "v10",
+   "name": "Generic importer iteration 10",
+   "date": "2026-12-17T05:43:53.746Z",
+   "commit": "8c3c3af (wip)",
+   "summary": "Importer rewrite onto primitives"
+  },
+  {
+   "id": "v11",
+   "name": "Generic importer iteration 11",
+   "date": "2026-12-17T05:45:58.698Z",
+   "commit": "8c3c3af (wip)",
+   "summary": "Importer rewrite onto primitives"
+  },
+  {
+   "id": "final1",
+   "name": "Generic importer on primitives",
+   "date": "2026-12-17T06:54:05.019Z",
+   "commit": "8c3c3af",
+   "summary": "Card rules and tuned constants removed; tables map onto primitives"
+  },
+  {
+   "id": "final2",
+   "name": "Generic importer, verified",
+   "date": "2026-12-17T06:56:51.881Z",
+   "commit": "8c3c3af",
+   "summary": "Re-score after test fallout fixes"
+  },
+  {
+   "id": "el1",
+   "name": "Email Love set: first import",
+   "date": "2026-12-17T14:43:08.759Z",
+   "commit": "8c3c3af",
+   "summary": "14 new brands imported with no changes"
+  },
+  {
+   "id": "el2",
+   "name": "Images keep their size",
+   "date": "2026-12-17T14:45:08.568Z",
+   "commit": "b32c30f",
+   "summary": "naturalSize holds image space"
+  },
+  {
+   "id": "el3",
+   "name": "Style width beats attribute",
+   "date": "2026-12-17T14:46:14.937Z",
+   "commit": "b32c30f",
+   "summary": "Inline style width wins as in browsers"
+  },
+  {
+   "id": "el4",
+   "name": "Link lines and text-transform",
+   "date": "2026-12-17T14:49:42.457Z",
+   "commit": "b32c30f",
+   "summary": "Inline links stay one line; uppercase baked in"
+  },
+  {
+   "id": "el5",
+   "name": "Invisible spacer cells",
+   "date": "2026-12-17T14:50:35.004Z",
+   "commit": "b32c30f",
+   "summary": "Cells of invisible characters become spacers"
+  },
+  {
+   "id": "main6",
+   "name": "Regression check, 37 refs",
+   "date": "2026-12-17T14:53:17.316Z",
+   "commit": "b32c30f",
+   "summary": "Fluid images sized by their cell; no drops"
+  },
+  {
+   "id": "el6",
+   "name": "Email Love after fluid image fix",
+   "date": "2026-12-17T14:53:29.412Z",
+   "commit": "b32c30f",
+   "summary": "Same fix on the 14"
+  },
+  {
+   "id": "el7",
+   "name": "Inline link padding",
+   "date": "2026-12-17T14:57:31.206Z",
+   "commit": "7c80500",
+   "summary": "Padding around inline links becomes spaces"
+  },
+  {
+   "id": "main7",
+   "name": "Regression check, 37 refs",
+   "date": "2026-12-17T14:58:07.414Z",
+   "commit": "7c80500",
+   "summary": "No drops"
+  }
+ ],
+ "scores": [
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "before",
+   "score": 41
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "before",
+   "score": 47
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "before",
+   "score": 50
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "before",
+   "score": 44
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "before",
+   "score": 29
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "before",
+   "score": 39
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "before",
+   "score": 46
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "before",
+   "score": 56
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "before",
+   "score": 42
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local0",
+   "score": 42
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local0",
+   "score": 47
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local0",
+   "score": 50
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local0",
+   "score": 44
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local0",
+   "score": 29
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local0",
+   "score": 39
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local0",
+   "score": 46
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local0",
+   "score": 56
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local0",
+   "score": 42
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local1",
+   "score": 52
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local1",
+   "score": 49
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local1",
+   "score": 62
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local1",
+   "score": 44
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local1",
+   "score": 29
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local1",
+   "score": 35
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local1",
+   "score": 46
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local1",
+   "score": 56
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local1",
+   "score": 42
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local2",
+   "score": 53
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local2",
+   "score": 50
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local2",
+   "score": 64
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local2",
+   "score": 44
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local2",
+   "score": 37
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local2",
+   "score": 36
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local2",
+   "score": 46
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local2",
+   "score": 57
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local2",
+   "score": 41
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local3",
+   "score": 61
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local3",
+   "score": 53
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local3",
+   "score": 68
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local3",
+   "score": 26
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local3",
+   "score": 29
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local3",
+   "score": 32
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local3",
+   "score": 63
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local3",
+   "score": 52
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local3",
+   "score": 55
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local4",
+   "score": 61
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local4",
+   "score": 53
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local4",
+   "score": 68
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local4",
+   "score": 26
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local4",
+   "score": 29
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local4",
+   "score": 32
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local4",
+   "score": 57
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local4",
+   "score": 59
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local4",
+   "score": 55
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local5",
+   "score": 61
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local5",
+   "score": 53
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local5",
+   "score": 68
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local5",
+   "score": 35
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local5",
+   "score": 39
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local5",
+   "score": 55
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local5",
+   "score": 57
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local5",
+   "score": 59
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local5",
+   "score": 55
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local6",
+   "score": 61
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local6",
+   "score": 53
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local6",
+   "score": 68
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local6",
+   "score": 34
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local6",
+   "score": 43
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local6",
+   "score": 57
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local6",
+   "score": 57
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local6",
+   "score": 58
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local6",
+   "score": 55
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local7",
+   "score": 61
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local7",
+   "score": 53
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local7",
+   "score": 68
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local7",
+   "score": 34
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local7",
+   "score": 43
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local7",
+   "score": 57
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local7",
+   "score": 57
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local7",
+   "score": 57
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local7",
+   "score": 55
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local8",
+   "score": 58
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local8",
+   "score": 54
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local8",
+   "score": 60
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local8",
+   "score": 36
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local8",
+   "score": 43
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local8",
+   "score": 61
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local8",
+   "score": 55
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local8",
+   "score": 58
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local8",
+   "score": 49
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local9",
+   "score": 58
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local9",
+   "score": 54
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local9",
+   "score": 60
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local9",
+   "score": 36
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local9",
+   "score": 43
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local9",
+   "score": 61
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local9",
+   "score": 55
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local9",
+   "score": 58
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local9",
+   "score": 49
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local10",
+   "score": 58
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local10",
+   "score": 54
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local10",
+   "score": 60
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local10",
+   "score": 36
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local10",
+   "score": 41
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local10",
+   "score": 61
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local10",
+   "score": 55
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local10",
+   "score": 58
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local10",
+   "score": 50
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local11",
+   "score": 68
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local11",
+   "score": 56
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local11",
+   "score": 81
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local11",
+   "score": 49
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local11",
+   "score": 46
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local11",
+   "score": 55
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local11",
+   "score": 55
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local11",
+   "score": 58
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local11",
+   "score": 50
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local12",
+   "score": 69
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local12",
+   "score": 56
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local12",
+   "score": 81
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local12",
+   "score": 49
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local12",
+   "score": 46
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local12",
+   "score": 59
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local12",
+   "score": 58
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local12",
+   "score": 58
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local12",
+   "score": 51
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local13",
+   "score": 70
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local13",
+   "score": 56
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local13",
+   "score": 81
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local13",
+   "score": 49
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local13",
+   "score": 46
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local13",
+   "score": 58
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local13",
+   "score": 58
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local13",
+   "score": 58
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local13",
+   "score": 51
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local14",
+   "score": 67
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local14",
+   "score": 55
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local14",
+   "score": 80
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local14",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local14",
+   "score": 46
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local14",
+   "score": 58
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local14",
+   "score": 58
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local14",
+   "score": 58
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local14",
+   "score": 51
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local15",
+   "score": 67
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local15",
+   "score": 55
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local15",
+   "score": 80
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local15",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local15",
+   "score": 46
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local15",
+   "score": 58
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local15",
+   "score": 58
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local15",
+   "score": 58
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local15",
+   "score": 51
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local16",
+   "score": 67
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local16",
+   "score": 55
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local16",
+   "score": 80
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local16",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local16",
+   "score": 46
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local16",
+   "score": 58
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local16",
+   "score": 59
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local16",
+   "score": 58
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local16",
+   "score": 51
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local17",
+   "score": 67
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local17",
+   "score": 55
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local17",
+   "score": 80
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local17",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local17",
+   "score": 39
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local17",
+   "score": 58
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local17",
+   "score": 59
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local17",
+   "score": 58
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local17",
+   "score": 51
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local18",
+   "score": 67
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local18",
+   "score": 57
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local18",
+   "score": 80
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local18",
+   "score": 51
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local18",
+   "score": 34
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local18",
+   "score": 56
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local18",
+   "score": 59
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local18",
+   "score": 58
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local18",
+   "score": 44
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local19",
+   "score": 67
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local19",
+   "score": 57
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local19",
+   "score": 80
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local19",
+   "score": 53
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local19",
+   "score": 37
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local19",
+   "score": 54
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local19",
+   "score": 59
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local19",
+   "score": 58
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local19",
+   "score": 55
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local20",
+   "score": 67
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local20",
+   "score": 57
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local20",
+   "score": 80
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local20",
+   "score": 53
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local20",
+   "score": 37
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local20",
+   "score": 58
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local20",
+   "score": 57
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local20",
+   "score": 58
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local20",
+   "score": 55
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local21",
+   "score": 67
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local21",
+   "score": 57
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local21",
+   "score": 80
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local21",
+   "score": 49
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local21",
+   "score": 37
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local21",
+   "score": 67
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local21",
+   "score": 57
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local21",
+   "score": 58
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local21",
+   "score": 55
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local22",
+   "score": 67
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local22",
+   "score": 57
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local22",
+   "score": 80
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local22",
+   "score": 49
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local22",
+   "score": 37
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local22",
+   "score": 65
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local22",
+   "score": 60
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local22",
+   "score": 58
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local22",
+   "score": 55
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local23",
+   "score": 67
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local23",
+   "score": 57
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local23",
+   "score": 79
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local23",
+   "score": 49
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local23",
+   "score": 37
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local23",
+   "score": 65
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local23",
+   "score": 59
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local23",
+   "score": 58
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local23",
+   "score": 55
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local24",
+   "score": 67
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local24",
+   "score": 57
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local24",
+   "score": 79
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local24",
+   "score": 49
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local24",
+   "score": 38
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local24",
+   "score": 65
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local24",
+   "score": 59
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local24",
+   "score": 59
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local24",
+   "score": 55
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local25",
+   "score": 67
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local25",
+   "score": 57
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local25",
+   "score": 79
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local25",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local25",
+   "score": 39
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local25",
+   "score": 64
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local25",
+   "score": 67
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local25",
+   "score": 75
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local25",
+   "score": 55
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local26",
+   "score": 67
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local26",
+   "score": 57
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local26",
+   "score": 79
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local26",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local26",
+   "score": 39
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local26",
+   "score": 64
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local26",
+   "score": 67
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local26",
+   "score": 76
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local26",
+   "score": 55
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local27",
+   "score": 59
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local27",
+   "score": 57
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local27",
+   "score": 79
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local27",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local27",
+   "score": 39
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local27",
+   "score": 64
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local27",
+   "score": 69
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local27",
+   "score": 76
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local27",
+   "score": 55
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local28",
+   "score": 67
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local28",
+   "score": 57
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "local28",
+   "score": 79
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local28",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local28",
+   "score": 39
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local28",
+   "score": 64
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local28",
+   "score": 66
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local28",
+   "score": 76
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "local28",
+   "score": 55
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "base29",
+   "score": 67
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "base29",
+   "score": 57
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "base29",
+   "score": 79
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "base29",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "base29",
+   "score": 39
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "base29",
+   "score": 64
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "base29",
+   "score": 66
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "base29",
+   "score": 76
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "base29",
+   "score": 55
+  },
+  {
+   "email": "g-another-year-in-the-graz",
+   "label": "Graza: another year in the graz",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "base29",
+   "score": 33
+  },
+  {
+   "email": "g-back-again-our-world-fam",
+   "label": "Graza: back again our world fam",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "base29",
+   "score": 20
+  },
+  {
+   "email": "g-bouta-be-a-big-year-for-",
+   "label": "Graza: bouta be a big year for ",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "base29",
+   "score": 7
+  },
+  {
+   "email": "g-bye-bye-2024",
+   "label": "Graza: bye bye 2024",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "base29",
+   "score": 59
+  },
+  {
+   "email": "g-this-is-a-sign",
+   "label": "Graza: this is a sign",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "base29",
+   "score": 14
+  },
+  {
+   "email": "g-veg-out-for-jan",
+   "label": "Graza: veg out for jan",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "base29",
+   "score": 7
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "oldbase",
+   "score": 67
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "oldbase",
+   "score": 57
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "oldbase",
+   "score": 79
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "oldbase",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "oldbase",
+   "score": 39
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "oldbase",
+   "score": 64
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "oldbase",
+   "score": 66
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "oldbase",
+   "score": 76
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "oldbase",
+   "score": 55
+  },
+  {
+   "email": "g-another-year-in-the-graz",
+   "label": "Graza: another year in the graz",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "oldbase",
+   "score": 63
+  },
+  {
+   "email": "g-back-again-our-world-fam",
+   "label": "Graza: back again our world fam",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "oldbase",
+   "score": 53
+  },
+  {
+   "email": "g-bouta-be-a-big-year-for-",
+   "label": "Graza: bouta be a big year for ",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "oldbase",
+   "score": 59
+  },
+  {
+   "email": "g-bye-bye-2024",
+   "label": "Graza: bye bye 2024",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "oldbase",
+   "score": 52
+  },
+  {
+   "email": "g-this-is-a-sign",
+   "label": "Graza: this is a sign",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "oldbase",
+   "score": 55
+  },
+  {
+   "email": "g-veg-out-for-jan",
+   "label": "Graza: veg out for jan",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "oldbase",
+   "score": 53
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "head30",
+   "score": 67
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "head30",
+   "score": 57
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "head30",
+   "score": 79
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "head30",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "head30",
+   "score": 39
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "head30",
+   "score": 64
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "head30",
+   "score": 66
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "head30",
+   "score": 76
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "head30",
+   "score": 55
+  },
+  {
+   "email": "g-another-year-in-the-graz",
+   "label": "Graza: another year in the graz",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "head30",
+   "score": 33
+  },
+  {
+   "email": "g-back-again-our-world-fam",
+   "label": "Graza: back again our world fam",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "head30",
+   "score": 20
+  },
+  {
+   "email": "g-bouta-be-a-big-year-for-",
+   "label": "Graza: bouta be a big year for ",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "head30",
+   "score": 7
+  },
+  {
+   "email": "g-bye-bye-2024",
+   "label": "Graza: bye bye 2024",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "head30",
+   "score": 59
+  },
+  {
+   "email": "g-this-is-a-sign",
+   "label": "Graza: this is a sign",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "head30",
+   "score": 14
+  },
+  {
+   "email": "g-veg-out-for-jan",
+   "label": "Graza: veg out for jan",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "head30",
+   "score": 7
+  },
+  {
+   "email": "cl-1",
+   "label": "Colorlib template 1",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 59
+  },
+  {
+   "email": "cl-5",
+   "label": "Colorlib template 5",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 59
+  },
+  {
+   "email": "cl-6",
+   "label": "Colorlib template 6",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 68
+  },
+  {
+   "email": "cl-7",
+   "label": "Colorlib template 7",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 57
+  },
+  {
+   "email": "cl-8",
+   "label": "Colorlib template 8",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 59
+  },
+  {
+   "email": "cl-12",
+   "label": "Colorlib template 12",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 60
+  },
+  {
+   "email": "cl-13",
+   "label": "Colorlib template 13",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 72
+  },
+  {
+   "email": "cl-16",
+   "label": "Colorlib template 16",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 69
+  },
+  {
+   "email": "cl-17",
+   "label": "Colorlib template 17",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 57
+  },
+  {
+   "email": "cl-18",
+   "label": "Colorlib template 18",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 51
+  },
+  {
+   "email": "cl-20",
+   "label": "Colorlib template 20",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 58
+  },
+  {
+   "email": "cl-21",
+   "label": "Colorlib template 21",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 69
+  },
+  {
+   "email": "cl-24",
+   "label": "Colorlib template 24",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 61
+  },
+  {
+   "email": "cl-25",
+   "label": "Colorlib template 25",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 60
+  },
+  {
+   "email": "cl-26",
+   "label": "Colorlib template 26",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 59
+  },
+  {
+   "email": "cl-27",
+   "label": "Colorlib template 27",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 62
+  },
+  {
+   "email": "cl-28",
+   "label": "Colorlib template 28",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 65
+  },
+  {
+   "email": "eo-wayfair-news",
+   "label": "EmailOctopus wayfair-news",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 44
+  },
+  {
+   "email": "eo-karakol-prod",
+   "label": "EmailOctopus karakol-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 39
+  },
+  {
+   "email": "eo-abacus-prod",
+   "label": "EmailOctopus abacus-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 34
+  },
+  {
+   "email": "bp-fancy-123",
+   "label": "Email Blueprints fancy-123",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 63
+  },
+  {
+   "email": "bp-gallery-142",
+   "label": "Email Blueprints gallery-142",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "head30",
+   "score": 61
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v1",
+   "score": 65
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v1",
+   "score": 66
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v1",
+   "score": 82
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v1",
+   "score": 46
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v1",
+   "score": 32
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v1",
+   "score": 51
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v1",
+   "score": 61
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v1",
+   "score": 73
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v1",
+   "score": 41
+  },
+  {
+   "email": "g-another-year-in-the-graz",
+   "label": "Graza: another year in the graz",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v1",
+   "score": 82
+  },
+  {
+   "email": "g-back-again-our-world-fam",
+   "label": "Graza: back again our world fam",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v1",
+   "score": 71
+  },
+  {
+   "email": "g-bouta-be-a-big-year-for-",
+   "label": "Graza: bouta be a big year for ",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v1",
+   "score": 77
+  },
+  {
+   "email": "g-bye-bye-2024",
+   "label": "Graza: bye bye 2024",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v1",
+   "score": 62
+  },
+  {
+   "email": "g-this-is-a-sign",
+   "label": "Graza: this is a sign",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v1",
+   "score": 73
+  },
+  {
+   "email": "g-veg-out-for-jan",
+   "label": "Graza: veg out for jan",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v1",
+   "score": 75
+  },
+  {
+   "email": "cl-1",
+   "label": "Colorlib template 1",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 73
+  },
+  {
+   "email": "cl-5",
+   "label": "Colorlib template 5",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 75
+  },
+  {
+   "email": "cl-6",
+   "label": "Colorlib template 6",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 85
+  },
+  {
+   "email": "cl-7",
+   "label": "Colorlib template 7",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 65
+  },
+  {
+   "email": "cl-8",
+   "label": "Colorlib template 8",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 81
+  },
+  {
+   "email": "cl-12",
+   "label": "Colorlib template 12",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 60
+  },
+  {
+   "email": "cl-13",
+   "label": "Colorlib template 13",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 70
+  },
+  {
+   "email": "cl-16",
+   "label": "Colorlib template 16",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 86
+  },
+  {
+   "email": "cl-17",
+   "label": "Colorlib template 17",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 76
+  },
+  {
+   "email": "cl-18",
+   "label": "Colorlib template 18",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 50
+  },
+  {
+   "email": "cl-20",
+   "label": "Colorlib template 20",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 70
+  },
+  {
+   "email": "cl-21",
+   "label": "Colorlib template 21",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 69
+  },
+  {
+   "email": "cl-24",
+   "label": "Colorlib template 24",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 61
+  },
+  {
+   "email": "cl-25",
+   "label": "Colorlib template 25",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 77
+  },
+  {
+   "email": "cl-26",
+   "label": "Colorlib template 26",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 64
+  },
+  {
+   "email": "cl-27",
+   "label": "Colorlib template 27",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 65
+  },
+  {
+   "email": "cl-28",
+   "label": "Colorlib template 28",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 70
+  },
+  {
+   "email": "eo-wayfair-news",
+   "label": "EmailOctopus wayfair-news",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 45
+  },
+  {
+   "email": "eo-karakol-prod",
+   "label": "EmailOctopus karakol-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 42
+  },
+  {
+   "email": "eo-abacus-prod",
+   "label": "EmailOctopus abacus-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 35
+  },
+  {
+   "email": "bp-fancy-123",
+   "label": "Email Blueprints fancy-123",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 65
+  },
+  {
+   "email": "bp-gallery-142",
+   "label": "Email Blueprints gallery-142",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v1",
+   "score": 66
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v2",
+   "score": 65
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v2",
+   "score": 66
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v2",
+   "score": 82
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v2",
+   "score": 48
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v2",
+   "score": 39
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v2",
+   "score": 61
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v2",
+   "score": 61
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v2",
+   "score": 49
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v2",
+   "score": 46
+  },
+  {
+   "email": "g-another-year-in-the-graz",
+   "label": "Graza: another year in the graz",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v2",
+   "score": 82
+  },
+  {
+   "email": "g-back-again-our-world-fam",
+   "label": "Graza: back again our world fam",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v2",
+   "score": 71
+  },
+  {
+   "email": "g-bouta-be-a-big-year-for-",
+   "label": "Graza: bouta be a big year for ",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v2",
+   "score": 78
+  },
+  {
+   "email": "g-bye-bye-2024",
+   "label": "Graza: bye bye 2024",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v2",
+   "score": 62
+  },
+  {
+   "email": "g-this-is-a-sign",
+   "label": "Graza: this is a sign",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v2",
+   "score": 73
+  },
+  {
+   "email": "g-veg-out-for-jan",
+   "label": "Graza: veg out for jan",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v2",
+   "score": 75
+  },
+  {
+   "email": "cl-1",
+   "label": "Colorlib template 1",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 73
+  },
+  {
+   "email": "cl-5",
+   "label": "Colorlib template 5",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 75
+  },
+  {
+   "email": "cl-6",
+   "label": "Colorlib template 6",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 85
+  },
+  {
+   "email": "cl-7",
+   "label": "Colorlib template 7",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 65
+  },
+  {
+   "email": "cl-8",
+   "label": "Colorlib template 8",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 81
+  },
+  {
+   "email": "cl-12",
+   "label": "Colorlib template 12",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 60
+  },
+  {
+   "email": "cl-13",
+   "label": "Colorlib template 13",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 70
+  },
+  {
+   "email": "cl-16",
+   "label": "Colorlib template 16",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 86
+  },
+  {
+   "email": "cl-17",
+   "label": "Colorlib template 17",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 76
+  },
+  {
+   "email": "cl-18",
+   "label": "Colorlib template 18",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 50
+  },
+  {
+   "email": "cl-20",
+   "label": "Colorlib template 20",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 70
+  },
+  {
+   "email": "cl-21",
+   "label": "Colorlib template 21",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 69
+  },
+  {
+   "email": "cl-24",
+   "label": "Colorlib template 24",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 61
+  },
+  {
+   "email": "cl-25",
+   "label": "Colorlib template 25",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 77
+  },
+  {
+   "email": "cl-26",
+   "label": "Colorlib template 26",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 64
+  },
+  {
+   "email": "cl-27",
+   "label": "Colorlib template 27",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 65
+  },
+  {
+   "email": "cl-28",
+   "label": "Colorlib template 28",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 70
+  },
+  {
+   "email": "eo-wayfair-news",
+   "label": "EmailOctopus wayfair-news",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 45
+  },
+  {
+   "email": "eo-karakol-prod",
+   "label": "EmailOctopus karakol-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 42
+  },
+  {
+   "email": "eo-abacus-prod",
+   "label": "EmailOctopus abacus-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 42
+  },
+  {
+   "email": "bp-fancy-123",
+   "label": "Email Blueprints fancy-123",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 65
+  },
+  {
+   "email": "bp-gallery-142",
+   "label": "Email Blueprints gallery-142",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v2",
+   "score": 66
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v3",
+   "score": 65
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v3",
+   "score": 66
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v3",
+   "score": 82
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v3",
+   "score": 48
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v3",
+   "score": 39
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v3",
+   "score": 61
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v3",
+   "score": 61
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v3",
+   "score": 73
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v3",
+   "score": 46
+  },
+  {
+   "email": "g-another-year-in-the-graz",
+   "label": "Graza: another year in the graz",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v3",
+   "score": 78
+  },
+  {
+   "email": "g-back-again-our-world-fam",
+   "label": "Graza: back again our world fam",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v3",
+   "score": 71
+  },
+  {
+   "email": "g-bouta-be-a-big-year-for-",
+   "label": "Graza: bouta be a big year for ",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v3",
+   "score": 78
+  },
+  {
+   "email": "g-bye-bye-2024",
+   "label": "Graza: bye bye 2024",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v3",
+   "score": 62
+  },
+  {
+   "email": "g-this-is-a-sign",
+   "label": "Graza: this is a sign",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v3",
+   "score": 73
+  },
+  {
+   "email": "g-veg-out-for-jan",
+   "label": "Graza: veg out for jan",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v3",
+   "score": 75
+  },
+  {
+   "email": "cl-1",
+   "label": "Colorlib template 1",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 73
+  },
+  {
+   "email": "cl-5",
+   "label": "Colorlib template 5",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 75
+  },
+  {
+   "email": "cl-6",
+   "label": "Colorlib template 6",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 85
+  },
+  {
+   "email": "cl-7",
+   "label": "Colorlib template 7",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 65
+  },
+  {
+   "email": "cl-8",
+   "label": "Colorlib template 8",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 81
+  },
+  {
+   "email": "cl-12",
+   "label": "Colorlib template 12",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 60
+  },
+  {
+   "email": "cl-13",
+   "label": "Colorlib template 13",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 70
+  },
+  {
+   "email": "cl-16",
+   "label": "Colorlib template 16",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 86
+  },
+  {
+   "email": "cl-17",
+   "label": "Colorlib template 17",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 76
+  },
+  {
+   "email": "cl-18",
+   "label": "Colorlib template 18",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 50
+  },
+  {
+   "email": "cl-20",
+   "label": "Colorlib template 20",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 70
+  },
+  {
+   "email": "cl-21",
+   "label": "Colorlib template 21",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 69
+  },
+  {
+   "email": "cl-24",
+   "label": "Colorlib template 24",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 61
+  },
+  {
+   "email": "cl-25",
+   "label": "Colorlib template 25",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 77
+  },
+  {
+   "email": "cl-26",
+   "label": "Colorlib template 26",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 64
+  },
+  {
+   "email": "cl-27",
+   "label": "Colorlib template 27",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 65
+  },
+  {
+   "email": "cl-28",
+   "label": "Colorlib template 28",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 70
+  },
+  {
+   "email": "eo-wayfair-news",
+   "label": "EmailOctopus wayfair-news",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 45
+  },
+  {
+   "email": "eo-karakol-prod",
+   "label": "EmailOctopus karakol-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 42
+  },
+  {
+   "email": "eo-abacus-prod",
+   "label": "EmailOctopus abacus-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 35
+  },
+  {
+   "email": "bp-fancy-123",
+   "label": "Email Blueprints fancy-123",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 65
+  },
+  {
+   "email": "bp-gallery-142",
+   "label": "Email Blueprints gallery-142",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v3",
+   "score": 66
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v4",
+   "score": 65
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v4",
+   "score": 66
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v4",
+   "score": 82
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v4",
+   "score": 48
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v4",
+   "score": 39
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v4",
+   "score": 61
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v4",
+   "score": 66
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v4",
+   "score": 73
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v4",
+   "score": 46
+  },
+  {
+   "email": "g-another-year-in-the-graz",
+   "label": "Graza: another year in the graz",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v4",
+   "score": 82
+  },
+  {
+   "email": "g-back-again-our-world-fam",
+   "label": "Graza: back again our world fam",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v4",
+   "score": 71
+  },
+  {
+   "email": "g-bouta-be-a-big-year-for-",
+   "label": "Graza: bouta be a big year for ",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v4",
+   "score": 78
+  },
+  {
+   "email": "g-bye-bye-2024",
+   "label": "Graza: bye bye 2024",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v4",
+   "score": 62
+  },
+  {
+   "email": "g-this-is-a-sign",
+   "label": "Graza: this is a sign",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v4",
+   "score": 73
+  },
+  {
+   "email": "g-veg-out-for-jan",
+   "label": "Graza: veg out for jan",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v4",
+   "score": 75
+  },
+  {
+   "email": "cl-1",
+   "label": "Colorlib template 1",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 73
+  },
+  {
+   "email": "cl-5",
+   "label": "Colorlib template 5",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 75
+  },
+  {
+   "email": "cl-6",
+   "label": "Colorlib template 6",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 85
+  },
+  {
+   "email": "cl-7",
+   "label": "Colorlib template 7",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 65
+  },
+  {
+   "email": "cl-8",
+   "label": "Colorlib template 8",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 81
+  },
+  {
+   "email": "cl-12",
+   "label": "Colorlib template 12",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 60
+  },
+  {
+   "email": "cl-13",
+   "label": "Colorlib template 13",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 70
+  },
+  {
+   "email": "cl-16",
+   "label": "Colorlib template 16",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 86
+  },
+  {
+   "email": "cl-17",
+   "label": "Colorlib template 17",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 76
+  },
+  {
+   "email": "cl-18",
+   "label": "Colorlib template 18",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 50
+  },
+  {
+   "email": "cl-20",
+   "label": "Colorlib template 20",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 70
+  },
+  {
+   "email": "cl-21",
+   "label": "Colorlib template 21",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 69
+  },
+  {
+   "email": "cl-24",
+   "label": "Colorlib template 24",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 61
+  },
+  {
+   "email": "cl-25",
+   "label": "Colorlib template 25",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 77
+  },
+  {
+   "email": "cl-26",
+   "label": "Colorlib template 26",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 64
+  },
+  {
+   "email": "cl-27",
+   "label": "Colorlib template 27",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 65
+  },
+  {
+   "email": "cl-28",
+   "label": "Colorlib template 28",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 70
+  },
+  {
+   "email": "eo-wayfair-news",
+   "label": "EmailOctopus wayfair-news",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 45
+  },
+  {
+   "email": "eo-karakol-prod",
+   "label": "EmailOctopus karakol-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 42
+  },
+  {
+   "email": "eo-abacus-prod",
+   "label": "EmailOctopus abacus-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 35
+  },
+  {
+   "email": "bp-fancy-123",
+   "label": "Email Blueprints fancy-123",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 65
+  },
+  {
+   "email": "bp-gallery-142",
+   "label": "Email Blueprints gallery-142",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v4",
+   "score": 66
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v5",
+   "score": 65
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v5",
+   "score": 66
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v5",
+   "score": 82
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v5",
+   "score": 48
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v5",
+   "score": 39
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v5",
+   "score": 61
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v5",
+   "score": 66
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v5",
+   "score": 73
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v5",
+   "score": 46
+  },
+  {
+   "email": "g-another-year-in-the-graz",
+   "label": "Graza: another year in the graz",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v5",
+   "score": 82
+  },
+  {
+   "email": "g-back-again-our-world-fam",
+   "label": "Graza: back again our world fam",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v5",
+   "score": 71
+  },
+  {
+   "email": "g-bouta-be-a-big-year-for-",
+   "label": "Graza: bouta be a big year for ",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v5",
+   "score": 78
+  },
+  {
+   "email": "g-bye-bye-2024",
+   "label": "Graza: bye bye 2024",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v5",
+   "score": 62
+  },
+  {
+   "email": "g-this-is-a-sign",
+   "label": "Graza: this is a sign",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v5",
+   "score": 73
+  },
+  {
+   "email": "g-veg-out-for-jan",
+   "label": "Graza: veg out for jan",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v5",
+   "score": 75
+  },
+  {
+   "email": "cl-1",
+   "label": "Colorlib template 1",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 73
+  },
+  {
+   "email": "cl-5",
+   "label": "Colorlib template 5",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 75
+  },
+  {
+   "email": "cl-6",
+   "label": "Colorlib template 6",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 85
+  },
+  {
+   "email": "cl-7",
+   "label": "Colorlib template 7",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 65
+  },
+  {
+   "email": "cl-8",
+   "label": "Colorlib template 8",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 81
+  },
+  {
+   "email": "cl-12",
+   "label": "Colorlib template 12",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 60
+  },
+  {
+   "email": "cl-13",
+   "label": "Colorlib template 13",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 70
+  },
+  {
+   "email": "cl-16",
+   "label": "Colorlib template 16",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 86
+  },
+  {
+   "email": "cl-17",
+   "label": "Colorlib template 17",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 76
+  },
+  {
+   "email": "cl-18",
+   "label": "Colorlib template 18",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 62
+  },
+  {
+   "email": "cl-20",
+   "label": "Colorlib template 20",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 70
+  },
+  {
+   "email": "cl-21",
+   "label": "Colorlib template 21",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 69
+  },
+  {
+   "email": "cl-24",
+   "label": "Colorlib template 24",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 61
+  },
+  {
+   "email": "cl-25",
+   "label": "Colorlib template 25",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 77
+  },
+  {
+   "email": "cl-26",
+   "label": "Colorlib template 26",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 64
+  },
+  {
+   "email": "cl-27",
+   "label": "Colorlib template 27",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 65
+  },
+  {
+   "email": "cl-28",
+   "label": "Colorlib template 28",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 70
+  },
+  {
+   "email": "eo-wayfair-news",
+   "label": "EmailOctopus wayfair-news",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 45
+  },
+  {
+   "email": "eo-karakol-prod",
+   "label": "EmailOctopus karakol-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 42
+  },
+  {
+   "email": "eo-abacus-prod",
+   "label": "EmailOctopus abacus-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 35
+  },
+  {
+   "email": "bp-fancy-123",
+   "label": "Email Blueprints fancy-123",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 65
+  },
+  {
+   "email": "bp-gallery-142",
+   "label": "Email Blueprints gallery-142",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v5",
+   "score": 66
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v6",
+   "score": 65
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v6",
+   "score": 66
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v6",
+   "score": 82
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v6",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v6",
+   "score": 40
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v6",
+   "score": 61
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v6",
+   "score": 66
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v6",
+   "score": 73
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v6",
+   "score": 46
+  },
+  {
+   "email": "g-another-year-in-the-graz",
+   "label": "Graza: another year in the graz",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v6",
+   "score": 81
+  },
+  {
+   "email": "g-back-again-our-world-fam",
+   "label": "Graza: back again our world fam",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v6",
+   "score": 72
+  },
+  {
+   "email": "g-bouta-be-a-big-year-for-",
+   "label": "Graza: bouta be a big year for ",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v6",
+   "score": 77
+  },
+  {
+   "email": "g-bye-bye-2024",
+   "label": "Graza: bye bye 2024",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v6",
+   "score": 62
+  },
+  {
+   "email": "g-this-is-a-sign",
+   "label": "Graza: this is a sign",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v6",
+   "score": 75
+  },
+  {
+   "email": "g-veg-out-for-jan",
+   "label": "Graza: veg out for jan",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v6",
+   "score": 78
+  },
+  {
+   "email": "cl-1",
+   "label": "Colorlib template 1",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 73
+  },
+  {
+   "email": "cl-5",
+   "label": "Colorlib template 5",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 75
+  },
+  {
+   "email": "cl-6",
+   "label": "Colorlib template 6",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 85
+  },
+  {
+   "email": "cl-7",
+   "label": "Colorlib template 7",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 65
+  },
+  {
+   "email": "cl-8",
+   "label": "Colorlib template 8",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 81
+  },
+  {
+   "email": "cl-12",
+   "label": "Colorlib template 12",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 60
+  },
+  {
+   "email": "cl-13",
+   "label": "Colorlib template 13",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 70
+  },
+  {
+   "email": "cl-16",
+   "label": "Colorlib template 16",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 86
+  },
+  {
+   "email": "cl-17",
+   "label": "Colorlib template 17",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 75
+  },
+  {
+   "email": "cl-18",
+   "label": "Colorlib template 18",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 62
+  },
+  {
+   "email": "cl-20",
+   "label": "Colorlib template 20",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 70
+  },
+  {
+   "email": "cl-21",
+   "label": "Colorlib template 21",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 69
+  },
+  {
+   "email": "cl-24",
+   "label": "Colorlib template 24",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 61
+  },
+  {
+   "email": "cl-25",
+   "label": "Colorlib template 25",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 77
+  },
+  {
+   "email": "cl-26",
+   "label": "Colorlib template 26",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 64
+  },
+  {
+   "email": "cl-27",
+   "label": "Colorlib template 27",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 65
+  },
+  {
+   "email": "cl-28",
+   "label": "Colorlib template 28",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 70
+  },
+  {
+   "email": "eo-wayfair-news",
+   "label": "EmailOctopus wayfair-news",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 45
+  },
+  {
+   "email": "eo-karakol-prod",
+   "label": "EmailOctopus karakol-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 42
+  },
+  {
+   "email": "eo-abacus-prod",
+   "label": "EmailOctopus abacus-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 35
+  },
+  {
+   "email": "bp-fancy-123",
+   "label": "Email Blueprints fancy-123",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 50
+  },
+  {
+   "email": "bp-gallery-142",
+   "label": "Email Blueprints gallery-142",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v6",
+   "score": 52
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v7",
+   "score": 65
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v7",
+   "score": 66
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v7",
+   "score": 82
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v7",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v7",
+   "score": 40
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v7",
+   "score": 61
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v7",
+   "score": 66
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v7",
+   "score": 73
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v7",
+   "score": 46
+  },
+  {
+   "email": "g-another-year-in-the-graz",
+   "label": "Graza: another year in the graz",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v7",
+   "score": 81
+  },
+  {
+   "email": "g-back-again-our-world-fam",
+   "label": "Graza: back again our world fam",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v7",
+   "score": 72
+  },
+  {
+   "email": "g-bouta-be-a-big-year-for-",
+   "label": "Graza: bouta be a big year for ",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v7",
+   "score": 77
+  },
+  {
+   "email": "g-bye-bye-2024",
+   "label": "Graza: bye bye 2024",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v7",
+   "score": 62
+  },
+  {
+   "email": "g-this-is-a-sign",
+   "label": "Graza: this is a sign",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v7",
+   "score": 75
+  },
+  {
+   "email": "g-veg-out-for-jan",
+   "label": "Graza: veg out for jan",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v7",
+   "score": 77
+  },
+  {
+   "email": "cl-1",
+   "label": "Colorlib template 1",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 73
+  },
+  {
+   "email": "cl-5",
+   "label": "Colorlib template 5",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 75
+  },
+  {
+   "email": "cl-6",
+   "label": "Colorlib template 6",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 85
+  },
+  {
+   "email": "cl-7",
+   "label": "Colorlib template 7",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 65
+  },
+  {
+   "email": "cl-8",
+   "label": "Colorlib template 8",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 81
+  },
+  {
+   "email": "cl-12",
+   "label": "Colorlib template 12",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 60
+  },
+  {
+   "email": "cl-13",
+   "label": "Colorlib template 13",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 70
+  },
+  {
+   "email": "cl-16",
+   "label": "Colorlib template 16",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 86
+  },
+  {
+   "email": "cl-17",
+   "label": "Colorlib template 17",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 75
+  },
+  {
+   "email": "cl-18",
+   "label": "Colorlib template 18",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 62
+  },
+  {
+   "email": "cl-20",
+   "label": "Colorlib template 20",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 70
+  },
+  {
+   "email": "cl-21",
+   "label": "Colorlib template 21",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 69
+  },
+  {
+   "email": "cl-24",
+   "label": "Colorlib template 24",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 61
+  },
+  {
+   "email": "cl-25",
+   "label": "Colorlib template 25",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 77
+  },
+  {
+   "email": "cl-26",
+   "label": "Colorlib template 26",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 64
+  },
+  {
+   "email": "cl-27",
+   "label": "Colorlib template 27",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 65
+  },
+  {
+   "email": "cl-28",
+   "label": "Colorlib template 28",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 70
+  },
+  {
+   "email": "eo-wayfair-news",
+   "label": "EmailOctopus wayfair-news",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 45
+  },
+  {
+   "email": "eo-karakol-prod",
+   "label": "EmailOctopus karakol-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 42
+  },
+  {
+   "email": "eo-abacus-prod",
+   "label": "EmailOctopus abacus-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 35
+  },
+  {
+   "email": "bp-fancy-123",
+   "label": "Email Blueprints fancy-123",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 71
+  },
+  {
+   "email": "bp-gallery-142",
+   "label": "Email Blueprints gallery-142",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v7",
+   "score": 66
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v8",
+   "score": 65
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v8",
+   "score": 66
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v8",
+   "score": 82
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v8",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v8",
+   "score": 40
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v8",
+   "score": 65
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v8",
+   "score": 66
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v8",
+   "score": 73
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v8",
+   "score": 46
+  },
+  {
+   "email": "g-another-year-in-the-graz",
+   "label": "Graza: another year in the graz",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v8",
+   "score": 81
+  },
+  {
+   "email": "g-back-again-our-world-fam",
+   "label": "Graza: back again our world fam",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v8",
+   "score": 72
+  },
+  {
+   "email": "g-bouta-be-a-big-year-for-",
+   "label": "Graza: bouta be a big year for ",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v8",
+   "score": 77
+  },
+  {
+   "email": "g-bye-bye-2024",
+   "label": "Graza: bye bye 2024",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v8",
+   "score": 62
+  },
+  {
+   "email": "g-this-is-a-sign",
+   "label": "Graza: this is a sign",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v8",
+   "score": 75
+  },
+  {
+   "email": "g-veg-out-for-jan",
+   "label": "Graza: veg out for jan",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v8",
+   "score": 78
+  },
+  {
+   "email": "cl-1",
+   "label": "Colorlib template 1",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 73
+  },
+  {
+   "email": "cl-5",
+   "label": "Colorlib template 5",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 75
+  },
+  {
+   "email": "cl-6",
+   "label": "Colorlib template 6",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 85
+  },
+  {
+   "email": "cl-7",
+   "label": "Colorlib template 7",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 65
+  },
+  {
+   "email": "cl-8",
+   "label": "Colorlib template 8",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 81
+  },
+  {
+   "email": "cl-12",
+   "label": "Colorlib template 12",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 60
+  },
+  {
+   "email": "cl-13",
+   "label": "Colorlib template 13",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 70
+  },
+  {
+   "email": "cl-16",
+   "label": "Colorlib template 16",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 86
+  },
+  {
+   "email": "cl-17",
+   "label": "Colorlib template 17",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 75
+  },
+  {
+   "email": "cl-18",
+   "label": "Colorlib template 18",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 62
+  },
+  {
+   "email": "cl-20",
+   "label": "Colorlib template 20",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 70
+  },
+  {
+   "email": "cl-21",
+   "label": "Colorlib template 21",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 69
+  },
+  {
+   "email": "cl-24",
+   "label": "Colorlib template 24",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 61
+  },
+  {
+   "email": "cl-25",
+   "label": "Colorlib template 25",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 77
+  },
+  {
+   "email": "cl-26",
+   "label": "Colorlib template 26",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 64
+  },
+  {
+   "email": "cl-27",
+   "label": "Colorlib template 27",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 65
+  },
+  {
+   "email": "cl-28",
+   "label": "Colorlib template 28",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 70
+  },
+  {
+   "email": "eo-wayfair-news",
+   "label": "EmailOctopus wayfair-news",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 45
+  },
+  {
+   "email": "eo-karakol-prod",
+   "label": "EmailOctopus karakol-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 42
+  },
+  {
+   "email": "eo-abacus-prod",
+   "label": "EmailOctopus abacus-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 35
+  },
+  {
+   "email": "bp-fancy-123",
+   "label": "Email Blueprints fancy-123",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 71
+  },
+  {
+   "email": "bp-gallery-142",
+   "label": "Email Blueprints gallery-142",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v8",
+   "score": 66
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v9",
+   "score": 65
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v9",
+   "score": 66
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v9",
+   "score": 82
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v9",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v9",
+   "score": 40
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v9",
+   "score": 65
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v9",
+   "score": 66
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v9",
+   "score": 73
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v9",
+   "score": 46
+  },
+  {
+   "email": "g-another-year-in-the-graz",
+   "label": "Graza: another year in the graz",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v9",
+   "score": 79
+  },
+  {
+   "email": "g-back-again-our-world-fam",
+   "label": "Graza: back again our world fam",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v9",
+   "score": 73
+  },
+  {
+   "email": "g-bouta-be-a-big-year-for-",
+   "label": "Graza: bouta be a big year for ",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v9",
+   "score": 77
+  },
+  {
+   "email": "g-bye-bye-2024",
+   "label": "Graza: bye bye 2024",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v9",
+   "score": 62
+  },
+  {
+   "email": "g-this-is-a-sign",
+   "label": "Graza: this is a sign",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v9",
+   "score": 75
+  },
+  {
+   "email": "g-veg-out-for-jan",
+   "label": "Graza: veg out for jan",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v9",
+   "score": 78
+  },
+  {
+   "email": "cl-1",
+   "label": "Colorlib template 1",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 73
+  },
+  {
+   "email": "cl-5",
+   "label": "Colorlib template 5",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 75
+  },
+  {
+   "email": "cl-6",
+   "label": "Colorlib template 6",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 85
+  },
+  {
+   "email": "cl-7",
+   "label": "Colorlib template 7",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 65
+  },
+  {
+   "email": "cl-8",
+   "label": "Colorlib template 8",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 81
+  },
+  {
+   "email": "cl-12",
+   "label": "Colorlib template 12",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 60
+  },
+  {
+   "email": "cl-13",
+   "label": "Colorlib template 13",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 70
+  },
+  {
+   "email": "cl-16",
+   "label": "Colorlib template 16",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 86
+  },
+  {
+   "email": "cl-17",
+   "label": "Colorlib template 17",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 75
+  },
+  {
+   "email": "cl-18",
+   "label": "Colorlib template 18",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 62
+  },
+  {
+   "email": "cl-20",
+   "label": "Colorlib template 20",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 70
+  },
+  {
+   "email": "cl-21",
+   "label": "Colorlib template 21",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 69
+  },
+  {
+   "email": "cl-24",
+   "label": "Colorlib template 24",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 61
+  },
+  {
+   "email": "cl-25",
+   "label": "Colorlib template 25",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 77
+  },
+  {
+   "email": "cl-26",
+   "label": "Colorlib template 26",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 64
+  },
+  {
+   "email": "cl-27",
+   "label": "Colorlib template 27",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 65
+  },
+  {
+   "email": "cl-28",
+   "label": "Colorlib template 28",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 70
+  },
+  {
+   "email": "eo-wayfair-news",
+   "label": "EmailOctopus wayfair-news",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 45
+  },
+  {
+   "email": "eo-karakol-prod",
+   "label": "EmailOctopus karakol-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 42
+  },
+  {
+   "email": "eo-abacus-prod",
+   "label": "EmailOctopus abacus-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 35
+  },
+  {
+   "email": "bp-fancy-123",
+   "label": "Email Blueprints fancy-123",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 71
+  },
+  {
+   "email": "bp-gallery-142",
+   "label": "Email Blueprints gallery-142",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v9",
+   "score": 66
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v10",
+   "score": 65
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v10",
+   "score": 66
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v10",
+   "score": 82
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v10",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v10",
+   "score": 40
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v10",
+   "score": 64
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v10",
+   "score": 66
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v10",
+   "score": 73
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v10",
+   "score": 46
+  },
+  {
+   "email": "g-another-year-in-the-graz",
+   "label": "Graza: another year in the graz",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v10",
+   "score": 81
+  },
+  {
+   "email": "g-back-again-our-world-fam",
+   "label": "Graza: back again our world fam",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v10",
+   "score": 72
+  },
+  {
+   "email": "g-bouta-be-a-big-year-for-",
+   "label": "Graza: bouta be a big year for ",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v10",
+   "score": 77
+  },
+  {
+   "email": "g-bye-bye-2024",
+   "label": "Graza: bye bye 2024",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v10",
+   "score": 62
+  },
+  {
+   "email": "g-this-is-a-sign",
+   "label": "Graza: this is a sign",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v10",
+   "score": 75
+  },
+  {
+   "email": "g-veg-out-for-jan",
+   "label": "Graza: veg out for jan",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v10",
+   "score": 77
+  },
+  {
+   "email": "cl-1",
+   "label": "Colorlib template 1",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 73
+  },
+  {
+   "email": "cl-5",
+   "label": "Colorlib template 5",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 75
+  },
+  {
+   "email": "cl-6",
+   "label": "Colorlib template 6",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 85
+  },
+  {
+   "email": "cl-7",
+   "label": "Colorlib template 7",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 65
+  },
+  {
+   "email": "cl-8",
+   "label": "Colorlib template 8",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 81
+  },
+  {
+   "email": "cl-12",
+   "label": "Colorlib template 12",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 60
+  },
+  {
+   "email": "cl-13",
+   "label": "Colorlib template 13",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 70
+  },
+  {
+   "email": "cl-16",
+   "label": "Colorlib template 16",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 86
+  },
+  {
+   "email": "cl-17",
+   "label": "Colorlib template 17",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 75
+  },
+  {
+   "email": "cl-18",
+   "label": "Colorlib template 18",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 62
+  },
+  {
+   "email": "cl-20",
+   "label": "Colorlib template 20",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 70
+  },
+  {
+   "email": "cl-21",
+   "label": "Colorlib template 21",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 69
+  },
+  {
+   "email": "cl-24",
+   "label": "Colorlib template 24",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 61
+  },
+  {
+   "email": "cl-25",
+   "label": "Colorlib template 25",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 77
+  },
+  {
+   "email": "cl-26",
+   "label": "Colorlib template 26",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 64
+  },
+  {
+   "email": "cl-27",
+   "label": "Colorlib template 27",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 65
+  },
+  {
+   "email": "cl-28",
+   "label": "Colorlib template 28",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 70
+  },
+  {
+   "email": "eo-wayfair-news",
+   "label": "EmailOctopus wayfair-news",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 45
+  },
+  {
+   "email": "eo-karakol-prod",
+   "label": "EmailOctopus karakol-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 42
+  },
+  {
+   "email": "eo-abacus-prod",
+   "label": "EmailOctopus abacus-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 35
+  },
+  {
+   "email": "bp-fancy-123",
+   "label": "Email Blueprints fancy-123",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 71
+  },
+  {
+   "email": "bp-gallery-142",
+   "label": "Email Blueprints gallery-142",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v10",
+   "score": 66
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v11",
+   "score": 65
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v11",
+   "score": 66
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "v11",
+   "score": 82
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v11",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v11",
+   "score": 40
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v11",
+   "score": 64
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v11",
+   "score": 66
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v11",
+   "score": 73
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "v11",
+   "score": 46
+  },
+  {
+   "email": "g-another-year-in-the-graz",
+   "label": "Graza: another year in the graz",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v11",
+   "score": 81
+  },
+  {
+   "email": "g-back-again-our-world-fam",
+   "label": "Graza: back again our world fam",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v11",
+   "score": 72
+  },
+  {
+   "email": "g-bouta-be-a-big-year-for-",
+   "label": "Graza: bouta be a big year for ",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v11",
+   "score": 77
+  },
+  {
+   "email": "g-bye-bye-2024",
+   "label": "Graza: bye bye 2024",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v11",
+   "score": 62
+  },
+  {
+   "email": "g-this-is-a-sign",
+   "label": "Graza: this is a sign",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v11",
+   "score": 75
+  },
+  {
+   "email": "g-veg-out-for-jan",
+   "label": "Graza: veg out for jan",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "v11",
+   "score": 78
+  },
+  {
+   "email": "cl-1",
+   "label": "Colorlib template 1",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 73
+  },
+  {
+   "email": "cl-5",
+   "label": "Colorlib template 5",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 75
+  },
+  {
+   "email": "cl-6",
+   "label": "Colorlib template 6",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 85
+  },
+  {
+   "email": "cl-7",
+   "label": "Colorlib template 7",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 65
+  },
+  {
+   "email": "cl-8",
+   "label": "Colorlib template 8",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 81
+  },
+  {
+   "email": "cl-12",
+   "label": "Colorlib template 12",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 60
+  },
+  {
+   "email": "cl-13",
+   "label": "Colorlib template 13",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 70
+  },
+  {
+   "email": "cl-16",
+   "label": "Colorlib template 16",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 86
+  },
+  {
+   "email": "cl-17",
+   "label": "Colorlib template 17",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 75
+  },
+  {
+   "email": "cl-18",
+   "label": "Colorlib template 18",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 62
+  },
+  {
+   "email": "cl-20",
+   "label": "Colorlib template 20",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 70
+  },
+  {
+   "email": "cl-21",
+   "label": "Colorlib template 21",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 69
+  },
+  {
+   "email": "cl-24",
+   "label": "Colorlib template 24",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 61
+  },
+  {
+   "email": "cl-25",
+   "label": "Colorlib template 25",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 77
+  },
+  {
+   "email": "cl-26",
+   "label": "Colorlib template 26",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 64
+  },
+  {
+   "email": "cl-27",
+   "label": "Colorlib template 27",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 65
+  },
+  {
+   "email": "cl-28",
+   "label": "Colorlib template 28",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 70
+  },
+  {
+   "email": "eo-wayfair-news",
+   "label": "EmailOctopus wayfair-news",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 45
+  },
+  {
+   "email": "eo-karakol-prod",
+   "label": "EmailOctopus karakol-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 42
+  },
+  {
+   "email": "eo-abacus-prod",
+   "label": "EmailOctopus abacus-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 35
+  },
+  {
+   "email": "bp-fancy-123",
+   "label": "Email Blueprints fancy-123",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 71
+  },
+  {
+   "email": "bp-gallery-142",
+   "label": "Email Blueprints gallery-142",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "v11",
+   "score": 66
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "final1",
+   "score": 65
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "final1",
+   "score": 66
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "final1",
+   "score": 82
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "final1",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "final1",
+   "score": 40
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "final1",
+   "score": 64
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "final1",
+   "score": 66
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "final1",
+   "score": 73
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "final1",
+   "score": 46
+  },
+  {
+   "email": "g-another-year-in-the-graz",
+   "label": "Graza: another year in the graz",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "final1",
+   "score": 80
+  },
+  {
+   "email": "g-back-again-our-world-fam",
+   "label": "Graza: back again our world fam",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "final1",
+   "score": 72
+  },
+  {
+   "email": "g-bouta-be-a-big-year-for-",
+   "label": "Graza: bouta be a big year for ",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "final1",
+   "score": 76
+  },
+  {
+   "email": "g-bye-bye-2024",
+   "label": "Graza: bye bye 2024",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "final1",
+   "score": 62
+  },
+  {
+   "email": "g-this-is-a-sign",
+   "label": "Graza: this is a sign",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "final1",
+   "score": 75
+  },
+  {
+   "email": "g-veg-out-for-jan",
+   "label": "Graza: veg out for jan",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "final1",
+   "score": 78
+  },
+  {
+   "email": "cl-1",
+   "label": "Colorlib template 1",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 73
+  },
+  {
+   "email": "cl-5",
+   "label": "Colorlib template 5",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 75
+  },
+  {
+   "email": "cl-6",
+   "label": "Colorlib template 6",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 85
+  },
+  {
+   "email": "cl-7",
+   "label": "Colorlib template 7",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 65
+  },
+  {
+   "email": "cl-8",
+   "label": "Colorlib template 8",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 81
+  },
+  {
+   "email": "cl-12",
+   "label": "Colorlib template 12",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 60
+  },
+  {
+   "email": "cl-13",
+   "label": "Colorlib template 13",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 70
+  },
+  {
+   "email": "cl-16",
+   "label": "Colorlib template 16",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 86
+  },
+  {
+   "email": "cl-17",
+   "label": "Colorlib template 17",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 75
+  },
+  {
+   "email": "cl-18",
+   "label": "Colorlib template 18",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 62
+  },
+  {
+   "email": "cl-20",
+   "label": "Colorlib template 20",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 70
+  },
+  {
+   "email": "cl-21",
+   "label": "Colorlib template 21",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 69
+  },
+  {
+   "email": "cl-24",
+   "label": "Colorlib template 24",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 61
+  },
+  {
+   "email": "cl-25",
+   "label": "Colorlib template 25",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 77
+  },
+  {
+   "email": "cl-26",
+   "label": "Colorlib template 26",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 64
+  },
+  {
+   "email": "cl-27",
+   "label": "Colorlib template 27",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 65
+  },
+  {
+   "email": "cl-28",
+   "label": "Colorlib template 28",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 70
+  },
+  {
+   "email": "eo-wayfair-news",
+   "label": "EmailOctopus wayfair-news",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 45
+  },
+  {
+   "email": "eo-karakol-prod",
+   "label": "EmailOctopus karakol-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 42
+  },
+  {
+   "email": "eo-abacus-prod",
+   "label": "EmailOctopus abacus-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 35
+  },
+  {
+   "email": "bp-fancy-123",
+   "label": "Email Blueprints fancy-123",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 71
+  },
+  {
+   "email": "bp-gallery-142",
+   "label": "Email Blueprints gallery-142",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "final1",
+   "score": 66
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "final2",
+   "score": 65
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "final2",
+   "score": 66
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "final2",
+   "score": 82
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "final2",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "final2",
+   "score": 40
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "final2",
+   "score": 64
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "final2",
+   "score": 66
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "final2",
+   "score": 73
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "final2",
+   "score": 46
+  },
+  {
+   "email": "g-another-year-in-the-graz",
+   "label": "Graza: another year in the graz",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "final2",
+   "score": 81
+  },
+  {
+   "email": "g-back-again-our-world-fam",
+   "label": "Graza: back again our world fam",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "final2",
+   "score": 72
+  },
+  {
+   "email": "g-bouta-be-a-big-year-for-",
+   "label": "Graza: bouta be a big year for ",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "final2",
+   "score": 77
+  },
+  {
+   "email": "g-bye-bye-2024",
+   "label": "Graza: bye bye 2024",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "final2",
+   "score": 62
+  },
+  {
+   "email": "g-this-is-a-sign",
+   "label": "Graza: this is a sign",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "final2",
+   "score": 75
+  },
+  {
+   "email": "g-veg-out-for-jan",
+   "label": "Graza: veg out for jan",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "final2",
+   "score": 77
+  },
+  {
+   "email": "cl-1",
+   "label": "Colorlib template 1",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 73
+  },
+  {
+   "email": "cl-5",
+   "label": "Colorlib template 5",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 75
+  },
+  {
+   "email": "cl-6",
+   "label": "Colorlib template 6",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 85
+  },
+  {
+   "email": "cl-7",
+   "label": "Colorlib template 7",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 65
+  },
+  {
+   "email": "cl-8",
+   "label": "Colorlib template 8",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 81
+  },
+  {
+   "email": "cl-12",
+   "label": "Colorlib template 12",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 60
+  },
+  {
+   "email": "cl-13",
+   "label": "Colorlib template 13",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 70
+  },
+  {
+   "email": "cl-16",
+   "label": "Colorlib template 16",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 86
+  },
+  {
+   "email": "cl-17",
+   "label": "Colorlib template 17",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 75
+  },
+  {
+   "email": "cl-18",
+   "label": "Colorlib template 18",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 62
+  },
+  {
+   "email": "cl-20",
+   "label": "Colorlib template 20",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 70
+  },
+  {
+   "email": "cl-21",
+   "label": "Colorlib template 21",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 69
+  },
+  {
+   "email": "cl-24",
+   "label": "Colorlib template 24",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 61
+  },
+  {
+   "email": "cl-25",
+   "label": "Colorlib template 25",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 77
+  },
+  {
+   "email": "cl-26",
+   "label": "Colorlib template 26",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 64
+  },
+  {
+   "email": "cl-27",
+   "label": "Colorlib template 27",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 65
+  },
+  {
+   "email": "cl-28",
+   "label": "Colorlib template 28",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 70
+  },
+  {
+   "email": "eo-wayfair-news",
+   "label": "EmailOctopus wayfair-news",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 45
+  },
+  {
+   "email": "eo-karakol-prod",
+   "label": "EmailOctopus karakol-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 42
+  },
+  {
+   "email": "eo-abacus-prod",
+   "label": "EmailOctopus abacus-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 35
+  },
+  {
+   "email": "bp-fancy-123",
+   "label": "Email Blueprints fancy-123",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 71
+  },
+  {
+   "email": "bp-gallery-142",
+   "label": "Email Blueprints gallery-142",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "final2",
+   "score": 66
+  },
+  {
+   "email": "el-2437111",
+   "label": "Williams Sonoma",
+   "brand": "Williams Sonoma",
+   "set": "email-love-variety",
+   "run": "el1",
+   "score": 49
+  },
+  {
+   "email": "el-2438602",
+   "label": "The Economist",
+   "brand": "The Economist",
+   "set": "email-love-variety",
+   "run": "el1",
+   "score": 64
+  },
+  {
+   "email": "el-2439263",
+   "label": "Fleur du Mal",
+   "brand": "Fleur du Mal",
+   "set": "email-love-variety",
+   "run": "el1",
+   "score": 52
+  },
+  {
+   "email": "el-2440012",
+   "label": "Italic",
+   "brand": "Italic",
+   "set": "email-love-variety",
+   "run": "el1",
+   "score": 43
+  },
+  {
+   "email": "el-2441594",
+   "label": "Rejuvenation",
+   "brand": "Rejuvenation",
+   "set": "email-love-variety",
+   "run": "el1",
+   "score": 59
+  },
+  {
+   "email": "el-2444772",
+   "label": "Carolina Herrera",
+   "brand": "Carolina Herrera",
+   "set": "email-love-variety",
+   "run": "el1",
+   "score": 45
+  },
+  {
+   "email": "el-2445553",
+   "label": "Huion",
+   "brand": "Huion",
+   "set": "email-love-variety",
+   "run": "el1",
+   "score": 56
+  },
+  {
+   "email": "el-2446013",
+   "label": "Kiehl's",
+   "brand": "Kiehl's",
+   "set": "email-love-variety",
+   "run": "el1",
+   "score": -11
+  },
+  {
+   "email": "el-2447280",
+   "label": "Vox Future Perfect",
+   "brand": "Vox Future Perfect",
+   "set": "email-love-variety",
+   "run": "el1",
+   "score": 75
+  },
+  {
+   "email": "el-2447644",
+   "label": "Dollar Scholar",
+   "brand": "Dollar Scholar",
+   "set": "email-love-variety",
+   "run": "el1",
+   "score": 74
+  },
+  {
+   "email": "el-2448080",
+   "label": "TRIP",
+   "brand": "TRIP",
+   "set": "email-love-variety",
+   "run": "el1",
+   "score": 34
+  },
+  {
+   "email": "el-2448337",
+   "label": "Summer Fridays",
+   "brand": "Summer Fridays",
+   "set": "email-love-variety",
+   "run": "el1",
+   "score": 55
+  },
+  {
+   "email": "el-2448340",
+   "label": "National Geographic",
+   "brand": "National Geographic",
+   "set": "email-love-variety",
+   "run": "el1",
+   "score": 65
+  },
+  {
+   "email": "el-2448424",
+   "label": "Golden Goose",
+   "brand": "Golden Goose",
+   "set": "email-love-variety",
+   "run": "el1",
+   "score": 49
+  },
+  {
+   "email": "el-2437111",
+   "label": "Williams Sonoma",
+   "brand": "Williams Sonoma",
+   "set": "email-love-variety",
+   "run": "el2",
+   "score": 54
+  },
+  {
+   "email": "el-2438602",
+   "label": "The Economist",
+   "brand": "The Economist",
+   "set": "email-love-variety",
+   "run": "el2",
+   "score": 66
+  },
+  {
+   "email": "el-2439263",
+   "label": "Fleur du Mal",
+   "brand": "Fleur du Mal",
+   "set": "email-love-variety",
+   "run": "el2",
+   "score": 52
+  },
+  {
+   "email": "el-2440012",
+   "label": "Italic",
+   "brand": "Italic",
+   "set": "email-love-variety",
+   "run": "el2",
+   "score": 43
+  },
+  {
+   "email": "el-2441594",
+   "label": "Rejuvenation",
+   "brand": "Rejuvenation",
+   "set": "email-love-variety",
+   "run": "el2",
+   "score": 59
+  },
+  {
+   "email": "el-2444772",
+   "label": "Carolina Herrera",
+   "brand": "Carolina Herrera",
+   "set": "email-love-variety",
+   "run": "el2",
+   "score": 45
+  },
+  {
+   "email": "el-2445553",
+   "label": "Huion",
+   "brand": "Huion",
+   "set": "email-love-variety",
+   "run": "el2",
+   "score": 59
+  },
+  {
+   "email": "el-2446013",
+   "label": "Kiehl's",
+   "brand": "Kiehl's",
+   "set": "email-love-variety",
+   "run": "el2",
+   "score": 57
+  },
+  {
+   "email": "el-2447280",
+   "label": "Vox Future Perfect",
+   "brand": "Vox Future Perfect",
+   "set": "email-love-variety",
+   "run": "el2",
+   "score": 75
+  },
+  {
+   "email": "el-2447644",
+   "label": "Dollar Scholar",
+   "brand": "Dollar Scholar",
+   "set": "email-love-variety",
+   "run": "el2",
+   "score": 74
+  },
+  {
+   "email": "el-2448080",
+   "label": "TRIP",
+   "brand": "TRIP",
+   "set": "email-love-variety",
+   "run": "el2",
+   "score": 34
+  },
+  {
+   "email": "el-2448337",
+   "label": "Summer Fridays",
+   "brand": "Summer Fridays",
+   "set": "email-love-variety",
+   "run": "el2",
+   "score": 55
+  },
+  {
+   "email": "el-2448340",
+   "label": "National Geographic",
+   "brand": "National Geographic",
+   "set": "email-love-variety",
+   "run": "el2",
+   "score": 65
+  },
+  {
+   "email": "el-2448424",
+   "label": "Golden Goose",
+   "brand": "Golden Goose",
+   "set": "email-love-variety",
+   "run": "el2",
+   "score": 50
+  },
+  {
+   "email": "el-2437111",
+   "label": "Williams Sonoma",
+   "brand": "Williams Sonoma",
+   "set": "email-love-variety",
+   "run": "el3",
+   "score": 53
+  },
+  {
+   "email": "el-2438602",
+   "label": "The Economist",
+   "brand": "The Economist",
+   "set": "email-love-variety",
+   "run": "el3",
+   "score": 66
+  },
+  {
+   "email": "el-2439263",
+   "label": "Fleur du Mal",
+   "brand": "Fleur du Mal",
+   "set": "email-love-variety",
+   "run": "el3",
+   "score": 69
+  },
+  {
+   "email": "el-2440012",
+   "label": "Italic",
+   "brand": "Italic",
+   "set": "email-love-variety",
+   "run": "el3",
+   "score": 70
+  },
+  {
+   "email": "el-2441594",
+   "label": "Rejuvenation",
+   "brand": "Rejuvenation",
+   "set": "email-love-variety",
+   "run": "el3",
+   "score": 59
+  },
+  {
+   "email": "el-2444772",
+   "label": "Carolina Herrera",
+   "brand": "Carolina Herrera",
+   "set": "email-love-variety",
+   "run": "el3",
+   "score": 45
+  },
+  {
+   "email": "el-2445553",
+   "label": "Huion",
+   "brand": "Huion",
+   "set": "email-love-variety",
+   "run": "el3",
+   "score": 59
+  },
+  {
+   "email": "el-2446013",
+   "label": "Kiehl's",
+   "brand": "Kiehl's",
+   "set": "email-love-variety",
+   "run": "el3",
+   "score": 57
+  },
+  {
+   "email": "el-2447280",
+   "label": "Vox Future Perfect",
+   "brand": "Vox Future Perfect",
+   "set": "email-love-variety",
+   "run": "el3",
+   "score": 75
+  },
+  {
+   "email": "el-2447644",
+   "label": "Dollar Scholar",
+   "brand": "Dollar Scholar",
+   "set": "email-love-variety",
+   "run": "el3",
+   "score": 74
+  },
+  {
+   "email": "el-2448080",
+   "label": "TRIP",
+   "brand": "TRIP",
+   "set": "email-love-variety",
+   "run": "el3",
+   "score": 53
+  },
+  {
+   "email": "el-2448337",
+   "label": "Summer Fridays",
+   "brand": "Summer Fridays",
+   "set": "email-love-variety",
+   "run": "el3",
+   "score": 57
+  },
+  {
+   "email": "el-2448340",
+   "label": "National Geographic",
+   "brand": "National Geographic",
+   "set": "email-love-variety",
+   "run": "el3",
+   "score": 62
+  },
+  {
+   "email": "el-2448424",
+   "label": "Golden Goose",
+   "brand": "Golden Goose",
+   "set": "email-love-variety",
+   "run": "el3",
+   "score": 50
+  },
+  {
+   "email": "el-2437111",
+   "label": "Williams Sonoma",
+   "brand": "Williams Sonoma",
+   "set": "email-love-variety",
+   "run": "el4",
+   "score": 53
+  },
+  {
+   "email": "el-2438602",
+   "label": "The Economist",
+   "brand": "The Economist",
+   "set": "email-love-variety",
+   "run": "el4",
+   "score": 66
+  },
+  {
+   "email": "el-2439263",
+   "label": "Fleur du Mal",
+   "brand": "Fleur du Mal",
+   "set": "email-love-variety",
+   "run": "el4",
+   "score": 69
+  },
+  {
+   "email": "el-2440012",
+   "label": "Italic",
+   "brand": "Italic",
+   "set": "email-love-variety",
+   "run": "el4",
+   "score": 70
+  },
+  {
+   "email": "el-2441594",
+   "label": "Rejuvenation",
+   "brand": "Rejuvenation",
+   "set": "email-love-variety",
+   "run": "el4",
+   "score": 59
+  },
+  {
+   "email": "el-2444772",
+   "label": "Carolina Herrera",
+   "brand": "Carolina Herrera",
+   "set": "email-love-variety",
+   "run": "el4",
+   "score": 43
+  },
+  {
+   "email": "el-2445553",
+   "label": "Huion",
+   "brand": "Huion",
+   "set": "email-love-variety",
+   "run": "el4",
+   "score": 59
+  },
+  {
+   "email": "el-2446013",
+   "label": "Kiehl's",
+   "brand": "Kiehl's",
+   "set": "email-love-variety",
+   "run": "el4",
+   "score": 57
+  },
+  {
+   "email": "el-2447280",
+   "label": "Vox Future Perfect",
+   "brand": "Vox Future Perfect",
+   "set": "email-love-variety",
+   "run": "el4",
+   "score": 75
+  },
+  {
+   "email": "el-2447644",
+   "label": "Dollar Scholar",
+   "brand": "Dollar Scholar",
+   "set": "email-love-variety",
+   "run": "el4",
+   "score": 74
+  },
+  {
+   "email": "el-2448080",
+   "label": "TRIP",
+   "brand": "TRIP",
+   "set": "email-love-variety",
+   "run": "el4",
+   "score": 53
+  },
+  {
+   "email": "el-2448337",
+   "label": "Summer Fridays",
+   "brand": "Summer Fridays",
+   "set": "email-love-variety",
+   "run": "el4",
+   "score": 57
+  },
+  {
+   "email": "el-2448340",
+   "label": "National Geographic",
+   "brand": "National Geographic",
+   "set": "email-love-variety",
+   "run": "el4",
+   "score": 62
+  },
+  {
+   "email": "el-2448424",
+   "label": "Golden Goose",
+   "brand": "Golden Goose",
+   "set": "email-love-variety",
+   "run": "el4",
+   "score": 50
+  },
+  {
+   "email": "el-2437111",
+   "label": "Williams Sonoma",
+   "brand": "Williams Sonoma",
+   "set": "email-love-variety",
+   "run": "el5",
+   "score": 53
+  },
+  {
+   "email": "el-2438602",
+   "label": "The Economist",
+   "brand": "The Economist",
+   "set": "email-love-variety",
+   "run": "el5",
+   "score": 66
+  },
+  {
+   "email": "el-2439263",
+   "label": "Fleur du Mal",
+   "brand": "Fleur du Mal",
+   "set": "email-love-variety",
+   "run": "el5",
+   "score": 69
+  },
+  {
+   "email": "el-2440012",
+   "label": "Italic",
+   "brand": "Italic",
+   "set": "email-love-variety",
+   "run": "el5",
+   "score": 70
+  },
+  {
+   "email": "el-2441594",
+   "label": "Rejuvenation",
+   "brand": "Rejuvenation",
+   "set": "email-love-variety",
+   "run": "el5",
+   "score": 59
+  },
+  {
+   "email": "el-2444772",
+   "label": "Carolina Herrera",
+   "brand": "Carolina Herrera",
+   "set": "email-love-variety",
+   "run": "el5",
+   "score": 66
+  },
+  {
+   "email": "el-2445553",
+   "label": "Huion",
+   "brand": "Huion",
+   "set": "email-love-variety",
+   "run": "el5",
+   "score": 59
+  },
+  {
+   "email": "el-2446013",
+   "label": "Kiehl's",
+   "brand": "Kiehl's",
+   "set": "email-love-variety",
+   "run": "el5",
+   "score": 57
+  },
+  {
+   "email": "el-2447280",
+   "label": "Vox Future Perfect",
+   "brand": "Vox Future Perfect",
+   "set": "email-love-variety",
+   "run": "el5",
+   "score": 75
+  },
+  {
+   "email": "el-2447644",
+   "label": "Dollar Scholar",
+   "brand": "Dollar Scholar",
+   "set": "email-love-variety",
+   "run": "el5",
+   "score": 74
+  },
+  {
+   "email": "el-2448080",
+   "label": "TRIP",
+   "brand": "TRIP",
+   "set": "email-love-variety",
+   "run": "el5",
+   "score": 53
+  },
+  {
+   "email": "el-2448337",
+   "label": "Summer Fridays",
+   "brand": "Summer Fridays",
+   "set": "email-love-variety",
+   "run": "el5",
+   "score": 57
+  },
+  {
+   "email": "el-2448340",
+   "label": "National Geographic",
+   "brand": "National Geographic",
+   "set": "email-love-variety",
+   "run": "el5",
+   "score": 62
+  },
+  {
+   "email": "el-2448424",
+   "label": "Golden Goose",
+   "brand": "Golden Goose",
+   "set": "email-love-variety",
+   "run": "el5",
+   "score": 50
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "main6",
+   "score": 65
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "main6",
+   "score": 66
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "main6",
+   "score": 82
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "main6",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "main6",
+   "score": 40
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "main6",
+   "score": 64
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "main6",
+   "score": 66
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "main6",
+   "score": 73
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "main6",
+   "score": 46
+  },
+  {
+   "email": "g-another-year-in-the-graz",
+   "label": "Graza: another year in the graz",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "main6",
+   "score": 81
+  },
+  {
+   "email": "g-back-again-our-world-fam",
+   "label": "Graza: back again our world fam",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "main6",
+   "score": 72
+  },
+  {
+   "email": "g-bouta-be-a-big-year-for-",
+   "label": "Graza: bouta be a big year for ",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "main6",
+   "score": 77
+  },
+  {
+   "email": "g-bye-bye-2024",
+   "label": "Graza: bye bye 2024",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "main6",
+   "score": 62
+  },
+  {
+   "email": "g-this-is-a-sign",
+   "label": "Graza: this is a sign",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "main6",
+   "score": 75
+  },
+  {
+   "email": "g-veg-out-for-jan",
+   "label": "Graza: veg out for jan",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "main6",
+   "score": 77
+  },
+  {
+   "email": "cl-1",
+   "label": "Colorlib template 1",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 73
+  },
+  {
+   "email": "cl-5",
+   "label": "Colorlib template 5",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 75
+  },
+  {
+   "email": "cl-6",
+   "label": "Colorlib template 6",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 85
+  },
+  {
+   "email": "cl-7",
+   "label": "Colorlib template 7",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 64
+  },
+  {
+   "email": "cl-8",
+   "label": "Colorlib template 8",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 81
+  },
+  {
+   "email": "cl-12",
+   "label": "Colorlib template 12",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 60
+  },
+  {
+   "email": "cl-13",
+   "label": "Colorlib template 13",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 71
+  },
+  {
+   "email": "cl-16",
+   "label": "Colorlib template 16",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 86
+  },
+  {
+   "email": "cl-17",
+   "label": "Colorlib template 17",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 75
+  },
+  {
+   "email": "cl-18",
+   "label": "Colorlib template 18",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 62
+  },
+  {
+   "email": "cl-20",
+   "label": "Colorlib template 20",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 70
+  },
+  {
+   "email": "cl-21",
+   "label": "Colorlib template 21",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 69
+  },
+  {
+   "email": "cl-24",
+   "label": "Colorlib template 24",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 60
+  },
+  {
+   "email": "cl-25",
+   "label": "Colorlib template 25",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 77
+  },
+  {
+   "email": "cl-26",
+   "label": "Colorlib template 26",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 81
+  },
+  {
+   "email": "cl-27",
+   "label": "Colorlib template 27",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 65
+  },
+  {
+   "email": "cl-28",
+   "label": "Colorlib template 28",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 70
+  },
+  {
+   "email": "eo-wayfair-news",
+   "label": "EmailOctopus wayfair-news",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 45
+  },
+  {
+   "email": "eo-karakol-prod",
+   "label": "EmailOctopus karakol-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 42
+  },
+  {
+   "email": "eo-abacus-prod",
+   "label": "EmailOctopus abacus-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 35
+  },
+  {
+   "email": "bp-fancy-123",
+   "label": "Email Blueprints fancy-123",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 71
+  },
+  {
+   "email": "bp-gallery-142",
+   "label": "Email Blueprints gallery-142",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "main6",
+   "score": 66
+  },
+  {
+   "email": "el-2437111",
+   "label": "Williams Sonoma",
+   "brand": "Williams Sonoma",
+   "set": "email-love-variety",
+   "run": "el6",
+   "score": 53
+  },
+  {
+   "email": "el-2438602",
+   "label": "The Economist",
+   "brand": "The Economist",
+   "set": "email-love-variety",
+   "run": "el6",
+   "score": 66
+  },
+  {
+   "email": "el-2439263",
+   "label": "Fleur du Mal",
+   "brand": "Fleur du Mal",
+   "set": "email-love-variety",
+   "run": "el6",
+   "score": 69
+  },
+  {
+   "email": "el-2440012",
+   "label": "Italic",
+   "brand": "Italic",
+   "set": "email-love-variety",
+   "run": "el6",
+   "score": 70
+  },
+  {
+   "email": "el-2441594",
+   "label": "Rejuvenation",
+   "brand": "Rejuvenation",
+   "set": "email-love-variety",
+   "run": "el6",
+   "score": 59
+  },
+  {
+   "email": "el-2444772",
+   "label": "Carolina Herrera",
+   "brand": "Carolina Herrera",
+   "set": "email-love-variety",
+   "run": "el6",
+   "score": 66
+  },
+  {
+   "email": "el-2445553",
+   "label": "Huion",
+   "brand": "Huion",
+   "set": "email-love-variety",
+   "run": "el6",
+   "score": 59
+  },
+  {
+   "email": "el-2446013",
+   "label": "Kiehl's",
+   "brand": "Kiehl's",
+   "set": "email-love-variety",
+   "run": "el6",
+   "score": 57
+  },
+  {
+   "email": "el-2447280",
+   "label": "Vox Future Perfect",
+   "brand": "Vox Future Perfect",
+   "set": "email-love-variety",
+   "run": "el6",
+   "score": 75
+  },
+  {
+   "email": "el-2447644",
+   "label": "Dollar Scholar",
+   "brand": "Dollar Scholar",
+   "set": "email-love-variety",
+   "run": "el6",
+   "score": 74
+  },
+  {
+   "email": "el-2448080",
+   "label": "TRIP",
+   "brand": "TRIP",
+   "set": "email-love-variety",
+   "run": "el6",
+   "score": 55
+  },
+  {
+   "email": "el-2448337",
+   "label": "Summer Fridays",
+   "brand": "Summer Fridays",
+   "set": "email-love-variety",
+   "run": "el6",
+   "score": 57
+  },
+  {
+   "email": "el-2448340",
+   "label": "National Geographic",
+   "brand": "National Geographic",
+   "set": "email-love-variety",
+   "run": "el6",
+   "score": 62
+  },
+  {
+   "email": "el-2448424",
+   "label": "Golden Goose",
+   "brand": "Golden Goose",
+   "set": "email-love-variety",
+   "run": "el6",
+   "score": 50
+  },
+  {
+   "email": "el-2437111",
+   "label": "Williams Sonoma",
+   "brand": "Williams Sonoma",
+   "set": "email-love-variety",
+   "run": "el7",
+   "score": 53
+  },
+  {
+   "email": "el-2438602",
+   "label": "The Economist",
+   "brand": "The Economist",
+   "set": "email-love-variety",
+   "run": "el7",
+   "score": 66
+  },
+  {
+   "email": "el-2439263",
+   "label": "Fleur du Mal",
+   "brand": "Fleur du Mal",
+   "set": "email-love-variety",
+   "run": "el7",
+   "score": 69
+  },
+  {
+   "email": "el-2440012",
+   "label": "Italic",
+   "brand": "Italic",
+   "set": "email-love-variety",
+   "run": "el7",
+   "score": 70
+  },
+  {
+   "email": "el-2441594",
+   "label": "Rejuvenation",
+   "brand": "Rejuvenation",
+   "set": "email-love-variety",
+   "run": "el7",
+   "score": 59
+  },
+  {
+   "email": "el-2444772",
+   "label": "Carolina Herrera",
+   "brand": "Carolina Herrera",
+   "set": "email-love-variety",
+   "run": "el7",
+   "score": 66
+  },
+  {
+   "email": "el-2445553",
+   "label": "Huion",
+   "brand": "Huion",
+   "set": "email-love-variety",
+   "run": "el7",
+   "score": 59
+  },
+  {
+   "email": "el-2446013",
+   "label": "Kiehl's",
+   "brand": "Kiehl's",
+   "set": "email-love-variety",
+   "run": "el7",
+   "score": 57
+  },
+  {
+   "email": "el-2447280",
+   "label": "Vox Future Perfect",
+   "brand": "Vox Future Perfect",
+   "set": "email-love-variety",
+   "run": "el7",
+   "score": 75
+  },
+  {
+   "email": "el-2447644",
+   "label": "Dollar Scholar",
+   "brand": "Dollar Scholar",
+   "set": "email-love-variety",
+   "run": "el7",
+   "score": 74
+  },
+  {
+   "email": "el-2448080",
+   "label": "TRIP",
+   "brand": "TRIP",
+   "set": "email-love-variety",
+   "run": "el7",
+   "score": 55
+  },
+  {
+   "email": "el-2448337",
+   "label": "Summer Fridays",
+   "brand": "Summer Fridays",
+   "set": "email-love-variety",
+   "run": "el7",
+   "score": 57
+  },
+  {
+   "email": "el-2448340",
+   "label": "National Geographic",
+   "brand": "National Geographic",
+   "set": "email-love-variety",
+   "run": "el7",
+   "score": 62
+  },
+  {
+   "email": "el-2448424",
+   "label": "Golden Goose",
+   "brand": "Golden Goose",
+   "set": "email-love-variety",
+   "run": "el7",
+   "score": 50
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "main7",
+   "score": 65
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "main7",
+   "score": 66
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "main7",
+   "score": 82
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "main7",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "main7",
+   "score": 40
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "main7",
+   "score": 64
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "main7",
+   "score": 66
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "main7",
+   "score": 73
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "main7",
+   "score": 46
+  },
+  {
+   "email": "g-another-year-in-the-graz",
+   "label": "Graza: another year in the graz",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "main7",
+   "score": 81
+  },
+  {
+   "email": "g-back-again-our-world-fam",
+   "label": "Graza: back again our world fam",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "main7",
+   "score": 72
+  },
+  {
+   "email": "g-bouta-be-a-big-year-for-",
+   "label": "Graza: bouta be a big year for ",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "main7",
+   "score": 77
+  },
+  {
+   "email": "g-bye-bye-2024",
+   "label": "Graza: bye bye 2024",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "main7",
+   "score": 62
+  },
+  {
+   "email": "g-this-is-a-sign",
+   "label": "Graza: this is a sign",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "main7",
+   "score": 75
+  },
+  {
+   "email": "g-veg-out-for-jan",
+   "label": "Graza: veg out for jan",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "main7",
+   "score": 76
+  },
+  {
+   "email": "cl-1",
+   "label": "Colorlib template 1",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 73
+  },
+  {
+   "email": "cl-5",
+   "label": "Colorlib template 5",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 75
+  },
+  {
+   "email": "cl-6",
+   "label": "Colorlib template 6",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 85
+  },
+  {
+   "email": "cl-7",
+   "label": "Colorlib template 7",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 64
+  },
+  {
+   "email": "cl-8",
+   "label": "Colorlib template 8",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 81
+  },
+  {
+   "email": "cl-12",
+   "label": "Colorlib template 12",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 60
+  },
+  {
+   "email": "cl-13",
+   "label": "Colorlib template 13",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 71
+  },
+  {
+   "email": "cl-16",
+   "label": "Colorlib template 16",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 86
+  },
+  {
+   "email": "cl-17",
+   "label": "Colorlib template 17",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 75
+  },
+  {
+   "email": "cl-18",
+   "label": "Colorlib template 18",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 62
+  },
+  {
+   "email": "cl-20",
+   "label": "Colorlib template 20",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 70
+  },
+  {
+   "email": "cl-21",
+   "label": "Colorlib template 21",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 69
+  },
+  {
+   "email": "cl-24",
+   "label": "Colorlib template 24",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 60
+  },
+  {
+   "email": "cl-25",
+   "label": "Colorlib template 25",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 77
+  },
+  {
+   "email": "cl-26",
+   "label": "Colorlib template 26",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 81
+  },
+  {
+   "email": "cl-27",
+   "label": "Colorlib template 27",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 65
+  },
+  {
+   "email": "cl-28",
+   "label": "Colorlib template 28",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 70
+  },
+  {
+   "email": "eo-wayfair-news",
+   "label": "EmailOctopus wayfair-news",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 45
+  },
+  {
+   "email": "eo-karakol-prod",
+   "label": "EmailOctopus karakol-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 42
+  },
+  {
+   "email": "eo-abacus-prod",
+   "label": "EmailOctopus abacus-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 35
+  },
+  {
+   "email": "bp-fancy-123",
+   "label": "Email Blueprints fancy-123",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 71
+  },
+  {
+   "email": "bp-gallery-142",
+   "label": "Email Blueprints gallery-142",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "main7",
+   "score": 66
+  }
+ ],
+ "components": [
+  {
+   "name": "Nested rows",
+   "kind": "layout",
+   "props": "column may hold rows, up to 3 levels",
+   "run": "final1",
+   "why": "Emails nest tables; flattening them broke reading order and needed brand rules"
+  },
+  {
+   "name": "Box style",
+   "kind": "style",
+   "props": "backgroundColor, backgroundGradient{from,to,angle}, borderSize, borderColor, borderStyle solid|dashed|dotted, borderRadius, shadow{x,y,blur,color}, minHeight, background image, padding",
+   "run": "final1",
+   "why": "Cards, pills and frames are all one box with different values"
+  },
+  {
+   "name": "Badge",
+   "kind": "decoration",
+   "props": "text, position top|bottom-left|center|right, attach edge|inside, fill, textColor, fontSize 10-20, isBold",
+   "run": "final1",
+   "why": "'Most popular' tabs and photo labels without layout-specific code"
+  },
+  {
+   "name": "Column sizing",
+   "kind": "layout",
+   "props": "widthPercent, width px 1-800 or 'fit', gap",
+   "run": "final1",
+   "why": "Price cells and icon cells keep their size beside open text"
+  },
+  {
+   "name": "Row arrangement",
+   "kind": "layout",
+   "props": "gap (spacer cells), align left|center|right",
+   "run": "final1",
+   "why": "cellspacing and centered narrow rows map directly"
+  },
+  {
+   "name": "Image provenance",
+   "kind": "image",
+   "props": "derivedFrom{src,tool,params}",
+   "run": "final1",
+   "why": "Replaces the Grammarly-only headlineArt prop"
+  },
+  {
+   "name": "Phone stacking rule",
+   "kind": "responsive",
+   "props": "row stacks when fixed and fit cells squeeze the open cell below its longest word",
+   "run": "final1",
+   "why": "Plan cards broke words letter by letter on phones"
+  },
+  {
+   "name": "Fit cells keep words whole",
+   "kind": "responsive",
+   "props": "no word-break inside width:fit columns",
+   "run": "final1",
+   "why": "Fit cells collapsed to 2px"
+  },
+  {
+   "name": "Drawn empty box",
+   "kind": "layout",
+   "props": "empty column with fill, image, border, badge or height is kept",
+   "run": "final1",
+   "why": "Photo-background boxes were stripped as drop zones"
+  },
+  {
+   "name": "Image natural size",
+   "kind": "image",
+   "props": "naturalSize{width,height}; cleared when src changes; width attribute capped to its box",
+   "run": "el2",
+   "why": "Images-off and slow loads kept collapsing layouts (Kiehl's -11 to 57)"
+  },
+  {
+   "name": "Importer: style width beats attribute",
+   "kind": "import rule",
+   "props": "inline style width wins; % is a share of the fixed-width cell",
+   "run": "el3",
+   "why": "Italic 43 to 70, Fleur du Mal 52 to 69, Colorlib 26 64 to 81"
+  },
+  {
+   "name": "Importer: inline link lines",
+   "kind": "import rule",
+   "props": "side-by-side inline links and spans stay one paragraph",
+   "run": "el4",
+   "why": "Footer menus stacked one link per line"
+  },
+  {
+   "name": "Importer: text-transform",
+   "kind": "import rule",
+   "props": "uppercase, lowercase and capitalize baked into the words",
+   "run": "el4",
+   "why": "SHOP NOW labels came out mixed case"
+  },
+  {
+   "name": "Importer: invisible spacers",
+   "kind": "import rule",
+   "props": "cells holding only invisible characters become spacers of their height",
+   "run": "el5",
+   "why": "Carolina Herrera 45 to 66"
+  },
+  {
+   "name": "Importer: inline padding",
+   "kind": "import rule",
+   "props": "side padding and margin on inline elements become en spaces",
+   "run": "el7",
+   "why": "Padded link menus ran together"
+  }
+ ],
+ "gaps_open": [
+  "Line height and letter spacing are not imported",
+  "No per-link underline-off",
+  "Cards nested 4+ rows deep flatten",
+  "Rows cannot be dragged into a column in the editor",
+  "Email Love S3 images return 403 locally, so imports show alt text",
+  "Golden Goose (50) and Williams Sonoma (53) not yet studied"
+ ],
+ "screenshots": [
+  {
+   "path": "style-transfer-variety/01-primitives-only-layouts-desktop.png",
+   "title": "Five layouts from primitives only",
+   "run": "final1",
+   "caption": "Plan cards, payment pills, framed photo pair, numbered steps and a product grid built with no layout-specific code"
+  },
+  {
+   "path": "style-transfer-variety/02-primitives-only-layouts-phone.png",
+   "title": "Same layouts on a phone",
+   "run": "final1",
+   "caption": "Rows with fixed and fit cells stack instead of squeezing words"
+  },
+  {
+   "path": "style-transfer-variety/03-import-before-after-colorlib.png",
+   "title": "Colorlib before and after the generic importer",
+   "run": "final2",
+   "caption": "cl-8 59 to 81 and cl-16 69 to 86"
+  },
+  {
+   "path": "style-transfer-variety/04-import-before-after-graza.png",
+   "title": "Graza before and after the generic importer",
+   "run": "final2",
+   "caption": "Graza averaged 23 under brand rules and 74 after"
+  },
+  {
+   "path": "style-transfer-variety/email-love/carolina-herrera.png",
+   "title": "Email Love: carolina herrera",
+   "run": "el6",
+   "caption": "Email Love public preview beside the Flock import (source images 403 locally)"
+  },
+  {
+   "path": "style-transfer-variety/email-love/dollar-scholar.png",
+   "title": "Email Love: dollar scholar",
+   "run": "el6",
+   "caption": "Email Love public preview beside the Flock import (source images 403 locally)"
+  },
+  {
+   "path": "style-transfer-variety/email-love/fleur-du-mal.png",
+   "title": "Email Love: fleur du mal",
+   "run": "el6",
+   "caption": "Email Love public preview beside the Flock import (source images 403 locally)"
+  },
+  {
+   "path": "style-transfer-variety/email-love/golden-goose.png",
+   "title": "Email Love: golden goose",
+   "run": "el6",
+   "caption": "Email Love public preview beside the Flock import (source images 403 locally)"
+  },
+  {
+   "path": "style-transfer-variety/email-love/huion.png",
+   "title": "Email Love: huion",
+   "run": "el6",
+   "caption": "Email Love public preview beside the Flock import (source images 403 locally)"
+  },
+  {
+   "path": "style-transfer-variety/email-love/italic.png",
+   "title": "Email Love: italic",
+   "run": "el6",
+   "caption": "Email Love public preview beside the Flock import (source images 403 locally)"
+  },
+  {
+   "path": "style-transfer-variety/email-love/kiehls.png",
+   "title": "Email Love: kiehls",
+   "run": "el6",
+   "caption": "Email Love public preview beside the Flock import (source images 403 locally)"
+  },
+  {
+   "path": "style-transfer-variety/email-love/national-geographic.png",
+   "title": "Email Love: national geographic",
+   "run": "el6",
+   "caption": "Email Love public preview beside the Flock import (source images 403 locally)"
+  },
+  {
+   "path": "style-transfer-variety/email-love/rejuvenation.png",
+   "title": "Email Love: rejuvenation",
+   "run": "el6",
+   "caption": "Email Love public preview beside the Flock import (source images 403 locally)"
+  },
+  {
+   "path": "style-transfer-variety/email-love/summer-fridays.png",
+   "title": "Email Love: summer fridays",
+   "run": "el6",
+   "caption": "Email Love public preview beside the Flock import (source images 403 locally)"
+  },
+  {
+   "path": "style-transfer-variety/email-love/the-economist.png",
+   "title": "Email Love: the economist",
+   "run": "el6",
+   "caption": "Email Love public preview beside the Flock import (source images 403 locally)"
+  },
+  {
+   "path": "style-transfer-variety/email-love/trip.png",
+   "title": "Email Love: trip",
+   "run": "el6",
+   "caption": "Email Love public preview beside the Flock import (source images 403 locally)"
+  },
+  {
+   "path": "style-transfer-variety/email-love/vox-future-perfect.png",
+   "title": "Email Love: vox future perfect",
+   "run": "el6",
+   "caption": "Email Love public preview beside the Flock import (source images 403 locally)"
+  },
+  {
+   "path": "style-transfer-variety/email-love/williams-sonoma.png",
+   "title": "Email Love: williams sonoma",
+   "run": "el6",
+   "caption": "Email Love public preview beside the Flock import (source images 403 locally)"
+  }
+ ]
+}
