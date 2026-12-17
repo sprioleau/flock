@@ -1,6 +1,6 @@
 import { blockSchema, type Block } from "@flock/email-sdk";
 import { describe, expect, it } from "vitest";
-import { buildModule, cutKey, listCuts, moduleSpecSchema, ModuleBuildError, type ModuleSpec } from "./build-module";
+import { buildModule, cutKey, listCuts, moduleSpecSchema, ModuleBuildError, nearestAspect, type ModuleSpec } from "./build-module";
 
 const PHOTO_A = { sectionId: "s1", box: { x: 0.05, y: 0.1, width: 0.42, height: 0.8 }, alt: "Juice pouring" };
 const PHOTO_B = { sectionId: "s1", box: { x: 0.53, y: 0.1, width: 0.42, height: 0.8 }, alt: "Ginger and lemons" };
@@ -51,6 +51,15 @@ describe("buildModule", () => {
     }
     const columns = children.filter((block) => block.type === "column");
     expect(columns.map((column) => column.type === "column" && column.properties.widthPercent).reduce((sum, value) => Number(sum) + Number(value), 0)).toBeCloseTo(100);
+  });
+
+  it("gives a photo pair one shared proportion so later photos line up", () => {
+    const tall = new Map(listCuts(SPEC).map((cut) => [cutKey(cut), { url: "https://cdn.test/a.jpg", widthPx: 250, heightPx: 310 }]));
+    const { children } = buildModule({ spec: SPEC, background: null, cuts: tall });
+    const aspects = children.filter((block) => block.type === "image" && block.properties.alt !== LETTERING.alt).map((block) => block.type === "image" && block.properties.aspect);
+    expect(aspects).toEqual(["4:5", "4:5"]);
+    expect(nearestAspect(1.02)).toBe("1:1");
+    expect(nearestAspect(1.7)).toBe("16:9");
   });
 
   it("sets copy in the slice's type and the button in its colors", () => {

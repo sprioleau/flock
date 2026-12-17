@@ -189,7 +189,7 @@ export async function rebuildSlices({
       */
       const sliceWidth = widthById.get(cut.sectionId)!;
       const scale = sliceWidth > 600 ? 600 / sliceWidth : 1;
-      images.set(key, { url, widthPx: Math.max(1, Math.round(piece.width * scale)) });
+      images.set(key, { url, widthPx: Math.max(1, Math.round(piece.width * scale)), heightPx: Math.max(1, Math.round(piece.height * scale)) });
     }),
   );
 

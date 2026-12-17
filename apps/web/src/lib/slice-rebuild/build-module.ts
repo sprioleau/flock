@@ -1,5 +1,7 @@
 import {
   generateBlockId,
+  IMAGE_ASPECTS,
+  type ImageAspect,
   ROOT_BLOCK_ID,
   type Block,
   type BlockType,
@@ -62,6 +64,10 @@ export const moduleItemSchema = z.union([
     .strictObject({
       photos: z.array(cutSchema).min(1).max(3).describe("1 to 3 photos side by side, cut out of the slices without their background."),
       radius: z.number().int().min(0).max(48).optional().describe("Corner rounding in px, as the slice shows it."),
+      aspect: z
+        .enum(IMAGE_ASPECTS)
+        .optional()
+        .describe("A fixed proportion every photo in the row is shown at, so photos dropped in later line up. Defaults to the one closest to the first cut when there are two or more."),
       borderColor: hexSchema.optional(),
       borderWidth: z.number().int().min(0).max(8).optional(),
     })
@@ -130,6 +136,10 @@ export function listCuts(spec: ModuleSpec): CutKey[] {
 export interface CutImage {
   url: string;
   /*
+    Natural height in px of the cut, for the row's shared proportion.
+  */
+  heightPx?: number;
+  /*
     Natural width in px of the cut, so a cut never renders wider than it is.
   */
   widthPx: number;
@@ -167,6 +177,17 @@ function styledDoc({ text, heading, style }: { text: string; heading: 1 | 2 | 3 
 }
 
 export class ModuleBuildError extends Error {}
+
+const ASPECT_RATIOS: Record<ImageAspect, number> = { "1:1": 1, "4:5": 4 / 5, "4:3": 4 / 3, "3:2": 3 / 2, "16:9": 16 / 9 };
+
+/*
+  The listed proportion closest to a cut's own, compared on a log scale so
+  "a bit taller" and "a bit wider" weigh the same.
+*/
+export function nearestAspect(ratio: number): ImageAspect {
+  const entries = Object.entries(ASPECT_RATIOS) as Array<[ImageAspect, number]>;
+  return entries.reduce((best, entry) => (Math.abs(Math.log(entry[1] / ratio)) < Math.abs(Math.log(best[1] / ratio)) ? entry : best))[0];
+}
 
 /*
   The live section, as an addSection payload. `cuts` maps cutKey to the
@@ -213,6 +234,10 @@ export function buildModule({
           ? {}
           : { borderWidth: item.borderWidth, borderColor: item.borderColor, borderStyle: "solid" as const }),
       };
+      const firstCut = cuts.get(cutKey(item.photos[0]!));
+      const aspect =
+        item.aspect ??
+        (item.photos.length > 1 && firstCut?.heightPx !== undefined && firstCut.heightPx > 0 ? nearestAspect(firstCut.widthPx / firstCut.heightPx) : undefined);
       const imageBlock = ({ piece, parentId, slotWidth }: { piece: (typeof item.photos)[number]; parentId: string; slotWidth: number }): Block => {
         const cut = cutFor(piece);
         return {
@@ -220,7 +245,7 @@ export function buildModule({
           type: "image",
           parentId,
           childrenIds: [],
-          properties: { src: cut.url, alt: piece.alt, width: Math.round(Math.min(slotWidth, cut.widthPx)), align: "center", ...border },
+          properties: { src: cut.url, alt: piece.alt, width: Math.round(Math.min(slotWidth, cut.widthPx)), align: "center", ...border, ...(aspect === undefined ? {} : { aspect }) },
         } as Block;
       };
       if (item.photos.length === 1) {
