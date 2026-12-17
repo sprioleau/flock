@@ -550,6 +550,14 @@ describe("importHtmlEmail", () => {
     expect(json.match(/"type":"strike"/g)).toHaveLength(2);
   });
 
+  it("places a button by its surroundings, not by the fill cell that centers its label", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td align="left"><table style="border-collapse:separate"><tr><td align="center" bgcolor="#027E6F"><a href="https://example.com/pro" style="background:#027E6F;color:#ffffff;display:inline-block;padding:16px 32px">Get Pro</a></td></tr></table></td></tr></table></body></html>`,
+    });
+    const button = Object.values(result.document).find((block) => block.type === "button") as { properties: { align?: string } };
+    expect(button.properties.align).toBe("left");
+  });
+
   it("turns a fixed-height empty cell into a spacer of that height", () => {
     const result = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td><p>Above</p></td></tr><tr><td height="24" style="font-size:24px;line-height:24px">&nbsp;</td></tr><tr><td><p>Below</p></td></tr></table></body></html>`,

@@ -831,7 +831,28 @@ function imageAlign(element: Element, context: ConversionContext): { align?: "le
 }
 
 function readButtonAlign(element: Element, context: ConversionContext): { align?: "left" | "center" | "right" } {
-  const align = readInheritedAlign(element, context);
+  /*
+    A builder button is often its own shrink-wrapped table whose fill cell
+    centers the label. That centers the label inside the button, not the
+    button in the email, so placement is read from outside that table.
+  */
+  let start: Element = element;
+  let node: Element | null = element;
+  for (let depth = 0; node !== null && depth < 6; depth++) {
+    const parent: { type?: string } | null | undefined = (node as Element & { parent?: { type?: string } | null }).parent;
+    node = parent?.type === "tag" ? (parent as Element) : null;
+    if (node === null) break;
+    if (node.name.toLowerCase() === "table") {
+      const width = (node.attribs.width ?? /(?:^|;)\s*width\s*:\s*([^;]+)/i.exec(node.attribs.style ?? "")?.[1] ?? "").trim();
+      const isShrinkWrapped = width === "" && textContent(node.children).trim() === textContent(element.children).trim();
+      if (isShrinkWrapped) {
+        const outer: { type?: string } | null | undefined = (node as Element & { parent?: { type?: string } | null }).parent;
+        if (outer?.type === "tag") start = outer as Element;
+      }
+      break;
+    }
+  }
+  const align = readInheritedAlign(start, context);
   return align === undefined ? {} : { align };
 }
 

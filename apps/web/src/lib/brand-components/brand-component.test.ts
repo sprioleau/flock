@@ -59,6 +59,19 @@ describe("liftComponent", () => {
     expect((band as SectionBlock).properties.innerBackgroundColor?.toLowerCase()).toBe("#1f3d2b");
   });
 
+  it("keeps each merged section's own inset on its rows", () => {
+    const doc = importHtmlEmail({
+      html: `<html><body><table width="600" bgcolor="#163300"><tr><td style="padding:20px 0 0"><table width="100%"><tr><td><img src="https://cdn.test/art.png" width="600" alt="Art"></td></tr></table></td></tr></table><table width="600" bgcolor="#163300"><tr><td style="padding:10px 40px 30px"><table width="100%"><tr><td><p>Copy set in from the edges</p></td></tr></table></td></tr></table></body></html>`,
+    }).document;
+    const ids = sectionIds(doc);
+    const blocks = liftComponent({ doc, sectionIds: ids.slice(0, 2) });
+    const section = blocks[0] as SectionBlock;
+    expect(section.properties).toMatchObject({ paddingTop: 20, paddingBottom: 30, paddingLeft: 0, paddingRight: 0 });
+    const rows = section.childrenIds.map((id) => blocks.find((block) => block.id === id)!);
+    expect(rows[1]!.properties).toMatchObject({ paddingLeft: 40, paddingRight: 40, paddingTop: 10 });
+    expect((rows[0]!.properties as { paddingBottom?: number }).paddingBottom ?? 0).toBe(0);
+  });
+
   it("refuses sections on different backgrounds", () => {
     const doc = campaign();
     const ids = sectionIds(doc);

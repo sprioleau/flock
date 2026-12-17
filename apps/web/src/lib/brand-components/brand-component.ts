@@ -137,7 +137,67 @@ export function liftComponent({ doc, sectionIds }: { doc: EmailDocument; section
       .slice(1)
       .map((block) => (block.parentId === section.id ? ({ ...block, parentId: first.id } as Block) : block)),
   );
-  return [merged, ...descendants];
+  return keepSectionInsets({ merged, sections, descendants });
+}
+
+type Inset = { paddingTop: number; paddingBottom: number; paddingLeft: number; paddingRight: number };
+
+function readInset(properties: Record<string, unknown>): Inset | null {
+  const sides = ["paddingTop", "paddingBottom", "paddingLeft", "paddingRight"] as const;
+  if (sides.some((side) => typeof properties[side] !== "number")) return null;
+  return Object.fromEntries(sides.map((side) => [side, properties[side] as number])) as Inset;
+}
+
+/*
+  Merged sections each kept their own inset in the source: a full-bleed
+  picture over copy set in from the edges, a gap above the buttons. The
+  merged section keeps the inset they share (the first's top, the last's
+  bottom, the narrowest sides) and each section's rows take the rest of
+  its own, so nothing runs to the edge or loses its gap.
+*/
+function keepSectionInsets({
+  merged,
+  sections,
+  descendants,
+}: {
+  merged: SectionBlock;
+  sections: SectionBlock[];
+  descendants: Block[];
+}): Block[] {
+  const insets = sections.map((section) => readInset(section.properties as Record<string, unknown>));
+  if (insets.some((inset) => inset === null)) return [merged, ...descendants];
+  const known = insets as Inset[];
+  const left = Math.min(...known.map((inset) => inset.paddingLeft));
+  const right = Math.min(...known.map((inset) => inset.paddingRight));
+  const mergedSection: SectionBlock = {
+    ...merged,
+    properties: {
+      ...merged.properties,
+      paddingTop: known[0]!.paddingTop,
+      paddingBottom: known[known.length - 1]!.paddingBottom,
+      paddingLeft: left,
+      paddingRight: right,
+    },
+  };
+  const byId = new Map(descendants.map((block) => [block.id, block] as const));
+  sections.forEach((section, index) => {
+    const inset = known[index]!;
+    section.childrenIds.forEach((rowId, rowIndex) => {
+      const row = byId.get(rowId);
+      if (row === undefined) return;
+      const properties = { ...(row.properties as Record<string, unknown>) };
+      const add = (side: keyof Inset, extra: number) => {
+        if (extra <= 0) return;
+        properties[side] = (typeof properties[side] === "number" ? (properties[side] as number) : 0) + extra;
+      };
+      add("paddingLeft", inset.paddingLeft - left);
+      add("paddingRight", inset.paddingRight - right);
+      if (index > 0 && rowIndex === 0) add("paddingTop", inset.paddingTop);
+      if (index < sections.length - 1 && rowIndex === section.childrenIds.length - 1) add("paddingBottom", inset.paddingBottom);
+      byId.set(rowId, { ...row, properties } as Block);
+    });
+  });
+  return [mergedSection, ...descendants.map((block) => byId.get(block.id)!)];
 }
 
 /*
