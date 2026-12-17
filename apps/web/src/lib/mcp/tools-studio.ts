@@ -8,6 +8,7 @@ import type { McpCaller } from "./caller";
 import { createProgress, decodeCursor, errorResult, pageRows, requireConfirmation, type RegisterTools } from "./tool-kit";
 import { McpToolError } from "./errors";
 import { hexToRgb, paletteMatch } from "@/lib/image-regions/image-palette";
+import { scheduleImageRegions } from "./tools";
 
 /*
   The content studio over MCP: the person's saved images, so an agent can
@@ -224,10 +225,23 @@ export const registerStudioTools: RegisterTools = ({ server, caller }) => {
             }
           });
         }
+        /*
+          Colors, animation and what an image shows come from its analysis.
+          Images not analysed yet are queued now (a few per call), so a
+          color or subject search improves as the library is used.
+        */
+        const unanalysed = matches.filter((row) => row.palette === undefined && row.kind !== "logo");
+        if (unanalysed.length > 0 && (filters.color !== null || filters.search !== null || filters.isAnimated !== null)) {
+          scheduleImageRegions({ caller, urls: unanalysed.map((row) => row.url) });
+        }
+        const pendingNote =
+          unanalysed.length > 0 && filters.color !== null
+            ? ` ${unanalysed.length} not analysed yet rank last; they are being analysed now, so ask again in a minute.`
+            : "";
         const summary =
           images.length === 0
             ? "No images in the content studio match."
-            : `${images.length} of ${matches.length} image${matches.length === 1 ? "" : "s"} in the content studio${offset > 0 ? ` from number ${offset + 1}` : ""}.`;
+            : `${images.length} of ${matches.length} image${matches.length === 1 ? "" : "s"} in the content studio${offset > 0 ? ` from number ${offset + 1}` : ""}.${pendingNote}`;
         const lines = images.map((image) =>
           [
             `${image.id} | ${image.kind} | ${image.name} | ${image.url}`,
