@@ -43,6 +43,24 @@ describe("markup round trip", () => {
     });
   }
 
+  test("brand web fonts, row cards with an edge tab and full-width buttons survive", () => {
+    const doc = createDemoDocument();
+    const root = doc.root!;
+    (root.properties as Record<string, unknown>).webFonts = [
+      { family: "Inter", url: "https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" },
+      { family: "Brand Sans", url: "https://cdn.example.com/brand-sans.woff2", weight: "700", style: "normal" },
+    ];
+    const row = Object.values(doc).find((block) => block.type === "row")!;
+    row.properties = { ...row.properties, borderRadius: 8, borderSize: 2, borderColor: "#027e6f", edgeLabel: "Most popular" };
+    const button = Object.values(doc).find((block) => block.type === "button")!;
+    (button.properties as Record<string, unknown>).isFullWidth = true;
+    for (const shouldIndent of [true, false]) {
+      const back = fromMarkup(toMarkup(doc, { shouldIndent }));
+      expect(normalize(back)).toEqual(normalize(doc));
+      expect(emailDocumentSchema.safeParse(back).success).toBe(true);
+    }
+  });
+
   test("markup is about half the size of the JSON", () => {
     const doc = createDemoDocument();
     expect(toMarkup(doc).length).toBeLessThan(JSON.stringify(doc).length * 0.6);

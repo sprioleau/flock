@@ -531,6 +531,37 @@ export const rowBlockSchema = z
           .describe(
             "Background color filling this row's full width, padding included — the band behind a side-by-side group. Omit for transparent (the section background shows through).",
           ),
+        borderRadius: z
+          .number()
+          .int()
+          .min(0)
+          .max(999)
+          .optional()
+          .describe(
+            "Corner radius of this row in pixels, for a card that holds side-by-side content (a plan with its price and a button). Outlook shows square corners.",
+          ),
+        borderSize: z
+          .number()
+          .int()
+          .min(0)
+          .max(20)
+          .optional()
+          .describe("Width in pixels of a solid border around this row, for an outlined card. 0 or omitted draws none."),
+        borderColor: z.string().min(1).optional().describe("Color of the row's border. Used only when borderSize is above 0."),
+        edgeLabel: z
+          .string()
+          .min(1)
+          .max(40)
+          .optional()
+          .describe(
+            'A short tab set on the card\'s top-left edge, flush with its border: "Most popular", "Best value", "New". Use on one card of a group to mark it out.',
+          ),
+        edgeLabelColor: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("Fill of the edge tab. Defaults to the border color, or the text color when the row has no border."),
+        edgeLabelTextColor: z.string().min(1).optional().describe("Text color of the edge tab. Defaults to white."),
         ...backgroundImageFields(),
         ...blockPaddingFields("row"),
       })

@@ -178,6 +178,16 @@ export interface ResolvedRowStyles extends ResolvedPadding {
     Undefined means transparent (the section background shows through).
   */
   backgroundColor: string | undefined;
+  borderRadius: number | undefined;
+  borderSize: number | undefined;
+  borderColor: string | undefined;
+  edgeLabel: string | undefined;
+  edgeLabelColor: string | undefined;
+  edgeLabelTextColor: string | undefined;
+  /*
+    The edge tab is set in the email's paragraph font.
+  */
+  edgeLabelFontFamily: string;
   backgroundImageUrl: string | undefined;
   backgroundSize: BackgroundSize | undefined;
   backgroundPosition: BackgroundPosition | undefined;
@@ -452,10 +462,17 @@ function resolveSectionSpacing({
   };
 }
 
-function resolveRowStyles(block: RowBlock): ResolvedRowStyles {
+function resolveRowStyles(globals: Required<GlobalStyles>, block: RowBlock): ResolvedRowStyles {
   const { properties } = block;
   return {
     backgroundColor: properties.backgroundColor,
+    borderRadius: properties.borderRadius,
+    borderSize: properties.borderSize,
+    borderColor: properties.borderColor,
+    edgeLabel: properties.edgeLabel,
+    edgeLabelColor: properties.edgeLabelColor,
+    edgeLabelTextColor: properties.edgeLabelTextColor,
+    edgeLabelFontFamily: globals.paragraphFontFamily,
     backgroundImageUrl: properties.backgroundImageUrl,
     backgroundSize: properties.backgroundSize,
     backgroundPosition: properties.backgroundPosition,
@@ -701,7 +718,7 @@ function resolveAnyBlockStyles(
     case "section":
       return resolveSectionStyles(globals, block);
     case "row":
-      return resolveRowStyles(block);
+      return resolveRowStyles(globals, block);
     case "column":
       return resolveColumnStyles(block);
     case "text":

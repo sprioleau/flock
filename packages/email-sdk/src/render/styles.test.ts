@@ -337,6 +337,13 @@ describe("resolveBlockStyles precedence (defaults → globals → block override
   it("rows: padding defaults to 0 on all four sides", () => {
     expect(resolveBlockStyles(undefined, rowBlock())).toEqual({
       backgroundColor: undefined,
+      borderRadius: undefined,
+      borderSize: undefined,
+      borderColor: undefined,
+      edgeLabel: undefined,
+      edgeLabelColor: undefined,
+      edgeLabelTextColor: undefined,
+      edgeLabelFontFamily: expect.any(String),
       backgroundImageUrl: undefined,
       backgroundSize: undefined,
       backgroundPosition: undefined,

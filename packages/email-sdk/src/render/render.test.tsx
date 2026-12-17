@@ -84,6 +84,29 @@ describe("column cards", () => {
   });
 });
 
+describe("row cards", () => {
+  it("draws a row as an outlined card with a tab flush on its top edge", async () => {
+    const document = createBlockOverridesOnlyFixture();
+    const row = Object.values(document).find((block) => block.type === "row")!;
+    row.properties = { ...row.properties, borderRadius: 8, borderSize: 2, borderColor: "#027e6f", edgeLabel: "Most popular", paddingTop: 16 };
+    const html = await renderToHTML(document);
+    expect(html).toContain("border:2px solid #027e6f");
+    expect(html).toContain("border-radius:8px");
+    expect(html).toMatch(/background-color:#027e6f;color:#ffffff[^"]*border-top-left-radius:6px[^"]*">Most popular</);
+    /*
+      The tab comes before the row's padded cell, so the padding sits under
+      the tab instead of pushing it off the edge.
+    */
+    expect(html.indexOf("Most popular")).toBeLessThan(html.indexOf("padding-top:16px"));
+  });
+
+  it("draws no card and no tab on a row without them", async () => {
+    const html = await renderToHTML(createBlockOverridesOnlyFixture());
+    expect(html).not.toContain("border-top-left-radius");
+    expect(html).not.toContain("Most popular");
+  });
+});
+
 describe("renderToHTML style resolution end to end", () => {
   it("applies globals when blocks carry no overrides", async () => {
     const html = await renderToHTML(createGlobalsOnlyFixture());

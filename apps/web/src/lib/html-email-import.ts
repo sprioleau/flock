@@ -1513,6 +1513,15 @@ function cellHeightPadding(cell: Element): { paddingTop?: number; paddingBottom?
   return pad < 3 ? {} : { paddingTop: pad, paddingBottom: pad };
 }
 
+/*
+  Side-by-side cells centered or bottom-aligned against each other (a plan
+  name beside its price and button) keep that alignment.
+*/
+function cellVerticalAlign(cell: Element): { verticalAlign?: "middle" | "bottom" } {
+  const value = (cell.attribs.valign ?? /(?:^|;)\s*vertical-align\s*:\s*(\w+)/i.exec(cell.attribs.style ?? "")?.[1] ?? "").toLowerCase();
+  return value === "middle" || value === "center" ? { verticalAlign: "middle" } : value === "bottom" ? { verticalAlign: "bottom" } : {};
+}
+
 function estimateContentHeight(cell: Element): number | null {
   const images: Element[] = [];
   let text = "";
@@ -1643,9 +1652,14 @@ function convertTable(
     rowsToConvert = [mergedRow];
     mergedCardSides = sides;
   }
+  /*
+    A card whose content sits side by side (a plan, its price and a button)
+    is drawn on the row: a column can hold no row of its own.
+  */
+  const isRowCard = isCardTable && rowsToConvert.length === 1 && cellsOf(rowsToConvert[0]!).length > 1;
   for (const rowElement of rowsToConvert) {
     const rowId = context.ids.next("row");
-    const rowBackgroundColor = readBackgroundColor(rowElement, context);
+    const rowBackgroundColor = readBackgroundColor(rowElement, context) ?? (isRowCard ? cardFill : undefined);
     context.document[rowId] = {
       id: rowId,
       type: "row",
@@ -1655,6 +1669,7 @@ function convertTable(
         ...readBackgroundProperties(rowElement, context),
         ...readBlockSpacing(rowElement, context),
         ...(rowBackgroundColor === undefined ? {} : { backgroundColor: rowBackgroundColor }),
+        ...(isRowCard ? cardStyle : {}),
       },
     } as never;
     appendChild(sectionId, rowId, context);
@@ -1674,8 +1689,9 @@ function convertTable(
           ...columnBackgroundProperties,
           ...withinContentWidth(readBlockSpacing(cell, context), cell),
           ...cellHeightPadding(cell),
+          ...(cells.length > 1 ? cellVerticalAlign(cell) : {}),
           ...(columnBackgroundColor === undefined ? {} : { backgroundColor: columnBackgroundColor }),
-          ...(cardFill === undefined ? {} : { backgroundColor: columnBackgroundColor ?? cardFill, ...(cells.length === 1 ? cardStyle : {}) }),
+          ...(cardFill === undefined || isRowCard ? {} : { backgroundColor: columnBackgroundColor ?? cardFill, ...(cells.length === 1 ? cardStyle : {}) }),
           ...(cardFill === undefined && cells.length === 1 ? readCardStyle(cell) : {}),
           ...(mergedCardSides === null ? {} : { paddingLeft: mergedCardSides, paddingRight: mergedCardSides, paddingTop: 0, paddingBottom: 0 }),
         },

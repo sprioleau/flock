@@ -1,17 +1,17 @@
 {
-  "staticInstructionTokens": 3673,
+  "staticInstructionTokens": 3696,
   "toolDeclarationTokensCore": 667,
   "toolDeclarationTokensWorstCase": 8893,
-  "repairRoundWorstCaseInputTokens": 5116,
+  "repairRoundWorstCaseInputTokens": 5139,
   "meanMarkupDocumentTokens": 2494,
   "meanBrandBlockTokens": 1161,
-  "conversationCumulativeInputTokens": 83331,
-  "conversationUncachedInputTokens": 44262,
-  "staticInstructionTokensLevel2": 3653,
+  "conversationCumulativeInputTokens": 83469,
+  "conversationUncachedInputTokens": 44285,
+  "staticInstructionTokensLevel2": 3676,
   "meanMarkupDocumentTokensLevel2": 1489,
-  "conversationCumulativeInputTokensLevel2": 76503,
+  "conversationCumulativeInputTokensLevel2": 76641,
   "componentAutoIncludedBenchDocuments": 0,
-  "staticInstructionTokensWithComponents": 3978,
-  "staticInstructionTokensWithComponentsLevel2": 3951,
-  "conversationUncachedInputTokensToolsFirst": 51608
+  "staticInstructionTokensWithComponents": 4001,
+  "staticInstructionTokensWithComponentsLevel2": 3974,
+  "conversationUncachedInputTokensToolsFirst": 51677
 }

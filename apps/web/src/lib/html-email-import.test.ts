@@ -550,6 +550,25 @@ describe("importHtmlEmail", () => {
     expect(json.match(/"type":"strike"/g)).toHaveLength(2);
   });
 
+  it("keeps side-by-side cells centered against each other", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td valign="middle"><p>Monthly</p></td><td style="vertical-align:middle"><p>$15.00 USD</p><p>per month</p></td><td><p>Select</p></td></tr></table></body></html>`,
+    });
+    const row = Object.values(result.document).find((block) => block.type === "row" && block.childrenIds.length === 3)!;
+    expect(row.childrenIds.map((id) => (result.document[id]!.properties as { verticalAlign?: string }).verticalAlign)).toEqual(["middle", "middle", undefined]);
+  });
+
+  it("draws a card whose content sits side by side on its row", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600" bgcolor="#ffffff"><tr><td style="padding:0 24px"><table width="100%" bgcolor="#f4f4f4" style="border:1px solid #a8a8a8;border-radius:8px"><tr><td style="padding:20px"><p>Quarterly</p></td><td align="right"><p>$10.00 USD</p></td><td align="right"><a href="https://example.com/q" style="background:#027e6f;color:#ffffff;padding:12px 20px;display:inline-block">Select</a></td></tr></table></td></tr></table></body></html>`,
+    });
+    const rows = Object.values(result.document).filter((block) => block.type === "row" && block.childrenIds.length === 3);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.properties).toMatchObject({ borderRadius: 8, borderSize: 1, borderColor: "#a8a8a8", backgroundColor: "#f4f4f4" });
+    const columns = rows[0]!.childrenIds.map((id) => result.document[id]!.properties as Record<string, unknown>);
+    expect(columns.every((column) => column.borderSize === undefined && column.borderRadius === undefined)).toBe(true);
+  });
+
   it("underlines a link drawn with a bottom border instead of text-decoration", () => {
     const result = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td align="center"><a href="https://example.com/prefs" style="text-decoration:none;border-bottom:1px solid #A8A8A8;color:#545454">Email Preferences</a> and <a href="https://example.com/plain" style="text-decoration:none;color:#545454">Plain</a></td></tr></table></body></html>`,

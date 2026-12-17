@@ -167,8 +167,24 @@ function keepSectionInsets({
   const insets = sections.map((section) => readInset(section.properties as Record<string, unknown>));
   if (insets.some((inset) => inset === null)) return [merged, ...descendants];
   const known = insets as Inset[];
-  const left = Math.min(...known.map((inset) => inset.paddingLeft));
-  const right = Math.min(...known.map((inset) => inset.paddingRight));
+  /*
+    A section holding only spacers has no visible width, so its side inset
+    must not pull the shared one in (and push every other section's inset
+    onto its rows, inside a card's border where a row is a card).
+  */
+  const byIdForLeaves = new Map(descendants.map((block) => [block.id, block] as const));
+  const isSpacerOnly = (section: SectionBlock) => {
+    const leaves = section.childrenIds
+      .flatMap((rowId) => byIdForLeaves.get(rowId)?.childrenIds ?? [])
+      .flatMap((columnId) => byIdForLeaves.get(columnId)?.childrenIds ?? [])
+      .map((leafId) => byIdForLeaves.get(leafId));
+    return leaves.length > 0 && leaves.every((leaf) => leaf?.type === "spacer");
+  };
+  const spacerOnly = sections.map(isSpacerOnly);
+  const sided = known.filter((_, index) => !spacerOnly[index]);
+  const sideSource = sided.length > 0 ? sided : known;
+  const left = Math.min(...sideSource.map((inset) => inset.paddingLeft));
+  const right = Math.min(...sideSource.map((inset) => inset.paddingRight));
   const mergedSection: SectionBlock = {
     ...merged,
     properties: {
@@ -190,8 +206,10 @@ function keepSectionInsets({
         if (extra <= 0) return;
         properties[side] = (typeof properties[side] === "number" ? (properties[side] as number) : 0) + extra;
       };
-      add("paddingLeft", inset.paddingLeft - left);
-      add("paddingRight", inset.paddingRight - right);
+      if (!spacerOnly[index]) {
+        add("paddingLeft", inset.paddingLeft - left);
+        add("paddingRight", inset.paddingRight - right);
+      }
       if (index > 0 && rowIndex === 0) add("paddingTop", inset.paddingTop);
       if (index < sections.length - 1 && rowIndex === section.childrenIds.length - 1) add("paddingBottom", inset.paddingBottom);
       byId.set(rowId, { ...row, properties } as Block);

@@ -30,11 +30,86 @@ export interface RowBlockViewProps {
   background, so an unstyled row still renders the bare <Row> markup it
   always has (the golden snapshots are the proof).
 */
+function isCard({ borderRadius, borderSize, borderColor, edgeLabel }: ResolvedRowStyles): boolean {
+  return (borderRadius ?? 0) > 0 || ((borderSize ?? 0) > 0 && borderColor !== undefined) || edgeLabel !== undefined;
+}
+
+/*
+  A row drawn as a card: the border and corners go on an outer cell with no
+  padding, so an edge tab can sit flush in the top-left corner; the row's
+  padding and background go on an inner cell under the tab.
+*/
+function RowCard({ resolvedStyles, annotation, row }: { resolvedStyles: ResolvedRowStyles; annotation: BlockAnnotation; row: ReactNode }) {
+  const { backgroundColor, borderRadius = 0, borderSize = 0, borderColor, edgeLabel } = resolvedStyles;
+  const hasBorder = borderSize > 0 && borderColor !== undefined;
+  const innerRadius = Math.max(0, borderRadius - (hasBorder ? borderSize : 0));
+  const labelFill = resolvedStyles.edgeLabelColor ?? (hasBorder ? borderColor : "#1c1c1c");
+  return (
+    <table
+      {...annotation}
+      role="presentation"
+      width="100%"
+      cellPadding={0}
+      cellSpacing={0}
+      style={{ borderCollapse: "separate" }}
+    >
+      <tbody>
+        <tr>
+          <td
+            style={{
+              ...(hasBorder ? { border: `${borderSize}px solid ${borderColor}` } : {}),
+              ...(borderRadius > 0 ? { borderRadius: `${borderRadius}px` } : {}),
+              ...(backgroundColor === undefined ? {} : { backgroundColor }),
+              ...backgroundImageStyle(resolvedStyles),
+            }}
+          >
+            {edgeLabel === undefined ? null : (
+              <table role="presentation" align="left" cellPadding={0} cellSpacing={0} style={{ borderCollapse: "separate" }}>
+                <tbody>
+                  <tr>
+                    <td
+                      style={{
+                        backgroundColor: labelFill,
+                        color: resolvedStyles.edgeLabelTextColor ?? "#ffffff",
+                        fontFamily: resolvedStyles.edgeLabelFontFamily,
+                        fontSize: "13px",
+                        fontWeight: 600,
+                        lineHeight: "18px",
+                        padding: "4px 10px",
+                        borderTopLeftRadius: `${innerRadius}px`,
+                        borderBottomRightRadius: "6px",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {edgeLabel}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            )}
+            <table role="presentation" width="100%" cellPadding={0} cellSpacing={0} style={{ borderCollapse: "collapse", clear: "both" }}>
+              <tbody>
+                <tr>
+                  <td style={blockPaddingStyle(resolvedStyles)}>{row}</td>
+                </tr>
+              </tbody>
+            </table>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
 export function RowBlockView({ resolvedStyles, children, annotation = {} }: RowBlockViewProps) {
   const { paddingTop, paddingBottom, paddingLeft, paddingRight, backgroundColor } = resolvedStyles;
   const hasPadding = paddingTop > 0 || paddingBottom > 0 || paddingLeft > 0 || paddingRight > 0;
   const hasBackgroundImage = resolvedStyles.backgroundImageUrl !== undefined;
   const row = <Row>{children}</Row>;
+
+  if (isCard(resolvedStyles)) {
+    return <RowCard resolvedStyles={resolvedStyles} annotation={annotation} row={row} />;
+  }
 
   if (!hasPadding && backgroundColor === undefined && !hasBackgroundImage) {
     /*

@@ -72,6 +72,17 @@ describe("liftComponent", () => {
     expect((rows[0]!.properties as { paddingBottom?: number }).paddingBottom ?? 0).toBe(0);
   });
 
+  it("does not let a gap made only of a spacer pull the shared side inset in", () => {
+    const card = (name: string) => `<table width="600" bgcolor="#ffffff"><tr><td style="padding:0 24px"><table width="100%" bgcolor="#f4f4f4" style="border:1px solid #a8a8a8;border-radius:8px"><tr><td><p>${name}</p></td><td><p>$10.00 USD</p></td></tr></table></td></tr></table>`;
+    const gap = `<table width="600" bgcolor="#ffffff"><tr><td height="16" style="font-size:1px;line-height:1px">&nbsp;</td></tr></table>`;
+    const doc = importHtmlEmail({ html: `<html><body>${card("Quarterly")}${gap}${card("Monthly")}</body></html>` }).document;
+    const ids = sectionIds(doc);
+    const blocks = liftComponent({ doc, sectionIds: ids.slice(0, 3) });
+    expect(blocks[0]!.properties).toMatchObject({ paddingLeft: 24, paddingRight: 24 });
+    const cards = blocks.filter((block) => block.type === "row" && block.childrenIds.length === 2);
+    expect(cards.map((row) => (row.properties as { paddingLeft?: number }).paddingLeft ?? 0)).toEqual([0, 0]);
+  });
+
   it("refuses sections on different backgrounds", () => {
     const doc = campaign();
     const ids = sectionIds(doc);
