@@ -1,7 +1,7 @@
 {
- "updated": "2026-12-17T15:19:50.421Z",
- "stage": "review",
- "stage_note": "Drafts made for Summer Fridays, Italic and TRIP; Economist and Huion wait on a dev Convex push",
+ "updated": "2026-12-17T15:42:38.698Z",
+ "stage": "import-score",
+ "stage_note": "Email Love images now load from a local cache of the 205 originals; the 14 score 66 on average against the source with the same images",
  "runs": [
   {
    "id": "before",
@@ -387,6 +387,27 @@
    "date": "2026-12-17T14:58:07.414Z",
    "commit": "7c80500",
    "summary": "No drops"
+  },
+  {
+   "id": "eli3",
+   "name": "Images never wider than their column",
+   "date": "2026-12-17T15:39:35.846Z",
+   "commit": "9ebdab2",
+   "summary": "Builders name the whole email width on images inside half columns"
+  },
+  {
+   "id": "eli0",
+   "name": "Email Love set with real images",
+   "date": "2026-12-17T15:40:10.613Z",
+   "commit": "7c80500",
+   "summary": "205 original images from Email Love's viewer, cached locally; scored against the source rendered with the same images"
+  },
+  {
+   "id": "main8",
+   "name": "Regression check, 37 refs",
+   "date": "2026-12-17T15:40:51.783Z",
+   "commit": "9ebdab2",
+   "summary": "No drops beyond 1 point"
   }
  ],
  "scores": [
@@ -8309,6 +8330,526 @@
    "set": "open-templates",
    "run": "main7",
    "score": 66
+  },
+  {
+   "email": "eli-2437111",
+   "label": "Williams Sonoma",
+   "brand": "Williams Sonoma",
+   "set": "email-love-real-images",
+   "run": "eli3",
+   "score": 53
+  },
+  {
+   "email": "eli-2438602",
+   "label": "The Economist",
+   "brand": "The Economist",
+   "set": "email-love-real-images",
+   "run": "eli3",
+   "score": 65
+  },
+  {
+   "email": "eli-2439263",
+   "label": "Fleur du Mal",
+   "brand": "Fleur du Mal",
+   "set": "email-love-real-images",
+   "run": "eli3",
+   "score": 84
+  },
+  {
+   "email": "eli-2440012",
+   "label": "Italic",
+   "brand": "Italic",
+   "set": "email-love-real-images",
+   "run": "eli3",
+   "score": 100
+  },
+  {
+   "email": "eli-2441594",
+   "label": "Rejuvenation",
+   "brand": "Rejuvenation",
+   "set": "email-love-real-images",
+   "run": "eli3",
+   "score": 59
+  },
+  {
+   "email": "eli-2444772",
+   "label": "Carolina Herrera",
+   "brand": "Carolina Herrera",
+   "set": "email-love-real-images",
+   "run": "eli3",
+   "score": 73
+  },
+  {
+   "email": "eli-2445553",
+   "label": "Huion",
+   "brand": "Huion",
+   "set": "email-love-real-images",
+   "run": "eli3",
+   "score": 80
+  },
+  {
+   "email": "eli-2446013",
+   "label": "Kiehl's",
+   "brand": "Kiehl's",
+   "set": "email-love-real-images",
+   "run": "eli3",
+   "score": 65
+  },
+  {
+   "email": "eli-2447280",
+   "label": "Vox Future Perfect",
+   "brand": "Vox Future Perfect",
+   "set": "email-love-real-images",
+   "run": "eli3",
+   "score": 64
+  },
+  {
+   "email": "eli-2447644",
+   "label": "Dollar Scholar",
+   "brand": "Dollar Scholar",
+   "set": "email-love-real-images",
+   "run": "eli3",
+   "score": 63
+  },
+  {
+   "email": "eli-2448080",
+   "label": "TRIP",
+   "brand": "TRIP",
+   "set": "email-love-real-images",
+   "run": "eli3",
+   "score": 64
+  },
+  {
+   "email": "eli-2448337",
+   "label": "Summer Fridays",
+   "brand": "Summer Fridays",
+   "set": "email-love-real-images",
+   "run": "eli3",
+   "score": 70
+  },
+  {
+   "email": "eli-2448340",
+   "label": "National Geographic",
+   "brand": "National Geographic",
+   "set": "email-love-real-images",
+   "run": "eli3",
+   "score": 63
+  },
+  {
+   "email": "eli-2448424",
+   "label": "Golden Goose",
+   "brand": "Golden Goose",
+   "set": "email-love-real-images",
+   "run": "eli3",
+   "score": 64
+  },
+  {
+   "email": "eli-2437111",
+   "label": "Williams Sonoma",
+   "brand": "Williams Sonoma",
+   "set": "email-love-real-images",
+   "run": "eli0",
+   "score": 53
+  },
+  {
+   "email": "eli-2438602",
+   "label": "The Economist",
+   "brand": "The Economist",
+   "set": "email-love-real-images",
+   "run": "eli0",
+   "score": 65
+  },
+  {
+   "email": "eli-2439263",
+   "label": "Fleur du Mal",
+   "brand": "Fleur du Mal",
+   "set": "email-love-real-images",
+   "run": "eli0",
+   "score": 83
+  },
+  {
+   "email": "eli-2440012",
+   "label": "Italic",
+   "brand": "Italic",
+   "set": "email-love-real-images",
+   "run": "eli0",
+   "score": 100
+  },
+  {
+   "email": "eli-2441594",
+   "label": "Rejuvenation",
+   "brand": "Rejuvenation",
+   "set": "email-love-real-images",
+   "run": "eli0",
+   "score": 59
+  },
+  {
+   "email": "eli-2444772",
+   "label": "Carolina Herrera",
+   "brand": "Carolina Herrera",
+   "set": "email-love-real-images",
+   "run": "eli0",
+   "score": 73
+  },
+  {
+   "email": "eli-2445553",
+   "label": "Huion",
+   "brand": "Huion",
+   "set": "email-love-real-images",
+   "run": "eli0",
+   "score": 80
+  },
+  {
+   "email": "eli-2446013",
+   "label": "Kiehl's",
+   "brand": "Kiehl's",
+   "set": "email-love-real-images",
+   "run": "eli0",
+   "score": 65
+  },
+  {
+   "email": "eli-2447280",
+   "label": "Vox Future Perfect",
+   "brand": "Vox Future Perfect",
+   "set": "email-love-real-images",
+   "run": "eli0",
+   "score": 64
+  },
+  {
+   "email": "eli-2447644",
+   "label": "Dollar Scholar",
+   "brand": "Dollar Scholar",
+   "set": "email-love-real-images",
+   "run": "eli0",
+   "score": 63
+  },
+  {
+   "email": "eli-2448080",
+   "label": "TRIP",
+   "brand": "TRIP",
+   "set": "email-love-real-images",
+   "run": "eli0",
+   "score": 64
+  },
+  {
+   "email": "eli-2448337",
+   "label": "Summer Fridays",
+   "brand": "Summer Fridays",
+   "set": "email-love-real-images",
+   "run": "eli0",
+   "score": 70
+  },
+  {
+   "email": "eli-2448340",
+   "label": "National Geographic",
+   "brand": "National Geographic",
+   "set": "email-love-real-images",
+   "run": "eli0",
+   "score": 63
+  },
+  {
+   "email": "eli-2448424",
+   "label": "Golden Goose",
+   "brand": "Golden Goose",
+   "set": "email-love-real-images",
+   "run": "eli0",
+   "score": 63
+  },
+  {
+   "email": "8595",
+   "label": "Wise 8595",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "main8",
+   "score": 65
+  },
+  {
+   "email": "14947",
+   "label": "Wise 14947",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "main8",
+   "score": 66
+  },
+  {
+   "email": "13376",
+   "label": "Wise 13376",
+   "brand": "Wise",
+   "set": "wise-grammarly",
+   "run": "main8",
+   "score": 82
+  },
+  {
+   "email": "2444182",
+   "label": "Grammarly 2444182",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "main8",
+   "score": 50
+  },
+  {
+   "email": "2171831",
+   "label": "Grammarly 2171831",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "main8",
+   "score": 40
+  },
+  {
+   "email": "2359886",
+   "label": "Grammarly 2359886",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "main8",
+   "score": 64
+  },
+  {
+   "email": "2165178",
+   "label": "Grammarly 2165178",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "main8",
+   "score": 66
+  },
+  {
+   "email": "2184899",
+   "label": "Grammarly 2184899",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "main8",
+   "score": 73
+  },
+  {
+   "email": "2331233",
+   "label": "Grammarly 2331233",
+   "brand": "Grammarly",
+   "set": "wise-grammarly",
+   "run": "main8",
+   "score": 46
+  },
+  {
+   "email": "g-another-year-in-the-graz",
+   "label": "Graza: another year in the graz",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "main8",
+   "score": 81
+  },
+  {
+   "email": "g-back-again-our-world-fam",
+   "label": "Graza: back again our world fam",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "main8",
+   "score": 72
+  },
+  {
+   "email": "g-bouta-be-a-big-year-for-",
+   "label": "Graza: bouta be a big year for ",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "main8",
+   "score": 77
+  },
+  {
+   "email": "g-bye-bye-2024",
+   "label": "Graza: bye bye 2024",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "main8",
+   "score": 62
+  },
+  {
+   "email": "g-this-is-a-sign",
+   "label": "Graza: this is a sign",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "main8",
+   "score": 75
+  },
+  {
+   "email": "g-veg-out-for-jan",
+   "label": "Graza: veg out for jan",
+   "brand": "Graza",
+   "set": "graza",
+   "run": "main8",
+   "score": 78
+  },
+  {
+   "email": "cl-1",
+   "label": "Colorlib template 1",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 73
+  },
+  {
+   "email": "cl-5",
+   "label": "Colorlib template 5",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 75
+  },
+  {
+   "email": "cl-6",
+   "label": "Colorlib template 6",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 85
+  },
+  {
+   "email": "cl-7",
+   "label": "Colorlib template 7",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 64
+  },
+  {
+   "email": "cl-8",
+   "label": "Colorlib template 8",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 81
+  },
+  {
+   "email": "cl-12",
+   "label": "Colorlib template 12",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 60
+  },
+  {
+   "email": "cl-13",
+   "label": "Colorlib template 13",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 71
+  },
+  {
+   "email": "cl-16",
+   "label": "Colorlib template 16",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 86
+  },
+  {
+   "email": "cl-17",
+   "label": "Colorlib template 17",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 75
+  },
+  {
+   "email": "cl-18",
+   "label": "Colorlib template 18",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 62
+  },
+  {
+   "email": "cl-20",
+   "label": "Colorlib template 20",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 70
+  },
+  {
+   "email": "cl-21",
+   "label": "Colorlib template 21",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 69
+  },
+  {
+   "email": "cl-24",
+   "label": "Colorlib template 24",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 60
+  },
+  {
+   "email": "cl-25",
+   "label": "Colorlib template 25",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 77
+  },
+  {
+   "email": "cl-26",
+   "label": "Colorlib template 26",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 81
+  },
+  {
+   "email": "cl-27",
+   "label": "Colorlib template 27",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 65
+  },
+  {
+   "email": "cl-28",
+   "label": "Colorlib template 28",
+   "brand": "Colorlib template",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 70
+  },
+  {
+   "email": "eo-wayfair-news",
+   "label": "EmailOctopus wayfair-news",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 45
+  },
+  {
+   "email": "eo-karakol-prod",
+   "label": "EmailOctopus karakol-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 42
+  },
+  {
+   "email": "eo-abacus-prod",
+   "label": "EmailOctopus abacus-prod",
+   "brand": "EmailOctopus template",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 35
+  },
+  {
+   "email": "bp-fancy-123",
+   "label": "Email Blueprints fancy-123",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 70
+  },
+  {
+   "email": "bp-gallery-142",
+   "label": "Email Blueprints gallery-142",
+   "brand": "Email Blueprints",
+   "set": "open-templates",
+   "run": "main8",
+   "score": 66
   }
  ],
  "components": [
@@ -8416,6 +8957,13 @@
    "props": "side padding and margin on inline elements become en spaces",
    "run": "el7",
    "why": "Padded link menus ran together"
+  },
+  {
+   "name": "Importer: images within their column",
+   "kind": "import rule",
+   "props": "an image never takes more width than the column it lands in",
+   "run": "eli3",
+   "why": "Klaviyo names 600px on images inside half columns"
   }
  ],
  "gaps_open": [
@@ -8423,12 +8971,12 @@
   "No per-link underline-off",
   "Cards nested 4+ rows deep flatten",
   "Rows cannot be dragged into a column in the editor",
-  "Email Love S3 images return 403 locally, so image-sliced brands (Summer Fridays, Italic) give picture-only components",
   "Economist and Huion drafts wait on a dev Convex push (naturalSize)",
   "analyze_campaigns needs 2+ campaigns; one-email brands are duplicated as a workaround",
   "Parallel scrape_brand can return the wrong kit",
   "No general link-tile footer grid (Italic)",
-  "Kit globals scraped from a bad page fight component styling (TRIP)"
+  "Kit globals scraped from a bad page fight component styling (TRIP)",
+  "Email Love images come from a one-time viewer download (205 files, local cache and dev only); new Email Love emails need the same step"
  ],
  "screenshots": [
   {
@@ -8544,6 +9092,24 @@
    "title": "New drafts from learned style docs and components",
    "run": "el7",
    "caption": "Summer Fridays, Italic and TRIP drafts built from each brand style docs and saved components with real product photos"
+  },
+  {
+   "path": "style-transfer-variety/real-images/summer-fridays.png",
+   "title": "Real images: summer fridays",
+   "run": "eli3",
+   "caption": "Email Love preview, Flock import with images 403 and Flock import with the real images"
+  },
+  {
+   "path": "style-transfer-variety/real-images/italic.png",
+   "title": "Real images: italic",
+   "run": "eli3",
+   "caption": "Email Love preview, Flock import with images 403 and Flock import with the real images"
+  },
+  {
+   "path": "style-transfer-variety/real-images/carolina-herrera.png",
+   "title": "Real images: carolina herrera",
+   "run": "eli3",
+   "caption": "Email Love preview, Flock import with images 403 and Flock import with the real images"
   }
  ]
 }
