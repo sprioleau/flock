@@ -37,6 +37,11 @@ import { SuggestionCard } from "./SuggestionCard";
 import { useMessageQueue } from "./use-message-queue";
 import { usePromptHistory } from "./use-prompt-history";
 import { useSpeechInput } from "./use-speech-input";
+import { SpokenReferenceChips, SpokenTranscript } from "../voice/SpokenTranscript";
+import { SpokenReferenceHighlights } from "../voice/SpokenReferenceHighlights";
+import { collectSpokenReferences, useSpokenReferencesStore } from "../voice/spoken-references-store";
+import { useSpokenReferences } from "../voice/use-spoken-references";
+import type { SpokenReference } from "@/lib/voice-references/spoken-references-context";
 import { useFlockChat } from "./use-flock-chat";
 import { BrandKitChatArtifact } from "./widgets/BrandKitChatArtifact";
 import { buildTurnArtifactNodes, getPersistedBrandKitJobIds } from "./persisted-turn-artifacts";
@@ -215,9 +220,15 @@ export function ChatPanel() {
     Every send funnels through here — direct sends AND queue auto-dispatches
     record prompt history with the FINAL text (queued edits included).
   */
-  const sendUserMessage = (text: string): void => {
+  const sendUserMessage = (text: string, spokenReferences: SpokenReference[] = []): void => {
     promptHistory.recordPrompt(text);
     promptHistory.resetNavigation();
+    /*
+      The transport reads these at request time (use-flock-chat.ts). Set on
+      EVERY send, empty for typed and queued messages, so one dictation's
+      references never ride along with a later message.
+    */
+    useSpokenReferencesStore.getState().setSentReferences(spokenReferences);
     sendChatMessage(text);
   };
 
@@ -253,15 +264,19 @@ export function ChatPanel() {
     error), matching how native chats let you just try again. Shared by the
     composer submit and the slash-summon SEND handoff.
   */
-  const submitPromptText = (text: string): void => {
+  const submitPromptText = (text: string, spokenReferences: SpokenReference[] = []): void => {
     const trimmedText = text.trim();
     if (trimmedText.length === 0) {
       return;
     }
     if (getPromptDispatchAction({ isAgentBusy, hasQueuedMessages }) === "queue") {
+      /*
+        A queued message is sent later against whatever the canvas is by
+        then, so its spoken references are not carried (the words still are).
+      */
       queue.enqueueMessage(trimmedText);
     } else {
-      sendUserMessage(trimmedText);
+      sendUserMessage(trimmedText, spokenReferences);
     }
   };
   useEffect(() => {
@@ -310,12 +325,61 @@ export function ChatPanel() {
   const { isSpeechSupported, isListening, speechErrorMessage, stopListening, toggleListening } =
     useSpeechInput({ onTranscriptChange: setDraftText });
 
+  /*
+    Spoken references (components/studio/voice): while the mic is on, "this",
+    "the third one" or "the blue section" bind to what the pointer was over
+    or what is in view, show as pills in the composer and are sent to the
+    agent as resolved ids with the message.
+  */
+  const spokenReferences = useSpokenReferences({ text: draftText, isListening });
+  const hasSpokenPills = useSpokenReferencesStore(
+    (state) => state.fromIndex !== null && state.matches.length > 0,
+  );
+  const [isEditingTranscript, setIsEditingTranscript] = useState(false);
+  const isShowingSpokenTranscript = hasSpokenPills && !isEditingTranscript;
+  const { endSession: endSpokenSession } = spokenReferences;
+  /*
+    Clearing the composer by hand ends the session (and its outlines).
+  */
+  const previousDraftTextRef = useRef(draftText);
+  useEffect(() => {
+    const wasEmptied = previousDraftTextRef.current.length > 0 && draftText.length === 0;
+    previousDraftTextRef.current = draftText;
+    if (wasEmptied && !isListening) {
+      endSpokenSession();
+    }
+  }, [draftText, isListening, endSpokenSession]);
+
+  const toggleVoiceInput = (): void => {
+    if (!isListening) {
+      spokenReferences.beginSession(draftText.length);
+      setIsEditingTranscript(false);
+    }
+    toggleListening(draftText);
+  };
+
+  const editSpokenTranscript = (): void => {
+    if (isListening) {
+      stopListening();
+    }
+    setIsEditingTranscript(true);
+    requestAnimationFrame(() => {
+      const textarea = composerTextareaRef.current;
+      textarea?.focus();
+      textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
+    });
+  };
+
   const submitDraft = (): void => {
     if (draftText.trim().length === 0) {
       return;
     }
-    submitPromptText(draftText);
+    if (isListening) {
+      stopListening();
+    }
+    submitPromptText(draftText, collectSpokenReferences({ text: draftText }));
     setDraftText("");
+    endSpokenSession();
   };
 
   const handleComposerKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>): void => {
@@ -577,7 +641,9 @@ export function ChatPanel() {
                   "focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
                 )}
               >
-                {(selectedBlockType !== undefined || isListening) && (
+                {(selectedBlockType !== undefined ||
+                  isListening ||
+                  (hasSpokenPills && isEditingTranscript)) && (
                   <div className="flex items-center gap-1.5 px-1.5 pt-1.5">
                     {selectedBlockType !== undefined && (
                       <span
@@ -612,6 +678,44 @@ export function ChatPanel() {
                         Listening…
                       </span>
                     )}
+                    {hasSpokenPills && isEditingTranscript && <SpokenReferenceChips text={draftText} />}
+                  </div>
+                )}
+                {isShowingSpokenTranscript && (
+                  /*
+                    The dictated message with its references as pills. A
+                    textarea cannot hold them, so this stands in for it until
+                    the person clicks to edit by hand.
+                  */
+                  <div
+                    role="button"
+                    tabIndex={isExpanded ? 0 : -1}
+                    aria-label="Edit dictated message"
+                    onClick={(event) => {
+                      /*
+                        Clicks from a pill's portalled choice list bubble here
+                        through React but are not inside this box in the DOM.
+                      */
+                      const target = event.target as Node;
+                      if (
+                        event.currentTarget.contains(target) &&
+                        (target as HTMLElement).closest?.("[data-testid='spoken-reference-pill']") === null
+                      ) {
+                        editSpokenTranscript();
+                      }
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && !event.shiftKey) {
+                        event.preventDefault();
+                        submitDraft();
+                      } else if (event.key.length === 1 || event.key === "Backspace") {
+                        editSpokenTranscript();
+                      }
+                    }}
+                    className="max-h-48 min-h-9 cursor-text overflow-y-auto px-2.5 py-1.75 outline-none"
+                    data-testid="composer-spoken-transcript"
+                  >
+                    <SpokenTranscript text={draftText} />
                   </div>
                 )}
                 <Textarea
@@ -632,6 +736,7 @@ export function ChatPanel() {
                   className={cn(
                     "min-h-9 resize-none border-0 bg-transparent py-1.75",
                     "focus-visible:ring-0 dark:bg-transparent",
+                    isShowingSpokenTranscript && "hidden",
                   )}
                   aria-label="Chat message"
                   tabIndex={isExpanded ? 0 : -1}
@@ -646,7 +751,7 @@ export function ChatPanel() {
                     aria-pressed={isListening}
                     data-testid="composer-mic-button"
                     tabIndex={isExpanded ? 0 : -1}
-                    onClick={() => toggleListening(draftText)}
+                    onClick={toggleVoiceInput}
                     className={cn(isListening && "text-destructive hover:text-destructive")}
                   >
                     <MicIcon className={cn(isListening && "animate-pulse")} />
@@ -671,6 +776,7 @@ export function ChatPanel() {
           </div>
         </div>
       </div>
+      <SpokenReferenceHighlights />
     </aside>
   );
 }

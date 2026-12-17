@@ -435,3 +435,88 @@
   background-color: color-mix(in oklch, var(--canvas-selection) 30%, transparent);
   color: currentcolor;
 }
+
+/*
+  Spoken references (components/studio/voice/SpokenReferenceHighlights.tsx):
+  a marching dashed outline around what a dictated "this" or "the third one"
+  landed on, in its level's hue, with a name tag above its top-left corner.
+  The dashes are four background gradients, so the outline animates without
+  an SVG per box. Candidates for an ambiguous reference get a still amber
+  dash and a numbered badge matching the composer's choice list.
+*/
+.spoken-reference-outline,
+.spoken-reference-candidate {
+  position: fixed;
+  border-radius: 4px;
+  --spoken-ref-dash: linear-gradient(90deg, var(--spoken-ref-color) 50%, transparent 0);
+  --spoken-ref-dash-y: linear-gradient(0deg, var(--spoken-ref-color) 50%, transparent 0);
+  background:
+    var(--spoken-ref-dash) 0 0 / 12px 2px repeat-x,
+    var(--spoken-ref-dash) 0 100% / 12px 2px repeat-x,
+    var(--spoken-ref-dash-y) 0 0 / 2px 12px repeat-y,
+    var(--spoken-ref-dash-y) 100% 0 / 2px 12px repeat-y;
+  box-shadow: inset 0 0 0 999px color-mix(in oklab, var(--spoken-ref-color) 7%, transparent);
+}
+
+.spoken-reference-outline {
+  animation: spoken-reference-march 0.6s linear infinite;
+}
+
+@keyframes spoken-reference-march {
+  to {
+    background-position:
+      12px 0,
+      -12px 100%,
+      0 -12px,
+      100% 12px;
+  }
+}
+
+.spoken-reference-tag {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  max-width: min(320px, 100%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 7px;
+  border-radius: 4px 4px 4px 0;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+}
+
+.spoken-reference-tag.is-below {
+  top: 100%;
+  bottom: auto;
+  border-radius: 0 4px 4px 4px;
+}
+
+.spoken-reference-tag.is-inside {
+  top: 0;
+  bottom: auto;
+  border-radius: 0 0 4px 0;
+}
+
+.spoken-reference-number {
+  position: absolute;
+  right: -11px;
+  top: -11px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--warning);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 0 0 2px var(--background);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spoken-reference-outline {
+    animation: none;
+  }
+}

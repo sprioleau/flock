@@ -1,5 +1,6 @@
 "use client";
 
+import { useSpokenReferencesStore } from "../voice/spoken-references-store";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chat, useChat } from "@ai-sdk/react";
 import posthog from "posthog-js";
@@ -660,6 +661,7 @@ function createFlockChatController({
       hold keeps it alive across the switch).
     */
     body: () => {
+      const spokenReferences = useSpokenReferencesStore.getState().sentReferences;
       const store = getIsTurnDocumentActive()
         ? useEditorStore.getState()
         : (getTurnDocumentStore()?.getState() ?? useEditorStore.getState());
@@ -674,6 +676,13 @@ function createFlockChatController({
         */
         ...(store.documentId === null ? {} : { documentId: store.documentId }),
         selectedBlockId: store.selectedBlockId ?? undefined,
+        /*
+          What a dictated message pointed at (components/studio/voice):
+          resolved ids, set by the composer when it sends. Continuation
+          rounds of the same turn carry them too, which is what the turn's
+          system context needs.
+        */
+        ...(spokenReferences.length === 0 ? {} : { spokenReferences }),
       };
     },
   });
