@@ -895,6 +895,20 @@ describe("generic layout mapping", () => {
     expect(images.map((image) => image.properties.width)).toEqual([undefined, 120]);
   });
 
+  it("reads malformed markup in the order a browser shows it", () => {
+    /*
+      Content placed straight inside a table, outside any cell, is moved
+      ahead of the table by every browser.
+    */
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td><p>Cell copy</p></td></tr><p>Stray copy</p></table><table width="600"><tr><td><p>Next table</p></td></tr></table></body></html>`,
+    });
+    const order = blocksOf(document)
+      .filter((block) => block.type === "text")
+      .map((block) => JSON.stringify(block.properties.text).match(/(Cell|Stray) copy|Next table/)?.[0]);
+    expect(order).toEqual(["Stray copy", "Cell copy", "Next table"]);
+  });
+
   it("never sizes an image wider than the column it lands in", () => {
     const { document } = importHtmlEmail({
       html: `<html><body><table width="600" style="table-layout:fixed"><tr><td style="width:auto"><table><tr><td style="width:600px"><img src="https://example.com/a.jpg" alt="Left" width="600" style="width:100%"></td></tr></table></td><td style="width:auto"><table><tr><td style="width:600px"><img src="https://example.com/b.jpg" alt="Right" width="600" style="width:100%"></td></tr></table></td></tr></table></body></html>`,

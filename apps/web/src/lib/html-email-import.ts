@@ -1,4 +1,4 @@
-import { parseDocument } from "htmlparser2";
+import { parse as parseHtml5 } from "parse5";
 import type { EmailDocument } from "@flock/email-sdk";
 import { MAX_NESTED_ROW_DEPTH, checkDocumentIntegrity, emailDocumentSchema } from "@flock/email-sdk";
 
@@ -23,6 +23,51 @@ interface ParsedOtherNode {
 type ParsedNode = ParsedTextNode | ParsedElement | ParsedOtherNode;
 type ChildNode = ParsedNode;
 type Element = ParsedElement;
+
+/*
+  Parses HTML the way browsers do (the HTML5 algorithm): misnested and
+  malformed markup, common in sent email, lands where an inbox shows it.
+  The result keeps the small node shape the importer reads, with parents.
+*/
+interface Html5Node {
+  nodeName: string;
+  tagName?: string;
+  attrs?: { name: string; value: string }[];
+  childNodes?: Html5Node[];
+  content?: { childNodes?: Html5Node[] };
+  value?: string;
+  data?: string;
+}
+
+function parseAsBrowsersDo(html: string): { children: ParsedNode[] } {
+  function convert(node: Html5Node, parent: ParsedNode | null): ParsedNode | null {
+    if (node.nodeName === "#text") return Object.assign({ type: "text" as const, data: node.value ?? "" }, { parent });
+    if (node.nodeName === "#comment") return Object.assign({ type: "comment" as const, data: node.data ?? "" }, { parent });
+    if (node.tagName === undefined) return null;
+    const name = node.tagName.toLowerCase();
+    const element = Object.assign(
+      {
+        type: (name === "script" ? "script" : name === "style" ? "style" : "tag") as ParsedElement["type"],
+        name,
+        attribs: Object.fromEntries((node.attrs ?? []).map((attribute) => [attribute.name, attribute.value])),
+        children: [] as ParsedNode[],
+      },
+      { parent },
+    );
+    for (const child of node.childNodes ?? node.content?.childNodes ?? []) {
+      const converted = convert(child, element);
+      if (converted !== null) element.children.push(converted);
+    }
+    return element;
+  }
+  const root = parseHtml5(html) as unknown as Html5Node;
+  const children: ParsedNode[] = [];
+  for (const child of root.childNodes ?? []) {
+    const converted = convert(child, null);
+    if (converted !== null) children.push(converted);
+  }
+  return { children };
+}
 
 /*
   Preview-only HTML email importer. The returned document is the only value
@@ -2857,7 +2902,7 @@ export function importHtmlEmail({ html, baseUrl }: { html: string; baseUrl?: str
   if (byteLength > MAX_HTML_IMPORT_BYTES) throw new HtmlEmailImportError("too-large", "That HTML file is larger than 512 KB.");
   if (html.trim().length === 0) throw new HtmlEmailImportError("empty", "Paste an HTML email before importing it.");
   const report: MutableReport = { warnings: [], unsupportedFeatures: new Set() };
-  const parsed = parseDocument(html, { decodeEntities: true }) as unknown as { children: ParsedNode[] };
+  const parsed = parseAsBrowsersDo(html);
   recordActiveNodes(parsed.children, report);
   removeHiddenElements(parsed.children, report);
   wrapCssColumns(parsed.children, readClassRules(parsed.children));
