@@ -94,8 +94,34 @@ export function findTargetElement(target: ReferenceTarget): HTMLElement | null {
   return frame.querySelector<HTMLElement>(`[data-block-id="${escaped}"], [data-flock-block-id="${escaped}"]`);
 }
 
-function isInViewport(rect: DOMRect): boolean {
-  return rect.width > 0 && rect.right > 0 && rect.bottom > 0 && rect.left < window.innerWidth && rect.top < window.innerHeight;
+/*
+  The part of the screen that shows the canvas: the frames scroller, which
+  stops at the chat panel, falling back to the window.
+*/
+function readCanvasViewport(): { left: number; top: number; right: number; bottom: number } {
+  const scroller = document.querySelector<HTMLElement>("[data-frames-scroller]");
+  if (scroller === null) {
+    return { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+  }
+  const rect = scroller.getBoundingClientRect();
+  return {
+    left: Math.max(rect.left, 0),
+    top: Math.max(rect.top, 0),
+    right: Math.min(rect.right, window.innerWidth),
+    bottom: Math.min(rect.bottom, window.innerHeight),
+  };
+}
+
+/* A draft counts as in view once a real slice of it shows, not a sliver at the edge. */
+const MIN_VISIBLE_PX = 48;
+
+function isInViewport({ rect, viewport }: { rect: DOMRect; viewport: ReturnType<typeof readCanvasViewport> }): boolean {
+  const visibleWidth = Math.min(rect.right, viewport.right) - Math.max(rect.left, viewport.left);
+  const visibleHeight = Math.min(rect.bottom, viewport.bottom) - Math.max(rect.top, viewport.top);
+  if (rect.width <= 0 || visibleWidth <= 0 || visibleHeight <= 0) {
+    return false;
+  }
+  return visibleWidth >= Math.min(MIN_VISIBLE_PX, rect.width);
 }
 
 /*
@@ -337,7 +363,8 @@ export function readCanvasSnapshot(): CanvasSnapshot {
   const ordered = listFrames()
     .map((frame) => ({ frame, rect: frame.getBoundingClientRect() }))
     .sort((a, b) => (Math.abs(a.rect.top - b.rect.top) > 80 ? a.rect.top - b.rect.top : a.rect.left - b.rect.left));
-  const visible = ordered.filter(({ rect }) => isInViewport(rect));
+  const viewport = readCanvasViewport();
+  const visible = ordered.filter(({ rect }) => isInViewport({ rect, viewport }));
   const sections: SnapshotSection[] = [];
   for (const { frame } of visible) {
     const documentId = frame.getAttribute("data-document-id");
