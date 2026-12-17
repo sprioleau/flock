@@ -75,7 +75,7 @@ describe("matchImageBackground", () => {
     let seed = 7;
     for (let index = 0; index < noise.length; index += 1) {
       seed = (seed * 1103515245 + 12345) % 2147483648;
-      noise[index] = seed % 256;
+      noise[index] = (seed >> 16) & 255;
     }
     const photo = new Uint8Array(await sharp(noise, { raw: { width: 80, height: 80, channels: 3 } }).png().toBuffer());
     fetchRemoteImage.mockResolvedValue({ isOk: true, url: new URL("https://cdn.test/p.png"), bytes: photo, contentType: "image/png" });
