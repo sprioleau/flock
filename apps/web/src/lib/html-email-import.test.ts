@@ -319,3 +319,28 @@ describe("importHtmlEmail", () => {
     expect(radii).toEqual([999, 6, undefined]);
   });
 });
+
+describe("side-by-side cells with layout tables inside", () => {
+  it("keeps a builder's icon row as one row instead of a section per icon", () => {
+    const icon = (name: string) =>
+      `<td style="width:auto"><table width="100%"><tbody><tr><td><table><tbody><tr><td style="width:60px"><a href="https://x.test/${name}"><img src="https://cdn.test/${name}.png" width="60" alt="${name}"></a></td></tr></tbody></table></td></tr></tbody></table></td>`;
+    const html = `<html><body><table width="600"><tr><td><p>Hello there friends</p></td></tr></table><table width="600" style="table-layout:fixed"><tbody><tr>${["instagram", "twitter", "facebook", "tiktok", "youtube"].map(icon).join("")}</tr></tbody></table></body></html>`;
+    const { document } = importHtmlEmail({ html });
+    const root = document.root as { childrenIds: string[] };
+    expect(root.childrenIds).toHaveLength(2);
+    const section = document[root.childrenIds[1]!]!;
+    const row = document[section.childrenIds[0]!]!;
+    expect(row.type).toBe("row");
+    expect(row.childrenIds).toHaveLength(5);
+    const images = row.childrenIds.map((columnId) => document[document[columnId]!.childrenIds[0]!]!);
+    expect(images.map((image) => image.type === "image" && image.properties.alt)).toEqual(["instagram", "twitter", "facebook", "tiktok", "youtube"]);
+  });
+
+  it("still splits a cell that holds a side-by-side layout of its own", () => {
+    const inner = `<table><tr><td><p>Left words here</p></td><td><p>Right words here</p></td></tr></table>`;
+    const html = `<html><body><table width="600"><tr><td>${inner}</td><td><p>Beside it</p></td></tr></table></body></html>`;
+    const { document } = importHtmlEmail({ html });
+    const rows = Object.values(document).filter((block) => block.type === "row");
+    expect(rows.some((row) => row.childrenIds.length === 2)).toBe(true);
+  });
+});
