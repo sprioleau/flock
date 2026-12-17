@@ -339,18 +339,20 @@ describe("importHtmlEmail", () => {
     });
   });
 
-  it("reports non-representable line height, transform, and margin instead of accepting them", () => {
+  it("reports non-representable line height and margin, and bakes a stylesheet text-transform into the words", () => {
     const result = importHtmlEmail({
       html: `<html><head><style>.copy { line-height: 1.5; text-transform: uppercase; margin: 12px; }</style></head><body><p class="copy">Copy</p></body></html>`,
     });
 
-    expect(result.report.warnings.filter((warning) => warning.code === "unsupported-feature")).toEqual(
+    const unsupported = result.report.warnings.filter((warning) => warning.code === "unsupported-feature");
+    expect(unsupported).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ detail: expect.stringContaining("line-height") }),
-        expect.objectContaining({ detail: expect.stringContaining("text-transform") }),
         expect.objectContaining({ detail: expect.stringContaining("margin") }),
       ]),
     );
+    expect(unsupported.some((warning) => warning.detail.includes("text-transform"))).toBe(false);
+    textWith(result.document, "COPY");
   });
   it("leaves out preheader text and mobile-only copies hidden with display:none", () => {
     const result = importHtmlEmail({
@@ -848,6 +850,56 @@ describe("side-by-side cells with layout tables inside", () => {
 });
 
 describe("generic layout mapping", () => {
+  it("reads a cell holding only invisible characters in a span as a spacer of its line height", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td><p>Above</p></td></tr><tr><td style="font-size:36px;line-height:36px"><span>&#8202;</span></td></tr><tr><td><p>Below</p></td></tr></table></body></html>`,
+    });
+    const spacers = blocksOf(document).filter((block) => block.type === "spacer");
+    expect(spacers.map((spacer) => spacer.properties.height)).toEqual([36]);
+  });
+
+  it("keeps a line of inline links as one paragraph, as a browser lays them out", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td align="center" style="color:#ffffff"><a href="https://example.com/a" style="display:inline-block;padding:0 12px">Makeup</a> <a href="https://example.com/b" style="display:inline-block;padding:0 12px">Fragrances</a> <a href="https://example.com/c" style="display:inline-block;padding:0 12px">Accessories</a></td></tr></table></body></html>`,
+    });
+    const text = textWith(document, "Makeup");
+    expect(JSON.stringify(text.properties.text)).toContain("Fragrances");
+    expect(blocksOf(document).filter((block) => block.type === "link")).toEqual([]);
+  });
+
+  it("bakes text-transform into the words, so uppercase labels stay uppercase", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td><p style="text-transform:uppercase">New arrivals</p><a href="https://example.com" style="display:inline-block;background:#111111;color:#ffffff;padding:12px 24px;text-transform:uppercase">Shop now</a></td></tr></table></body></html>`,
+    });
+    expect(JSON.stringify(textWith(document, "NEW ARRIVALS").properties.text)).toContain("NEW ARRIVALS");
+    const button = blocksOf(document).find((block) => block.type === "button");
+    expect(button?.properties.label).toBe("SHOP NOW");
+  });
+
+  it("lets an image's inline style width beat its width attribute, as browsers do", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td width="50%"><img src="https://example.com/a.png" alt="Fluid" width="614" style="width:100%;height:auto"></td><td width="50%"><img src="https://example.com/b.png" alt="Fixed" width="614" style="width:120px"></td></tr></table></body></html>`,
+    });
+    const images = blocksOf(document).filter((block) => block.type === "image");
+    expect(images.map((image) => image.properties.width)).toEqual([undefined, 120]);
+  });
+
+  it("sizes a fluid image by the fixed-width cell that holds it", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td width="50%" align="center"><table><tr><td style="width:100px"><img src="https://example.com/icon.png" alt="Icon" width="100" style="width:100%;height:auto"></td></tr></table><p>Layout</p></td><td width="50%"><p>Other</p></td></tr></table></body></html>`,
+    });
+    const image = blocksOf(document).find((block) => block.type === "image");
+    expect(image?.properties.width).toBe(100);
+  });
+
+  it("keeps an image's set size so the email holds its space before it loads", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td><img src="https://example.com/a.jpg" alt="Hero" width="600" height="748"></td></tr><tr><td><img src="https://example.com/b.jpg" alt="Styled" style="width:300px;height:150px"></td></tr><tr><td><img src="https://example.com/c.jpg" alt="Fluid" width="100%"></td></tr></table></body></html>`,
+    });
+    const images = blocksOf(document).filter((block) => block.type === "image");
+    expect(images.map((image) => image.properties.naturalSize)).toEqual([{ width: 600, height: 748 }, { width: 300, height: 150 }, undefined]);
+  });
+
   it("adds no row for tables and cells that draw nothing around their content", () => {
     const { document } = importHtmlEmail({
       html: `<html><body><table width="100%"><tr><td><table width="100%"><tr><td><table width="100%"><tr><td><p>Deep copy</p></td></tr></table></td></tr></table></td></tr></table></body></html>`,

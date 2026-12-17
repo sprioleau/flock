@@ -151,7 +151,6 @@ const UNREPRESENTED_CSS_PROPERTIES = new Set([
   "margin-left",
   "margin-right",
   "margin-top",
-  "text-transform",
 ]);
 
 type BlockType = "section" | "row" | "column" | "text" | "button" | "image" | "divider" | "link" | "spacer";
@@ -826,6 +825,20 @@ function safeDimension(value: string | undefined): number | undefined {
   return Number.isFinite(parsed) && parsed > 0 && parsed <= 1600 ? parsed : undefined;
 }
 
+/*
+  CSS text-transform, baked into the words so the editor shows what the
+  email showed.
+*/
+function transformedText(value: string, node: ChildNode, context: ConversionContext): string {
+  let element = (node as ChildNode & { parent?: ChildNode | null }).parent ?? null;
+  while (element !== null && element.type !== "tag") element = (element as ChildNode & { parent?: ChildNode | null }).parent ?? null;
+  const transform = element === null ? undefined : (context.computedStyles.get(element as Element) ?? {})["text-transform"]?.trim().toLowerCase();
+  if (transform === "uppercase") return value.toUpperCase();
+  if (transform === "lowercase") return value.toLowerCase();
+  if (transform === "capitalize") return value.replace(/(^|\s)(\p{L})/gu, (_, space: string, letter: string) => space + letter.toUpperCase());
+  return value;
+}
+
 function textContent(nodes: ChildNode[]): string {
   return nodes
     .map((node) => {
@@ -866,7 +879,7 @@ function inlineNodes(nodes: ChildNode[], context: ConversionContext, inheritedMa
   const output: Array<Record<string, unknown>> = [];
   for (const node of nodes) {
     if (node.type === "text") {
-      const value = node.data.replace(/\s+/g, " ");
+      const value = transformedText(node.data.replace(/\s+/g, " "), node, context);
       if (value.trim().length > 0) output.push({ type: "text", text: value, ...(inheritedMarks.length > 0 ? { marks: inheritedMarks } : {}) });
       continue;
     }
@@ -994,10 +1007,22 @@ function pinUnsetSpacing(context: ConversionContext): void {
   the email-safe way to put a gap between modules. As text it would keep
   only a line of type and lose the gap.
 */
+/*
+  Characters that draw nothing: spaces of every width, zero-width joiners
+  and soft hyphens. A cell of nothing else (even inside spans) shows only
+  its height.
+*/
+const INVISIBLE_TEXT = /[\s\u00a0\u00ad\u034f\u200b-\u200f\u2060\ufeff]/gu;
+
 function isEmptyCell(cell: Element): boolean {
-  return cell.children.every(
-    (child) => (child.type === "text" && child.data.replace(/\u00a0/g, " ").trim().length === 0) || child.type === "comment" || (child.type === "tag" && child.name.toLowerCase() === "br"),
-  );
+  return cell.children.every((child) => {
+    if (child.type === "text") return child.data.replace(INVISIBLE_TEXT, "").length === 0;
+    if (child.type === "comment") return true;
+    if (child.type !== "tag") return false;
+    const name = child.name.toLowerCase();
+    if (name === "br") return true;
+    return (name === "span" || name === "font" || name === "p" || name === "div") && isEmptyCell(child);
+  });
 }
 
 function spacerFromCell(cell: Element, parentId: string, context: ConversionContext): string | null {
@@ -1105,6 +1130,7 @@ function addLeaf(element: Element, parentId: string, context: ConversionContext)
         src,
         alt: element.attribs.alt ?? "",
         ...(width === undefined ? {} : { width }),
+        ...imageNaturalSize(element),
         ...imageAlign(element, element, context),
       },
     } as never;
@@ -1139,12 +1165,13 @@ function addLeaf(element: Element, parentId: string, context: ConversionContext)
           alt: linkedImage.attribs.alt ?? "",
           ...(width === undefined ? {} : { width }),
           ...(href === null ? {} : { href }),
+          ...imageNaturalSize(linkedImage),
           ...imageAlign(linkedImage, element, context),
         },
       } as never;
       return imageId;
     }
-    const label = textContent(element.children);
+    const label = transformedText(textContent(element.children), element.children[0] ?? element, context);
     if (label.length === 0) return null;
     const styles = readComputedStyles(element, context, SAFE_CSS_PROPERTIES);
     const button = readButtonBox(element, context);
@@ -1538,9 +1565,51 @@ function readCellBox(cell: Element, context: ConversionContext): BoxStyle {
   ---------------------------------------------------------------------------
 */
 
+/*
+  An image's set pixel size, from its attributes or its inline style: the
+  proportion the email holds for it before it loads. Unknown when either
+  side is missing or relative.
+*/
+function imageNaturalSize(image: Element): { naturalSize?: { width: number; height: number } } {
+  const declarations = styleDeclarations(image.attribs.style ?? "");
+  const width = safeDimension(image.attribs.width) ?? safeDimension(declarations.width);
+  const height = safeDimension(image.attribs.height) ?? safeDimension(declarations.height);
+  return width === undefined || height === undefined
+    ? {}
+    : { naturalSize: { width: Math.round(width), height: Math.round(height) } };
+}
+
+/*
+  A percentage width is a share of the cell holding the image: when that
+  cell has a pixel width, the image shows at that share of it.
+*/
+function fluidImageWidth(image: Element, percent: number): number | undefined {
+  type WithParent = { parent?: ChildNode | null };
+  let ancestor = (image as unknown as WithParent).parent ?? null;
+  while (ancestor !== null && ancestor.type === "tag") {
+    const cell = ancestor as unknown as Element;
+    const name = cell.name.toLowerCase();
+    if (name === "td" || name === "th") {
+      const cellWidth = safeDimension(styleDeclarations(cell.attribs.style ?? "").width) ?? safeDimension(cell.attribs.width);
+      return cellWidth === undefined ? undefined : Math.round((cellWidth * percent) / 100);
+    }
+    ancestor = (ancestor as WithParent).parent ?? null;
+  }
+  return undefined;
+}
+
+/*
+  The width an image shows at: an inline style width beats the attribute,
+  as in a browser, and a relative one leaves the image fluid.
+*/
 function imageWidth(image: Element): number | undefined {
   const declarations = styleDeclarations(image.attribs.style ?? "");
-  return safeDimension(image.attribs.width) ?? safeDimension(declarations.width) ?? safeDimension(declarations["max-width"]);
+  const styleWidth = declarations.width?.trim();
+  if (styleWidth !== undefined && styleWidth !== "" && styleWidth !== "auto") {
+    const percent = /^(\d+(?:\.\d+)?)%$/.exec(styleWidth);
+    return percent === null ? safeDimension(styleWidth) : fluidImageWidth(image, Number(percent[1]));
+  }
+  return safeDimension(image.attribs.width) ?? safeDimension(declarations["max-width"]);
 }
 
 /*
@@ -2015,8 +2084,30 @@ function inlineRunParagraph(run: ChildNode[], context: ConversionContext): Eleme
   return paragraph;
 }
 
+/*
+  Several inline elements side by side with text (a menu of links, spans
+  of copy) are one line in a browser, so they are one paragraph. Links
+  that draw a button box or hold an image stay blocks of their own.
+*/
+function isInlineTextLine(nodes: ChildNode[], context: ConversionContext): boolean {
+  const tags = nodes.filter((node): node is Element => node.type === "tag" && node.name.toLowerCase() !== "br");
+  return (
+    tags.length >= 2 &&
+    textContent(nodes).length > 0 &&
+    tags.every((tag) => isInlineNode(tag) && imageDescendants(tag).length === 0 && textContent(tag.children).length > 0) &&
+    !tags.some((tag) => tag.name.toLowerCase() === "a" && readButtonBox(tag, context) !== null)
+  );
+}
+
 function convertContent(nodes: ChildNode[], parentId: string, depth: number, available: number, context: ConversionContext): void {
   const hasBlockSibling = nodes.some((node) => !isInlineNode(node));
+  if (!hasBlockSibling && isInlineTextLine(nodes, context)) {
+    const paragraph = inlineRunParagraph(nodes, context);
+    if (paragraph !== null) {
+      convertContent([paragraph], parentId, depth, available, context);
+      return;
+    }
+  }
   if (hasBlockSibling) {
     const grouped: ChildNode[] = [];
     let run: ChildNode[] = [];

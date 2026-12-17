@@ -111,7 +111,7 @@ export function ImageBlockView({
   availableWidth,
   annotation = {},
 }: ImageBlockViewProps) {
-  const { alt, width, href } = block.properties;
+  const { alt, width, href, naturalSize } = block.properties;
   const src = getImageRenderSrc(block);
   const hasBorder = resolvedStyles.borderWidth > 0 && resolvedStyles.borderStyle !== "none";
   const shapeAspect = getShapeCropAspect(block.properties);
@@ -124,11 +124,43 @@ export function ImageBlockView({
           cornerRadius: resolvedStyles.borderRadius,
           displayWidth: getImageDisplayWidth({ block, resolvedStyles, availableWidth, isFillingRow }),
         });
+  /*
+    With the picture's own size known (and no crop changing its proportion),
+    both attributes go out so a client holds the space before the image
+    loads or with images off; CSS height:auto still lets the loaded picture
+    decide.
+  */
+  const reservedSize =
+    naturalSize === undefined || shapeAspect !== null
+      ? undefined
+      : (() => {
+          const box =
+            availableWidth === undefined
+              ? naturalSize.width
+              : Math.max(1, availableWidth - resolvedStyles.paddingLeft - resolvedStyles.paddingRight);
+          const displayWidth = Math.round(Math.min(width ?? naturalSize.width, box));
+          return { width: displayWidth, height: Math.round((displayWidth * naturalSize.height) / naturalSize.width) };
+        })();
   const image = (
     <Img
       src={src}
       alt={alt}
-      {...(width !== undefined ? { width } : {})}
+      {...(reservedSize !== undefined
+        ? reservedSize
+        : width !== undefined
+          ? {
+              /*
+                Outlook takes the attribute literally, so it never exceeds
+                the box the image sits in.
+              */
+              width:
+                availableWidth === undefined
+                  ? width
+                  : Math.round(
+                      Math.min(width, Math.max(1, availableWidth - resolvedStyles.paddingLeft - resolvedStyles.paddingRight)),
+                    ),
+            }
+          : {})}
       {...(isFillingRow ? { className: MOBILE_FILL_ROW_CLASS } : {})}
       style={{
         maxWidth: "100%",

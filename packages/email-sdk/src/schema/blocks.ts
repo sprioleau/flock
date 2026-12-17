@@ -1010,6 +1010,12 @@ export const imageBlockSchema = z
         shapeRotation: imageShapeRotationSchema.optional(),
         shapeCorners: imageShapeCornersSchema.optional(),
         aspect: imageAspectSchema.optional(),
+        naturalSize: z
+          .object({ width: z.number().int().positive().max(20000), height: z.number().int().positive().max(20000) })
+          .optional()
+          .describe(
+            "The picture's own size in pixels, when known. The email then holds the image's space while it loads and when a client blocks images. Cleared whenever src changes. Omit when unknown.",
+          ),
         focalPoint: imageFocalPointSchema.optional(),
         fillRow: imageFillRowSchema.optional(),
         crop: imageCropSchema.optional(),
