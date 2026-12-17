@@ -1,5 +1,9 @@
 import type { ActionContext, BlockId, EmailDocument } from "@flock/email-sdk";
 import {
+  buildSpokenReferencesContextLine,
+  type SpokenReference,
+} from "@/lib/voice-references/spoken-references-context";
+import {
   convertToModelMessages,
   generateText,
   NoSuchToolError,
@@ -90,6 +94,10 @@ export interface ChatPipelineInput {
   messages: FlockChatMessage[];
   doc: EmailDocument;
   selectedBlockId?: BlockId;
+  /*
+    What the person pointed at while dictating, resolved in the browser.
+  */
+  spokenReferences?: SpokenReference[];
   /*
     Chat/thread id from the client transport, used for op provenance.
   */
@@ -359,6 +367,7 @@ async function runStreamingPipeline(
     messages,
     doc,
     selectedBlockId,
+    spokenReferences,
     threadId,
     sessionId,
     documentId,
@@ -483,6 +492,10 @@ async function runStreamingPipeline(
     brandContextLine: resolvedBrandContext?.block ?? null,
     savedSectionsContext,
     htmlImportContextLine,
+    spokenReferencesContextLine: buildSpokenReferencesContextLine({
+      references: spokenReferences,
+      activeDocumentId: documentId,
+    }),
   });
 
   /*

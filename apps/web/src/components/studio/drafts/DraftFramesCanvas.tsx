@@ -1097,6 +1097,7 @@ function SiblingDraftFrame({
       data-testid="draft-frame"
       data-active="false"
       data-document-id={draft._id}
+      data-draft-name={draft.name}
       data-generation-target={isGenerationTarget || undefined}
     >
       <DraftFrameLabel

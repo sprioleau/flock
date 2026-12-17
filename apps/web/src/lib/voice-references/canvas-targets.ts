@@ -1,0 +1,275 @@
+import { isVisibleColor } from "./color-names";
+import type { CanvasTarget } from "./pointer-trail";
+import type { CanvasSnapshot, ReferenceTarget, SnapshotSection } from "./resolve-reference";
+import type { ReferenceBlockKind } from "./scan-references";
+
+/*
+  Reads the studio canvas from the DOM for spoken references: what is under
+  a point, which drafts are in view and in what order, and what each section
+  looks like.
+
+  It works on geometry, not on elementFromPoint, because the sibling drafts
+  are read-only previews with pointer-events turned off. Both kinds of frame
+  mark their blocks: the editable draft with `data-block-id` and
+  `data-block-type` (BlockShell), the previews with the SDK's
+  `data-flock-block-id` and `data-flock-block-type` (ReadOnlyEmailPreview).
+*/
+
+const FRAME_SELECTOR = '[data-testid="draft-frame"]';
+const BLOCK_SELECTOR = "[data-block-id], [data-flock-block-id]";
+
+function readBlockId(element: Element): string | undefined {
+  return element.getAttribute("data-block-id") ?? element.getAttribute("data-flock-block-id") ?? undefined;
+}
+
+function readBlockType(element: Element): string | undefined {
+  return element.getAttribute("data-block-type") ?? element.getAttribute("data-flock-block-type") ?? undefined;
+}
+
+function contains(rect: DOMRect, point: { x: number; y: number }): boolean {
+  return point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom;
+}
+
+function listFrames(root: ParentNode = document): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(FRAME_SELECTOR)];
+}
+
+/*
+  The blocks of one frame, outermost first (document order).
+*/
+function listBlocks(frame: HTMLElement): HTMLElement[] {
+  return [...frame.querySelectorAll<HTMLElement>(BLOCK_SELECTOR)].filter(
+    (element) => readBlockId(element) !== "root",
+  );
+}
+
+export function readFrameName(frame: HTMLElement): string {
+  return frame.getAttribute("data-draft-name") ?? "Draft";
+}
+
+export function hitTestCanvas(point: { x: number; y: number }): CanvasTarget | null {
+  const frame = listFrames().find((candidate) => contains(candidate.getBoundingClientRect(), point));
+  const documentId = frame?.getAttribute("data-document-id");
+  if (frame === undefined || documentId === null || documentId === undefined) {
+    return null;
+  }
+  let sectionId: string | undefined;
+  let innermost: { element: HTMLElement; area: number } | null = null;
+  for (const block of listBlocks(frame)) {
+    const rect = block.getBoundingClientRect();
+    if (rect.width === 0 || !contains(rect, point)) {
+      continue;
+    }
+    if (readBlockType(block) === "section" && sectionId === undefined) {
+      sectionId = readBlockId(block);
+    }
+    const area = rect.width * rect.height;
+    if (innermost === null || area <= innermost.area) {
+      innermost = { element: block, area };
+    }
+  }
+  if (innermost === null) {
+    return { documentId };
+  }
+  return {
+    documentId,
+    sectionId,
+    blockId: readBlockId(innermost.element),
+    blockType: readBlockType(innermost.element),
+  };
+}
+
+/*
+  The element a reference points at: the block, or the whole frame.
+*/
+export function findTargetElement(target: ReferenceTarget): HTMLElement | null {
+  const frame = listFrames().find((candidate) => candidate.getAttribute("data-document-id") === target.documentId);
+  if (frame === undefined) {
+    return null;
+  }
+  if (target.blockId === undefined) {
+    return frame;
+  }
+  const escaped = CSS.escape(target.blockId);
+  return frame.querySelector<HTMLElement>(`[data-block-id="${escaped}"], [data-flock-block-id="${escaped}"]`);
+}
+
+function isInViewport(rect: DOMRect): boolean {
+  return rect.width > 0 && rect.right > 0 && rect.bottom > 0 && rect.left < window.innerWidth && rect.top < window.innerHeight;
+}
+
+/*
+  The first visible fill inside an element, searching shallow descendants:
+  a section's own element is often transparent while its inner container
+  carries the colour.
+*/
+function readFill(element: HTMLElement): string | null {
+  const queue: HTMLElement[] = [element];
+  let visited = 0;
+  while (queue.length > 0 && visited < 12) {
+    const current = queue.shift() as HTMLElement;
+    visited += 1;
+    const color = getComputedStyle(current).backgroundColor;
+    if (isVisibleColor(color)) {
+      return color;
+    }
+    for (const child of current.children) {
+      if (child instanceof HTMLElement && readBlockId(child) === undefined) {
+        queue.push(child);
+      }
+    }
+  }
+  return null;
+}
+
+function blockKindOf({ element, type }: { element: HTMLElement; type: string | undefined }): ReferenceBlockKind | null {
+  if (type === "image") {
+    return "image";
+  }
+  if (type === "button") {
+    return "button";
+  }
+  if (type === "text") {
+    return element.querySelector("h1, h2, h3, h4") !== null ? "heading" : "text";
+  }
+  return null;
+}
+
+function readSection({ section, documentId }: { section: HTMLElement; documentId: string }): SnapshotSection {
+  const blockIdsByKind: SnapshotSection["blockIdsByKind"] = {};
+  let headingColor: string | null = null;
+  let buttonColor: string | null = null;
+  for (const block of section.querySelectorAll<HTMLElement>(BLOCK_SELECTOR)) {
+    const kind = blockKindOf({ element: block, type: readBlockType(block) });
+    const blockId = readBlockId(block);
+    if (kind === null || blockId === undefined) {
+      continue;
+    }
+    if (blockIdsByKind[kind] === undefined) {
+      blockIdsByKind[kind] = blockId;
+    }
+    if (kind === "heading" && headingColor === null) {
+      const heading = block.querySelector<HTMLElement>("h1, h2, h3, h4") ?? block;
+      headingColor = getComputedStyle(heading).color;
+    }
+    if (kind === "button" && buttonColor === null) {
+      const anchor = block.querySelector<HTMLElement>("a") ?? block;
+      buttonColor = readFill(anchor);
+    }
+  }
+  /*
+    Without a heading block, the first text block's colour stands in.
+  */
+  if (headingColor === null && blockIdsByKind.text !== undefined) {
+    const text = section.querySelector<HTMLElement>(
+      `[data-block-id="${CSS.escape(blockIdsByKind.text)}"], [data-flock-block-id="${CSS.escape(blockIdsByKind.text)}"]`,
+    );
+    headingColor = text === null ? null : getComputedStyle(text.querySelector("p, span") ?? text).color;
+  }
+  return {
+    documentId,
+    sectionId: readBlockId(section) as string,
+    background: readFill(section),
+    headingColor,
+    buttonColor,
+    blockIdsByKind,
+  };
+}
+
+/*
+  The drafts in view in reading order (rows top to bottom, then left to
+  right), and every section of those drafts.
+*/
+export function readCanvasSnapshot(): CanvasSnapshot {
+  const visible = listFrames()
+    .map((frame) => ({ frame, rect: frame.getBoundingClientRect() }))
+    .filter(({ rect }) => isInViewport(rect))
+    .sort((a, b) => (Math.abs(a.rect.top - b.rect.top) > 80 ? a.rect.top - b.rect.top : a.rect.left - b.rect.left));
+  const sections: SnapshotSection[] = [];
+  for (const { frame } of visible) {
+    const documentId = frame.getAttribute("data-document-id");
+    if (documentId === null) {
+      continue;
+    }
+    for (const block of listBlocks(frame)) {
+      if (readBlockType(block) === "section") {
+        sections.push(readSection({ section: block, documentId }));
+      }
+    }
+  }
+  return {
+    frames: visible.map(({ frame }) => ({
+      documentId: frame.getAttribute("data-document-id") ?? "",
+      name: readFrameName(frame),
+    })),
+    sections,
+  };
+}
+
+export interface TargetDescription {
+  /*
+    The pill's word: "Draft email", "Section", "Image", "Button", "Heading", "Text".
+  */
+  label: string;
+  kind: "draft" | "section" | "image" | "button" | "heading" | "text" | "block";
+  /*
+    The full name for the hover card.
+  */
+  title: string;
+  draftName: string;
+  swatch: string | null;
+}
+
+function textSnippet(element: HTMLElement): string {
+  const text = (element.innerText || element.textContent || "").replace(/\s+/g, " ").trim();
+  return text.length > 56 ? `${text.slice(0, 55).trimEnd()}…` : text;
+}
+
+export function describeTarget(target: ReferenceTarget): TargetDescription | null {
+  const element = findTargetElement(target);
+  if (element === null) {
+    return null;
+  }
+  const frame = element.closest<HTMLElement>(FRAME_SELECTOR) ?? element;
+  const draftName = readFrameName(frame);
+  if (target.blockId === undefined) {
+    const firstSection = listBlocks(frame).find((block) => readBlockType(block) === "section");
+    return {
+      label: "Draft email",
+      kind: "draft",
+      title: draftName,
+      draftName,
+      swatch: firstSection === undefined ? null : readFill(firstSection),
+    };
+  }
+  const type = readBlockType(element);
+  const kind = type === "section" ? "section" : (blockKindOf({ element, type }) ?? "block");
+  const heading = element.querySelector<HTMLElement>("h1, h2, h3, h4");
+  const snippet = textSnippet(heading ?? element);
+  const labels: Record<TargetDescription["kind"], string> = {
+    draft: "Draft email",
+    section: "Section",
+    image: "Image",
+    button: "Button",
+    heading: "Heading",
+    text: "Text",
+    block: type === undefined ? "Block" : type.charAt(0).toUpperCase() + type.slice(1),
+  };
+  const image = kind === "image" ? element.querySelector("img") : null;
+  return {
+    label: labels[kind],
+    kind,
+    title:
+      kind === "image"
+        ? image?.getAttribute("alt") || "Image"
+        : kind === "button"
+          ? `“${snippet || "Button"}” button`
+          : snippet.length > 0
+            ? kind === "section"
+              ? snippet
+              : `“${snippet}”`
+            : labels[kind],
+    draftName,
+    swatch: kind === "button" ? readFill(element.querySelector<HTMLElement>("a") ?? element) : readFill(element),
+  };
+}

@@ -1,0 +1,164 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { findTargetElement } from "@/lib/voice-references/canvas-targets";
+import type { ReferenceTarget } from "@/lib/voice-references/resolve-reference";
+import { targetKey, useSpokenReferencesStore } from "./spoken-references-store";
+
+/*
+  Marching outlines on the canvas around everything the open dictation
+  refers to, labelled with what it is, so the person sees that "this" landed
+  where they meant. They stay while the mic is on, linger a few seconds after
+  it stops, and come back while a pill is hovered. An ambiguous reference
+  whose choices are open draws its candidates instead, numbered to match the
+  list.
+
+  Rects are re-read every animation frame while anything is shown: the
+  canvas pans, zooms and reflows under the overlay.
+*/
+
+interface Box {
+  key: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  level: ReferenceTarget["level"];
+  label: string;
+  number?: number;
+}
+
+const LEVEL_COLORS: Record<ReferenceTarget["level"], string> = {
+  draft: "var(--foreground)",
+  section: "var(--canvas-level-section)",
+  block: "var(--canvas-level-content)",
+};
+
+const LEVEL_TAG_COLORS: Record<ReferenceTarget["level"], string> = {
+  draft: "var(--foreground)",
+  section: "var(--canvas-level-section-strong)",
+  block: "var(--canvas-level-content-strong)",
+};
+
+function readBoxes(): Box[] {
+  const { matches, references, descriptions, hoveredKey, choosingKey, highlightUntil } =
+    useSpokenReferencesStore.getState();
+  const isLive = Date.now() < highlightUntil;
+  const boxes: Box[] = [];
+  const seen = new Set<string>();
+  const push = ({ target, label, number }: { target: ReferenceTarget; label: string; number?: number }): void => {
+    const key = `${targetKey(target)}#${number ?? ""}`;
+    if (seen.has(key)) {
+      return;
+    }
+    const element = findTargetElement(target);
+    if (element === null) {
+      return;
+    }
+    const rect = element.getBoundingClientRect();
+    if (rect.width === 0) {
+      return;
+    }
+    seen.add(key);
+    boxes.push({
+      key,
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+      level: target.level,
+      label,
+      number,
+    });
+  };
+  for (const match of matches) {
+    const reference = references[match.key];
+    if (reference === undefined) {
+      continue;
+    }
+    if (choosingKey === match.key) {
+      reference.candidates.forEach((candidate, index) => {
+        push({ target: candidate, label: descriptions[targetKey(candidate)]?.title ?? "", number: index + 1 });
+      });
+      continue;
+    }
+    if (reference.target === null || (!isLive && hoveredKey !== match.key)) {
+      continue;
+    }
+    const description = descriptions[targetKey(reference.target)];
+    push({
+      target: reference.target,
+      label: description === undefined ? "" : `${description.label} · ${description.title}`,
+    });
+  }
+  return boxes;
+}
+
+export function SpokenReferenceHighlights() {
+  const [boxes, setBoxes] = useState<Box[]>([]);
+  const hasSession = useSpokenReferencesStore((state) => state.fromIndex !== null);
+
+  useEffect(() => {
+    if (!hasSession) {
+      return;
+    }
+    let frame = 0;
+    let previous = "";
+    const tick = (): void => {
+      const next = readBoxes();
+      const signature = JSON.stringify(next);
+      if (signature !== previous) {
+        previous = signature;
+        setBoxes(next);
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      setBoxes([]);
+    };
+  }, [hasSession]);
+
+  if (boxes.length === 0 || typeof document === "undefined") {
+    return null;
+  }
+  return createPortal(
+    <div className="pointer-events-none fixed inset-0 z-40" data-testid="spoken-reference-highlights" aria-hidden>
+      {boxes.map((box) => (
+        <div
+          key={box.key}
+          className={box.number === undefined ? "spoken-reference-outline" : "spoken-reference-candidate"}
+          data-testid={box.number === undefined ? "spoken-reference-outline" : "spoken-reference-candidate"}
+          style={
+            {
+              left: box.left,
+              top: box.top,
+              width: box.width,
+              height: box.height,
+              "--spoken-ref-color": box.number === undefined ? LEVEL_COLORS[box.level] : "var(--warning)",
+            } as React.CSSProperties
+          }
+        >
+          {box.number !== undefined ? (
+            <span className="spoken-reference-number">{box.number}</span>
+          ) : (
+            box.label.length > 0 && (
+              <span
+                className="spoken-reference-tag"
+                style={{
+                  backgroundColor: LEVEL_TAG_COLORS[box.level],
+                  color: box.level === "draft" ? "var(--background)" : "#fff",
+                }}
+              >
+                {box.label}
+              </span>
+            )
+          )}
+        </div>
+      ))}
+    </div>,
+    document.body,
+  );
+}
