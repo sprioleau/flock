@@ -146,6 +146,44 @@ describe("phones", () => {
     expect(html).toMatch(/<td width="12" style="width:12px[^"]*" class="flock-gutter">/);
     expect(html).toContain(".flock-gutter{display:none!important}");
   });
+
+  it("stacks a row whose fixed and fit cells leave its open cell too narrow for its words", async () => {
+    const document = plainDocument();
+    addNestedRow({
+      document,
+      columnId: "col_l3ft",
+      rowProperties: { gap: 12 },
+      columnProperties: [{}, { width: "fit" }, { width: 110 }],
+      texts: ["Quarterly", "$9.00 USD per month, billed quarterly", "Select plan"],
+    });
+    const html = await renderToHTML(document);
+    const innerCells = html.match(/<td[^>]*class="flock-stack[^"]*"[^>]*data-id="__react-email-column"|<td[^>]*data-id="__react-email-column"[^>]*class="flock-stack/g) ?? [];
+    expect(innerCells.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("keeps a row side by side when its fixed and fit cells leave room for the open cell", async () => {
+    const document = plainDocument();
+    /*
+      The host column spans its row, so the nested row gets the full phone
+      content width.
+    */
+    const outerRow = rowOf(document) as { childrenIds: string[] };
+    outerRow.childrenIds = outerRow.childrenIds.filter((childId) => childId !== "col_r1gt");
+    delete document.col_r1gt;
+    for (const [blockId, block] of Object.entries(document)) {
+      if (block.parentId === "col_r1gt") delete document[blockId];
+    }
+    setProperties({ document, blockId: "col_l3ft", properties: { widthPercent: undefined } });
+    addNestedRow({
+      document,
+      columnId: "col_l3ft",
+      rowProperties: { gap: 10 },
+      columnProperties: [{ width: 32 }, {}, { width: "fit" }],
+      texts: ["A", "Amazon", "€75"],
+    });
+    const html = await renderToHTML(document);
+    expect(html).not.toMatch(/class="flock-stack/);
+  });
 });
 
 describe("box style", () => {

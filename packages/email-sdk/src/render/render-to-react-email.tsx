@@ -13,7 +13,7 @@ import { withEstimatedFillRowRatios } from "./estimate-fill-row";
 import { resolveBlockStyles, resolveColumnStylesInRow, resolveSectionStylesInFlow } from "./styles";
 import { resolveSurfaceGlobals } from "./surface";
 import { buildBlockAnnotation } from "./blocks/shared";
-import { buildMobileStyles, mobileColumnRoles, shouldStackRowOnMobile, type MobileColumnRole } from "./mobile";
+import { buildMobileStyles, mobileColumnRoles, phoneRowWidthPx, shouldStackRowOnMobile, type MobileColumnRole } from "./mobile";
 import { SectionBlockView } from "./blocks/SectionBlockView";
 import { RowBlockView } from "./blocks/RowBlockView";
 import { ColumnBlockView } from "./blocks/ColumnBlockView";
@@ -180,7 +180,7 @@ function renderTreeNode({
         : 0;
     return ownInset + lastInset;
   }
-  const isStackingRow = block.type === "row" && shouldStackRowOnMobile(node);
+  const isStackingRow = block.type === "row" && shouldStackRowOnMobile(node, phoneRowWidthPx(availableWidth));
   const mobileRoles = isStackingRow ? mobileColumnRoles(node, trailingInsetOf) : undefined;
   const children = node.children.map((child, index) =>
     renderTreeNode({

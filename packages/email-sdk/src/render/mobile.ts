@@ -270,6 +270,65 @@ function widestWordPx(node: EmailTreeNode): number {
   return node.children.reduce((max, child) => Math.max(max, widestWordPx(child)), widest);
 }
 
+/*
+  The width a fit column takes on one line: its longest paragraph (fit
+  cells do not wrap) or its button, plus its side padding.
+*/
+function fitWidthPx(node: EmailTreeNode): number {
+  const { block } = node;
+  let widest = 0;
+  if (block.type === "text") {
+    for (const textNode of block.properties.text.content) {
+      let line = 0;
+      for (const inline of textNode.content ?? []) {
+        if (inline.type !== "text") continue;
+        const markSize = (inline.marks ?? [])
+          .map((mark) => (mark.type === "textStyle" ? parsePixels(mark.attrs.fontSize ?? "") : undefined))
+          .find((size) => size !== undefined);
+        line += inline.text.length * (markSize ?? BODY_SIZE_PX) * BODY_GLYPH_EM;
+      }
+      widest = Math.max(widest, line);
+    }
+  } else if (block.type === "button") {
+    widest = block.properties.label.length * BODY_SIZE_PX * BODY_GLYPH_EM + 2 * (block.properties.horizontalPadding ?? 24);
+  }
+  const ownPadding =
+    block.type === "column" ? Number(block.properties.paddingLeft ?? 0) + Number(block.properties.paddingRight ?? 0) : 0;
+  return ownPadding + node.children.reduce((max, child) => Math.max(max, fitWidthPx(child)), widest);
+}
+
+/*
+  Fixed and fit cells keep their width on a phone, so the open cells share
+  what is left. When that share is narrower than an open cell's longest
+  word, side by side would break words: the row stacks instead.
+*/
+/*
+  A row's width on a phone: the side insets around it stay the same in
+  pixels while the email narrows from 600 to 375. Unknown means the phone
+  reference width, the content width of a plain section.
+*/
+const DESKTOP_EMAIL_PX = 600;
+const PHONE_EMAIL_PX = 375;
+
+export function phoneRowWidthPx(desktopAvailablePx: number | undefined): number {
+  return desktopAvailablePx === undefined ? PHONE_REFERENCE_CONTENT_PX : PHONE_EMAIL_PX - (DESKTOP_EMAIL_PX - desktopAvailablePx);
+}
+
+function getHasSqueezedOpenColumn(row: EmailTreeNode, columns: EmailTreeNode[], phoneWidthPx: number): boolean {
+  const contentColumns = columns.filter((column) => !isGutterColumn(column));
+  const widthOf = (column: EmailTreeNode) => (column.block.type === "column" ? column.block.properties.width : undefined);
+  if (!contentColumns.some((column) => widthOf(column) !== undefined)) return false;
+  const gap = row.block.type === "row" ? Number(row.block.properties.gap ?? 0) : 0;
+  const settled = contentColumns.reduce((sum, column) => {
+    const width = widthOf(column);
+    return width === undefined ? sum : sum + (width === "fit" ? fitWidthPx(column) : width);
+  }, gap * (contentColumns.length - 1));
+  const openColumns = contentColumns.filter((column) => widthOf(column) === undefined);
+  if (openColumns.length === 0) return settled > phoneWidthPx;
+  const share = (phoneWidthPx - settled) / openColumns.length;
+  return openColumns.some((column) => widestWordPx(column) > share);
+}
+
 function getHasWordWiderThanPhoneColumn(columns: EmailTreeNode[]): boolean {
   const contentColumns = columns.filter((column) => !isGutterColumn(column));
   if (contentColumns.length < 3) return false;
@@ -287,14 +346,15 @@ function getHasWordWiderThanPhoneColumn(columns: EmailTreeNode[]): boolean {
   when one of them carries running copy, a word too wide for a phone
   column, or a mosaic or arch layout.
 */
-export function shouldStackRowOnMobile(row: EmailTreeNode): boolean {
+export function shouldStackRowOnMobile(row: EmailTreeNode, phoneWidthPx: number = PHONE_REFERENCE_CONTENT_PX): boolean {
   const columns = row.children.filter((child) => child.block.type === "column");
   return (
     columns.length > 1 &&
     (columns.some((column) => textLengthOf(column) >= STACKING_TEXT_LENGTH) ||
       getIsMosaicRow(columns) ||
       getIsArchedPhotoRow(columns) ||
-      getHasWordWiderThanPhoneColumn(columns))
+      getHasWordWiderThanPhoneColumn(columns) ||
+      getHasSqueezedOpenColumn(row, columns, phoneWidthPx))
   );
 }
 
@@ -385,16 +445,23 @@ function hasMosaicRow(node: EmailTreeNode): boolean {
   return (node.block.type === "row" && getIsMosaicRow(columns)) || node.children.some((child) => hasMosaicRow(child));
 }
 
+/*
+  Whether the phone rules are needed at all is decided without widths, so it
+  assumes the narrowest phone row: a row that might stack gets its rules,
+  and a document with no fixed or fit cells is decided exactly as before.
+*/
+const NARROWEST_PHONE_ROW_PX = 0;
+
 function hasStackingRow(node: EmailTreeNode): boolean {
   return (
-    (node.block.type === "row" && shouldStackRowOnMobile(node)) ||
+    (node.block.type === "row" && shouldStackRowOnMobile(node, NARROWEST_PHONE_ROW_PX)) ||
     node.children.some((child) => hasStackingRow(child))
   );
 }
 
 function hasStackingAlignedRow(node: EmailTreeNode): boolean {
   return (
-    (node.block.type === "row" && node.block.properties.align !== undefined && shouldStackRowOnMobile(node)) ||
+    (node.block.type === "row" && node.block.properties.align !== undefined && shouldStackRowOnMobile(node, NARROWEST_PHONE_ROW_PX)) ||
     node.children.some((child) => hasStackingAlignedRow(child))
   );
 }
