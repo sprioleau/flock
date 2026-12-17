@@ -1864,6 +1864,19 @@ function cellWidthShares(cells: Element[]): number[] {
   const declared = cells.map((cell) => (cell.attribs.width ?? /(?:^|;)\s*width\s*:\s*([^;]+)/i.exec(cell.attribs.style ?? "")?.[1] ?? "").trim());
   const percents = declared.map((value) => /^(\d+(?:\.\d+)?)%$/.exec(value)?.[1]);
   const pixels = declared.map((value) => /^(\d+(?:\.\d+)?)(?:px)?$/.exec(value)?.[1]);
+  const isPixelLayout = declared.every((value, index) => value === "" || pixels[index] !== undefined);
+  if (isPixelLayout && pixels.some((value) => value === undefined) && pixels.some((value) => value !== undefined)) {
+    /*
+      Fixed-width cells (an icon, a badge, a price) beside one that takes
+      the rest: the rest of the 600px email is shared by the open cells.
+    */
+    const fixed = pixels.reduce((sum, value) => sum + (value === undefined ? 0 : Number(value)), 0);
+    const openCount = pixels.filter((value) => value === undefined).length;
+    const open = Math.max(60, (600 - fixed) / openCount);
+    const widths = pixels.map((value) => (value === undefined ? open : Number(value)));
+    const total = widths.reduce((sum, value) => sum + value, 0);
+    return widths.map((value) => Math.max(1, Math.round((value / total) * 1000) / 10));
+  }
   const values = percents.every((value) => value !== undefined) ? percents : pixels.every((value) => value !== undefined) ? pixels : null;
   if (values === null) return equal;
   const numbers = values.map(Number);
@@ -1887,6 +1900,54 @@ function pixelWidth(element: Element): number {
   return 0;
 }
 
+/*
+  A side-by-side row whose cell holds nothing but another side-by-side row
+  (icon | [title | badge | price]) is one row of columns to the reader.
+  The inner cells take the outer cell's place, so the icon stays beside
+  its text instead of the inner row breaking out into a section of its own.
+*/
+function inlineNestedRows(nodes: ParsedNode[]): void {
+  for (const node of nodes) {
+    if (node.type !== "tag") continue;
+    inlineNestedRows(node.children);
+    if (node.name.toLowerCase() !== "tr") continue;
+    const cells = node.children.filter((child): child is Element => child.type === "tag" && ["td", "th"].includes(child.name.toLowerCase()));
+    if (cells.filter(hasVisibleContent).length < 2) continue;
+    const nextChildren: ParsedNode[] = [];
+    for (const child of node.children) {
+      const innerCells = child.type === "tag" && ["td", "th"].includes(child.name.toLowerCase()) ? soleInnerRowCells(child) : null;
+      if (innerCells === null) {
+        nextChildren.push(child);
+        continue;
+      }
+      for (const innerCell of innerCells) (innerCell as Element & { parent?: unknown }).parent = node;
+      nextChildren.push(...innerCells);
+    }
+    node.children = nextChildren;
+  }
+}
+
+function soleInnerRowCells(cell: Element): Element[] | null {
+  let current: Element = cell;
+  for (let depth = 0; depth < 6; depth++) {
+    const visible = current.children.filter(
+      (child) => child.type === "tag" || (child.type === "text" && child.data.replace(/\u00a0/g, " ").trim().length > 0),
+    );
+    if (visible.length !== 1 || visible[0]!.type !== "tag") return null;
+    const only = visible[0] as Element;
+    const name = only.name.toLowerCase();
+    if (name === "tr") {
+      const innerCells = only.children.filter(
+        (child): child is Element => child.type === "tag" && ["td", "th"].includes(child.name.toLowerCase()) && hasVisibleContent(child),
+      );
+      return innerCells.length >= 2 ? innerCells : null;
+    }
+    if (!["table", "tbody", "div"].includes(name)) return null;
+    current = only;
+  }
+  return null;
+}
+
 function hasVisibleContent(element: Element): boolean {
   return element.children.some(
     (child) =>
@@ -1904,6 +1965,7 @@ export function importHtmlEmail({ html, baseUrl }: { html: string; baseUrl?: str
   recordActiveNodes(parsed.children, report);
   removeHiddenElements(parsed.children, report);
   wrapInlineBlockColumns(parsed.children);
+  inlineNestedRows(parsed.children);
   const stylesheetRules = parseStylesheetRules(parsed.children, report);
   const context: ConversionContext = {
     document: { root: { id: "root", type: "root", parentId: null, childrenIds: [], properties: { globals: {} } } },

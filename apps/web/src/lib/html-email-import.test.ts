@@ -439,6 +439,19 @@ describe("importHtmlEmail", () => {
     expect(cards[0]!.properties).toMatchObject({ paddingLeft: 30, paddingRight: 30 });
   });
 
+  it("keeps an icon beside the title, badge and price laid out in a row nested in its neighbour", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td width="45"><img src="https://example.com/fathom.png" width="45" alt="Fathom"></td><td><table width="100%"><tbody><tr><td><p>Fathom</p></td><td width="48"><img src="https://example.com/free.png" width="40" alt="Free"></td><td width="36"><p>$180</p></td></tr></tbody></table></td></tr></table></body></html>`,
+    });
+    const rows = Object.values(result.document).filter((block) => block.type === "row") as { childrenIds: string[] }[];
+    const row = rows.find((candidate) => candidate.childrenIds.length === 4);
+    expect(row).toBeDefined();
+    expect((result.document.root as { childrenIds: string[] }).childrenIds).toHaveLength(1);
+    const widths = row!.childrenIds.map((id) => (result.document[id] as { properties: { widthPercent: number } }).properties.widthPercent);
+    expect(widths[1]).toBeGreaterThan(70);
+    expect(widths[0]).toBeLessThan(10);
+  });
+
   it("keeps inline-block builder columns side by side and drops empty gutters", () => {
     const column = (text: string) =>
       `<div class="dys-column-per-32" style="display:inline-block;width:100%"><table><tr><td><p>${text}</p></td></tr></table></div>`;
@@ -634,11 +647,17 @@ describe("side-by-side cells with layout tables inside", () => {
     expect(images.map((image) => image.type === "image" && image.properties.alt)).toEqual(["instagram", "twitter", "facebook", "tiktok", "youtube"]);
   });
 
-  it("still splits a cell that holds a side-by-side layout of its own", () => {
+  it("keeps a cell's own side-by-side layout side by side with its neighbours", () => {
     const inner = `<table><tr><td><p>Left words here</p></td><td><p>Right words here</p></td></tr></table>`;
     const html = `<html><body><table width="600"><tr><td>${inner}</td><td><p>Beside it</p></td></tr></table></body></html>`;
     const { document } = importHtmlEmail({ html });
     const rows = Object.values(document).filter((block) => block.type === "row");
-    expect(rows.some((row) => row.childrenIds.length === 2)).toBe(true);
+    /*
+      The inner pair now joins the outer row, so all three read side by side.
+    */
+    const threeUp = rows.find((row) => row.childrenIds.length === 3);
+    expect(threeUp).toBeDefined();
+    const text = threeUp!.childrenIds.map((columnId) => JSON.stringify(document[columnId]!.childrenIds.map((id) => document[id])));
+    expect(text.map((column) => ["Left", "Right", "Beside"].findIndex((word) => column.includes(word)))).toEqual([0, 1, 2]);
   });
 });
