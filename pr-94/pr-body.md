@@ -39,7 +39,7 @@ _New v2: product launch (left) and New v2: sale (right): yellow, lime and cream 
 | Live slots (text and buttons) | 1 | 13 |
 | Image slots | 15 | 9 |
 
-**Verdict:** the top half now reads as Graza. Still open: the social row imports as six tall slices, there is no new hand-lettering for a new campaign's hero, pills are not full width and have no hard shadow, and the kit has only five photos.
+**Verdict:** the top half now reads as Graza. Still open: the social row imports as six tall slices; there is no new hand-lettering for a new campaign's hero; pills are not full width and have no hard shadow; the kit has only five photos.
 
 ## Testing
 
