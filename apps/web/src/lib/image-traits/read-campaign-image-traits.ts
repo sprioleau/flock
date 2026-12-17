@@ -87,10 +87,18 @@ export async function fetchGuardedImageBytes({
   url,
   fetchImpl = fetch,
   guard = guardUrl,
+  isAcceptedType = (contentType: string) => contentType.startsWith("image/"),
+  headers,
 }: {
   url: string;
   fetchImpl?: typeof fetch;
   guard?: UrlGuard;
+  /*
+    Which content types to read; images by default. A font or a stylesheet
+    is read through the same guard by passing its own test.
+  */
+  isAcceptedType?: (contentType: string) => boolean;
+  headers?: Record<string, string>;
 }): Promise<Buffer | null> {
   try {
     let current = url;
@@ -101,6 +109,7 @@ export async function fetchGuardedImageBytes({
       }
       const response = await fetchImpl(verdict.url.toString(), {
         redirect: "manual",
+        ...(headers === undefined ? {} : { headers }),
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
       if (response.status >= 300 && response.status < 400) {
@@ -115,7 +124,7 @@ export async function fetchGuardedImageBytes({
         return null;
       }
       const contentType = response.headers.get("content-type");
-      if (contentType !== null && !contentType.toLowerCase().startsWith("image/")) {
+      if (contentType !== null && !isAcceptedType(contentType.toLowerCase())) {
         return null;
       }
       if (Number(response.headers.get("content-length") ?? "0") > MAX_IMAGE_BYTES) {

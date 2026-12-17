@@ -105,6 +105,7 @@ export {
   imageShapeRotationSchema,
   imageShapeCornersSchema,
   imageCropSchema,
+  imageHeadlineArtSchema,
   imageFocalPointSchema,
   imageFillRowSchema,
   MIN_FILL_ROW_RATIO,

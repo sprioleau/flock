@@ -352,6 +352,26 @@ export type ImageFillRow = z.infer<typeof imageFillRowSchema>;
 */
 const cropFractionSchema = z.number().min(0).max(1);
 
+/*
+  A headline set into the picture (the way brands bake a hero's headline
+  into its art). Kept beside the rendered file so changing the words
+  re-renders from the clean art instead of stacking type on type.
+*/
+export const imageHeadlineArtSchema = z
+  .strictObject({
+    artSrc: z.string().min(1).describe("The art with no type on it, the source every re-render starts from."),
+    renderedSrc: z.string().min(1).describe("The file with the type set in; equals the block's src while the headline applies."),
+    headline: z.string().min(1).max(80).describe("The headline set large in the picture."),
+    eyebrow: z.string().min(1).max(60).optional().describe("A short line set above the headline."),
+    subline: z.string().min(1).max(80).optional().describe("A short line set below the headline."),
+    side: z.enum(["left", "right"]).describe("The half of the picture the type sits in; the art is meant to leave it clean."),
+    textColor: z.string().min(1).optional().describe("Color of the type."),
+    fontFamily: z.string().min(1).max(60).optional().describe("The font the type was set in."),
+  })
+  .describe(
+    "Written by set_image_headline; agents change it only through that tool. src already holds the rendered file, so renderers ignore this field.",
+  );
+
 export const imageCropSchema = z
   .strictObject({
     originalSrc: z.string().min(1).describe("The uncropped image the crop was cut from."),
@@ -870,6 +890,7 @@ export const imageBlockSchema = z
         focalPoint: imageFocalPointSchema.optional(),
         fillRow: imageFillRowSchema.optional(),
         crop: imageCropSchema.optional(),
+        headlineArt: imageHeadlineArtSchema.optional(),
         divider: dividerSpecSchema.optional(),
         borderWidth: z
           .number()

@@ -12,6 +12,12 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.27.0 (2026-12-17)
+
+- New tool `set_image_headline`: sets a headline (with an optional eyebrow and subline) into the picture of an image block, the way brands bake hero headlines into their art. Type is set in the email's brand web font when it can be read (Google Fonts or a TTF, OTF or WOFF file), otherwise a clean sans; it is sized to fit the chosen half and colored dark or light against the art. Alt text becomes the words set in the picture.
+- Image blocks gain an optional `headlineArt` property (written only by `set_image_headline`) that keeps the clean art, the words and the layout, so changing the headline re-renders from the art instead of stacking type on type. `apply_image` with another picture drops it.
+- `generate_images`: the description says the model draws no lettering and points at `set_image_headline`.
+
 ## 1.26.0 (2026-12-17)
 
 - Rows can be cards: new optional row properties `borderRadius`, `borderSize` and `borderColor`, for a card that holds side-by-side content (a plan with its price and a Select button).

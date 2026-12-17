@@ -1,5 +1,5 @@
 {
-  "version": "1.26.0",
+  "version": "1.27.0",
   "tools": {
     "add_comment": "72eb798fd62d5dc1",
     "analyze_campaigns": "8860eb00011e4ece",
@@ -57,6 +57,7 @@
     "save_brand_style_docs": "c3721f82d319b30c",
     "scrape_brand": "764aeaf9e02bca3b",
     "send_test_email": "a6f93827e90e66bc",
+    "set_image_headline": "85bf1cb1dcd1d405",
     "undo_edit": "9a24b88be4502bf8",
     "upload_image": "fe8408ec5916728b",
     "use_brand": "4a3e860afdda438b"
