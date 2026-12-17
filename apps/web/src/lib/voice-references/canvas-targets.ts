@@ -158,10 +158,72 @@ function averageImageColor(image: HTMLImageElement): string | null {
       color = `rgb(${Math.round(red / count)}, ${Math.round(green / count)}, ${Math.round(blue / count)})`;
     }
   } catch {
-    color = null;
+    /*
+      The canvas image has no CORS grant, so its pixels are locked. Load a
+      separate copy that asks for one; the next snapshot (a few hundred
+      milliseconds later while dictating) reads the cached result.
+    */
+    requestCorsImageColor(source);
+    return null;
   }
   imageColorCache.set(source, color);
   return color;
+}
+
+const pendingImageColors = new Set<string>();
+
+function requestCorsImageColor(source: string): void {
+  if (pendingImageColors.has(source) || imageColorCache.has(source)) {
+    return;
+  }
+  pendingImageColors.add(source);
+  const copy = new Image();
+  copy.crossOrigin = "anonymous";
+  copy.onload = () => {
+    pendingImageColors.delete(source);
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = 8;
+      canvas.height = 8;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (context === null) {
+        imageColorCache.set(source, null);
+        return;
+      }
+      context.drawImage(copy, 0, 0, 8, 8);
+      const { data } = context.getImageData(0, 0, 8, 8);
+      let red = 0;
+      let green = 0;
+      let blue = 0;
+      for (let index = 0; index < data.length; index += 4) {
+        red += data[index];
+        green += data[index + 1];
+        blue += data[index + 2];
+      }
+      const count = data.length / 4;
+      imageColorCache.set(
+        source,
+        `rgb(${Math.round(red / count)}, ${Math.round(green / count)}, ${Math.round(blue / count)})`,
+      );
+    } catch {
+      imageColorCache.set(source, null);
+    }
+  };
+  copy.onerror = () => {
+    pendingImageColors.delete(source);
+    imageColorCache.set(source, null);
+  };
+  copy.src = source;
+}
+
+/*
+  Starts reading the colours of every image in view, so a "the green one"
+  said a moment later can match a photo. Called when dictation starts.
+*/
+export function warmImageColors(): void {
+  for (const image of document.querySelectorAll<HTMLImageElement>(`${FRAME_SELECTOR} img`)) {
+    averageImageColor(image);
+  }
 }
 
 /*

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { findTargetElement } from "@/lib/voice-references/canvas-targets";
+import { cn } from "@/lib/utils";
 import type { ReferenceTarget } from "@/lib/voice-references/resolve-reference";
 import { targetKey, useSpokenReferencesStore } from "./spoken-references-store";
 
@@ -27,6 +28,11 @@ interface Box {
   level: ReferenceTarget["level"];
   label: string;
   number?: number;
+  /*
+    Shifts the name tag into the part of the box the canvas still shows.
+  */
+  tagShiftX: number;
+  tagInside: boolean;
 }
 
 const LEVEL_COLORS: Record<ReferenceTarget["level"], string> = {
@@ -54,7 +60,7 @@ function readCanvasClip(): { left: number; top: number; width: number; height: n
   return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
 }
 
-function readBoxes(): Box[] {
+function readBoxes(clip: ReturnType<typeof readCanvasClip>): Box[] {
   const { matches, references, descriptions, hoveredKey, choosingKey, highlightUntil } =
     useSpokenReferencesStore.getState();
   const isLive = Date.now() < highlightUntil;
@@ -65,10 +71,16 @@ function readBoxes(): Box[] {
     if (seen.has(key)) {
       return;
     }
-    const element = findTargetElement(target);
-    if (element === null) {
+    const found = findTargetElement(target);
+    if (found === null) {
       return;
     }
+    /*
+      A button block spans its row; outline the button itself.
+    */
+    const isButton =
+      (found.getAttribute("data-block-type") ?? found.getAttribute("data-flock-block-type")) === "button";
+    const element = (isButton ? found.querySelector<HTMLElement>("a") : null) ?? found;
     const rect = element.getBoundingClientRect();
     if (rect.width === 0) {
       return;
@@ -83,6 +95,8 @@ function readBoxes(): Box[] {
       level: target.level,
       label,
       number,
+      tagShiftX: clip === null ? 0 : Math.max(0, clip.left - rect.left),
+      tagInside: clip !== null && rect.top - 18 < clip.top,
     });
   };
   for (const match of matches) {
@@ -129,8 +143,8 @@ export function SpokenReferenceHighlights() {
     let frame = 0;
     let previous = "";
     const tick = (): void => {
-      const next = readBoxes();
       const nextClip = readCanvasClip();
+      const next = readBoxes(nextClip);
       const signature = JSON.stringify([next, nextClip]);
       if (signature !== previous) {
         previous = signature;
@@ -182,8 +196,13 @@ export function SpokenReferenceHighlights() {
           ) : (
             box.label.length > 0 && (
               <span
-                className={box.level === "block" ? "spoken-reference-tag is-below" : "spoken-reference-tag"}
+                className={cn(
+                  "spoken-reference-tag",
+                  box.level === "block" && "is-below",
+                  box.level !== "block" && box.tagInside && "is-inside",
+                )}
                 style={{
+                  marginLeft: box.tagShiftX,
                   backgroundColor: LEVEL_TAG_COLORS[box.level],
                   color: box.level === "draft" ? "var(--background)" : "#fff",
                 }}

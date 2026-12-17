@@ -5,6 +5,7 @@ import {
   describeTarget,
   hitTestCanvas,
   readCanvasSnapshot,
+  warmImageColors,
   type TargetDescription,
 } from "@/lib/voice-references/canvas-targets";
 import { pruneTrail, type TrailSample } from "@/lib/voice-references/pointer-trail";
@@ -57,6 +58,7 @@ export function useSpokenReferences({ text, isListening }: { text: string; isLis
         now,
       });
     };
+    warmImageColors();
     sample();
     const interval = window.setInterval(sample, SAMPLE_INTERVAL_MS);
     return () => window.clearInterval(interval);

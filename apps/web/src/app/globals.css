@@ -493,6 +493,12 @@
   border-radius: 0 4px 4px 4px;
 }
 
+.spoken-reference-tag.is-inside {
+  top: 0;
+  bottom: auto;
+  border-radius: 0 0 4px 0;
+}
+
 .spoken-reference-number {
   position: absolute;
   right: -11px;
