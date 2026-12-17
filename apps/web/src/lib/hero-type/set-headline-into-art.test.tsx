@@ -46,6 +46,16 @@ describe("setHeadlineIntoArt", () => {
     expect(traits!.typeSide).toBe("right");
   });
 
+  it("sets centered type along the bottom and leaves the top of the art untouched", async () => {
+    const source = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="#3fd6b4"/><circle cx="640" cy="200" r="150" fill="#7a4fd8"/></svg>`)).png().toBuffer();
+    const result = await setHeadlineIntoArt({ art: source, layout: { headline: "Fresh this week", side: "center", vertical: "bottom" }, font: null });
+    const band = async (image: Buffer, top: number) => sharp(image).removeAlpha().extract({ left: 0, top, width: 1280, height: 360 }).raw().toBuffer();
+    expect((await band(result.bytes, 0)).equals(await band(source, 0))).toBe(true);
+    expect((await band(result.bytes, 360)).equals(await band(source, 360))).toBe(false);
+    const traits = await measureImageTraits(result.bytes);
+    expect(traits!.typeSide).toBe("center");
+  });
+
   it("sets light type on dark art and dark type on light art", async () => {
     const dark = await setHeadlineIntoArt({ art: await art({ fill: "#0b3d36" }), layout: { headline: "Write anywhere", side: "left" }, font: null });
     const light = await setHeadlineIntoArt({ art: await art({ fill: "#e9fbf6" }), layout: { headline: "Write anywhere", side: "left" }, font: null });

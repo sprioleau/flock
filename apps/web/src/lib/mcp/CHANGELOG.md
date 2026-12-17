@@ -12,6 +12,18 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.28.0 (2026-12-17)
+
+Composable layout primitives replace layout-shaped props. 1.26.0 and 1.27.0 never shipped to production, so their removed props break no released client.
+
+- Rows can nest inside columns, at most 3 rows deep on any path from a section down. A card holding side-by-side cells is a column with a box style around a row.
+- Rows and columns share one box style: `backgroundGradient` (with a solid fallback), `borderStyle` (solid, dashed or dotted), `shadow`, `minHeight` and `badge`. Background, border, radius and padding are unchanged.
+- `badge`: a short label attached to any row or column, at a top or bottom corner or the middle of that edge, either flush on the edge or inset as a pill.
+- Column `width` (fixed px or `"fit"`) and `gap` (space between its children). Row `gap` (space between cells) and `align` (where a group of narrow cells sits).
+- Image `derivedFrom` records the source image, tool and settings an image was made with, so a tool can re-run from the source.
+- Removed: row `edgeLabel`, `edgeLabelColor` and `edgeLabelTextColor` (use `badge`), and image `headlineArt` (now `derivedFrom`).
+- `set_image_headline`: `side` accepts `center` and a new optional `vertical` (top, middle or bottom) places the type up and down.
+
 ## 1.27.0 (2026-12-17)
 
 - New tool `set_image_headline`: sets a headline (with an optional eyebrow and subline) into the picture of an image block, the way brands bake hero headlines into their art. Type is set in the email's brand web font when it can be read (Google Fonts or a TTF, OTF or WOFF file), otherwise a clean sans; it is sized to fit the chosen half and colored dark or light against the art. Alt text becomes the words set in the picture.

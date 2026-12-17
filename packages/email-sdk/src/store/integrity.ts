@@ -1,4 +1,4 @@
-import type { Block } from "../schema/blocks";
+import { MAX_NESTED_ROW_DEPTH, type Block } from "../schema/blocks";
 import {
   LEAF_BLOCK_TYPES,
   type BlockId,
@@ -75,6 +75,10 @@ export type IntegrityErrorCode =
   */
   | "leaf_has_children"
   /*
+    More than MAX_NESTED_ROW_DEPTH rows sit on one path from a section down.
+  */
+  | "nesting_too_deep"
+  /*
     An instance section names a component the document does not define.
   */
   | "component_not_found"
@@ -119,13 +123,14 @@ export interface IntegrityCheckResult {
 
 /*
   Which child block types each container type accepts.
-  root > section > (row | leaf) · row > column > leaf · leaves: none.
+  root > section > (row | leaf) · row > column > (row | leaf) · leaves: none.
+  How deep rows may nest is checked separately (MAX_NESTED_ROW_DEPTH).
 */
 export const ALLOWED_CHILD_TYPES: Record<BlockType, readonly BlockType[]> = {
   root: ["section"],
   section: ["row", ...LEAF_BLOCK_TYPES],
   row: ["column"],
-  column: [...LEAF_BLOCK_TYPES],
+  column: [...LEAF_BLOCK_TYPES, "row"],
   text: [],
   button: [],
   image: [],
@@ -134,6 +139,26 @@ export const ALLOWED_CHILD_TYPES: Record<BlockType, readonly BlockType[]> = {
   code: [],
   spacer: [],
 };
+
+/*
+  How many rows sit on the path from this block up to its section, the
+  block itself included. Stops at a missing parent or after as many steps
+  as the document has blocks, so it is safe on unsound data.
+*/
+function countRowsOnPath(document: EmailDocument, block: Block): number {
+  let count = 0;
+  let current: Block | undefined = block;
+  let remainingSteps = Object.keys(document).length;
+  while (current !== undefined && remainingSteps > 0) {
+    if (current.type === "row") {
+      count += 1;
+    }
+    const parentId = current.parentId as BlockId | null | undefined;
+    current = parentId === null || parentId === undefined ? undefined : document[parentId];
+    remainingSteps -= 1;
+  }
+  return count;
+}
 
 function isLeafType(type: BlockType): type is LeafBlockType {
   return (LEAF_BLOCK_TYPES as readonly BlockType[]).includes(type);
@@ -340,6 +365,23 @@ export function checkDocumentIntegrity(document: EmailDocument): IntegrityCheckR
       }
       chainIds.add(current.id);
       current = document[current.parentId];
+    }
+  }
+
+  /*
+    --- Row depth (blocks in a cycle are already reported above) -------------
+  */
+  for (const [, block] of entries) {
+    if (block.type !== "row" || knownCyclicIds.has(block.id)) {
+      continue;
+    }
+    const depth = countRowsOnPath(document, block);
+    if (depth > MAX_NESTED_ROW_DEPTH) {
+      errors.push({
+        code: "nesting_too_deep",
+        message: `Row "${block.id}" is nested ${depth} rows deep; at most ${MAX_NESTED_ROW_DEPTH} rows may sit on any path from a section (section > row > column > row > column > row > column). Put its content in a shallower row.`,
+        blockId: block.id,
+      });
     }
   }
 

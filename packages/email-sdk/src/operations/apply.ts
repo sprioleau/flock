@@ -1592,7 +1592,11 @@ export function applyOperation(document: EmailDocument, operation: Operation): A
     return fail(
       ...integrity.errors.map(
         (error): OperationError => ({
-          code: "integrity_check_failed",
+          /*
+            Too-deep rows are a nesting rule, so the operation reports them
+            as one, with the checker's message naming the limit.
+          */
+          code: error.code === "nesting_too_deep" ? "nesting_violation" : "integrity_check_failed",
           message: `Integrity violation (${error.code}): ${error.message}`,
           blockId: error.blockId,
           relatedBlockId: error.relatedBlockId,

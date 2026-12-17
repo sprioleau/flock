@@ -55,7 +55,8 @@ interface RenderTreeNodeOptions {
   mobileRole?: MobileColumnRole;
   /*
     For a column: the row it sits in, which decides its gutter (see
-    resolveColumnStylesInRow). Unset for every other block.
+    resolveColumnStylesInRow). Unset for every other block, a row nested in
+    a column included.
   */
   parentRow?: EmailTreeNode;
 }
@@ -108,8 +109,18 @@ export function resolveChildAvailableWidth({
         return undefined;
       }
       const columnCount = node.children.filter((sibling) => sibling.block.type === "column").length;
-      const rowWidth = innerWidth(availableWidth, resolveBlockStyles(globals, block));
-      const share = child.block.properties.widthPercent ?? 100 / Math.max(columnCount, 1);
+      const rowStyles = resolveBlockStyles(globals, block);
+      /*
+        A row's own gap is spacer cells between its columns, so it comes off
+        the width the columns share.
+      */
+      const gapWidth = (rowStyles.gap ?? 0) * Math.max(columnCount - 1, 0);
+      const rowWidth = innerWidth(availableWidth, rowStyles) - gapWidth;
+      const { width, widthPercent } = child.block.properties;
+      if (typeof width === "number") {
+        return Math.min(width, rowWidth);
+      }
+      const share = widthPercent ?? 100 / Math.max(columnCount, 1);
       return (rowWidth * share) / 100;
     }
     case "column": {
@@ -169,8 +180,8 @@ function renderTreeNode({
         : 0;
     return ownInset + lastInset;
   }
-  const mobileRoles =
-    block.type === "row" && shouldStackRowOnMobile(node) ? mobileColumnRoles(node, trailingInsetOf) : undefined;
+  const isStackingRow = block.type === "row" && shouldStackRowOnMobile(node);
+  const mobileRoles = isStackingRow ? mobileColumnRoles(node, trailingInsetOf) : undefined;
   const children = node.children.map((child, index) =>
     renderTreeNode({
       node: child,
@@ -209,6 +220,7 @@ function renderTreeNode({
           annotation={annotation}
           block={block}
           resolvedStyles={resolveBlockStyles(globals, block)}
+          shouldStackOnMobile={isStackingRow}
         >
           {children}
         </RowBlockView>

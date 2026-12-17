@@ -31,7 +31,8 @@ import { textDocSchema } from "./text";
     spacer → an email-safe fixed-height cell (no RE primitive)
 
   Nesting (also enforced structurally by the integrity checker):
-    root > section > (row | leaf) · row > column > leaf
+    root > section > (row | leaf) · row > column > (row | leaf), at most
+    MAX_NESTED_ROW_DEPTH rows on any path from a section
 
   Every property is an explicit named field with a `.describe()` — no loose
   style objects. Descriptions are the LLM's documentation.
@@ -353,24 +354,25 @@ export type ImageFillRow = z.infer<typeof imageFillRowSchema>;
 const cropFractionSchema = z.number().min(0).max(1);
 
 /*
-  A headline set into the picture (the way brands bake a hero's headline
-  into its art). Kept beside the rendered file so changing the words
-  re-renders from the clean art instead of stacking type on type.
+  How an image was made from another one (a crop, type set into it, a
+  recolor), so the tool that made it can run again from the source. The
+  renderer never reads it: src already holds the finished file.
 */
-export const imageHeadlineArtSchema = z
+const derivedFromParamValueSchema = z.union([z.string().max(500), z.number(), z.boolean()]);
+
+export const imageDerivedFromSchema = z
   .strictObject({
-    artSrc: z.string().min(1).describe("The art with no type on it, the source every re-render starts from."),
-    renderedSrc: z.string().min(1).describe("The file with the type set in; equals the block's src while the headline applies."),
-    headline: z.string().min(1).max(80).describe("The headline set large in the picture."),
-    eyebrow: z.string().min(1).max(60).optional().describe("A short line set above the headline."),
-    subline: z.string().min(1).max(80).optional().describe("A short line set below the headline."),
-    side: z.enum(["left", "right"]).describe("The half of the picture the type sits in; the art is meant to leave it clean."),
-    textColor: z.string().min(1).optional().describe("Color of the type."),
-    fontFamily: z.string().min(1).max(60).optional().describe("The font the type was set in."),
+    src: z.string().min(1).describe("The image this one was made from."),
+    tool: z.string().min(1).max(60).describe("The name of the tool that made this image from src."),
+    params: z
+      .record(z.string().min(1).max(60), derivedFromParamValueSchema)
+      .describe("The settings the tool used, so it can make the image again from src."),
   })
   .describe(
-    "Written by set_image_headline; agents change it only through that tool. src already holds the rendered file, so renderers ignore this field.",
+    "Provenance: the source image and the tool and settings that produced this block's src from it. Written by the tool that made the image; renderers ignore it.",
   );
+
+export type ImageDerivedFrom = z.infer<typeof imageDerivedFromSchema>;
 
 export const imageCropSchema = z
   .strictObject({
@@ -392,6 +394,161 @@ export const borderStyleSchema = z
   .describe(
     'Border line style: "solid", "dashed", "dotted", "double", or "none" (no line drawn, whatever the width).',
   );
+
+/*
+  ---------------------------------------------------------------------------
+  Box style: the fields every row and column shares
+  ---------------------------------------------------------------------------
+
+  A row or a column is a box: a table cell that can carry a fill, a border,
+  corners, a shadow, a minimum height, padding and a badge. Layouts are
+  built by composing boxes (a column can hold a row), never by special
+  block types, so these fields describe the box itself and nothing about
+  what it is used for. Every value renders as inline CSS on a table cell.
+*/
+const HEX_COLOR_PATTERN = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+const hexColorSchema = z.string().regex(HEX_COLOR_PATTERN, "Use a hex color such as #1a1a2e.");
+
+/*
+  Hex with an optional alpha pair, or rgb()/rgba() with numbers only, so a
+  shadow color can be translucent without opening the inline style to
+  arbitrary CSS.
+*/
+const SHADOW_COLOR_PATTERN =
+  /^(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|rgba?\(\s*[\d.]+%?\s*,\s*[\d.]+%?\s*,\s*[\d.]+%?\s*(?:,\s*[\d.]+%?\s*)?\))$/;
+
+export const boxGradientSchema = z
+  .strictObject({
+    from: hexColorSchema.describe("Hex color the gradient starts with. Also painted as the solid fallback where gradients are not shown."),
+    to: hexColorSchema.describe("Hex color the gradient ends with."),
+    angle: z
+      .number()
+      .min(0)
+      .max(360)
+      .describe("Direction in degrees, as in CSS: 180 runs top to bottom, 90 left to right."),
+  })
+  .describe(
+    "A two-color linear gradient filling the box. Clients without gradients (Outlook on Windows) show the solid backgroundColor, or `from` when no backgroundColor is set. A background image, when set, is shown instead of the gradient.",
+  );
+
+export type BoxGradient = z.infer<typeof boxGradientSchema>;
+
+export const boxShadowSchema = z
+  .strictObject({
+    x: z.number().int().min(-40).max(40).describe("Horizontal offset in pixels; positive moves the shadow right."),
+    y: z.number().int().min(-40).max(40).describe("Vertical offset in pixels; positive moves the shadow down."),
+    blur: z.number().int().min(0).max(60).describe("Blur radius in pixels, 0 to 60."),
+    color: z
+      .string()
+      .regex(SHADOW_COLOR_PATTERN, "Use a hex color (#00000033) or rgba(0,0,0,0.2).")
+      .describe('Shadow color: hex, with an optional alpha pair ("#00000033"), or rgba(0,0,0,0.2).'),
+  })
+  .describe("A drop shadow around the box. Clients that ignore shadows show the box without one.");
+
+export type BoxShadow = z.infer<typeof boxShadowSchema>;
+
+export const BOX_BORDER_STYLES = ["solid", "dashed", "dotted"] as const;
+
+export type BoxBorderStyle = (typeof BOX_BORDER_STYLES)[number];
+
+export const BADGE_POSITIONS = [
+  "top-left",
+  "top-center",
+  "top-right",
+  "bottom-left",
+  "bottom-center",
+  "bottom-right",
+] as const;
+
+export type BadgePosition = (typeof BADGE_POSITIONS)[number];
+
+export const BADGE_ATTACHMENTS = ["edge", "inside"] as const;
+
+export type BadgeAttachment = (typeof BADGE_ATTACHMENTS)[number];
+
+export const badgeSchema = z
+  .strictObject({
+    text: z.string().min(1).max(40).describe("The label, 1 to 40 characters."),
+    position: z
+      .enum(BADGE_POSITIONS)
+      .describe("The edge and side of the box the label sits on: top-left, top-center, top-right, bottom-left, bottom-center or bottom-right."),
+    attach: z
+      .enum(BADGE_ATTACHMENTS)
+      .optional()
+      .describe(
+        '"edge" sits flush on the box\'s edge, inside its border, with the outer corner following the box\'s corner radius. "inside" is a rounded pill set inside the box\'s padding, above or below the content. Renderer default: "edge".',
+      ),
+    fill: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("Background color of the label. Defaults to the box's border color when it has a border, otherwise the heading text color."),
+    textColor: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("Text color of the label. Defaults to the content background color."),
+    fontSize: z.number().int().min(10).max(20).optional().describe("Font size in pixels, 10 to 20. Renderer default: 12."),
+    isBold: z.boolean().optional().describe("Bold label text. Renderer default: true."),
+  })
+  .describe(
+    "A short label attached to one of the box's edges. The font is the email's paragraph font.",
+  );
+
+export type Badge = z.infer<typeof badgeSchema>;
+
+function boxStyleFields(noun: "row" | "column") {
+  return {
+    backgroundColor: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(`Background color filling this ${noun}, padding included. Omit for transparent (the container behind shows through).`),
+    backgroundGradient: boxGradientSchema.optional(),
+    borderSize: z
+      .number()
+      .int()
+      .min(0)
+      .max(20)
+      .optional()
+      .describe(`Width in pixels of the border around this ${noun}, 0 to 20. 0 or omitted draws none.`),
+    borderColor: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(`Color of this ${noun}'s border. The border is drawn only when borderSize is above 0 and this is set.`),
+    borderStyle: z
+      .enum(BOX_BORDER_STYLES)
+      .optional()
+      .describe('Line style of the border: "solid", "dashed" or "dotted". Renderer default: "solid".'),
+    borderRadius: z
+      .number()
+      .int()
+      .min(0)
+      .max(999)
+      .optional()
+      .describe(`Corner radius of this ${noun} in pixels, 0 to 999. Outlook on Windows shows square corners.`),
+    shadow: boxShadowSchema.optional(),
+    minHeight: z
+      .number()
+      .int()
+      .min(0)
+      .max(800)
+      .optional()
+      .describe(`Minimum height of this ${noun} in pixels, 0 to 800. Content taller than this grows the ${noun}.`),
+    badge: badgeSchema.optional(),
+    ...backgroundImageFields(),
+    ...blockPaddingFields(noun),
+  };
+}
+
+/*
+  The most rows on any path from a section down: section > row > column >
+  row > column > row > column. Deeper nesting is rejected by the integrity
+  checker (and so by every operation).
+*/
+export const MAX_NESTED_ROW_DEPTH = 3;
 
 /*
   ---------------------------------------------------------------------------
@@ -532,69 +689,49 @@ export const sectionBlockSchema = z
 export type SectionBlock = z.infer<typeof sectionBlockSchema>;
 
 /*
-  A horizontal group of columns inside a section. Maps to React Email Row.
+  A horizontal group of columns, in a section or nested in a column. Maps
+  to React Email Row.
 */
 export const rowBlockSchema = z
   .strictObject({
     id: rowBlockIdSchema,
     type: z.literal("row").describe("Block type discriminator."),
-    parentId: sectionBlockIdSchema.describe("Id of the section this row belongs to."),
+    parentId: z
+      .union([sectionBlockIdSchema, columnBlockIdSchema])
+      .describe("Id of the section or column this row belongs to."),
     childrenIds: z
       .array(columnBlockIdSchema)
       .describe("Ordered ids of this row's columns, left to right. Rows may only contain columns."),
     properties: z
       .strictObject({
-        backgroundColor: z
-          .string()
-          .min(1)
-          .optional()
-          .describe(
-            "Background color filling this row's full width, padding included — the band behind a side-by-side group. Omit for transparent (the section background shows through).",
-          ),
-        borderRadius: z
+        gap: z
           .number()
           .int()
           .min(0)
-          .max(999)
+          .max(80)
           .optional()
           .describe(
-            "Corner radius of this row in pixels, for a card that holds side-by-side content (a plan with its price and a button). Outlook shows square corners.",
+            "Horizontal space in pixels between neighbouring columns, 0 to 80. Set, it replaces the automatic space between columns; omit for the default.",
           ),
-        borderSize: z
-          .number()
-          .int()
-          .min(0)
-          .max(20)
-          .optional()
-          .describe("Width in pixels of a solid border around this row, for an outlined card. 0 or omitted draws none."),
-        borderColor: z.string().min(1).optional().describe("Color of the row's border. Used only when borderSize is above 0."),
-        edgeLabel: z
-          .string()
-          .min(1)
-          .max(40)
+        align: z
+          .enum(["left", "center", "right"])
           .optional()
           .describe(
-            'A short tab set on the card\'s top-left edge, flush with its border: "Most popular", "Best value", "New". Use on one card of a group to mark it out.',
+            'Where the columns sit as a group when they do not fill the row (columns with a fixed width or width "fit"): "left", "center" or "right". Omit to stretch the group across the row.',
           ),
-        edgeLabelColor: z
-          .string()
-          .min(1)
-          .optional()
-          .describe("Fill of the edge tab. Defaults to the border color, or the text color when the row has no border."),
-        edgeLabelTextColor: z.string().min(1).optional().describe("Text color of the edge tab. Defaults to white."),
-        ...backgroundImageFields(),
-        ...blockPaddingFields("row"),
+        ...boxStyleFields("row"),
       })
       .describe("Row-level style overrides."),
   })
   .describe(
-    "A horizontal group of side-by-side columns inside a section. Maps to React Email's Row. Use only when content must sit side by side; single-column content goes directly in the section.",
+    `A horizontal group of side-by-side columns, inside a section or nested inside a column (at most ${MAX_NESTED_ROW_DEPTH} rows deep from a section). Maps to React Email's Row. Use only when content must sit side by side; single-column content goes directly in the section or column.`,
   );
 
 export type RowBlock = z.infer<typeof rowBlockSchema>;
 
 /*
-  A vertical slice of a row holding leaf blocks. Maps to React Email Column.
+  A vertical slice of a row holding leaf blocks and nested rows. Maps to
+  React Email Column.
 */
 export const columnBlockSchema = z
   .strictObject({
@@ -602,9 +739,9 @@ export const columnBlockSchema = z
     type: z.literal("column").describe("Block type discriminator."),
     parentId: rowBlockIdSchema.describe("Id of the row this column belongs to."),
     childrenIds: z
-      .array(leafBlockIdSchema)
+      .array(z.union([leafBlockIdSchema, rowBlockIdSchema]))
       .describe(
-        "Ordered ids of this column's leaf blocks (text, button, image, divider, link, code, spacer), top to bottom. Columns may not contain rows or sections.",
+        "Ordered ids of this column's children, top to bottom: leaf blocks (text, button, image, divider, link, code, spacer) and nested rows. Columns may not contain sections.",
       ),
     properties: z
       .strictObject({
@@ -616,44 +753,30 @@ export const columnBlockSchema = z
           .describe(
             "This column's share of the row width as a percentage (1–100). Omit on every column in a row for an equal split. Set widths in a row should sum to 100.",
           ),
+        width: z
+          .union([z.number().int().min(1).max(800), z.literal("fit")])
+          .optional()
+          .describe(
+            'A fixed width in pixels (1 to 800), or "fit" to shrink the column to its content. Overrides widthPercent. On phones a stacking row still fills the width.',
+          ),
+        gap: z
+          .number()
+          .int()
+          .min(0)
+          .max(80)
+          .optional()
+          .describe("Vertical space in pixels between this column's children, 0 to 80. Omit for none."),
         verticalAlign: z
           .enum(["top", "middle", "bottom"])
           .optional()
           .describe(
             'Vertical alignment of this column\'s content relative to sibling columns: "top", "middle", or "bottom". Renderer default: "top".',
           ),
-        backgroundColor: z
-          .string()
-          .min(1)
-          .optional()
-          .describe("Background color of this column. Omit for transparent (the section background shows through)."),
-        borderRadius: z
-          .number()
-          .int()
-          .min(0)
-          .max(999)
-          .optional()
-          .describe(
-            "Corner radius of this column in pixels, for a card: a column with its own background (and padding) sitting inset in a section of another color. Outlook shows square corners.",
-          ),
-        borderSize: z
-          .number()
-          .int()
-          .min(0)
-          .max(20)
-          .optional()
-          .describe("Width in pixels of a solid border around this column, for an outlined card. 0 or omitted draws none."),
-        borderColor: z
-          .string()
-          .min(1)
-          .optional()
-          .describe("Color of the column's border. Used only when borderSize is above 0."),
-        ...backgroundImageFields(),
-        ...blockPaddingFields("column"),
+        ...boxStyleFields("column"),
       })
       .describe("Column-level style overrides."),
   })
-  .describe("A vertical slice of a row. Maps to React Email's Column. Holds leaf blocks only.");
+  .describe("A vertical slice of a row. Maps to React Email's Column. Holds leaf blocks and nested rows.");
 
 export type ColumnBlock = z.infer<typeof columnBlockSchema>;
 
@@ -890,7 +1013,7 @@ export const imageBlockSchema = z
         focalPoint: imageFocalPointSchema.optional(),
         fillRow: imageFillRowSchema.optional(),
         crop: imageCropSchema.optional(),
-        headlineArt: imageHeadlineArtSchema.optional(),
+        derivedFrom: imageDerivedFromSchema.optional(),
         divider: dividerSpecSchema.optional(),
         borderWidth: z
           .number()

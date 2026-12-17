@@ -15,7 +15,7 @@ import {
   prepareReferenceImages,
 } from "@/app/api/generate-image/generation";
 import { guardUrl } from "@/lib/brand-kit-extraction/url-guard";
-import { headlineArtSource, withNewPicture } from "@/lib/hero-type/headline-art-properties";
+import { derivationSource, withNewPicture } from "@/lib/image-derivation/derived-image-properties";
 import { loadHeadlineFont, type WebFontSource } from "@/lib/hero-type/headline-font";
 import { setHeadlineIntoArt } from "@/lib/hero-type/set-headline-into-art";
 import { fetchGuardedImageBytes } from "@/lib/image-traits/read-campaign-image-traits";
@@ -333,7 +333,7 @@ async function setBlockImage({
   target,
   src,
   alt,
-  headlineArt,
+  derivedFrom,
   progress,
 }: {
   progress: ToolProgress;
@@ -346,7 +346,7 @@ async function setBlockImage({
     The headline set into this picture, kept so a later change re-renders
     from the clean art. Any other new picture drops the old one's.
   */
-  headlineArt?: Record<string, unknown>;
+  derivedFrom?: { src: string; tool: string; params: Record<string, string | number | boolean> };
 }): Promise<DraftPreview> {
   if (!src.startsWith("https://")) {
     /*
@@ -367,7 +367,7 @@ async function setBlockImage({
         properties: (target.doc[target.blockId]?.properties ?? {}) as Record<string, unknown>,
         src,
         alt,
-        ...(headlineArt === undefined ? {} : { headlineArt }),
+        ...(derivedFrom === undefined ? {} : { derivedFrom }),
       }),
     },
     context: {
@@ -472,6 +472,7 @@ export async function setImageHeadline({
   eyebrow,
   subline,
   side,
+  vertical,
   textColor,
   fontFamily,
   progress = silentProgress,
@@ -483,14 +484,15 @@ export async function setImageHeadline({
   headline: string;
   eyebrow: string | null;
   subline: string | null;
-  side: "left" | "right";
+  side: "left" | "center" | "right";
+  vertical: "top" | "middle" | "bottom";
   textColor: string | null;
   fontFamily: string | null;
   progress?: ToolProgress;
 }): Promise<ImageHeadlineResult> {
   const target = await loadImageBlock({ caller, documentId, blockId });
-  const properties = (target.doc[blockId]?.properties ?? {}) as { headlineArt?: { artSrc?: unknown } };
-  const artSrc = headlineArtSource({ src: target.currentSrc, headlineArt: properties.headlineArt });
+  const properties = (target.doc[blockId]?.properties ?? {}) as { derivedFrom?: { src?: unknown; tool?: unknown } };
+  const artSrc = derivationSource({ src: target.currentSrc, derivedFrom: properties.derivedFrom, tool: "set_image_headline" });
   if (artSrc === null) {
     throw new McpToolError("This image block has no picture to set a headline into.", {
       code: "INVALID_INPUT",
@@ -509,6 +511,7 @@ export async function setImageHeadline({
   const layout = {
     headline,
     side,
+    vertical,
     ...(eyebrow === null ? {} : { eyebrow }),
     ...(subline === null ? {} : { subline }),
     ...(textColor === null ? {} : { textColor }),
@@ -532,7 +535,7 @@ export async function setImageHeadline({
     target,
     src: url,
     alt,
-    headlineArt: { artSrc, renderedSrc: url, ...layout, ...(font === null ? {} : { fontFamily: font.family }) },
+    derivedFrom: { src: artSrc, tool: "set_image_headline", params: { ...layout, ...(font === null ? {} : { fontFamily: font.family }) } },
     progress,
   });
   return { url, alt, fontFamily: font?.family ?? null, isBrandFont: font !== null, preview };

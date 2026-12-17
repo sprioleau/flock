@@ -77,6 +77,11 @@ export const MOBILE_STACK_CLASS = "flock-stack";
 export const MOBILE_STACK_GAP_CLASS = "flock-stack-gap";
 export const MOBILE_GUTTER_CLASS = "flock-gutter";
 export const MOBILE_FILL_ROW_CLASS = "flock-fill-row";
+/*
+  A row's columns placed as a group (row `align`) shrink to fit on a
+  desktop; once they stack, the group fills the width like any other row.
+*/
+export const MOBILE_STACK_GROUP_CLASS = "flock-stack-group";
 
 /*
   FILL-ROW IMAGES ON PHONES. An image cropped to fill its row's height
@@ -387,6 +392,13 @@ function hasStackingRow(node: EmailTreeNode): boolean {
   );
 }
 
+function hasStackingAlignedRow(node: EmailTreeNode): boolean {
+  return (
+    (node.block.type === "row" && node.block.properties.align !== undefined && shouldStackRowOnMobile(node)) ||
+    node.children.some((child) => hasStackingAlignedRow(child))
+  );
+}
+
 function hasFillRowImage(node: EmailTreeNode): boolean {
   return (
     (node.block.type === "image" && getIsFillingRow(node.block.properties)) ||
@@ -418,6 +430,9 @@ export function buildMobileStyles(root: EmailTreeNode): string | undefined {
       `.${MOBILE_STACK_GAP_CLASS}{margin-bottom:${MOBILE_STACK_GAP_PX}px!important}`,
       `.${MOBILE_GUTTER_CLASS}{display:none!important}`,
     );
+    if (hasStackingAlignedRow(root)) {
+      rules.push(`.${MOBILE_STACK_GROUP_CLASS}{width:100%!important}`);
+    }
     if (hasMosaicRow(root)) {
       rules.push(`.${MOBILE_STACK_TIGHT_CLASS}{margin-bottom:${MOBILE_MOSAIC_GAP_PX}px!important}`);
     }
