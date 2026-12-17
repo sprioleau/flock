@@ -9,7 +9,7 @@
  {
   "id": "14947",
   "tone": 89.3,
-  "structure": 27.1,
+  "structure": 27.2,
   "heightRatio": 0.96,
   "score": 57
  },
@@ -23,7 +23,7 @@
  {
   "id": "2444182",
   "tone": 82.7,
-  "structure": 32.7,
+  "structure": 32.6,
   "heightRatio": 0.78,
   "score": 50
  },
@@ -37,13 +37,13 @@
  {
   "id": "2359886",
   "tone": 90,
-  "structure": 38.4,
+  "structure": 38.5,
   "heightRatio": 1,
   "score": 64
  },
  {
   "id": "2165178",
-  "tone": 94,
+  "tone": 93.9,
   "structure": 42.7,
   "heightRatio": 1.06,
   "score": 67
@@ -51,9 +51,9 @@
  {
   "id": "2184899",
   "tone": 95,
-  "structure": 57.3,
+  "structure": 58,
   "heightRatio": 1.03,
-  "score": 75
+  "score": 76
  },
  {
   "id": "2331233",
