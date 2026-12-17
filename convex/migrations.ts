@@ -79,3 +79,63 @@ export const backfillBlockImageSrc = internalMutation({
     return null;
   },
 });
+
+/*
+  Documents examined per batch when moving imported HTML. A legacy row can
+  hold up to 512 KB of source, so the batch stays small enough that a page of
+  worst-case rows fits one transaction's read and write limits.
+*/
+const HTML_IMPORT_MOVE_BATCH_SIZE = 10;
+
+/*
+  Move the sanitized source of drafts imported before 2026-12-17 off the
+  documents row into htmlImportSources. Idempotent: a row already moved has
+  no inline source and is skipped, and a source row is written only when the
+  draft has none yet.
+
+    npx convex run migrations:moveHtmlImportSources
+*/
+export const moveHtmlImportSources = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const page = await ctx.db
+      .query("documents")
+      .paginate({ cursor: args.cursor ?? null, numItems: HTML_IMPORT_MOVE_BATCH_SIZE });
+    for (const row of page.page) {
+      const htmlImport = row.htmlImport;
+      if (htmlImport?.sanitizedHtml === undefined) {
+        continue;
+      }
+      const existingSource = await ctx.db
+        .query("htmlImportSources")
+        .withIndex("by_documentId", (q) => q.eq("documentId", row._id))
+        .first();
+      if (existingSource === null) {
+        await ctx.db.insert("htmlImportSources", {
+          documentId: row._id,
+          sanitizedHtml: htmlImport.sanitizedHtml,
+          createdAtMs: htmlImport.createdAtMs,
+        });
+      }
+      await ctx.db.patch(row._id, {
+        htmlImport: {
+          importerVersion: htmlImport.importerVersion,
+          ...(htmlImport.sourceDocumentId === undefined
+            ? {}
+            : { sourceDocumentId: htmlImport.sourceDocumentId }),
+          sourceChecksum: htmlImport.sourceChecksum,
+          warnings: htmlImport.warnings,
+          unsupportedFeatures: htmlImport.unsupportedFeatures,
+          createdAtMs: htmlImport.createdAtMs,
+        },
+      });
+    }
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.migrations.moveHtmlImportSources, {
+        cursor: page.continueCursor,
+      });
+    }
+    return null;
+  },
+});

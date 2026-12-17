@@ -8,6 +8,7 @@ import { applyOperations, type EmailDocument, type Operation } from "@flock/emai
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { getIsScriptedDemoDocument } from "@/lib/demo/demo-session";
+import { runWhileVisible } from "@/lib/run-while-visible";
 import { useEditorStore } from "@/lib/editor-store";
 import { getIsTourRunning } from "@/lib/tour/tour-progress";
 import {
@@ -44,7 +45,7 @@ import {
  * One hook owns the whole persona lifecycle for the open document:
  *
  * PRESENCE — while personas are enabled, keep their roster identities alive
- * (personas.heartbeatPersonas every ~4s; identity+status writes happen
+ * (personas.heartbeatPersonas every 25s while the tab is visible; identity+status writes happen
  * server-side only on first join, so runner-written statuses never get
  * clobbered). Toggling a persona off just stops its heartbeat — it drops off
  * the facepile naturally ~2.5× the interval later.
@@ -432,9 +433,12 @@ export function usePersonaAdvisors(): PersonaAdvisorsController {
           console.warn("[personas] presence heartbeat failed", error);
         });
     };
-    beat();
-    const intervalId = setInterval(beat, PRESENCE_HEARTBEAT_MS);
-    return () => clearInterval(intervalId);
+    /*
+      A hidden tab sends no beats: nobody is looking at the facepile, and a
+      forgotten background tab used to keep writing to Convex all day. The
+      personas drop off after the server timeout and rejoin on return.
+    */
+    return runWhileVisible({ tick: beat, intervalMs: PRESENCE_HEARTBEAT_MS });
   }, [convexClient, documentId, enabledKey, arePersonasPaused]);
 
   /*

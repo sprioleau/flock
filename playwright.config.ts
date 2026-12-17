@@ -42,10 +42,11 @@ import { defineConfig, devices } from "@playwright/test";
      way through to the deterministic mock, and api/chat/send-test-email.ts
      (`getResendSendConfig`) reports `not_configured` instead of dialling out.
 
-  NEXT_PUBLIC_CONVEX_URL is deliberately NOT blanked: the studio has no
-  documents without it, and Convex costs no inference. The suite's /demo
-  documents land in whatever Convex deployment .env.local points at, as
-  ordinary session documents that the existing 30-day cleanup sweep collects.
+  NEXT_PUBLIC_CONVEX_URL is NOT taken from .env.local: the suite gets its own
+  Convex backend on this machine (e2e/support/local-convex.mjs), so a run
+  never reads from or writes to the cloud dev deployment. Pointing the
+  suite at cloud dev used to spend most of the free plan's monthly database
+  I/O and egress, mostly on HTML-import goldens and dashboard reads.
 
   `reuseExistingServer` is false and stays false. Attaching to an already-
   running `pnpm dev` would hand the suite a process holding real keys and undo
@@ -53,7 +54,16 @@ import { defineConfig, devices } from "@playwright/test";
   failure Playwright raises — not a quiet reuse.
 */
 
-const E2E_PORT = 3100;
+/*
+  FLOCK_E2E_PORT moves the suite off 3100 when another app holds it.
+*/
+const E2E_PORT = Number(process.env.FLOCK_E2E_PORT ?? 3100);
+/*
+  Must match e2e/support/local-convex.mjs.
+*/
+const LOCAL_CONVEX_CLOUD_PORT = Number(process.env.FLOCK_LOCAL_CONVEX_PORT ?? 3290);
+const LOCAL_CONVEX_SITE_PORT = LOCAL_CONVEX_CLOUD_PORT + 1;
+const LOCAL_CONVEX_READY_PORT = LOCAL_CONVEX_CLOUD_PORT - 1;
 const E2E_BASE_URL = `http://localhost:${E2E_PORT}`;
 
 export default defineConfig({
@@ -82,24 +92,42 @@ export default defineConfig({
     video: "off",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: {
-    command: `apps/web/node_modules/.bin/next dev apps/web --port ${E2E_PORT}`,
-    url: E2E_BASE_URL,
-    reuseExistingServer: false,
-    timeout: 240_000,
-    stdout: "pipe",
-    stderr: "pipe",
-    env: {
+  webServer: [
+    {
       /*
-        Its own build tree. Two `next dev` servers sharing one `.next` corrupt
-        each other's manifests — the owner's `pnpm dev` on :3000 keeps `.next`,
-        this one gets `.next-e2e` (next.config.ts reads NEXT_DIST_DIR).
+        The suite's own local Convex backend. Answers on the ready port only
+        after the functions are pushed and its variables are set. Reusing a
+        running one is fine: it holds no keys and no one else's data.
       */
-      NEXT_DIST_DIR: ".next-e2e",
-      /* The three spend keys. See the chain above. */
-      GOOGLE_GENERATIVE_AI_API_KEY: "",
-      OPENROUTER_API_KEY: "",
-      RESEND_API_KEY: "",
+      command: "node e2e/support/local-convex.mjs",
+      url: `http://127.0.0.1:${LOCAL_CONVEX_READY_PORT}`,
+      reuseExistingServer: true,
+      timeout: 180_000,
+      stdout: "pipe",
+      stderr: "pipe",
     },
-  },
+    {
+      command: `apps/web/node_modules/.bin/next dev apps/web --port ${E2E_PORT}`,
+      url: E2E_BASE_URL,
+      reuseExistingServer: false,
+      timeout: 240_000,
+      stdout: "pipe",
+      stderr: "pipe",
+      env: {
+        /*
+          Its own build tree. Two `next dev` servers sharing one `.next` corrupt
+          each other's manifests — the owner's `pnpm dev` on :3000 keeps `.next`,
+          this one gets `.next-e2e` (next.config.ts reads NEXT_DIST_DIR).
+        */
+        NEXT_DIST_DIR: ".next-e2e",
+        /* The three spend keys. See the chain above. */
+        GOOGLE_GENERATIVE_AI_API_KEY: "",
+        OPENROUTER_API_KEY: "",
+        RESEND_API_KEY: "",
+        /* The local backend above, never the cloud deployment in .env.local. */
+        NEXT_PUBLIC_CONVEX_URL: `http://127.0.0.1:${LOCAL_CONVEX_CLOUD_PORT}`,
+        NEXT_PUBLIC_CONVEX_SITE_URL: `http://127.0.0.1:${LOCAL_CONVEX_SITE_PORT}`,
+      },
+    },
+  ],
 });
