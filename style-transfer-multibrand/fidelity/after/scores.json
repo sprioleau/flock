@@ -22,10 +22,10 @@
  },
  {
   "id": "2444182",
-  "tone": 85.8,
-  "structure": 31.7,
-  "heightRatio": 0.82,
-  "score": 53
+  "tone": 83.3,
+  "structure": 31.1,
+  "heightRatio": 0.76,
+  "score": 49
  },
  {
   "id": "2171831",
@@ -36,17 +36,17 @@
  },
  {
   "id": "2359886",
-  "tone": 84.5,
-  "structure": 30.4,
-  "heightRatio": 1.11,
-  "score": 54
+  "tone": 90.2,
+  "structure": 45,
+  "heightRatio": 0.93,
+  "score": 65
  },
  {
   "id": "2165178",
-  "tone": 91,
-  "structure": 37.5,
-  "heightRatio": 1.21,
-  "score": 59
+  "tone": 91.7,
+  "structure": 36.1,
+  "heightRatio": 1.15,
+  "score": 60
  },
  {
   "id": "2184899",
@@ -57,7 +57,7 @@
  },
  {
   "id": "2331233",
-  "tone": 90.2,
+  "tone": 90.1,
   "structure": 35.7,
   "heightRatio": 0.76,
   "score": 55
