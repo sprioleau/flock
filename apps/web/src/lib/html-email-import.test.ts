@@ -867,6 +867,14 @@ describe("generic layout mapping", () => {
     expect(blocksOf(document).filter((block) => block.type === "link")).toEqual([]);
   });
 
+  it("keeps the gap that padding or margin puts around inline links, so a menu never runs together", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td align="center"><a href="https://example.com/u" style="padding:0 12px">Unsubscribe</a><a href="https://example.com/c" style="margin-left:16px">Contact us</a></td></tr></table></body></html>`,
+    });
+    const runs = (JSON.parse(JSON.stringify(textWith(document, "Unsubscribe").properties.text)).content[0].content as { text: string }[]).map((run) => run.text).join("");
+    expect(runs).toMatch(/Unsubscribe[\s\u2002\u00a0]+Contact us/);
+  });
+
   it("bakes text-transform into the words, so uppercase labels stay uppercase", () => {
     const { document } = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td><p style="text-transform:uppercase">New arrivals</p><a href="https://example.com" style="display:inline-block;background:#111111;color:#ffffff;padding:12px 24px;text-transform:uppercase">Shop now</a></td></tr></table></body></html>`,

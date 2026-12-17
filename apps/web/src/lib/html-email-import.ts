@@ -909,9 +909,37 @@ function inlineNodes(nodes: ChildNode[], context: ConversionContext, inheritedMa
     if (name === "span") {
       marks = addTextStyleMark(marks, typographyMarks(readComputedStyles(node, context, SAFE_TEXT_STYLE_PROPERTIES)));
     }
+    const { before, after } = inlineSideGaps(node, context);
+    if (before.length > 0) output.push({ type: "text", text: before });
     output.push(...inlineNodes(node.children, context, marks));
+    if (after.length > 0) output.push({ type: "text", text: after });
   }
   return output;
+}
+
+/*
+  Text cannot carry padding, so the gap an inline element's side padding
+  and margin open (a menu of padded links) becomes en spaces of about the
+  same width outside the element.
+*/
+function inlineSideGaps(element: Element, context: ConversionContext): { before: string; after: string } {
+  const declarations = styleDeclarations(element.attribs.style ?? "");
+  const fontSize = Number.parseFloat(context.computedStyles.get(element)?.["font-size"] ?? "") || 16;
+  function sidePx(side: "left" | "right"): number {
+    let total = 0;
+    for (const property of ["padding", "margin"]) {
+      const own = declarations[`${property}-${side}`];
+      const shorthand = (declarations[property] ?? "").trim().split(/\s+/);
+      const fromShorthand = shorthand.length === 1 ? shorthand[0] : shorthand.length <= 3 ? shorthand[1] : side === "right" ? shorthand[1] : shorthand[3];
+      const value = Number.parseFloat(own ?? fromShorthand ?? "");
+      if (Number.isFinite(value) && value > 0 && /px$|^\d/.test((own ?? fromShorthand ?? "").trim())) total += value;
+    }
+    return total;
+  }
+  function spaces(px: number): string {
+    return "\u2002".repeat(Math.min(8, Math.round(px / (fontSize * 0.5))));
+  }
+  return { before: spaces(sidePx("left")), after: spaces(sidePx("right")) };
 }
 
 /*
