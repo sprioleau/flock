@@ -206,6 +206,11 @@ interface ConversionContext {
     its own content and nested tables can be put back in reading order.
   */
   leafOrder: Map<string, number>;
+  /*
+    The column each nested table was found in, so splitting that column
+    around it can tell which of the cell's insets the table took along.
+  */
+  nestedHostColumn: Map<string, string>;
 }
 
 function createIdFactory(): IdFactory {
@@ -826,8 +831,29 @@ function isFullWidthButton(element: Element): boolean {
   app badges meeting in the middle); centered is the renderer's default.
 */
 function imageAlign(element: Element, context: ConversionContext): { align?: "left" | "right" } {
-  const align = readInheritedAlign(element, context);
+  const align = readInheritedAlign(element, context) ?? (isInSideBySideCell(element) ? "left" : undefined);
   return align === "left" || align === "right" ? { align } : {};
+}
+
+/*
+  An image in a cell beside other cells, with nothing aligning it, sits at
+  the cell's left edge in HTML (an icon beside its copy). The renderer
+  centers an unaligned image, so that placement has to be said.
+*/
+function isInSideBySideCell(element: Element): boolean {
+  let node: Element | null = element;
+  for (let depth = 0; node !== null && depth < 4; depth++) {
+    const parent: { type?: string } | null | undefined = (node as Element & { parent?: { type?: string } | null }).parent;
+    node = parent?.type === "tag" ? (parent as Element) : null;
+    if (node === null) return false;
+    const name = node.name.toLowerCase();
+    if (name === "td" || name === "th") {
+      const row = (node as Element & { parent?: Element | null }).parent;
+      const cells = (row?.children ?? []).filter((child) => child.type === "tag" && ["td", "th"].includes((child as Element).name.toLowerCase()));
+      return cells.length > 1;
+    }
+  }
+  return false;
 }
 
 function readButtonAlign(element: Element, context: ConversionContext): { align?: "left" | "center" | "right" } {
@@ -1355,6 +1381,7 @@ function convertSimpleChildren(
       const nestedSectionId = convertTable(node, context, ancestorBackgroundColor(parentId, context), cellPadding(parentId, context));
       if (nestedSectionId !== null) {
         (context.document.root as { childrenIds: string[] }).childrenIds.push(nestedSectionId);
+        if (context.document[parentId]?.type === "column") context.nestedHostColumn.set(nestedSectionId, parentId);
       }
       continue;
     }
@@ -1567,10 +1594,15 @@ function ancestorBackgroundColor(blockId: string, context: ConversionContext): s
   the inset the cell gave its content travels with the table.
 */
 function cellPadding(blockId: string, context: ConversionContext): Record<string, number> {
-  const block = context.document[blockId] as { type: string; properties: Record<string, unknown> } | undefined;
+  const block = context.document[blockId] as { type: string; childrenIds?: string[]; properties: Record<string, unknown> } | undefined;
   if (block?.type !== "column") return {};
+  /*
+    Content above the table in the same cell keeps the cell's top inset
+    (it stays in the column); the table starts below it.
+  */
+  const hasContentAbove = (block.childrenIds ?? []).length > 0;
   return Object.fromEntries(
-    ["paddingTop", "paddingBottom", "paddingLeft", "paddingRight"].flatMap((side) => {
+    ["paddingTop", "paddingBottom", "paddingLeft", "paddingRight"].filter((side) => !(hasContentAbove && side === "paddingTop")).flatMap((side) => {
       const value = block.properties[side];
       return typeof value === "number" && value > 0 ? [[side, value]] : [];
     }),
@@ -1838,12 +1870,23 @@ function restoreReadingOrder(sectionId: string, nestedSectionStart: number, cont
         const columnProperties = Object.fromEntries(
           Object.entries(column.properties).filter(([key]) => !["borderRadius", "borderSize", "borderColor"].includes(key)),
         );
+        /*
+          A table nested in this very cell carries the cell's inset on its
+          side of the cut, so a piece keeps its top only when no such table
+          comes before it and its bottom only when none follows.
+        */
+        const pieceProperties: Record<string, unknown> = sortedIntervals.length > 1 ? { ...columnProperties } : { ...column.properties };
+        const hostedCuts = nestedIds
+          .filter((nestedId) => context.nestedHostColumn.get(nestedId) === column.id)
+          .map((nestedId) => intervalOf(firstLeafOrder(nestedId, context)));
+        if (hostedCuts.some((cutInterval) => cutInterval <= interval)) delete pieceProperties.paddingTop;
+        if (hostedCuts.some((cutInterval) => cutInterval > interval)) delete pieceProperties.paddingBottom;
         context.document[pieceColumnId] = {
           id: pieceColumnId,
           type: "column",
           parentId: pieceRowId,
           childrenIds: [],
-          properties: sortedIntervals.length > 1 ? columnProperties : { ...column.properties },
+          properties: pieceProperties,
         } as never;
         appendChild(pieceRowId, pieceColumnId, context);
         for (const leafId of column.childrenIds.filter(isInPiece)) appendChild(pieceColumnId, leafId, context);
@@ -2209,6 +2252,7 @@ export function importHtmlEmail({ html, baseUrl }: { html: string; baseUrl?: str
     baseUrl: baseUrl ?? null,
     computedStyles: buildComputedStyles(parsed.children, stylesheetRules, report),
     leafOrder: new Map(),
+    nestedHostColumn: new Map(),
   };
   const body = sourceBody(parsed.children);
   const nodes = body?.children ?? parsed.children;

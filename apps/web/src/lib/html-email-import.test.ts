@@ -728,6 +728,30 @@ describe("importHtmlEmail", () => {
 });
 
 describe("side-by-side cells with layout tables inside", () => {
+  it("keeps an icon at the left of its cell beside the copy, as the HTML lays it out", () => {
+    const html = `<html><body><table width="600"><tr><td width="96"><img src="https://cdn.test/icon.png" width="72" alt="" style="display:block"></td><td><p>Patterns, not guesses</p></td></tr></table></body></html>`;
+    const { document } = importHtmlEmail({ html });
+    const image = Object.values(document).find((block) => block.type === "image")!;
+    expect(image.properties).toMatchObject({ align: "left" });
+  });
+
+  it("does not count a cell's inset twice when a heading sits above a nested table in that cell", () => {
+    const html = `<html><body><table width="600"><tr><td style="padding:36px 40px 8px"><p style="margin:0 0 28px">What it checks</p><table width="100%"><tr><td width="96"><img src="https://cdn.test/icon.png" width="72" alt=""></td><td><p>Patterns, not guesses</p></td></tr></table></td></tr></table></body></html>`;
+    const { document } = importHtmlEmail({ html });
+    const [headingSectionId, listSectionId] = (document.root as { childrenIds: string[] }).childrenIds;
+    const headingColumn = document[document[document[headingSectionId!]!.childrenIds[0]!]!.childrenIds[0]!]!;
+    const listSection = document[listSectionId!]!;
+    const inset = (properties: Record<string, unknown>, side: string) => (typeof properties[side] === "number" ? (properties[side] as number) : 0);
+    /*
+      Heading's own 28px gap only: neither the cell's bottom inset under
+      the heading nor its top inset above the list.
+    */
+    expect(inset(headingColumn.properties, "paddingBottom") + inset(listSection.properties, "paddingTop")).toBe(0);
+    expect(inset(headingColumn.properties, "paddingTop") + inset(document[headingSectionId!]!.properties, "paddingTop")).toBe(36);
+    expect(inset(listSection.properties, "paddingBottom")).toBe(8);
+    expect(inset(listSection.properties, "paddingLeft")).toBe(40);
+  });
+
   it("keeps a builder's icon row as one row instead of a section per icon", () => {
     const icon = (name: string) =>
       `<td style="width:auto"><table width="100%"><tbody><tr><td><table><tbody><tr><td style="width:60px"><a href="https://x.test/${name}"><img src="https://cdn.test/${name}.png" width="60" alt="${name}"></a></td></tr></tbody></table></td></tr></tbody></table></td>`;
