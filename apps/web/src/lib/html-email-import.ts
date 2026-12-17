@@ -968,7 +968,7 @@ function inlineNodes(nodes: ChildNode[], context: ConversionContext, inheritedMa
     let marks = inheritedMarks;
     if (name === "strong" || name === "b") marks = addTextMark(marks, { type: "bold" });
     if (name === "em" || name === "i") marks = addTextMark(marks, { type: "italic" });
-    if (name === "u") marks = addTextMark(marks, { type: "underline" });
+    if (name === "u" || isUnderlined(node)) marks = addTextMark(marks, { type: "underline" });
     if (name === "s" || name === "strike" || name === "del" || isLineThrough(node)) marks = addTextMark(marks, { type: "strike" });
     marks = addTextStyleMark(marks, typographyMarks(context.computedStyles.get(node) ?? {}));
     if (/^(?:bold|bolder|[6-9]00)$/i.test(context.computedStyles.get(node)?.["font-weight"] ?? "")) {
@@ -991,6 +991,18 @@ function inlineNodes(nodes: ChildNode[], context: ConversionContext, inheritedMa
 */
 function isLineThrough(element: Element): boolean {
   return /(?:^|;)\s*text-decoration(?:-line)?\s*:[^;]*line-through/i.test(element.attribs.style ?? "");
+}
+
+/*
+  Underlined inline text, including the hairline some builders draw under a
+  link with a bottom border instead of text-decoration.
+*/
+function isUnderlined(element: Element): boolean {
+  const style = element.attribs.style ?? "";
+  return (
+    /(?:^|;)\s*text-decoration(?:-line)?\s*:[^;]*underline/i.test(style) ||
+    /(?:^|;)\s*border-bottom\s*:\s*[1-3](?:\.\d+)?px\s+(?:solid|dotted|dashed)/i.test(style)
+  );
 }
 
 function textBlockFromElement(element: Element, context: ConversionContext, level?: 1 | 2 | 3): string | null {
@@ -1124,7 +1136,15 @@ function spacerFromCell(cell: Element, parentId: string, context: ConversionCont
       type: "divider",
       parentId,
       childrenIds: [],
-      properties: { color: rule[2], thickness: Math.round(Number(rule[1])), paddingTop: 0, paddingBottom: 0 },
+      properties: {
+        color: rule[2],
+        thickness: Math.round(Number(rule[1])),
+        /*
+          A rule drawn on the edge of a tall empty cell sits that far from
+          what is above or below it; the cell's height is that gap.
+        */
+        ...ruleGap(cell, style, Math.round(Number(rule[1])), rule[0].includes("border-bottom")),
+      },
     } as never;
     return dividerId;
   }
@@ -1133,6 +1153,12 @@ function spacerFromCell(cell: Element, parentId: string, context: ConversionCont
   const spacerId = context.ids.next("spacer");
   context.document[spacerId] = { id: spacerId, type: "spacer", parentId, childrenIds: [], properties: { height: Math.round(height) } } as never;
   return spacerId;
+}
+
+function ruleGap(cell: Element, style: string, thickness: number, isBottomEdge: boolean): { paddingTop: number; paddingBottom: number } {
+  const height = Number.parseFloat(cell.attribs.height ?? /(?:^|;)\s*height\s*:\s*(\d+(?:\.\d+)?)px/.exec(style)?.[1] ?? "");
+  const gap = Number.isFinite(height) && height > thickness && height <= 400 ? Math.round(height - thickness) : 0;
+  return isBottomEdge ? { paddingTop: gap, paddingBottom: 0 } : { paddingTop: 0, paddingBottom: gap };
 }
 
 function hasStructuralDescendant(element: Element): boolean {
@@ -1442,11 +1468,76 @@ function isTransparent(color: string | undefined): boolean {
 function percentWidthGutters(element: Element): { paddingLeft?: number; paddingRight?: number } {
   const raw = element.attribs.width ?? /(?:^|;)\s*width\s*:\s*([^;]+)/i.exec(element.attribs.style ?? "")?.[1] ?? "";
   const percent = /^\s*(\d+(?:\.\d+)?)%\s*$/.exec(raw)?.[1];
-  if (percent === undefined) return {};
+  if (percent === undefined) return fixedWidthGutters(element, raw);
   const value = Number(percent);
   if (!(value >= 50 && value < 100)) return {};
   const gutter = Math.round(((100 - value) / 2) * 6);
   return { paddingLeft: gutter, paddingRight: gutter };
+}
+
+/*
+  A narrow table of a fixed pixel width, centered, keeps its content to the
+  middle of the email (a row of social icons 320px wide, say). Spread over
+  the full 600px instead, its cells drift to the edges, so the difference is
+  kept as side padding.
+*/
+function fixedWidthGutters(element: Element, raw: string): { paddingLeft?: number; paddingRight?: number } {
+  const pixels = /^\s*(\d+(?:\.\d+)?)(?:px)?\s*$/.exec(raw)?.[1];
+  if (pixels === undefined) return {};
+  const width = Number(pixels);
+  if (!(width >= 100 && width <= 520)) return {};
+  const parent = (element as Element & { parent?: { type?: string; attribs?: Record<string, string> } | null }).parent;
+  const isCentered =
+    (element.attribs.align ?? "").toLowerCase() === "center" ||
+    /margin\s*:\s*0\s+auto/i.test(element.attribs.style ?? "") ||
+    (parent?.type === "tag" && (parent.attribs?.align ?? "").toLowerCase() === "center");
+  if (!isCentered) return {};
+  const gutter = Math.round((600 - width) / 2);
+  return { paddingLeft: gutter, paddingRight: gutter };
+}
+
+/*
+  A cell given a fixed height (a header bar 82px tall) centers its content
+  in that height. Flock columns size to their content, so the room left
+  over becomes even padding above and below.
+*/
+function cellHeightPadding(cell: Element): { paddingTop?: number; paddingBottom?: number } {
+  const style = cell.attribs.style ?? "";
+  const height = Number.parseFloat(cell.attribs.height ?? /(?:^|;)\s*height\s*:\s*(\d+(?:\.\d+)?)px/i.exec(style)?.[1] ?? "");
+  if (!Number.isFinite(height) || height < 30 || height > 400) return {};
+  const valign = (cell.attribs.valign ?? /vertical-align\s*:\s*(\w+)/i.exec(style)?.[1] ?? "middle").toLowerCase();
+  if (valign !== "middle") return {};
+  const contentHeight = estimateContentHeight(cell);
+  if (contentHeight === null || contentHeight >= height) return {};
+  const pad = Math.floor((height - contentHeight) / 2);
+  return pad < 3 ? {} : { paddingTop: pad, paddingBottom: pad };
+}
+
+function estimateContentHeight(cell: Element): number | null {
+  const images: Element[] = [];
+  let text = "";
+  let lineHeight = 0;
+  function walk(nodes: ParsedNode[]) {
+    for (const node of nodes) {
+      if (node.type === "text") {
+        text += node.data;
+      } else if (node.type === "tag") {
+        if (node.name.toLowerCase() === "img") images.push(node);
+        const style = node.attribs.style ?? "";
+        const line = Number.parseFloat(/line-height\s*:\s*(\d+(?:\.\d+)?)px/i.exec(style)?.[1] ?? "");
+        const font = Number.parseFloat(/font-size\s*:\s*(\d+(?:\.\d+)?)px/i.exec(style)?.[1] ?? "");
+        lineHeight = Math.max(lineHeight, Number.isFinite(line) ? line : Number.isFinite(font) ? Math.round(font * 1.4) : 0);
+        walk(node.children);
+      }
+    }
+  }
+  walk([cell]);
+  const imageHeights = images.map((image) => Number.parseFloat(image.attribs.height ?? /(?:^|;)\s*height\s*:\s*(\d+(?:\.\d+)?)px/i.exec(image.attribs.style ?? "")?.[1] ?? ""));
+  if (imageHeights.some((value) => !Number.isFinite(value))) return null;
+  const tallestImage = imageHeights.length === 0 ? 0 : Math.max(...imageHeights);
+  const hasText = text.replace(/\u00a0/g, " ").trim().length > 0;
+  if (!hasText && images.length === 0) return null;
+  return Math.max(tallestImage, hasText ? lineHeight || 20 : 0);
 }
 
 function ancestorBackgroundColor(blockId: string, context: ConversionContext): string | undefined {
@@ -1582,6 +1673,7 @@ function convertTable(
           widthPercent: shares[cellIndex]!,
           ...columnBackgroundProperties,
           ...withinContentWidth(readBlockSpacing(cell, context), cell),
+          ...cellHeightPadding(cell),
           ...(columnBackgroundColor === undefined ? {} : { backgroundColor: columnBackgroundColor }),
           ...(cardFill === undefined ? {} : { backgroundColor: columnBackgroundColor ?? cardFill, ...(cells.length === 1 ? cardStyle : {}) }),
           ...(cardFill === undefined && cells.length === 1 ? readCardStyle(cell) : {}),
@@ -1597,6 +1689,15 @@ function convertTable(
       if (shouldConvertCellAsRichText(cell)) {
         const textBlockId = textBlockFromElement(cell, context);
         if (textBlockId !== null) {
+          /*
+            The cell's padding is already on its column; kept on the text as
+            well, the inset would count twice.
+          */
+          const columnProperties = (context.document[columnId] as { properties: Record<string, unknown> }).properties;
+          const textProperties = (context.document[textBlockId] as { properties: Record<string, unknown> }).properties;
+          for (const side of ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"]) {
+            if (typeof columnProperties[side] === "number" && columnProperties[side] === textProperties[side]) delete textProperties[side];
+          }
           appendChild(columnId, textBlockId, context);
           continue;
         }

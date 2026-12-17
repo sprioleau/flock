@@ -550,6 +550,53 @@ describe("importHtmlEmail", () => {
     expect(json.match(/"type":"strike"/g)).toHaveLength(2);
   });
 
+  it("underlines a link drawn with a bottom border instead of text-decoration", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td align="center"><a href="https://example.com/prefs" style="text-decoration:none;border-bottom:1px solid #A8A8A8;color:#545454">Email Preferences</a> and <a href="https://example.com/plain" style="text-decoration:none;color:#545454">Plain</a></td></tr></table></body></html>`,
+    });
+    const text = Object.values(result.document).find((block) => block.type === "text") as { properties: { text: { content: Array<{ content: unknown }> } } };
+    const marksOf = (word: string) => (text.properties.text.content[0]!.content as Array<{ text: string; marks?: Array<{ type: string }> }>).find((node) => node.text.includes(word))?.marks?.map((mark) => mark.type) ?? [];
+    expect(marksOf("Email Preferences")).toContain("underline");
+    expect(marksOf("Plain")).not.toContain("underline");
+  });
+
+  it("keeps the gap above a rule drawn on the edge of a tall empty cell", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td><p>Icons</p></td></tr><tr><td height="35" style="font-size:1px;line-height:1px;border-bottom:1px solid #A8A8A8"></td></tr><tr><td><p>Links</p></td></tr></table></body></html>`,
+    });
+    const divider = Object.values(result.document).find((block) => block.type === "divider") as { properties: Record<string, unknown> };
+    expect(divider.properties).toMatchObject({ color: "#a8a8a8", thickness: 1, paddingTop: 34, paddingBottom: 0 });
+  });
+
+  it("centers a cell's content in the cell's fixed height", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td align="left" height="82" valign="middle"><img src="https://example.com/logo.png" width="157" height="34" alt="Logo"></td><td align="right" height="82" valign="middle"><a href="https://example.com" style="font-size:14px;line-height:20px">Redeem your offer</a></td></tr></table></body></html>`,
+    });
+    const columns = Object.values(result.document).filter((block) => block.type === "column") as Array<{ properties: Record<string, unknown> }>;
+    expect(columns.map((column) => [column.properties.paddingTop, column.properties.paddingBottom])).toEqual([[24, 24], [31, 31]]);
+  });
+
+  it("keeps a narrow centered fixed-width row to the middle of the email", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td align="center"><table align="center" width="320"><tr><td align="center" width="80"><img src="https://example.com/a.png" width="12" height="20" alt="a"></td><td align="center" width="80"><img src="https://example.com/b.png" width="20" height="20" alt="b"></td><td align="center" width="80"><img src="https://example.com/c.png" width="20" height="20" alt="c"></td><td align="center" width="80"><img src="https://example.com/d.png" width="20" height="20" alt="d"></td></tr></table></td></tr></table></body></html>`,
+    });
+    const icons = Object.values(result.document).find((block) => block.type === "row" && block.childrenIds.length === 4)!;
+    let sectionId: string | null = icons.parentId;
+    while (sectionId !== null && result.document[sectionId]!.type !== "section") sectionId = result.document[sectionId]!.parentId;
+    const insets = [sectionId, icons.id].map((id) => result.document[id!]!.properties as Record<string, unknown>);
+    expect(insets.reduce((sum, properties) => sum + (Number(properties.paddingLeft) || 0), 0)).toBe(140);
+  });
+
+  it("does not count a text cell's padding on both its column and its text", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td align="center" style="font-size:14px;padding-left:45px;padding-right:45px">View web version and unsubscribe here.</td></tr></table></body></html>`,
+    });
+    const column = Object.values(result.document).find((block) => block.type === "column") as { properties: Record<string, unknown> };
+    const text = Object.values(result.document).find((block) => block.type === "text") as { properties: Record<string, unknown> };
+    expect(column.properties.paddingLeft).toBe(45);
+    expect(text.properties.paddingLeft ?? 0).toBe(0);
+  });
+
   it("places a button by its surroundings, not by the fill cell that centers its label", () => {
     const result = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td align="left"><table style="border-collapse:separate"><tr><td align="center" bgcolor="#027E6F"><a href="https://example.com/pro" style="background:#027E6F;color:#ffffff;display:inline-block;padding:16px 32px">Get Pro</a></td></tr></table></td></tr></table></body></html>`,
