@@ -285,7 +285,7 @@ export const registerSliceTools: RegisterTools = ({ server, caller, origin }) =>
       title: "Rebuild image slices as a live section",
       description: [
         "Turn the image slices of one module into one live section that looks the same but can be rewritten: the band color, the photos cut out of the slices (with their rounding and frame), lettering or doodles kept as cut-out art, the copy as live text in matching type and the button as a real button. Replaces those slices in the draft in one undoable step.",
-        "Call inspect_slices first and read the boxes off its grid. Cut photos tight to the photo (no band around it) and set the band color as background (or leave it out to use the sampled edge color). Retype every word the slice shows except hand-lettering, which stays art. Then save the rebuilt section with save_brand_component: its slots are now live.",
+        "Call inspect_slices first and read the boxes off its grid. Cut photos tight to the photo (no band around it) and set the band color as background (or leave it out to use the sampled edge color). Retype every word the slice shows except hand-lettering, which stays art. Read type sizes off the 600px preview and pass them as fontSize (slices are usually 2x exports, so do not halve them again); body copy in a designed band is usually 16 to 20px. Then save the rebuilt section with save_brand_component: its slots are now live.",
       ].join("\n"),
       inputSchema: z.object({
         documentId: z.string().min(1).describe("The imported draft that holds the slices."),

@@ -9,7 +9,7 @@ vi.mock("@convex/_generated/api", () => ({
 const fetchRemoteImage = vi.fn();
 vi.mock("@/lib/remote-image-fetch", () => ({ fetchRemoteImage: (url: string) => fetchRemoteImage(url) }));
 
-const { animateImages } = await import("./tools-animate");
+const { animateImages, matchImageBackground } = await import("./tools-animate");
 
 function createCaller() {
   const mutations: Array<{ name: string; args: Record<string, unknown> }> = [];
@@ -50,6 +50,33 @@ describe("animateImages", () => {
     await expect(
       animateImages({ caller, imageUrls: ["https://cdn.test/a.jpg"], effect: "slideshow", width: 280, aspect: undefined, holdMs: undefined, name: "x", alt: "x" }),
     ).rejects.toThrow(/two photos/);
+    expect(mutations).toHaveLength(0);
+  });
+});
+
+describe("matchImageBackground", () => {
+  it("recolors a plain panel to the band color and saves a PNG", async () => {
+    const panel = new Uint8Array(
+      await sharp({ create: { width: 200, height: 100, channels: 3, background: "#f5c518" } })
+        .composite([{ input: await sharp({ create: { width: 60, height: 30, channels: 3, background: "#ffffff" } }).png().toBuffer(), left: 70, top: 35 }])
+        .png()
+        .toBuffer(),
+    );
+    fetchRemoteImage.mockResolvedValue({ isOk: true, url: new URL("https://cdn.test/l.png"), bytes: panel, contentType: "image/png" });
+    const { caller, mutations } = createCaller();
+    const matched = await matchImageBackground({ caller, imageUrl: "https://cdn.test/l.png", color: "#ffd60a", name: "Meet Frizzle", alt: "Meet Frizzle lettering" });
+    expect(matched.replacedShare).toBeGreaterThan(0.85);
+    expect(uploaded?.type).toBe("image/png");
+    expect(mutations.at(-1)).toMatchObject({ name: "assets:register", args: { name: "Meet Frizzle" } });
+  });
+
+  it("refuses a busy photo with no plain background", async () => {
+    const noise = Buffer.alloc(80 * 80 * 3);
+    for (let index = 0; index < noise.length; index += 1) noise[index] = (index * 97) % 256;
+    const photo = new Uint8Array(await sharp(noise, { raw: { width: 80, height: 80, channels: 3 } }).png().toBuffer());
+    fetchRemoteImage.mockResolvedValue({ isOk: true, url: new URL("https://cdn.test/p.png"), bytes: photo, contentType: "image/png" });
+    const { caller, mutations } = createCaller();
+    await expect(matchImageBackground({ caller, imageUrl: "https://cdn.test/p.png", color: "#ffd60a", name: "x", alt: "x" })).rejects.toThrow(/no plain background/);
     expect(mutations).toHaveLength(0);
   });
 });

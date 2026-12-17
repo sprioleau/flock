@@ -56,12 +56,13 @@ Composition round 2. No tool inputs change; `list_section_templates` shows each 
 
 ## 1.24.0 (2026-12-17)
 
-Images that know what they are, and GIFs. One new tool and new optional inputs; nothing existing breaks.
+Images that know what they are, and GIFs. Two new tools and new optional inputs; nothing existing breaks.
 
 - Every image Flock analyses now also stores its main colors (with how much of the picture each covers), whether it is animated and a short phrase saying what it shows. Images analysed before are analysed again the next time they are used.
 - `list_images` shows those, searches what an image shows (every word must match), filters animated or still images and, given a `color`, ranks images by how well they go with a band or background of that color.
 - `animate_images` makes a looping GIF from the person's own photos (a crossfading slideshow of 2 to 4, or a slow push-in on one), under 2.5 MB, and saves it to the content studio.
 - `analyze_campaigns` counts GIFs in the references and its guide asks for what moves in them in image-style.md.
+- `match_image_background` (new) recolors the plain background of lettering, a drawing or a cut-out to a band's exact color, so generated lettering sits in the band with no box. `create_brand_draft` asks for it after generating lettering, with a spelling check; `rebuild_slices` asks for type sizes read off the preview.
 
 ## 1.23.0 (2026-12-17)
 

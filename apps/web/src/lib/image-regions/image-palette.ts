@@ -20,7 +20,7 @@ const MERGE_DISTANCE = 12;
 const MIN_SHARE = 0.03;
 const MAX_COLORS = 5;
 
-type Rgb = [number, number, number];
+export type Rgb = [number, number, number];
 
 function toHex(rgb: Rgb): string {
   return `#${rgb.map((value) => Math.round(Math.min(255, Math.max(0, value))).toString(16).padStart(2, "0")).join("")}`;
@@ -37,7 +37,7 @@ export function hexToRgb(hex: string): Rgb | null {
   CIE Lab, so distances follow what the eye sees: two yellows a designer
   would call the same are close, a yellow and a lime are not.
 */
-function toLab([r, g, b]: Rgb): Rgb {
+export function toLab([r, g, b]: Rgb): Rgb {
   const linear = [r, g, b].map((channel) => {
     const c = channel / 255;
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;

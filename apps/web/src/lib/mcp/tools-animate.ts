@@ -4,6 +4,7 @@ import { z } from "zod";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { makeGif, type GifEffect } from "@/lib/animate/make-gif";
+import { matchBackground } from "@/lib/animate/match-background";
 import { fetchRemoteImage } from "@/lib/remote-image-fetch";
 import type { McpCaller } from "./caller";
 import { McpToolError } from "./errors";
@@ -51,23 +52,63 @@ export async function animateImages({
   } catch (error) {
     throw new McpToolError(error instanceof Error ? error.message : String(error), { code: "INVALID_INPUT", next: "Use two to four photos for a slideshow, or one for zoom, at a smaller width." });
   }
+  const url = await storeImage({ caller, bytes: gif.bytes, contentType: "image/gif", name, alt });
+  return { url, ...gif, sizeBytes: gif.bytes.byteLength };
+}
+
+async function storeImage({ caller, bytes, contentType, name, alt }: { caller: McpCaller; bytes: Uint8Array; contentType: string; name: string; alt: string }): Promise<string> {
   const postUrl = await caller.convex.mutation(api.files.generateUploadUrl, {});
-  const upload = await fetch(postUrl, { method: "POST", headers: { "Content-Type": "image/gif" }, body: new Blob([gif.bytes.buffer as ArrayBuffer], { type: "image/gif" }) });
+  const upload = await fetch(postUrl, { method: "POST", headers: { "Content-Type": contentType }, body: new Blob([bytes.buffer as ArrayBuffer], { type: contentType }) });
   if (!upload.ok) {
-    throw new McpToolError("Could not store the GIF.", { code: "UPSTREAM_FAILED", next: "Try again in a moment." });
+    throw new McpToolError("Could not store the image.", { code: "UPSTREAM_FAILED", next: "Try again in a moment." });
   }
   const { storageId } = (await upload.json()) as { storageId: Id<"_storage"> };
-  const registered = await caller.convex.mutation(api.assets.register, {
-    sessionId: caller.sessionId,
-    storageId,
-    kind: "uploaded",
-    name: name.slice(0, 60),
-    alt,
-  });
-  return { url: registered.url, ...gif, sizeBytes: gif.bytes.byteLength };
+  const registered = await caller.convex.mutation(api.assets.register, { sessionId: caller.sessionId, storageId, kind: "uploaded", name: name.slice(0, 60), alt });
+  return registered.url;
+}
+
+export async function matchImageBackground({ caller, imageUrl, color, name, alt }: { caller: McpCaller; imageUrl: string; color: string; name: string; alt: string }) {
+  const fetched = await fetchRemoteImage(imageUrl);
+  if (!fetched.isOk) {
+    throw new McpToolError(`Could not read ${imageUrl}: ${fetched.message}`, { code: "UPSTREAM_FAILED", next: "Use an image URL from list_images." });
+  }
+  const matched = await matchBackground({ bytes: fetched.bytes, color });
+  if (matched.replacedShare < 0.05) {
+    throw new McpToolError(`Found no plain background to recolor (the edges are ${matched.edgeColor} and busy).`, {
+      code: "INVALID_INPUT",
+      next: "Use it for art or lettering on a plain background, not a photo.",
+    });
+  }
+  const url = await storeImage({ caller, bytes: matched.bytes, contentType: "image/png", name, alt });
+  return { url, width: matched.width, height: matched.height, replacedShare: matched.replacedShare, edgeColor: matched.edgeColor };
 }
 
 export const registerAnimateTools: RegisterTools = ({ server, caller }) => {
+  server.registerTool(
+    "match_image_background",
+    {
+      title: "Match an image's background to a color",
+      description:
+        "Recolor the plain background of lettering, a drawing or a product cut-out to an exact color, so it sits in an email band instead of on a box of a slightly different shade (generated lettering usually comes back on its own warmer panel with a vignette). Only the background touching the edges changes; the letters or subject keep their colors. Saves a new PNG to the content studio and returns its URL.",
+      inputSchema: z.object({
+        imageUrl: z.string().url().startsWith("https://").describe("The image (list_images or a generated image's saved URL)."),
+        color: z.string().regex(/^#[0-9a-fA-F]{6}$/).describe("The band's color, e.g. #ffd60a."),
+        name: z.string().min(1).max(60),
+        alt: z.string().min(1).max(300),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    async ({ imageUrl, color, name, alt }) => {
+      try {
+        const matched = await matchImageBackground({ caller, imageUrl, color, name, alt });
+        const text = `Saved "${name}" on ${color.toLowerCase()} (${Math.round(matched.replacedShare * 100)}% of it was background, ${matched.edgeColor} before). URL: ${matched.url}`;
+        return { content: [{ type: "text", text }], structuredContent: matched };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
   server.registerTool(
     "animate_images",
     {
