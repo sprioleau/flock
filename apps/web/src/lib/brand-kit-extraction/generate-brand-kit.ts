@@ -962,7 +962,7 @@ export async function generateBrandKit({
     ? modelOutput.logoUrl
     : null;
   const logoUrlPromise = pickFirstRenderableImageUrl({
-    candidateUrls: rankLogoCandidateUrls([identity.logoUrl, modelLogoUrl]),
+    candidateUrls: rankLogoCandidateUrls([identity.logoUrl, ...identity.logoFallbackUrls, modelLogoUrl]),
   });
   const [logoUrl, renderableLogoVariants, faviconUrl, socialImageUrl] = await Promise.all([
     logoUrlPromise,
