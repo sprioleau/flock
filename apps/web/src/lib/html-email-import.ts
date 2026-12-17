@@ -134,7 +134,7 @@ const UNREPRESENTED_CSS_PROPERTIES = new Set([
   "text-transform",
 ]);
 
-type BlockType = "section" | "row" | "column" | "text" | "button" | "image" | "divider" | "link";
+type BlockType = "section" | "row" | "column" | "text" | "button" | "image" | "divider" | "link" | "spacer";
 
 export type HtmlImportWarningCode =
   | "active-content-removed"
@@ -143,6 +143,7 @@ export type HtmlImportWarningCode =
   | "unsafe-url-removed"
   | "relative-url-removed"
   | "tracking-pixel-removed"
+  | "hidden-content-removed"
   | "source-too-large";
 
 export interface HtmlImportWarning {
@@ -208,7 +209,7 @@ function createIdFactory(): IdFactory {
       const nextCount = (counts.get(type) ?? 0) + 1;
       counts.set(type, nextCount);
       const suffix = nextCount.toString(36).padStart(4, "0").slice(-4);
-      return `${type === "section" ? "sec" : type === "row" ? "row" : type === "column" ? "col" : type === "text" ? "txt" : type === "button" ? "btn" : type === "image" ? "img" : type === "divider" ? "div" : "lnk"}_${suffix}`;
+      return `${type === "section" ? "sec" : type === "row" ? "row" : type === "column" ? "col" : type === "text" ? "txt" : type === "button" ? "btn" : type === "image" ? "img" : type === "divider" ? "div" : type === "spacer" ? "spc" : "lnk"}_${suffix}`;
     },
   };
 }
@@ -693,6 +694,55 @@ function readPaddingValues(element: Element, context: ConversionContext): Record
   );
 }
 
+/*
+  Alignment the cells around an element give it. Builders center copy and
+  buttons with the align attribute or text-align on a cell or wrapper
+  rather than on the element; the nearest one that says so wins. A table's
+  align attribute places the table, not its text, so it is skipped.
+*/
+function readInheritedAlign(element: Element, context: ConversionContext): "left" | "center" | "right" | undefined {
+  let node: Element | null = element;
+  for (let depth = 0; node !== null && depth < 8; depth++) {
+    const attribute = node.name.toLowerCase() === "table" ? undefined : node.attribs.align;
+    const value = (readComputedStyles(node, context, SAFE_CSS_PROPERTIES)["text-align"] ?? attribute ?? "").toLowerCase();
+    if (value === "left" || value === "center" || value === "right") return value;
+    const parent: { type?: string } | null | undefined = (node as Element & { parent?: { type?: string } | null }).parent;
+    node = parent?.type === "tag" ? (parent as Element) : null;
+  }
+  return undefined;
+}
+
+/*
+  An outlined button draws its border on the link or on the span builders
+  wrap around it. Read from the inline style, where builders put it.
+*/
+function readButtonBorder(element: Element): { borderSize?: number; borderColor?: string } {
+  const parent = (element as Element & { parent?: { type?: string } | null }).parent;
+  const candidates = [element, parent?.type === "tag" ? (parent as Element) : null];
+  for (const node of candidates) {
+    if (node === null) continue;
+    const declarations = new Map(
+      (node.attribs.style ?? "")
+        .split(";")
+        .map((declaration) => declaration.split(":"))
+        .filter((pair) => pair.length >= 2)
+        .map(([property, ...value]) => [property!.trim().toLowerCase(), value.join(":").trim().toLowerCase()] as const),
+    );
+    const shorthand = declarations.get("border")?.match(/^(\d+(?:\.\d+)?)px\s+(?:solid\s+)?(#[0-9a-f]{3,8})$/);
+    const size = shorthand?.[1] ?? declarations.get("border-width")?.match(/^(\d+(?:\.\d+)?)px$/)?.[1];
+    const color = shorthand?.[2] ?? declarations.get("border-color")?.match(/^#[0-9a-f]{3,8}$/)?.[0];
+    const isSolid = (declarations.get("border-style") ?? "solid") === "solid";
+    const width = size === undefined ? 0 : Number(size);
+    if (width > 0 && color !== undefined && isSolid) return { borderSize: width, borderColor: color };
+  }
+  return {};
+}
+
+function readButtonAlign(element: Element, context: ConversionContext): { align?: "left" | "center" | "right" } {
+  const align = readInheritedAlign(element, context);
+  return align === undefined ? {} : { align };
+}
+
 function readButtonPadding(element: Element, context: ConversionContext): Record<string, number> {
   const values = readPaddingValues(element, context);
   const top = values.top;
@@ -704,6 +754,16 @@ function readButtonPadding(element: Element, context: ConversionContext): Record
     warn(context.report, "unsupported-feature", "Asymmetric anchor padding was reduced to the button's vertical and horizontal padding.");
   }
   return { verticalPadding: top, horizontalPadding: left };
+}
+
+/*
+  The color in a background shorthand that is only a color, such as
+  "#9fe870"; anything with an image, gradient or position gives undefined.
+*/
+function plainBackgroundColor(background: string | undefined): string | undefined {
+  if (background === undefined) return undefined;
+  const value = background.trim().toLowerCase();
+  return /^(#[0-9a-f]{3,8}|rgba?\([^)]*\)|[a-z]+)$/.test(value) && value !== "none" && value !== "transparent" ? value : undefined;
 }
 
 function safeUrl(rawUrl: string | undefined, context: ConversionContext): string | null {
@@ -833,15 +893,110 @@ function textBlockFromElement(element: Element, context: ConversionContext, leve
     childrenIds: [],
     properties: {
       text: { type: "doc", content: [paragraph] },
-      ...(styles["text-align"] === "left" || styles["text-align"] === "center" || styles["text-align"] === "right"
-        ? { textAlign: styles["text-align"] }
-        : {}),
+      ...(() => {
+        const align = readInheritedAlign(element, context);
+        return align === undefined ? {} : { textAlign: align };
+      })(),
       ...(styles.color !== undefined ? { textColor: styles.color } : {}),
       ...(readBackgroundColor(element, context) === undefined ? {} : { backgroundColor: readBackgroundColor(element, context) }),
+      ...naturalMarginBottom(element),
       ...readBlockSpacing(element, context),
     },
   } as never;
   return blockId;
+}
+
+/*
+  The space a browser leaves under a paragraph or heading whose style does
+  not set a margin. Builders mostly zero it; when they do not, the gap is
+  part of the design.
+*/
+function naturalMarginBottom(element: Element): { paddingBottom?: number } {
+  const style = (element.attribs.style ?? "").toLowerCase();
+  const explicit = /(?:^|;)\s*margin-bottom\s*:\s*(\d+(?:\.\d+)?)px/.exec(style)?.[1]
+    ?? /(?:^|;)\s*margin\s*:\s*(\d+(?:\.\d+)?)(?:px)?\s*(?:;|$)/.exec(style)?.[1]
+    ?? /(?:^|;)\s*margin\s*:\s*\S+\s+\S+\s+(\d+(?:\.\d+)?)px/.exec(style)?.[1]
+    ?? /(?:^|;)\s*margin\s*:\s*(\d+(?:\.\d+)?)px\s+\S+\s*(?:;|$)/.exec(style)?.[1];
+  if (explicit !== undefined) return { paddingBottom: Number(explicit) };
+  if (/(?:^|;)\s*margin/.test(style)) return {};
+  const natural: Record<string, number> = { p: 16, h1: 21, h2: 20, h3: 19, h4: 21, h5: 22, h6: 25 };
+  const value = natural[element.name.toLowerCase()];
+  return value === undefined ? { paddingBottom: 0 } : { paddingBottom: value };
+}
+
+/*
+  An imported email states its own spacing in paddings. Where it states
+  none, the block has none: Flock's default gutters and block gaps would
+  otherwise be added on top and stretch the email.
+*/
+function pinUnsetSpacing(context: ConversionContext): void {
+  const spaced = new Set(["section", "column", "text", "button", "image", "link"]);
+  for (const block of Object.values(context.document) as Array<{ type: string; properties: Record<string, unknown> }>) {
+    if (!spaced.has(block.type)) continue;
+    const isSection = block.type === "section";
+    const sides = isSection || block.type === "column" ? ["paddingTop", "paddingBottom", "paddingLeft", "paddingRight"] : ["paddingBottom"];
+    for (const side of sides) {
+      if (block.properties[side] === undefined) block.properties[side] = 0;
+    }
+  }
+}
+
+/*
+  Builders wrap a button's link in a span or div that draws its border
+  ("es-button-border"). When that link is all the wrapper holds and it is
+  styled as a button, the wrapper is the button, not a line of text.
+*/
+function soleButtonLink(element: Element, context: ConversionContext): Element | null {
+  const links: Element[] = [];
+  function collect(node: Element): void {
+    for (const child of node.children) {
+      if (child.type !== "tag") continue;
+      if (child.name.toLowerCase() === "a") links.push(child);
+      else collect(child);
+    }
+  }
+  collect(element);
+  if (links.length !== 1) return null;
+  const link = links[0]!;
+  if (textContent(link.children) !== textContent(element.children)) return null;
+  const styles = readComputedStyles(link, context, SAFE_CSS_PROPERTIES);
+  const isButton =
+    styles["background-color"] !== undefined ||
+    plainBackgroundColor(styles.background) !== undefined ||
+    /\b(button|cta|primary)\b/i.test(link.attribs.class ?? "");
+  return isButton ? link : null;
+}
+
+/*
+  A bulletproof button paints its fill on the cell around the link too, so
+  Outlook shows it. Kept on the column, that fill becomes a full-width bar
+  behind a label-sized button: the button already draws it.
+*/
+function dropButtonCellFill(columnId: string, context: ConversionContext): void {
+  const column = context.document[columnId] as { childrenIds: string[]; properties: Record<string, unknown> } | undefined;
+  if (column === undefined || typeof column.properties.backgroundColor !== "string" || column.childrenIds.length !== 1) return;
+  const child = context.document[column.childrenIds[0]!] as { type: string; properties: Record<string, unknown> } | undefined;
+  if (child?.type !== "button" || typeof child.properties.backgroundColor !== "string") return;
+  if (child.properties.backgroundColor.toLowerCase() !== column.properties.backgroundColor.toLowerCase()) return;
+  column.properties = Object.fromEntries(Object.entries(column.properties).filter(([key]) => key !== "backgroundColor"));
+}
+
+/*
+  A spacer cell: a fixed height and nothing in it but a non-breaking space,
+  the email-safe way to put a gap between modules. As text it would keep
+  only a line of type and lose the gap.
+*/
+function spacerFromCell(cell: Element, parentId: string, context: ConversionContext): string | null {
+  const isEmpty = cell.children.every(
+    (child) => (child.type === "text" && child.data.replace(/\u00a0/g, " ").trim().length === 0) || child.type === "comment" || (child.type === "tag" && child.name.toLowerCase() === "br"),
+  );
+  if (!isEmpty) return null;
+  const style = (cell.attribs.style ?? "").toLowerCase();
+  const height = Number.parseFloat(cell.attribs.height ?? /(?:^|;)\s*height\s*:\s*(\d+(?:\.\d+)?)px/.exec(style)?.[1] ?? /(?:^|;)\s*line-height\s*:\s*(\d+(?:\.\d+)?)px/.exec(style)?.[1] ?? "");
+  if (!Number.isFinite(height) || height <= 0 || height > 400) return null;
+  const spacerId = context.ids.next("spacer");
+  context.document[spacerId] = { id: spacerId, type: "spacer", parentId, childrenIds: [], properties: { height: Math.round(height) } } as never;
+  return spacerId;
 }
 
 function hasStructuralDescendant(element: Element): boolean {
@@ -939,11 +1094,19 @@ function addLeaf(element: Element, parentId: string, context: ConversionContext)
       } as never;
       return imageId;
     }
-    const href = safeUrl(element.attribs.href, context);
     const label = textContent(element.children);
-    if (href === null || label.length === 0) return null;
+    if (label.length === 0) return null;
     const styles = readComputedStyles(element, context, SAFE_CSS_PROPERTIES);
-    const isButton = styles["background-color"] !== undefined || /\b(button|cta|primary)\b/i.test(element.attribs.class ?? "");
+    const backgroundColor = styles["background-color"] ?? plainBackgroundColor(styles.background);
+    const isButton = backgroundColor !== undefined || /\b(button|cta|primary)\b/i.test(element.attribs.class ?? "");
+    /*
+      Templates and archived sends often blank their links to "#". A button
+      keeps the placeholder so the person can set the real link; a plain
+      link with one falls through to its text.
+    */
+    const isPlaceholderHref = /^#?$/.test((element.attribs.href ?? "").trim());
+    const href = isButton && isPlaceholderHref ? "#" : safeUrl(element.attribs.href, context);
+    if (href === null) return null;
     const blockId = context.ids.next(isButton ? "button" : "link");
     context.document[blockId] = isButton
       ? {
@@ -954,11 +1117,13 @@ function addLeaf(element: Element, parentId: string, context: ConversionContext)
           properties: {
             label,
             href,
-            ...(styles["background-color"] === undefined ? {} : { backgroundColor: styles["background-color"] }),
+            ...(backgroundColor === undefined ? {} : { backgroundColor }),
             ...(styles.color === undefined ? {} : { textColor: styles.color }),
             ...(styles["font-family"] === undefined ? {} : { fontFamily: styles["font-family"] }),
             ...readButtonPadding(element, context),
             ...readButtonRadius(element),
+            ...readButtonAlign(element, context),
+            ...readButtonBorder(element),
           },
         }
       : {
@@ -988,6 +1153,8 @@ function addLeaf(element: Element, parentId: string, context: ConversionContext)
   }
   if (["p", "li", "div", "span", "td", "th"].includes(name)) {
     if (hasStructuralDescendant(element)) return null;
+    const wrappedButton = soleButtonLink(element, context);
+    if (wrappedButton !== null) return addLeaf(wrappedButton, parentId, context);
     return textBlockFromElement(element, context);
   }
   if (UNSUPPORTED_LAYOUT_TAGS.has(name)) {
@@ -1017,7 +1184,7 @@ function convertSimpleChildren(
         convertSimpleChildren(node.children, parentId, context, true);
         continue;
       }
-      const nestedSectionId = convertTable(node, context);
+      const nestedSectionId = convertTable(node, context, ancestorBackgroundColor(parentId, context));
       if (nestedSectionId !== null) {
         (context.document.root as { childrenIds: string[] }).childrenIds.push(nestedSectionId);
       }
@@ -1091,11 +1258,33 @@ function hasSideBySideRow(element: Element): boolean {
   return false;
 }
 
-function convertTable(element: Element, context: ConversionContext): string | null {
+/*
+  The band color a block sits on: its own column's, else its row's, else
+  its section's. Nested tables become sections of their own, so without it
+  light copy on a dark cell lands on white.
+*/
+function isTransparent(color: string | undefined): boolean {
+  return color === undefined || color.trim().toLowerCase() === "transparent";
+}
+
+function ancestorBackgroundColor(blockId: string, context: ConversionContext): string | undefined {
+  let id: string | null = blockId;
+  while (id !== null && id !== "root") {
+    const block = context.document[id] as { parentId: string | null; type: string; properties: Record<string, unknown> } | undefined;
+    if (block === undefined) return undefined;
+    const color = block.type === "section" ? block.properties.innerBackgroundColor ?? block.properties.backgroundColor : block.properties.backgroundColor;
+    if (typeof color === "string" && !isTransparent(color)) return color;
+    id = block.parentId;
+  }
+  return undefined;
+}
+
+function convertTable(element: Element, context: ConversionContext, inheritedBackgroundColor?: string): string | null {
   const root = context.document.root as { childrenIds: string[] };
   const nestedSectionStart = root.childrenIds.length;
   const sectionId = context.ids.next("section");
-  const sectionBackgroundColor = readBackgroundColor(element, context);
+  const ownBackgroundColor = readBackgroundColor(element, context);
+  const sectionBackgroundColor = isTransparent(ownBackgroundColor) ? inheritedBackgroundColor : ownBackgroundColor;
   context.document[sectionId] = {
     id: sectionId,
     type: "section",
@@ -1107,6 +1296,16 @@ function convertTable(element: Element, context: ConversionContext): string | nu
       ...(sectionBackgroundColor === undefined ? {} : { innerBackgroundColor: sectionBackgroundColor }),
     },
   } as never;
+  /*
+    A table placed straight inside a table, with no row or cell around it,
+    is malformed; browsers lift it out and show it anyway. Do the same
+    instead of losing it.
+  */
+  for (const child of element.children) {
+    if (child.type !== "tag" || child.name.toLowerCase() !== "table") continue;
+    const liftedSectionId = convertTable(child, context, sectionBackgroundColor);
+    if (liftedSectionId !== null) root.childrenIds.push(liftedSectionId);
+  }
   const rows = element.children.filter((child): child is Element => child.type === "tag" && child.name.toLowerCase() === "tr");
   const nestedRows = rows.length > 0 ? rows : element.children.flatMap((child) => child.type === "tag" ? child.children.filter((nested): nested is Element => nested.type === "tag" && nested.name.toLowerCase() === "tr") : []);
   for (const rowElement of nestedRows) {
@@ -1142,6 +1341,11 @@ function convertTable(element: Element, context: ConversionContext): string | nu
         },
       } as never;
       appendChild(rowId, columnId, context);
+      const spacerId = spacerFromCell(cell, columnId, context);
+      if (spacerId !== null) {
+        appendChild(columnId, spacerId, context);
+        continue;
+      }
       if (shouldConvertCellAsRichText(cell)) {
         const textBlockId = textBlockFromElement(cell, context);
         if (textBlockId !== null) {
@@ -1161,8 +1365,14 @@ function convertTable(element: Element, context: ConversionContext): string | nu
         cell.children,
         columnId,
         context,
-        typeof columnBackgroundProperties.backgroundImageUrl === "string" || isSideBySideCell,
+        /*
+          A background-image cell is flattened into its column so the image
+          stays behind all of it, unless it holds a side-by-side row: a row
+          of icons or a nav must keep its columns more than the texture.
+        */
+        (typeof columnBackgroundProperties.backgroundImageUrl === "string" && !hasSideBySideRow(cell)) || isSideBySideCell,
       );
+      dropButtonCellFill(columnId, context);
     }
   }
   if (!hasLeafDescendant(sectionId, context)) {
@@ -1260,6 +1470,24 @@ function recordActiveNodes(nodes: ChildNode[], report: MutableReport): void {
   }
 }
 
+/*
+  Content hidden with an inline display:none never shows in a desktop
+  inbox: preheader text, and mobile-only copies of the header or buttons
+  that a media query reveals on phones. Importing it doubles those rows.
+*/
+function removeHiddenElements(nodes: ParsedNode[], report: MutableReport): void {
+  for (let index = nodes.length - 1; index >= 0; index--) {
+    const node = nodes[index]!;
+    if (node.type !== "tag" && node.type !== "script" && node.type !== "style") continue;
+    if (/(?:^|;)\s*display\s*:\s*none\b/i.test(node.attribs.style ?? "")) {
+      nodes.splice(index, 1);
+      warn(report, "hidden-content-removed", "Content hidden with display:none (preheader text or a mobile-only copy) was left out.");
+      continue;
+    }
+    removeHiddenElements(node.children, report);
+  }
+}
+
 export function importHtmlEmail({ html, baseUrl }: { html: string; baseUrl?: string }): HtmlEmailImportResult {
   const byteLength = new TextEncoder().encode(html).byteLength;
   if (byteLength > MAX_HTML_IMPORT_BYTES) throw new HtmlEmailImportError("too-large", "That HTML file is larger than 512 KB.");
@@ -1267,6 +1495,7 @@ export function importHtmlEmail({ html, baseUrl }: { html: string; baseUrl?: str
   const report: MutableReport = { warnings: [], unsupportedFeatures: new Set() };
   const parsed = parseDocument(html, { decodeEntities: true }) as unknown as { children: ParsedNode[] };
   recordActiveNodes(parsed.children, report);
+  removeHiddenElements(parsed.children, report);
   const stylesheetRules = parseStylesheetRules(parsed.children, report);
   const context: ConversionContext = {
     document: { root: { id: "root", type: "root", parentId: null, childrenIds: [], properties: { globals: {} } } },
@@ -1325,6 +1554,7 @@ export function importHtmlEmail({ html, baseUrl }: { html: string; baseUrl?: str
       warn(report, "unsupported-feature", `<${name}> was omitted from the sanitized source.`);
     }
   }
+  pinUnsetSpacing(context);
   const parsedDocument = emailDocumentSchema.safeParse(context.document);
   if (!parsedDocument.success || !checkDocumentIntegrity(context.document).isValid) {
     throw new HtmlEmailImportError("invalid-document", "The HTML could not be converted into a valid editable email.");

@@ -1,4 +1,5 @@
 import {
+  DEFAULT_GLOBAL_STYLES,
   createTextDoc,
   type Block,
   type EmailDocument,
@@ -87,6 +88,21 @@ export class ComponentError extends Error {}
   so a module is usually several; they are merged into one section, which
   needs them to share a background. The first section's properties win.
 */
+/*
+  A section with no color of its own shows the page ground of the email it
+  sits in. A past campaign's ground is not the new draft's: a kit whose
+  theme ground is dark would turn a white module dark under its own dark
+  copy. The component keeps the ground it was seen on.
+*/
+function withSourceGround(section: SectionBlock, doc: EmailDocument): SectionBlock {
+  const { innerBackgroundColor, surface, backgroundImageUrl } = section.properties;
+  const hasOwnColor = innerBackgroundColor !== undefined && innerBackgroundColor.trim().toLowerCase() !== "transparent";
+  if (hasOwnColor || surface !== undefined || backgroundImageUrl !== undefined) return section;
+  const root = doc.root;
+  const ground = (root?.type === "root" ? root.properties.globals?.contentBackgroundColor : undefined) ?? DEFAULT_GLOBAL_STYLES.contentBackgroundColor;
+  return { ...section, properties: { ...section.properties, innerBackgroundColor: ground } };
+}
+
 export function liftComponent({ doc, sectionIds }: { doc: EmailDocument; sectionIds: string[] }): Block[] {
   if (sectionIds.length === 0 || sectionIds.length > MAX_COMPONENT_SECTIONS) {
     throw new ComponentError(`A component is 1 to ${MAX_COMPONENT_SECTIONS} consecutive sections.`);
@@ -102,16 +118,20 @@ export function liftComponent({ doc, sectionIds }: { doc: EmailDocument; section
   }
   const sections = sectionIds.map((id) => doc[id] as SectionBlock);
   if (sections.length === 1) {
-    return collectSubtreeBlocks({ doc, blockId: sections[0]!.id });
+    const [section, ...rest] = collectSubtreeBlocks({ doc, blockId: sections[0]!.id });
+    return [withSourceGround(section as SectionBlock, doc), ...rest];
   }
   const first = sections[0]!;
   if (sections.some((section) => backgroundKey(section) !== backgroundKey(first))) {
     throw new ComponentError("Those sections sit on different backgrounds, so they are separate modules. Save each as its own component.");
   }
-  const merged: SectionBlock = {
-    ...structuredClone(first),
-    childrenIds: sections.flatMap((section) => section.childrenIds),
-  };
+  const merged: SectionBlock = withSourceGround(
+    {
+      ...structuredClone(first),
+      childrenIds: sections.flatMap((section) => section.childrenIds),
+    },
+    doc,
+  );
   const descendants = sections.flatMap((section) =>
     collectSubtreeBlocks({ doc, blockId: section.id })
       .slice(1)

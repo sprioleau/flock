@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Block, EmailDocument } from "@flock/email-sdk";
+import type { Block, EmailDocument, SectionBlock } from "@flock/email-sdk";
 import { importHtmlEmail } from "../html-email-import";
 import {
   ComponentError,
@@ -48,6 +48,15 @@ describe("liftComponent", () => {
     expect(blocks.slice(1).every((block) => block.id !== ids[1])).toBe(true);
     const kinds = describeSlots(blocks).map((slot) => slot.kind);
     expect(kinds).toEqual(["image", "text", "text", "button"]);
+  });
+
+  it("keeps the page ground a module was seen on when it has no color of its own", () => {
+    const doc = importHtmlEmail({ html: `<html><body><table width="600"><tr><td><h2>Plain module</h2></td></tr></table>${PROMO}</body></html>` }).document;
+    const ids = sectionIds(doc);
+    const [plain] = liftComponent({ doc, sectionIds: [ids[0]!] });
+    const [band] = liftComponent({ doc, sectionIds: [ids[1]!] });
+    expect((plain as SectionBlock).properties.innerBackgroundColor).toBe("#ffffff");
+    expect((band as SectionBlock).properties.innerBackgroundColor?.toLowerCase()).toBe("#1f3d2b");
   });
 
   it("refuses sections on different backgrounds", () => {

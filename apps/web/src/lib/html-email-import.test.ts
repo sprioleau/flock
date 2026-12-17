@@ -309,6 +309,122 @@ describe("importHtmlEmail", () => {
       ]),
     );
   });
+  it("leaves out preheader text and mobile-only copies hidden with display:none", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><div style="display:none !important;font-size:1px">Hidden preheader</div><table><tr><td><p>Desktop header</p></td></tr></table><table><tr><td><div class="es-desk-hidden" style="float:left; display: none;max-height:0"><p>Mobile header copy</p></div></td></tr></table></body></html>`,
+    });
+    const text = JSON.stringify(result.document);
+    expect(text).toContain("Desktop header");
+    expect(text).not.toContain("Hidden preheader");
+    expect(text).not.toContain("Mobile header copy");
+  });
+
+  it("keeps the dark band behind light copy in a table nested in a dark cell", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600" bgcolor="#ffffff"><tr><td bgcolor="#163300" style="background-color:#163300"><table width="100%"><tr><td><table width="100%"><tr><td><p style="color:#e8ebe6">Light copy on the band</p></td></tr></table></td></tr></table></td></tr></table></body></html>`,
+    });
+    const text = Object.values(result.document).find((block) => JSON.stringify(block.properties).includes("Light copy")) as { parentId: string };
+    let id: string | null = text.parentId;
+    const colors: unknown[] = [];
+    while (id !== null && id !== "root") {
+      const block = result.document[id] as { parentId: string | null; properties: Record<string, unknown> };
+      colors.push(block.properties.backgroundColor ?? block.properties.innerBackgroundColor);
+      id = block.parentId;
+    }
+    expect(colors).toContain("#163300");
+  });
+
+  it("keeps a table placed straight inside another table, as browsers do", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600" bgcolor="transparent"> <table width="100%"><tbody><tr><td><p>Footer links</p></td></tr></tbody></table></table></body></html>`,
+    });
+    expect(JSON.stringify(result.document)).toContain("Footer links");
+  });
+
+  it("turns a fixed-height empty cell into a spacer of that height", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td><p>Above</p></td></tr><tr><td height="24" style="font-size:24px;line-height:24px">&nbsp;</td></tr><tr><td><p>Below</p></td></tr></table></body></html>`,
+    });
+    const spacers = Object.values(result.document).filter((block) => block.type === "spacer");
+    expect(spacers.map((block) => (block.properties as { height: number }).height)).toEqual([24]);
+    expect(JSON.stringify(result.document)).not.toContain("\u00a0");
+  });
+
+  it("centers copy that a surrounding cell centers", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600" align="left"><tr><td align="center"><h2>Centered heading</h2><p>Centered copy</p></td></tr></table><table width="600" align="center"><tr><td><p>Plain copy</p></td></tr></table></body></html>`,
+    });
+    const aligns = Object.values(result.document)
+      .filter((block) => block.type === "text")
+      .map((block) => (block.properties as { textAlign?: string }).textAlign);
+    expect(aligns).toEqual(["center", "center", undefined]);
+  });
+
+  it("keeps an outlined button's border from the link or its wrapper", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td><span class="es-button-border" style="border-style:solid;border-color:#9fe870;border-width:1px;display:block"><a href="https://example.com/a" class="es-button" style="background:#163300;color:#9fe870">Learn more</a></span></td></tr></table><table width="600"><tr><td><a href="https://example.com/b" style="background:#ffffff;border:2px solid #027e6f">Outline</a></td></tr></table><table width="600"><tr><td><a href="https://example.com/c" style="background:#027e6f">Solid</a></td></tr></table></body></html>`,
+    });
+    const borders = Object.values(result.document)
+      .filter((block) => block.type === "button")
+      .map((block) => {
+        const { borderSize, borderColor } = block.properties as { borderSize?: number; borderColor?: string };
+        return { borderSize, borderColor };
+      });
+    expect(borders).toEqual([
+      { borderSize: 1, borderColor: "#9fe870" },
+      { borderSize: 2, borderColor: "#027e6f" },
+      { borderSize: undefined, borderColor: undefined },
+    ]);
+  });
+
+  it("keeps a button centered or right-aligned by the cells around it", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td align="center"><span><a href="https://example.com/a" style="background-color:#9fe870">Centered</a></span></td></tr></table><table width="600"><tr><td style="text-align:right"><a href="https://example.com/b" style="background-color:#9fe870">Right</a></td></tr></table><table width="600"><tr><td><a href="https://example.com/c" style="background-color:#9fe870">Default</a></td></tr></table></body></html>`,
+    });
+    const aligns = Object.values(result.document)
+      .filter((block) => block.type === "button")
+      .map((block) => (block.properties as { align?: string }).align);
+    expect(aligns).toEqual(["center", "right", undefined]);
+  });
+
+  it("treats a transparent table as showing the band it sits on", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td bgcolor="#f5f5f5"><table width="100%" bgcolor="transparent"><tr><td><p>On grey</p></td></tr></table></td></tr></table><table width="600" style="background-color:transparent"><tr><td><p>On the page</p></td></tr></table></body></html>`,
+    });
+    const sections = (result.document.root as { childrenIds: string[] }).childrenIds.map(
+      (id) => (result.document[id] as { properties: Record<string, unknown> }).properties.innerBackgroundColor,
+    );
+    expect(sections.filter((color) => color !== undefined).map((color) => String(color).toLowerCase())).toEqual(["#f5f5f5"]);
+    expect(sections).not.toContain("transparent");
+  });
+
+  it("does not paint a button's cell fill across the whole column", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td bgcolor="#027E6F" style="background:#027E6F;border-radius:6px"><a href="https://example.com/pro" style="background:#027E6F;color:#ffffff;border-radius:6px;padding:16px 32px;display:inline-block">Get Pro</a></td></tr></table><table width="600"><tr><td style="background-color:#004038"><p>On a band</p></td></tr></table></body></html>`,
+    });
+    const columns = Object.values(result.document).filter((block) => block.type === "column") as Array<{
+      properties: Record<string, unknown>;
+    }>;
+    expect(columns.map((column) => column.properties.backgroundColor)).toEqual([undefined, "#004038"]);
+    const button = Object.values(result.document).find((block) => block.type === "button") as { properties: Record<string, unknown> };
+    expect(button.properties.backgroundColor).toBe("#027e6f");
+  });
+
+  it("keeps a button drawn with the background shorthand and a placeholder link", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table><tr><td><a href="#" class="es-button" style="background:#9fe870;color:#163300;border-radius:30px;padding:15px 5px">Link up your business</a></td></tr></table><table><tr><td><a href="#" style="background: #027E6F; color: #ffffff; padding: 16px 32px">Get Pro</a></td></tr></table><p><a href="#">Plain placeholder</a></p><table><tr><td><span class="es-button-border" style="background:#9fe870;border-radius:30px;display:block"><a href="https://example.com/go" class="es-button" style="background:#9fe870;color:#163300">Wrapped</a></span></td></tr></table></body></html>`,
+    });
+    const buttons = Object.values(result.document).filter((block) => block.type === "button") as Array<{
+      properties: Record<string, unknown>;
+    }>;
+    expect(buttons.map((button) => button.properties)).toEqual([
+      expect.objectContaining({ label: "Link up your business", href: "#", backgroundColor: "#9fe870", textColor: "#163300", borderRadius: 30 }),
+      expect.objectContaining({ label: "Get Pro", href: "#", backgroundColor: "#027e6f" }),
+      expect.objectContaining({ label: "Wrapped", href: "https://example.com/go", backgroundColor: "#9fe870" }),
+    ]);
+    expect(JSON.stringify(result.document)).toContain("Plain placeholder");
+  });
+
   it("keeps a button's corner radius from the link or the cell drawn around it", () => {
     const result = importHtmlEmail({
       html: `<html><body><table><tr><td style="border-radius:999px;background-color:#222222"><a href="https://example.com/a" style="background-color:#222222;color:#ffffff">Pill</a></td></tr></table><table><tr><td><a href="https://example.com/b" style="background-color:#222222;border-radius:6px">Soft</a></td></tr></table><table><tr><td><a href="https://example.com/c" style="background-color:#222222">Square</a></td></tr></table></body></html>`,
