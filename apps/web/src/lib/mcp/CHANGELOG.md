@@ -61,6 +61,8 @@ Rebuild image-sliced emails as live sections. Two new tools; no existing input c
 - `inspect_slices` shows each image slice of an imported email at 600px with a measuring grid and the band color sampled from its edges. Read-only.
 - `rebuild_slices` replaces the slices of one module with one live section: the band color, photos cut out of the slices with their rounding and frame, lettering kept as cut-out art, the copy as live text in matching type and a real button. One undoable step. The cut-outs are stored in the person's image library. A photo pair shares one proportion (`aspect`, defaulting to the nearest to the first cut) so photos dropped in later line up.
 - `analyze_campaigns` guide: rebuild image-sliced modules before saving them as brand components.
+- `list_brand_components` gives each image slot's current picture; `create_brand_draft` says to make new lettering for a lettering slot with `generate_images`, using that picture as the reference.
+- `import_email` keeps a builder's icon row (Klaviyo's kl-table) as one row instead of a section per icon.
 
 ## 1.22.0 (2026-12-17)
 

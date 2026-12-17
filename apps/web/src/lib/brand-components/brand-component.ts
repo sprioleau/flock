@@ -49,6 +49,11 @@ export interface ComponentSlot {
     Images only: display width in pixels, when the reference set one.
   */
   width?: number;
+  /*
+    Images only: the reference's own picture, to pass to generate_images as
+    a reference when making new lettering or art in the same hand.
+  */
+  src?: string;
 }
 
 export type SlotFill =
@@ -167,6 +172,7 @@ export function describeSlots(blocks: readonly Block[]): ComponentSlot[] {
         sample: clamp(block.properties.alt),
         wordCount: 0,
         ...(block.properties.width === undefined ? {} : { width: block.properties.width }),
+        src: block.properties.src,
       });
     }
   }
@@ -346,7 +352,7 @@ export function describeComponent({
   const lines = [`- **${name}** (componentId ${componentId})${useWhen === undefined ? "" : `: ${useWhen}`}`];
   for (const slot of slots) {
     const size = slot.kind === "image" ? (slot.width === undefined ? "" : `, ${slot.width}px`) : `, ${slot.wordCount} words`;
-    lines.push(`  - ${slot.slotId} ${slot.role}${size}: "${slot.sample}"`);
+    lines.push(`  - ${slot.slotId} ${slot.role}${size}: "${slot.sample}"${slot.src === undefined ? "" : ` (${slot.src})`}`);
   }
   return lines.join("\n");
 }
