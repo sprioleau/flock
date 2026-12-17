@@ -1,8 +1,9 @@
 {
-  "version": "1.23.0",
+  "version": "1.24.0",
   "tools": {
     "add_comment": "72eb798fd62d5dc1",
     "analyze_campaigns": "4996bdaf5e6d1feb",
+    "animate_images": "c51032369d72746b",
     "apply_image": "3caf7de5fbc07031",
     "apply_theme": "4d58aab89a149e45",
     "create_brand_draft": "fcda94b31751b273",
@@ -31,7 +32,7 @@
     "list_emails": "9e28b9ce81fd825f",
     "list_findings": "b8406047c7a75b01",
     "list_flows": "2820e15289870a07",
-    "list_images": "2d42f7f6bffc68d9",
+    "list_images": "0a2dc6036e4dc7f1",
     "list_personas": "0d0dc8194b2ad353",
     "list_section_templates": "b2781d24c456a1b0",
     "list_themes": "ee69388e7c18ef77",

@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { McpCaller } from "./caller";
 import { createProgress, decodeCursor, errorResult, pageRows, requireConfirmation, type RegisterTools } from "./tool-kit";
 import { McpToolError } from "./errors";
+import { hexToRgb, paletteMatch } from "@/lib/image-regions/image-palette";
 
 /*
   The content studio over MCP: the person's saved images, so an agent can
@@ -29,6 +30,19 @@ export interface StudioImage {
   mimeType: string | null;
   sizeBytes: number | null;
   createdAt: string;
+  /*
+    From the image's analysis, null until it has been analysed: its main
+    colors (most of the picture first), whether it is animated and what it
+    shows.
+  */
+  palette: Array<{ hex: string; share: number }> | null;
+  isAnimated: boolean | null;
+  description: string | null;
+  /*
+    Only when list_images was asked for a color: how well the image goes
+    with it, 0 to 1.
+  */
+  colorMatch?: number;
 }
 
 interface AssetRow {
@@ -40,6 +54,9 @@ interface AssetRow {
   prompt?: string | undefined;
   mimeType?: string | undefined;
   sizeBytes?: number | undefined;
+  palette?: Array<{ hex: string; share: number }> | undefined;
+  isAnimated?: boolean | undefined;
+  description?: string | undefined;
   createdAtMs: number;
 }
 
@@ -54,21 +71,36 @@ export function toStudioImage(row: AssetRow): StudioImage {
     mimeType: row.mimeType ?? null,
     sizeBytes: row.sizeBytes ?? null,
     createdAt: new Date(row.createdAtMs).toISOString(),
+    palette: row.palette ?? null,
+    isAnimated: row.isAnimated ?? null,
+    description: row.description ?? null,
   };
 }
 
 export function matchAssets(
   rows: AssetRow[],
-  { kind, search }: { kind: string | null; search: string | null },
+  { kind, search, isAnimated = null }: { kind: string | null; search: string | null; isAnimated?: boolean | null },
 ): AssetRow[] {
-  const needle = search?.trim().toLowerCase() ?? "";
+  const words = (search?.trim().toLowerCase() ?? "").split(/\s+/).filter((word) => word.length > 0);
   return rows
     .filter((row) => kind === null || row.kind === kind)
-    .filter(
-      (row) =>
-        needle.length === 0 ||
-        [row.name, row.alt, row.prompt].some((field) => field?.toLowerCase().includes(needle)),
-    );
+    .filter((row) => isAnimated === null || (row.isAnimated ?? false) === isAnimated)
+    .filter((row) => {
+      if (words.length === 0) return true;
+      const haystack = [row.name, row.alt, row.prompt, row.description].filter((field) => field !== undefined).join(" ").toLowerCase();
+      return words.every((word) => haystack.includes(word));
+    });
+}
+
+/*
+  Best match for the color first; images not analysed yet (no palette) keep
+  their order after the ones that were.
+*/
+export function rankByColor(rows: AssetRow[], hex: string): Array<{ row: AssetRow; colorMatch: number | null }> {
+  return rows
+    .map((row, index) => ({ row, index, colorMatch: row.palette === undefined ? null : paletteMatch({ palette: row.palette, hex }) }))
+    .sort((a, b) => (b.colorMatch ?? -1) - (a.colorMatch ?? -1) || a.index - b.index)
+    .map(({ row, colorMatch }) => ({ row, colorMatch }));
 }
 
 export function filterAssets(
@@ -88,6 +120,10 @@ const studioImageSchema = z.object({
   mimeType: z.string().nullable(),
   sizeBytes: z.number().nullable(),
   createdAt: z.string(),
+  palette: z.array(z.object({ hex: z.string(), share: z.number() })).nullable(),
+  isAnimated: z.boolean().nullable(),
+  description: z.string().nullable(),
+  colorMatch: z.number().optional(),
 });
 
 export const listImagesOutputSchema = z.object({
@@ -135,10 +171,16 @@ export const registerStudioTools: RegisterTools = ({ server, caller }) => {
     {
       title: "List content studio images",
       description:
-        "List the images saved in the person's content studio, newest first, with id, name, kind, https URL, alt text, size and created time. Pass a URL to apply_image as imageUrl to reuse it. Filter by kind or search names, alt text and prompts. Set shouldIncludeThumbnails to also get small previews of the first few results. When nextCursor is not null there are more: pass it as cursor to get the next page.",
+        "List the images saved in the person's content studio, newest first, with id, name, kind, https URL, alt text, size, created time and, once analysed, the main colors, whether it is animated and what it shows. Pass a URL to apply_image as imageUrl to reuse it. Filter by kind or animated, search names, alt text, prompts and what the image shows (every word must match), or pass color to rank images by how well they go with a band or background of that color. Set shouldIncludeThumbnails to also get small previews of the first few results. When nextCursor is not null there are more: pass it as cursor to get the next page.",
       inputSchema: z.object({
         kind: z.enum(IMAGE_KINDS).optional().describe("Only images of this kind."),
-        search: z.string().max(200).optional().describe("Matches name, alt text or generation prompt."),
+        search: z.string().max(200).optional().describe("Words that must all appear in the name, alt text, generation prompt or what the image shows."),
+        color: z
+          .string()
+          .regex(/^#[0-9a-fA-F]{6}$/)
+          .optional()
+          .describe("A 6-digit hex color, e.g. the band a photo will sit on: images whose main colors agree with it come first."),
+        isAnimated: z.boolean().optional().describe("Only animated (true) or only still (false) images."),
         limit: z.number().int().min(1).max(MAX_LIMIT).optional().describe(`Default ${DEFAULT_LIMIT}.`),
         shouldIncludeThumbnails: z
           .boolean()
@@ -155,12 +197,18 @@ export const registerStudioTools: RegisterTools = ({ server, caller }) => {
     },
     async (args, ctx) => {
       try {
-        const filters = { kind: args.kind ?? null, search: args.search?.trim() ?? null };
+        const filters = {
+          kind: args.kind ?? null,
+          search: args.search?.trim() ?? null,
+          color: args.color?.toLowerCase() ?? null,
+          isAnimated: args.isAnimated ?? null,
+        };
         const offset = decodeCursor({ tool: "list_images", cursor: args.cursor, filters });
         const library = await loadLibrary(caller);
-        const matches = matchAssets(library, { kind: args.kind ?? null, search: args.search ?? null });
-        const { page, nextCursor } = pageRows({ rows: matches, offset, limit: args.limit ?? DEFAULT_LIMIT, filters });
-        const images = page.map(toStudioImage);
+        const matches = matchAssets(library, { kind: filters.kind, search: filters.search, isAnimated: filters.isAnimated });
+        const ranked = filters.color === null || hexToRgb(filters.color) === null ? matches.map((row) => ({ row, colorMatch: null })) : rankByColor(matches, filters.color);
+        const { page, nextCursor } = pageRows({ rows: ranked, offset, limit: args.limit ?? DEFAULT_LIMIT, filters });
+        const images = page.map(({ row, colorMatch }) => ({ ...toStudioImage(row), ...(colorMatch === null ? {} : { colorMatch }) }));
         const thumbnailTargets = args.shouldIncludeThumbnails === true ? images.slice(0, MAX_THUMBNAILS) : [];
         const imageBlocks: CallToolResult["content"] = [];
         if (thumbnailTargets.length > 0) {
@@ -180,8 +228,15 @@ export const registerStudioTools: RegisterTools = ({ server, caller }) => {
           images.length === 0
             ? "No images in the content studio match."
             : `${images.length} of ${matches.length} image${matches.length === 1 ? "" : "s"} in the content studio${offset > 0 ? ` from number ${offset + 1}` : ""}.`;
-        const lines = images.map(
-          (image) => `${image.id} | ${image.kind} | ${image.name} | ${image.url}${image.alt === null ? "" : ` | alt: ${image.alt}`}`,
+        const lines = images.map((image) =>
+          [
+            `${image.id} | ${image.kind} | ${image.name} | ${image.url}`,
+            ...(image.alt === null ? [] : [`alt: ${image.alt}`]),
+            ...(image.description === null ? [] : [`shows: ${image.description}`]),
+            ...(image.palette === null ? [] : [`colors: ${image.palette.map((color) => `${color.hex} ${Math.round(color.share * 100)}%`).join(", ")}`]),
+            ...(image.isAnimated === true ? ["animated"] : []),
+            ...(image.colorMatch === undefined ? [] : [`goes with ${filters.color}: ${image.colorMatch}`]),
+          ].join(" | "),
         );
         return {
           content: [

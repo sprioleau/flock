@@ -207,6 +207,9 @@ const sourceImageValidator = v.object({
   regions: imageAnalysisFields.regions,
   focalPoint: imageAnalysisFields.focalPoint,
   isPhoto: imageAnalysisFields.isPhoto,
+  palette: imageAnalysisFields.palette,
+  isAnimated: imageAnalysisFields.isAnimated,
+  description: imageAnalysisFields.description,
   analysisVersion: imageAnalysisFields.analysisVersion,
 });
 

@@ -54,6 +54,15 @@ Composition round 2. No tool inputs change; `list_section_templates` shows each 
 - No three neighbouring bands start on three different sides: a picture beside text is mirrored, or a centred band set on the left, to remove the zigzag.
 - More room between and inside sections (half a spacing unit more above and below each) and level-1 headings at 36px, over 2.5 times the body text.
 
+## 1.24.0 (2026-12-17)
+
+Images that know what they are, and GIFs. One new tool and new optional inputs; nothing existing breaks.
+
+- Every image Flock analyses now also stores its main colors (with how much of the picture each covers), whether it is animated and a short phrase saying what it shows. Images analysed before are analysed again the next time they are used.
+- `list_images` shows those, searches what an image shows (every word must match), filters animated or still images and, given a `color`, ranks images by how well they go with a band or background of that color.
+- `animate_images` makes a looping GIF from the person's own photos (a crossfading slideshow of 2 to 4, or a slow push-in on one), under 2.5 MB, and saves it to the content studio.
+- `analyze_campaigns` counts GIFs in the references and its guide asks for what moves in them in image-style.md.
+
 ## 1.23.0 (2026-12-17)
 
 Rebuild image-sliced emails as live sections. Two new tools; no existing input changes.

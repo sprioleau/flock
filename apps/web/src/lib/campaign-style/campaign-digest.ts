@@ -85,6 +85,24 @@ export interface RecurringModule {
 */
 export type CampaignFormat = "designed" | "image-sliced" | "letter";
 
+const GIF_ADDRESS = /\.gif(?:[?#]|$)/i;
+
+/*
+  Even one GIF is worth knowing: a brand that animates once animates on
+  purpose, and the screenshots show only its first frame.
+*/
+function gifLine(campaigns: readonly CampaignDigest[]): string[] {
+  const withGifs = campaigns.filter((campaign) => campaign.gifCount > 0);
+  if (withGifs.length === 0) {
+    return [];
+  }
+  const total = withGifs.reduce((sum, campaign) => sum + campaign.gifCount, 0);
+  return [
+    `GIFs (likely animated): ${total} in ${withGifs.length} of ${campaigns.length} emails (${withGifs.map((campaign) => campaign.name).join(", ")}). The screenshots show one frame; open them to see what moves.`,
+    "",
+  ];
+}
+
 export interface CampaignDigest {
   name: string;
   documentId?: string;
@@ -97,6 +115,11 @@ export interface CampaignDigest {
     Images that are cut to a shape, rounded, or shown at a fixed proportion.
   */
   shapedImageCount: number;
+  /*
+    Images served as GIFs, by their address: usually animated (a pour, a
+    flipping product, a ticker). The screenshots show only one frame.
+  */
+  gifCount: number;
   imageShapes: string[];
   imageAspects: string[];
   buttonCount: number;
@@ -631,6 +654,7 @@ export function digestCampaign({ name, doc, documentId }: CampaignInput): Campai
     wordCount: leaves.reduce((sum, leaf) => sum + leafWords(leaf), 0),
     imageCount: images.length,
     shapedImageCount: images.filter(isShaped).length,
+    gifCount: leaves.filter((leaf) => leaf.type === "image" && GIF_ADDRESS.test(leaf.properties.src)).length,
     imageShapes: unique(images.flatMap((image) => (image.properties.shape === undefined ? [] : [image.properties.shape]))),
     imageAspects: unique(images.flatMap((image) => (image.properties.aspect === undefined ? [] : [image.properties.aspect]))),
     buttonCount: buttons.length,
@@ -864,6 +888,7 @@ function renderDigestMarkdown({
     "",
     `How they are built: ${[...count(campaigns.map((campaign) => campaign.format))].map(([format, n]) => `${n} ${format}`).join(", ")}.`,
     "",
+    ...gifLine(campaigns),
     "## Recurring patterns",
     "",
   );
@@ -891,6 +916,7 @@ function renderDigestMarkdown({
       `${campaign.wordCount} words`,
       `${campaign.imageCount} photos${campaign.shapedImageCount > 0 ? ` (${campaign.shapedImageCount} shaped)` : ""}`,
       `${campaign.buttonCount} buttons${campaign.buttonShapes.length > 0 ? ` (${campaign.buttonShapes.join(", ")})` : ""}`,
+      ...(campaign.gifCount > 0 ? [`${campaign.gifCount} GIF${campaign.gifCount === 1 ? "" : "s"}`] : []),
     ];
     if (campaign.headingFonts.length > 0) {
       details.push(`headings ${campaign.headingFonts.join(", ")}`);
