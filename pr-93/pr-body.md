@@ -1,7 +1,7 @@
 <!-- claude-projects-attribution: {"github_login":"sprioleau"} -->
 _Requested by **San'Quan** · [project thread](https://claude.ai/code/project/chan_01NyTAhEcgD8RirGnDnpQVY1?thread=cmsg_01NyTAhEcgD8RirGnDnpQVY13kHSPxMTSEs325SiaYiBA2)_
 
-> Draft. Stacked on #71 (style transfer). Screenshots of a new Graza email built from Graza's own modules, side by side with the six references, are added after the run on dev Convex.
+> Draft. Stacked on #71 (style transfer). The tools work end to end; the result does not meet the bar yet for image-sliced brands like Graza (see the run below). The follow-up PR rebuilds slices as live sections.
 
 ## What changes
 
@@ -17,6 +17,32 @@ New emails for a brand are built from the modules its past emails repeat, not fr
 - Components are saved sections tied to a kit: `savedSections` gains optional `brandKitId` and `sourceDocumentId` plus a `by_brandKitId` index. **Needs `npx convex deploy` before merge.**
 - Filled text keeps the reference's node type and run marks, so a slab headline stays a slab headline.
 - MCP 1.22.0 (minor: three new tools), CHANGELOG, manifest and the campaign skill updated.
+
+## Live run on dev Convex (Graza reference canvas)
+
+Seven components saved from the six Graza references, then two new drafts built with `create_brand_draft` on the same canvas. No tool errors.
+
+<img src="https://github.com/sprioleau/flock/blob/pr-assets/pr-93/canvas-references-and-new-drafts.png?raw=true" width="900" alt="Canvas with the six Graza references and the two new drafts">
+
+_The six imported references (left) and the two new drafts, "New: product launch" and "New: sale" (right), on one canvas._
+
+<img src="https://github.com/sprioleau/flock/blob/pr-assets/pr-93/reference-vs-new-top.png?raw=true" width="900" alt="A Graza reference next to the two new drafts">
+
+_Before (left): a Graza reference. After (middle and right): the new drafts. The wordmark, checker strip and footer come from Graza's own components; the headlines, bands and buttons are still catalog sections because every Graza module is an image with its copy baked in._
+
+<details><summary>Full-length new drafts</summary>
+
+<img src="https://github.com/sprioleau/flock/blob/pr-assets/pr-93/new-product-launch-full.png?raw=true" width="420" alt="New product launch draft, full length"> <img src="https://github.com/sprioleau/flock/blob/pr-assets/pr-93/new-sale-full.png?raw=true" width="420" alt="New sale draft, full length">
+
+_New: product launch (left) and New: sale (right)._
+</details>
+
+| Components saved | 7 |
+| --- | --- |
+| Slots | 16: 15 image slices, 1 live text, 0 live buttons |
+| Recurring modules found | 4, all single slices |
+
+**Verdict:** works, but not sendable for Graza yet. What is missing: the colored bands, framed photo pairs, hand-lettered headlines and rimmed pills all live inside slices. Next: rebuild slices as live sections (band color, cropped photos, live copy, styled pill) and generate the lettering as art; import the social row as one row.
 
 ## Testing
 
