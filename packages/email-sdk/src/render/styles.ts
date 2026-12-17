@@ -194,6 +194,9 @@ export interface ResolvedColumnStyles extends ResolvedPadding {
     Undefined means transparent (the section background shows through).
   */
   backgroundColor: string | undefined;
+  borderRadius: number | undefined;
+  borderSize: number | undefined;
+  borderColor: string | undefined;
   backgroundImageUrl: string | undefined;
   backgroundSize: BackgroundSize | undefined;
   backgroundPosition: BackgroundPosition | undefined;
@@ -261,6 +264,7 @@ export interface ResolvedButtonStyles extends ResolvedPadding {
   verticalPadding: number;
   fontFamily: string;
   align: TextAlign;
+  isFullWidth: boolean;
 }
 
 export interface ResolvedImageStyles extends ResolvedPadding {
@@ -471,6 +475,9 @@ function resolveColumnStyles(block: ColumnBlock): ResolvedColumnStyles {
     widthPercent: properties.widthPercent,
     verticalAlign: properties.verticalAlign ?? "top",
     backgroundColor: properties.backgroundColor,
+    borderRadius: properties.borderRadius,
+    borderSize: properties.borderSize,
+    borderColor: properties.borderColor,
     backgroundImageUrl: properties.backgroundImageUrl,
     backgroundSize: properties.backgroundSize,
     backgroundPosition: properties.backgroundPosition,
@@ -535,6 +542,7 @@ function resolveButtonStyles(
     verticalPadding: properties.verticalPadding ?? globals.buttonVerticalPadding,
     fontFamily: properties.fontFamily ?? globals.buttonFontFamily,
     align: properties.align ?? "left",
+    isFullWidth: properties.isFullWidth ?? false,
     ...resolvePadding(properties, leafPaddingDefaults(globals.baseSpacing)),
   };
 }

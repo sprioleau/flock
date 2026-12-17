@@ -341,6 +341,180 @@ describe("importHtmlEmail", () => {
     expect(JSON.stringify(result.document)).toContain("Footer links");
   });
 
+  it("imports a filled table inset in a band as a card column on the band", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600" bgcolor="#b5f1f9"><tr><td style="padding:12px 24px"><table width="100%" bgcolor="#ffffff" style="border-radius:8px;border:2px solid #027e6f"><tr><td style="padding:16px"><p>Grammarly Pro</p></td></tr></table></td></tr></table></body></html>`,
+    });
+    const text = Object.values(result.document).find((block) => JSON.stringify(block.properties).includes("Grammarly Pro")) as { parentId: string };
+    const column = result.document[text.parentId] as { type: string; parentId: string; properties: Record<string, unknown> };
+    const row = result.document[column.parentId] as { parentId: string };
+    const section = result.document[row.parentId] as { properties: Record<string, unknown> };
+    expect(column.type).toBe("column");
+    expect(column.properties).toMatchObject({ backgroundColor: "#ffffff", borderRadius: 8, borderSize: 2, borderColor: "#027e6f" });
+    expect(String(section.properties.innerBackgroundColor).toLowerCase()).toBe("#b5f1f9");
+    expect(section.properties).toMatchObject({ paddingLeft: 24, paddingRight: 24 });
+  });
+
+  it("carries a wrapper table's inset through to the tables it holds", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600" bgcolor="#ffffff"><tr><td style="padding-top:40px;padding-left:40px;padding-right:40px;padding-bottom:10px"><table width="100%"><tr><td><table width="100%"><tr><td><h2>Integrate your apps</h2></td></tr></table></td></tr></table></td></tr></table></body></html>`,
+    });
+    const sections = (result.document.root as { childrenIds: string[] }).childrenIds.map((id) => result.document[id] as { properties: Record<string, unknown> });
+    const holder = sections.find((section) => JSON.stringify(result.document).includes("Integrate") && (section.properties.paddingTop as number) >= 40);
+    expect(holder?.properties).toMatchObject({ paddingTop: 40, paddingLeft: 40, paddingRight: 40 });
+  });
+
+  it("marks a block-styled builder button full width", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td align="center"><span class="es-button-border" style="background:#9fe870;display:block;border-radius:30px"><a href="#" class="es-button" style="display:block;background:#9fe870;color:#163300;padding:15px 5px">Link up your business</a></span></td></tr><tr><td><a href="#" class="es-button" style="display:inline-block;background:#9fe870">Short</a></td></tr></table></body></html>`,
+    });
+    const buttons = Object.values(result.document).filter((block) => block.type === "button") as { properties: { label: string; isFullWidth?: boolean } }[];
+    expect(buttons.map((button) => [button.properties.label, button.properties.isFullWidth === true])).toEqual([
+      ["Link up your business", true],
+      ["Short", false],
+    ]);
+  });
+
+  it("keeps the inset of a padded cell around a nested table", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600" bgcolor="#b5f1f9"><tr><td style="padding:12px 24px"><table><tr><td><p>Inset by its cell</p></td></tr></table></td></tr></table></body></html>`,
+    });
+    const text = Object.values(result.document).find((block) => JSON.stringify(block.properties).includes("Inset by")) as { parentId: string };
+    let id: string | null = text.parentId;
+    let section: { properties: Record<string, unknown> } | undefined;
+    while (id !== null && id !== "root") {
+      const block = result.document[id] as { type: string; parentId: string | null; properties: Record<string, unknown> };
+      if (block.type === "section") section = block;
+      id = block.parentId;
+    }
+    expect(section?.properties).toMatchObject({ paddingLeft: 24, paddingRight: 24, paddingTop: 12, paddingBottom: 12 });
+  });
+
+  it("keeps the side gutters of a table set narrower by a percentage", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td><table width="92%" align="center"><tr><td><p>Inset copy</p></td></tr></table></td></tr></table></body></html>`,
+    });
+    const sections = (result.document.root as { childrenIds: string[] }).childrenIds.map(
+      (id) => result.document[id] as { properties: { paddingLeft?: number; paddingRight?: number } },
+    );
+    expect(sections.some((section) => section.properties.paddingLeft === 24 && section.properties.paddingRight === 24)).toBe(true);
+  });
+
+  it("keeps a rounded card's nested content inside the card", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600" bgcolor="#ffffff"><tr><td style="padding:0 40px"><table width="100%" bgcolor="#e8ebe6" style="border-radius:15px"><tr><td style="padding:20px"><table width="100%"><tr><td><img src="https://example.com/xero.png" width="40" alt="Xero"></td></tr></table><table width="100%"><tr><td><h3>How do I connect?</h3></td></tr></table><p>It is quick.</p></td></tr></table></td></tr></table></body></html>`,
+    });
+    const cards = Object.values(result.document).filter(
+      (block) => block.type === "column" && (block.properties as { borderRadius?: number }).borderRadius === 15,
+    ) as { childrenIds: string[] }[];
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.childrenIds.map((id) => result.document[id]!.type)).toEqual(["image", "text", "text"]);
+  });
+
+  it("reads a padding shorthand that starts with a bare zero", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td style="padding:0 30px 35px"><p>Copy</p></td></tr></table></body></html>`,
+    });
+    const column = Object.values(result.document).find((block) => block.type === "column") as { properties: Record<string, unknown> };
+    expect(column.properties).toMatchObject({ paddingTop: 0, paddingRight: 30, paddingBottom: 35, paddingLeft: 30 });
+  });
+
+  it("drops side padding that only centers the email in a wider page", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><div style="max-width:700px"><table width="100%" bgcolor="#f5f5f5"><tr><td style="padding:10px 50px"><table width="100%" bgcolor="#d5fae2"><tr><td><h1>HERE'S 50% OFF</h1></td></tr></table></td></tr></table></div></body></html>`,
+    });
+    const sections = (result.document.root as { childrenIds: string[] }).childrenIds.map((id) => result.document[id] as { properties: Record<string, unknown> });
+    expect(sections.every((section) => (section.properties.paddingLeft ?? 0) === 0 && (section.properties.paddingRight ?? 0) === 0)).toBe(true);
+  });
+
+  it("merges a card drawn as stacked one-cell rows into one card", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600" bgcolor="#ffffff"><tr><td style="padding:0 40px"><table width="100%" bgcolor="#ECEFEB" style="border-radius:15px"><tr><td align="center" style="padding-top:35px"><img src="https://example.com/xero.png" width="50" alt="Xero"></td></tr><tr><td style="padding:15px 30px 10px"><h2>How do I connect?</h2></td></tr><tr><td style="padding:0 30px 35px"><p>It is quick.</p></td></tr></table></td></tr></table></body></html>`,
+    });
+    const cards = Object.values(result.document).filter(
+      (block) => block.type === "column" && (block.properties as { borderRadius?: number }).borderRadius === 15,
+    ) as { childrenIds: string[]; properties: Record<string, unknown> }[];
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.childrenIds.map((id) => result.document[id]!.type)).toEqual(["spacer", "image", "spacer", "text", "spacer", "text", "spacer"]);
+    expect(cards[0]!.properties).toMatchObject({ paddingLeft: 30, paddingRight: 30 });
+  });
+
+  it("keeps inline-block builder columns side by side and drops empty gutters", () => {
+    const column = (text: string) =>
+      `<div class="dys-column-per-32" style="display:inline-block;width:100%"><table><tr><td><p>${text}</p></td></tr></table></div>`;
+    const gutter = `<div class="dys-column-per-2" style="display:inline-block;width:100%"><table bgcolor="#ffffff"><!-- spacer --></table></div>`;
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600" bgcolor="#004038"><tr><td style="font-size:0">${column("Upgrade")}<!--[if mso]></td><td><![endif]-->${gutter}${column("Email gifts")}${gutter}${column("Activate")}</td></tr></table></body></html>`,
+    });
+    const rows = Object.values(result.document).filter((block) => block.type === "row") as { childrenIds: string[] }[];
+    const threeUp = rows.find((row) => row.childrenIds.length === 3);
+    expect(threeUp).toBeDefined();
+    const texts = threeUp!.childrenIds.map((id) => JSON.stringify(result.document[id]) + JSON.stringify((result.document[id] as { childrenIds: string[] }).childrenIds.map((child) => result.document[child])));
+    expect(texts[0]).toContain("Upgrade");
+    expect(texts[2]).toContain("Activate");
+  });
+
+  it("keeps floated left and right tables side by side, like a footer's links and address", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600" bgcolor="#163300"><tr><td style="padding:10px 40px"><table class="es-left" align="left" style="float:left"><tr><td style="width:200px"><p><a href="https://example.com/help">Help Centre</a></p></td></tr></table><table class="es-right" align="right" style="float:right"><tr><td style="width:280px"><p>Wise registered office</p></td></tr></table></td></tr></table></body></html>`,
+    });
+    const rows = Object.values(result.document).filter((block) => block.type === "row") as { childrenIds: string[] }[];
+    const pair = rows.find((row) => row.childrenIds.length === 2);
+    expect(pair).toBeDefined();
+    const widths = pair!.childrenIds.map((id) => Math.round((result.document[id] as { properties: { widthPercent: number } }).properties.widthPercent));
+    expect(widths).toEqual([42, 58]);
+  });
+
+  it("turns an empty cell drawn with a border edge into a divider of that color", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td><p>Above</p></td></tr><tr><td style="padding:20px 0;font-size:0"><table width="100%"><tr><td style="border-bottom:1px solid #e8ebe6;background:none;height:1px;width:100%"></td></tr></table></td></tr><tr><td><p>Below</p></td></tr></table></body></html>`,
+    });
+    const dividers = Object.values(result.document).filter((block) => block.type === "divider") as { properties: Record<string, unknown> }[];
+    expect(dividers.map((divider) => [divider.properties.color, divider.properties.thickness])).toEqual([["#e8ebe6", 1]]);
+  });
+
+  it("keeps a table's own copy in reading order around the tables nested in it", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600" bgcolor="#163300"><tr><td><p>Social icons above</p></td></tr><tr><td><table width="100%"><tr><td><p>Nested middle</p></td></tr></table></td></tr><tr><td><p>Manage your money below</p></td></tr></table></body></html>`,
+    });
+    const json = JSON.stringify(
+      (result.document.root as { childrenIds: string[] }).childrenIds.map(function collect(id: string): unknown {
+        const block = result.document[id] as { childrenIds: string[]; properties: unknown };
+        return [block.properties, block.childrenIds.map(collect)];
+      }),
+    );
+    const positions = ["Social icons above", "Nested middle", "Manage your money below"].map((text) => json.indexOf(text));
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect([...positions].sort((left, right) => left - right)).toEqual(positions);
+  });
+
+  it("drops a button cell's fill written in the other hex form", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600" bgcolor="#004038"><tr><td align="center"><table><tr><td align="center" bgcolor="#FFFFFF" style="background:#fff"><a class="dys-button-a" href="#" style="background:#fff;color:#000;display:inline-block;padding:16px 32px">Claim my offer</a></td></tr></table></td></tr></table></body></html>`,
+    });
+    const columns = Object.values(result.document).filter((block) => block.type === "column") as { properties: Record<string, unknown> }[];
+    expect(columns.some((column) => String(column.properties.backgroundColor ?? "").toLowerCase().startsWith("#fff"))).toBe(false);
+  });
+
+  it("keeps a rule drawn inside a textured cell", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td bgcolor="#163300" style="background-image:url(https://example.com/texture.png)"><p>Download the app.</p><table width="100%"><tr><td style="border-bottom:1px solid #e8ebe6;height:1px"></td></tr></table><p>Help Centre</p></td></tr></table></body></html>`,
+    });
+    expect(Object.values(result.document).filter((block) => block.type === "divider")).toHaveLength(1);
+  });
+
+  it("keeps two badges side by side when one sits next to an empty gutter cell", () => {
+    const badge = (src: string) => `<a href="https://example.com/app"><img src="${src}" width="135" height="40" alt="badge"></a>`;
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td><table style="width:560px"><tr><td valign="top"><table align="left" style="float:left"><tr><td style="width:274px"><table width="100%"><tr><td align="right">${badge("https://example.com/play.png")}</td></tr></table></td><td style="width:10px"></td></tr></table></td><td valign="top"><table align="right" style="float:right"><tr><td style="width:276px"><table width="100%"><tr><td align="left">${badge("https://example.com/store.png")}</td></tr></table></td></tr></table></td></tr></table></td></tr></table></body></html>`,
+    });
+    const images = Object.values(result.document).filter((block) => block.type === "image") as { parentId: string }[];
+    const rowOf = (columnId: string) => (result.document[columnId] as { parentId: string }).parentId;
+    expect(images).toHaveLength(2);
+    expect(rowOf(images[0]!.parentId)).toBe(rowOf(images[1]!.parentId));
+    expect(images.map((image) => (image as unknown as { properties: { align?: string } }).properties.align)).toEqual(["right", "left"]);
+  });
+
   it("turns a fixed-height empty cell into a spacer of that height", () => {
     const result = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td><p>Above</p></td></tr><tr><td height="24" style="font-size:24px;line-height:24px">&nbsp;</td></tr><tr><td><p>Below</p></td></tr></table></body></html>`,
@@ -375,6 +549,14 @@ describe("importHtmlEmail", () => {
       { borderSize: 2, borderColor: "#027e6f" },
       { borderSize: undefined, borderColor: undefined },
     ]);
+  });
+
+  it("lets a centering cell win over a left alignment inherited from further out", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><div style="text-align:left"><table width="600"><tr><td align="center"><table><tr><td align="center" bgcolor="#027E6F"><a href="https://example.com/a" style="background:#027E6F;color:#ffffff">Claim</a></td></tr></table></td></tr></table></div></body></html>`,
+    });
+    const button = Object.values(result.document).find((block) => block.type === "button") as { properties: { align?: string } };
+    expect(button.properties.align).toBe("center");
   });
 
   it("keeps a button centered or right-aligned by the cells around it", () => {

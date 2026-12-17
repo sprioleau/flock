@@ -200,6 +200,11 @@ interface ConversionContext {
   report: MutableReport;
   baseUrl: string | null;
   computedStyles: WeakMap<Element, StyleMap>;
+  /*
+    The order each leaf was met in the source, so a table that holds both
+    its own content and nested tables can be put back in reading order.
+  */
+  leafOrder: Map<string, number>;
 }
 
 function createIdFactory(): IdFactory {
@@ -287,6 +292,11 @@ function safeFontFamily(value: string): string | undefined {
 
 function safeCssLength(value: string): string | undefined {
   const normalized = value.trim().toLowerCase();
+  /*
+    A bare zero is a valid length; rejecting it threw away whole padding
+    shorthands such as "0 30px 35px".
+  */
+  if (/^0+(?:\.0+)?$/.test(normalized)) return "0px";
   if (!/^\d+(?:\.\d+)?px$/.test(normalized)) return undefined;
   const parsed = Number.parseFloat(normalized);
   return Number.isFinite(parsed) && parsed >= 0 && parsed <= 1600 ? normalized : undefined;
@@ -703,11 +713,20 @@ function readPaddingValues(element: Element, context: ConversionContext): Record
 function readInheritedAlign(element: Element, context: ConversionContext): "left" | "center" | "right" | undefined {
   let node: Element | null = element;
   for (let depth = 0; node !== null && depth < 8; depth++) {
-    const attribute = node.name.toLowerCase() === "table" ? undefined : node.attribs.align;
-    const value = (readComputedStyles(node, context, SAFE_CSS_PROPERTIES)["text-align"] ?? attribute ?? "").toLowerCase();
-    if (value === "left" || value === "center" || value === "right") return value;
     const parent: { type?: string } | null | undefined = (node as Element & { parent?: { type?: string } | null }).parent;
-    node = parent?.type === "tag" ? (parent as Element) : null;
+    const parentElement: Element | null = parent?.type === "tag" ? (parent as Element) : null;
+    /*
+      Computed styles carry inherited values; only a text-align set on this
+      node itself (it differs from the parent's) or its align attribute
+      speaks for it.
+    */
+    const computed = readComputedStyles(node, context, SAFE_CSS_PROPERTIES)["text-align"];
+    const inherited = parentElement === null ? undefined : readComputedStyles(parentElement, context, SAFE_CSS_PROPERTIES)["text-align"];
+    const declared = computed !== inherited ? computed : undefined;
+    const attribute = node.name.toLowerCase() === "table" ? undefined : node.attribs.align;
+    const value = (declared ?? attribute ?? "").toLowerCase();
+    if (value === "left" || value === "center" || value === "right") return value;
+    node = parentElement;
   }
   return undefined;
 }
@@ -716,9 +735,9 @@ function readInheritedAlign(element: Element, context: ConversionContext): "left
   An outlined button draws its border on the link or on the span builders
   wrap around it. Read from the inline style, where builders put it.
 */
-function readButtonBorder(element: Element): { borderSize?: number; borderColor?: string } {
+function readButtonBorder(element: Element, shouldReadWrapper = true): { borderSize?: number; borderColor?: string } {
   const parent = (element as Element & { parent?: { type?: string } | null }).parent;
-  const candidates = [element, parent?.type === "tag" ? (parent as Element) : null];
+  const candidates = [element, shouldReadWrapper && parent?.type === "tag" ? (parent as Element) : null];
   for (const node of candidates) {
     if (node === null) continue;
     const declarations = new Map(
@@ -736,6 +755,78 @@ function readButtonBorder(element: Element): { borderSize?: number; borderColor?
     if (width > 0 && color !== undefined && isSolid) return { borderSize: width, borderColor: color };
   }
   return {};
+}
+
+/*
+  Corner radius and solid outline written on a table or cell, as builders
+  draw cards. Read from the inline style.
+*/
+/*
+  A column drawn as a card (rounded or outlined). Its content stays inside
+  it rather than breaking out into sections of its own.
+*/
+function isCardColumn(columnId: string, context: ConversionContext): boolean {
+  const properties = (context.document[columnId] as { properties: Record<string, unknown> } | undefined)?.properties ?? {};
+  return (typeof properties.borderRadius === "number" && properties.borderRadius > 0) || (typeof properties.borderSize === "number" && properties.borderSize > 0);
+}
+
+/*
+  Builders wrap a 600px email in a wider page (700px with 50px side
+  padding). Flock's canvas is the email itself, so side padding that only
+  centers the email in the wider page is taken off.
+*/
+function withinContentWidth(spacing: Record<string, number>, cell: Element): Record<string, number> {
+  let node: Element | null = cell;
+  let wrapperWidth = 0;
+  for (let depth = 0; node !== null && depth < 6; depth++) {
+    const style = node.attribs.style ?? "";
+    const declared = /(?:^|;)\s*(?:max-)?width\s*:\s*(\d+)px/i.exec(style)?.[1] ?? /^(\d+)$/.exec((node.attribs.width ?? "").trim())?.[1];
+    if (declared !== undefined) {
+      wrapperWidth = Number(declared);
+      break;
+    }
+    const parent: { type?: string } | null | undefined = (node as Element & { parent?: { type?: string } | null }).parent;
+    node = parent?.type === "tag" ? (parent as Element) : null;
+  }
+  const excess = wrapperWidth > 600 ? (wrapperWidth - 600) / 2 : 0;
+  if (excess === 0) return spacing;
+  return {
+    ...spacing,
+    ...(spacing.paddingLeft === undefined ? {} : { paddingLeft: Math.max(0, spacing.paddingLeft - excess) }),
+    ...(spacing.paddingRight === undefined ? {} : { paddingRight: Math.max(0, spacing.paddingRight - excess) }),
+  };
+}
+
+function readCardStyle(node: Element): { borderRadius?: number; borderSize?: number; borderColor?: string } {
+  const style = (node.attribs.style ?? "").toLowerCase();
+  const radius = /(?:^|;)\s*border-radius\s*:\s*(\d+(?:\.\d+)?)px/.exec(style)?.[1];
+  const border = readButtonBorder(node, false);
+  return {
+    ...(radius === undefined || Number(radius) === 0 ? {} : { borderRadius: Math.min(999, Math.round(Number(radius))) }),
+    ...(border.borderSize === undefined ? {} : { borderSize: Math.min(20, Math.round(border.borderSize)), borderColor: border.borderColor }),
+  };
+}
+
+/*
+  A builder button drawn as a block (the link or its border wrapper set to
+  display:block or width:100%) fills its column.
+*/
+function isFullWidthButton(element: Element): boolean {
+  const parent = (element as Element & { parent?: { type?: string } | null }).parent;
+  const candidates = [element, parent?.type === "tag" && (parent as Element).name.toLowerCase() === "span" ? (parent as Element) : null];
+  return candidates.some((candidate) => {
+    const style = (candidate?.attribs.style ?? "").toLowerCase();
+    return /(?:^|;)\s*display\s*:\s*block\b/.test(style) || /(?:^|;)\s*width\s*:\s*100%/.test(style);
+  });
+}
+
+/*
+  An image keeps a left or right placement its cell gives it (a pair of
+  app badges meeting in the middle); centered is the renderer's default.
+*/
+function imageAlign(element: Element, context: ConversionContext): { align?: "left" | "right" } {
+  const align = readInheritedAlign(element, context);
+  return align === "left" || align === "right" ? { align } : {};
 }
 
 function readButtonAlign(element: Element, context: ConversionContext): { align?: "left" | "center" | "right" } {
@@ -977,7 +1068,7 @@ function dropButtonCellFill(columnId: string, context: ConversionContext): void 
   if (column === undefined || typeof column.properties.backgroundColor !== "string" || column.childrenIds.length !== 1) return;
   const child = context.document[column.childrenIds[0]!] as { type: string; properties: Record<string, unknown> } | undefined;
   if (child?.type !== "button" || typeof child.properties.backgroundColor !== "string") return;
-  if (child.properties.backgroundColor.toLowerCase() !== column.properties.backgroundColor.toLowerCase()) return;
+  if (sameColor(child.properties.backgroundColor, column.properties.backgroundColor) === false) return;
   column.properties = Object.fromEntries(Object.entries(column.properties).filter(([key]) => key !== "backgroundColor"));
 }
 
@@ -992,6 +1083,21 @@ function spacerFromCell(cell: Element, parentId: string, context: ConversionCont
   );
   if (!isEmpty) return null;
   const style = (cell.attribs.style ?? "").toLowerCase();
+  /*
+    An empty cell drawn with one solid border edge is a hairline rule.
+  */
+  const rule = /(?:^|;)\s*border-(?:top|bottom)\s*:\s*(\d+(?:\.\d+)?)px\s+solid\s+(#[0-9a-f]{3,8}|rgba?\([^)]*\)|[a-z]+)/.exec(style);
+  if (rule !== null && Number(rule[1]) > 0 && Number(rule[1]) <= 8) {
+    const dividerId = context.ids.next("divider");
+    context.document[dividerId] = {
+      id: dividerId,
+      type: "divider",
+      parentId,
+      childrenIds: [],
+      properties: { color: rule[2], thickness: Math.round(Number(rule[1])), paddingTop: 0, paddingBottom: 0 },
+    } as never;
+    return dividerId;
+  }
   const height = Number.parseFloat(cell.attribs.height ?? /(?:^|;)\s*height\s*:\s*(\d+(?:\.\d+)?)px/.exec(style)?.[1] ?? /(?:^|;)\s*line-height\s*:\s*(\d+(?:\.\d+)?)px/.exec(style)?.[1] ?? "");
   if (!Number.isFinite(height) || height <= 0 || height > 400) return null;
   const spacerId = context.ids.next("spacer");
@@ -1032,8 +1138,11 @@ function appendChild(parentId: string, childId: string, context: ConversionConte
   const parent = context.document[parentId] as { childrenIds: string[] } | undefined;
   if (parent === undefined) return;
   parent.childrenIds.push(childId);
-  const child = context.document[childId] as { parentId: string } | undefined;
+  const child = context.document[childId] as { parentId: string; type: string } | undefined;
   if (child !== undefined) child.parentId = parentId;
+  if (child !== undefined && !["section", "row", "column"].includes(child.type) && !context.leafOrder.has(childId)) {
+    context.leafOrder.set(childId, context.leafOrder.size);
+  }
 }
 
 function addLeaf(element: Element, parentId: string, context: ConversionContext): string | null {
@@ -1057,6 +1166,7 @@ function addLeaf(element: Element, parentId: string, context: ConversionContext)
         src,
         alt: element.attribs.alt ?? "",
         ...(width === undefined ? {} : { width }),
+        ...imageAlign(element, context),
       },
     } as never;
     return imageId;
@@ -1090,6 +1200,7 @@ function addLeaf(element: Element, parentId: string, context: ConversionContext)
           alt: linkedImage.attribs.alt ?? "",
           ...(width === undefined ? {} : { width }),
           ...(href === null ? {} : { href }),
+          ...imageAlign(element, context),
         },
       } as never;
       return imageId;
@@ -1124,6 +1235,7 @@ function addLeaf(element: Element, parentId: string, context: ConversionContext)
             ...readButtonRadius(element),
             ...readButtonAlign(element, context),
             ...readButtonBorder(element),
+            ...(isFullWidthButton(element) ? { isFullWidth: true } : {}),
           },
         }
       : {
@@ -1184,11 +1296,18 @@ function convertSimpleChildren(
         convertSimpleChildren(node.children, parentId, context, true);
         continue;
       }
-      const nestedSectionId = convertTable(node, context, ancestorBackgroundColor(parentId, context));
+      const nestedSectionId = convertTable(node, context, ancestorBackgroundColor(parentId, context), cellPadding(parentId, context));
       if (nestedSectionId !== null) {
         (context.document.root as { childrenIds: string[] }).childrenIds.push(nestedSectionId);
       }
       continue;
+    }
+    if (name === "td" || name === "th") {
+      const gapId = spacerFromCell(node, parentId, context);
+      if (gapId !== null) {
+        appendChild(parentId, gapId, context);
+        continue;
+      }
     }
     const blockId = addLeaf(node, parentId, context);
     if (blockId !== null) {
@@ -1250,7 +1369,12 @@ function hasSideBySideRow(element: Element): boolean {
   for (const child of element.children) {
     if (child.type !== "tag") continue;
     if (child.name.toLowerCase() === "tr") {
-      const cellCount = child.children.filter((cell) => cell.type === "tag" && ["td", "th"].includes(cell.name.toLowerCase())).length;
+      /*
+        Empty gutter cells do not make a row side by side.
+      */
+      const cellCount = child.children.filter(
+        (cell) => cell.type === "tag" && ["td", "th"].includes(cell.name.toLowerCase()) && hasVisibleContent(cell),
+      ).length;
       if (cellCount > 1) return true;
     }
     if (hasSideBySideRow(child)) return true;
@@ -1263,8 +1387,36 @@ function hasSideBySideRow(element: Element): boolean {
   its section's. Nested tables become sections of their own, so without it
   light copy on a dark cell lands on white.
 */
+/*
+  Compares two CSS colors written as hex in either the short or the long
+  form ("#fff" and "#FFFFFF" are the same) or as identical strings.
+*/
+function sameColor(left: string, right: string): boolean {
+  const expand = (color: string) => {
+    const value = color.trim().toLowerCase();
+    const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(value);
+    return short === null ? value : `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}`;
+  };
+  return expand(left) === expand(right);
+}
+
 function isTransparent(color: string | undefined): boolean {
   return color === undefined || color.trim().toLowerCase() === "transparent";
+}
+
+/*
+  A table narrower than its container by a percentage ("92%", centered) is
+  how builders make side gutters that scale on phones. Kept as padding on
+  the 600px email so the copy does not run to the edges.
+*/
+function percentWidthGutters(element: Element): { paddingLeft?: number; paddingRight?: number } {
+  const raw = element.attribs.width ?? /(?:^|;)\s*width\s*:\s*([^;]+)/i.exec(element.attribs.style ?? "")?.[1] ?? "";
+  const percent = /^\s*(\d+(?:\.\d+)?)%\s*$/.exec(raw)?.[1];
+  if (percent === undefined) return {};
+  const value = Number(percent);
+  if (!(value >= 50 && value < 100)) return {};
+  const gutter = Math.round(((100 - value) / 2) * 6);
+  return { paddingLeft: gutter, paddingRight: gutter };
 }
 
 function ancestorBackgroundColor(blockId: string, context: ConversionContext): string | undefined {
@@ -1279,12 +1431,45 @@ function ancestorBackgroundColor(blockId: string, context: ConversionContext): s
   return undefined;
 }
 
-function convertTable(element: Element, context: ConversionContext, inheritedBackgroundColor?: string): string | null {
+/*
+  The padding of the cell a nested table sits in. The table becomes a
+  section of its own and the cell's column is left empty and dropped, so
+  the inset the cell gave its content travels with the table.
+*/
+function cellPadding(blockId: string, context: ConversionContext): Record<string, number> {
+  const block = context.document[blockId] as { type: string; properties: Record<string, unknown> } | undefined;
+  if (block?.type !== "column") return {};
+  return Object.fromEntries(
+    ["paddingTop", "paddingBottom", "paddingLeft", "paddingRight"].flatMap((side) => {
+      const value = block.properties[side];
+      return typeof value === "number" && value > 0 ? [[side, value]] : [];
+    }),
+  );
+}
+
+function convertTable(
+  element: Element,
+  context: ConversionContext,
+  inheritedBackgroundColor?: string,
+  inheritedPadding: Record<string, number> = {},
+): string | null {
   const root = context.document.root as { childrenIds: string[] };
   const nestedSectionStart = root.childrenIds.length;
   const sectionId = context.ids.next("section");
   const ownBackgroundColor = readBackgroundColor(element, context);
-  const sectionBackgroundColor = isTransparent(ownBackgroundColor) ? inheritedBackgroundColor : ownBackgroundColor;
+  /*
+    A filled table inset in a band of another color is a card: the band
+    stays on the section and the card's fill, corners and outline go on
+    its columns.
+  */
+  const cardStyle = readCardStyle(element);
+  const isCard =
+    !isTransparent(ownBackgroundColor) &&
+    !isTransparent(inheritedBackgroundColor) &&
+    ownBackgroundColor!.toLowerCase() !== inheritedBackgroundColor!.toLowerCase() &&
+    ((inheritedPadding.paddingLeft ?? 0) > 0 || (inheritedPadding.paddingRight ?? 0) > 0 || Object.keys(cardStyle).length > 0);
+  const sectionBackgroundColor = isCard || isTransparent(ownBackgroundColor) ? inheritedBackgroundColor : ownBackgroundColor;
+  const cardFill = isCard ? ownBackgroundColor : undefined;
   context.document[sectionId] = {
     id: sectionId,
     type: "section",
@@ -1292,6 +1477,8 @@ function convertTable(element: Element, context: ConversionContext, inheritedBac
     childrenIds: [],
     properties: {
       ...readBackgroundProperties(element, context),
+      ...inheritedPadding,
+      ...percentWidthGutters(element),
       ...readBlockSpacing(element, context),
       ...(sectionBackgroundColor === undefined ? {} : { innerBackgroundColor: sectionBackgroundColor }),
     },
@@ -1308,7 +1495,34 @@ function convertTable(element: Element, context: ConversionContext, inheritedBac
   }
   const rows = element.children.filter((child): child is Element => child.type === "tag" && child.name.toLowerCase() === "tr");
   const nestedRows = rows.length > 0 ? rows : element.children.flatMap((child) => child.type === "tag" ? child.children.filter((nested): nested is Element => nested.type === "tag" && nested.name.toLowerCase() === "tr") : []);
-  for (const rowElement of nestedRows) {
+  const cellsOf = (rowElement: Element) =>
+    rowElement.children.filter((child): child is Element => child.type === "tag" && ["td", "th"].includes(child.name.toLowerCase()));
+  /*
+    A card drawn as a stack of one-cell rows (icon, heading, copy) is one
+    card: its rows are merged into one cell, each row's top and bottom
+    inset kept as a spacer and the widest side inset kept on the card.
+  */
+  const isCardTable = cardFill !== undefined || Object.keys(cardStyle).length > 0;
+  let mergedCardSides: number | null = null;
+  let rowsToConvert = nestedRows;
+  if (isCardTable && nestedRows.length > 1 && nestedRows.every((rowElement) => cellsOf(rowElement).length === 1)) {
+    const parts: ParsedNode[] = [];
+    let sides = 0;
+    for (const rowElement of nestedRows) {
+      const cell = cellsOf(rowElement)[0]!;
+      const spacing = readBlockSpacing(cell, context);
+      sides = Math.max(sides, spacing.paddingLeft ?? 0, spacing.paddingRight ?? 0);
+      const gap = (height: number | undefined) =>
+        height !== undefined && height > 0 ? [{ type: "tag", name: "td", attribs: { height: String(height) }, children: [], parent: cell } as unknown as ParsedNode] : [];
+      parts.push(...gap(spacing.paddingTop), ...cell.children, ...gap(spacing.paddingBottom));
+    }
+    const mergedRow = { type: "tag", name: "tr", attribs: {}, children: [] as ParsedNode[], parent: element } as unknown as Element;
+    const mergedCell = { type: "tag", name: "td", attribs: {}, children: parts, parent: mergedRow } as unknown as Element;
+    mergedRow.children.push(mergedCell);
+    rowsToConvert = [mergedRow];
+    mergedCardSides = sides;
+  }
+  for (const rowElement of rowsToConvert) {
     const rowId = context.ids.next("row");
     const rowBackgroundColor = readBackgroundColor(rowElement, context);
     context.document[rowId] = {
@@ -1324,7 +1538,8 @@ function convertTable(element: Element, context: ConversionContext, inheritedBac
     } as never;
     appendChild(sectionId, rowId, context);
     const cells = rowElement.children.filter((child): child is Element => child.type === "tag" && ["td", "th"].includes(child.name.toLowerCase()));
-    for (const cell of cells) {
+    const shares = cellWidthShares(cells);
+    for (const [cellIndex, cell] of cells.entries()) {
       const columnId = context.ids.next("column");
       const columnBackgroundColor = readBackgroundColor(cell, context);
       const columnBackgroundProperties = readBackgroundProperties(cell, context);
@@ -1334,10 +1549,13 @@ function convertTable(element: Element, context: ConversionContext, inheritedBac
         parentId: rowId,
         childrenIds: [],
         properties: {
-          widthPercent: 100 / Math.max(cells.length, 1),
+          widthPercent: shares[cellIndex]!,
           ...columnBackgroundProperties,
-          ...readBlockSpacing(cell, context),
+          ...withinContentWidth(readBlockSpacing(cell, context), cell),
           ...(columnBackgroundColor === undefined ? {} : { backgroundColor: columnBackgroundColor }),
+          ...(cardFill === undefined ? {} : { backgroundColor: columnBackgroundColor ?? cardFill, ...(cells.length === 1 ? cardStyle : {}) }),
+          ...(cardFill === undefined && cells.length === 1 ? readCardStyle(cell) : {}),
+          ...(mergedCardSides === null ? {} : { paddingLeft: mergedCardSides, paddingRight: mergedCardSides, paddingTop: 0, paddingBottom: 0 }),
         },
       } as never;
       appendChild(rowId, columnId, context);
@@ -1370,12 +1588,30 @@ function convertTable(element: Element, context: ConversionContext, inheritedBac
           stays behind all of it, unless it holds a side-by-side row: a row
           of icons or a nav must keep its columns more than the texture.
         */
-        (typeof columnBackgroundProperties.backgroundImageUrl === "string" && !hasSideBySideRow(cell)) || isSideBySideCell,
+        ((typeof columnBackgroundProperties.backgroundImageUrl === "string" || isCardColumn(columnId, context)) && !hasSideBySideRow(cell)) ||
+          isSideBySideCell,
       );
       dropButtonCellFill(columnId, context);
     }
   }
   if (!hasLeafDescendant(sectionId, context)) {
+    /*
+      This table only wrapped others. Its own inset carries over to them:
+      the top to the first, the bottom to the last and the sides to all.
+    */
+    const wrapperPadding = (context.document[sectionId] as { properties: Record<string, unknown> }).properties;
+    const nestedIds = root.childrenIds.slice(nestedSectionStart);
+    nestedIds.forEach((nestedId, index) => {
+      const nested = context.document[nestedId] as { properties: Record<string, unknown> } | undefined;
+      if (nested === undefined) return;
+      const sides = ["paddingLeft", "paddingRight", ...(index === 0 ? ["paddingTop"] : []), ...(index === nestedIds.length - 1 ? ["paddingBottom"] : [])];
+      for (const side of sides) {
+        const extra = wrapperPadding[side];
+        if (typeof extra !== "number" || extra <= 0) continue;
+        const current = nested.properties[side];
+        nested.properties = { ...nested.properties, [side]: (typeof current === "number" ? current : 0) + extra };
+      }
+    });
     const backgroundProperties = backgroundPropertiesInSubtree(sectionId, context);
     const firstNestedSectionId = root.childrenIds[nestedSectionStart];
     if (backgroundProperties !== null && firstNestedSectionId !== undefined) {
@@ -1389,7 +1625,95 @@ function convertTable(element: Element, context: ConversionContext, inheritedBac
     deleteBlockSubtree(sectionId, context);
     return null;
   }
+  if (root.childrenIds.length > nestedSectionStart) {
+    restoreReadingOrder(sectionId, nestedSectionStart, context);
+    return null;
+  }
   return sectionId;
+}
+
+function firstLeafOrder(blockId: string, context: ConversionContext): number {
+  const order = context.leafOrder.get(blockId);
+  if (order !== undefined) return order;
+  const block = context.document[blockId] as { childrenIds?: string[] } | undefined;
+  return Math.min(Infinity, ...(block?.childrenIds ?? []).map((childId) => firstLeafOrder(childId, context)));
+}
+
+/*
+  A table with content of its own and nested tables: the nested ones became
+  sections already, ahead of it. Its content is split around them into
+  pieces with its style, and all are put back in the order they read in the
+  source. The first piece keeps the top inset and the last the bottom.
+*/
+function restoreReadingOrder(sectionId: string, nestedSectionStart: number, context: ConversionContext): void {
+  const root = context.document.root as { childrenIds: string[] };
+  const nestedIds = root.childrenIds.slice(nestedSectionStart);
+  const cuts = nestedIds.map((id) => firstLeafOrder(id, context)).filter(Number.isFinite).sort((left, right) => left - right);
+  type Container = { id: string; type: string; parentId: string; childrenIds: string[]; properties: Record<string, unknown> };
+  const section = context.document[sectionId] as unknown as Container;
+  const intervalOf = (order: number) => cuts.filter((cut) => cut <= order).length;
+  const pieceIds: string[] = [];
+  const intervals = new Set<number>();
+  for (const rowId of section.childrenIds) {
+    for (const columnId of (context.document[rowId] as unknown as Container).childrenIds) {
+      for (const leafId of (context.document[columnId] as unknown as Container).childrenIds) intervals.add(intervalOf(firstLeafOrder(leafId, context)));
+    }
+  }
+  const sortedIntervals = [...intervals].sort((left, right) => left - right);
+  for (const [pieceIndex, interval] of sortedIntervals.entries()) {
+    const pieceId = context.ids.next("section");
+    const { paddingTop, paddingBottom, ...sides } = section.properties;
+    context.document[pieceId] = {
+      id: pieceId,
+      type: "section",
+      parentId: "root",
+      childrenIds: [],
+      properties: {
+        ...sides,
+        paddingTop: pieceIndex === 0 ? paddingTop ?? 0 : 0,
+        paddingBottom: pieceIndex === sortedIntervals.length - 1 ? paddingBottom ?? 0 : 0,
+      },
+    } as never;
+    for (const rowId of section.childrenIds) {
+      const row = context.document[rowId] as unknown as Container;
+      const columns = row.childrenIds.map((columnId) => context.document[columnId] as unknown as Container);
+      const isInPiece = (leafId: string) => intervalOf(firstLeafOrder(leafId, context)) === interval;
+      if (!columns.some((column) => column.childrenIds.some(isInPiece))) continue;
+      const pieceRowId = context.ids.next("row");
+      context.document[pieceRowId] = { id: pieceRowId, type: "row", parentId: pieceId, childrenIds: [], properties: { ...row.properties } } as never;
+      appendChild(pieceId, pieceRowId, context);
+      for (const column of columns) {
+        const pieceColumnId = context.ids.next("column");
+        /*
+          Corners and an outline belong to the whole card; on pieces split
+          around nested content they would draw notches between them.
+        */
+        const columnProperties = Object.fromEntries(
+          Object.entries(column.properties).filter(([key]) => !["borderRadius", "borderSize", "borderColor"].includes(key)),
+        );
+        context.document[pieceColumnId] = {
+          id: pieceColumnId,
+          type: "column",
+          parentId: pieceRowId,
+          childrenIds: [],
+          properties: sortedIntervals.length > 1 ? columnProperties : { ...column.properties },
+        } as never;
+        appendChild(pieceRowId, pieceColumnId, context);
+        for (const leafId of column.childrenIds.filter(isInPiece)) appendChild(pieceColumnId, leafId, context);
+      }
+    }
+    pieceIds.push(pieceId);
+  }
+  for (const rowId of section.childrenIds) {
+    for (const columnId of (context.document[rowId] as unknown as Container).childrenIds) delete context.document[columnId];
+    delete context.document[rowId];
+  }
+  delete context.document[sectionId];
+  const ordered = [...nestedIds, ...pieceIds]
+    .map((id, index) => ({ id, order: firstLeafOrder(id, context), index }))
+    .sort((left, right) => left.order - right.order || left.index - right.index)
+    .map((entry) => entry.id);
+  root.childrenIds.splice(nestedSectionStart, nestedIds.length, ...ordered);
 }
 
 function serializeNode(node: ChildNode, context: ConversionContext): string {
@@ -1488,6 +1812,89 @@ function removeHiddenElements(nodes: ParsedNode[], report: MutableReport): void 
   }
 }
 
+/*
+  Builders (MJML and its offshoots) lay columns out as inline-block divs
+  side by side inside one cell, with the Outlook table only in conditional
+  comments. Rewritten into the table row they stand for so they import as
+  columns instead of stacking. Empty gutter divs are dropped and the
+  remaining widths renormalized.
+*/
+function wrapInlineBlockColumns(nodes: ParsedNode[]): void {
+  for (const node of nodes) {
+    if (node.type !== "tag") continue;
+    wrapInlineBlockColumns(node.children);
+    const significant = node.children.filter(
+      (child) => child.type === "tag" || (child.type === "text" && child.data.trim().length > 0),
+    );
+    const isColumn = (child: ParsedNode): child is Element =>
+      child.type === "tag" &&
+      ((child.name.toLowerCase() === "div" &&
+        (/(?:^|;)\s*display\s*:\s*inline-block/i.test(child.attribs.style ?? "") || /\b(?:mj|dys)-column-per-\d+/.test(child.attribs.class ?? ""))) ||
+        (child.name.toLowerCase() === "table" &&
+          (/(?:^|;)\s*float\s*:\s*(?:left|right)/i.test(child.attribs.style ?? "") || /^(?:left|right)$/i.test(child.attribs.align ?? ""))));
+    if (significant.length < 2 || !significant.every(isColumn)) continue;
+    const columns = (significant as Element[]).filter((column) => hasVisibleContent(column));
+    if (columns.length < 2) continue;
+    const shares = columns.map((column) => Number(/\b(?:mj|dys)-column-per-(\d+)/.exec(column.attribs.class ?? "")?.[1] ?? pixelWidth(column)));
+    const total = shares.every((share) => share > 0) ? shares.reduce((sum, share) => sum + share, 0) : 0;
+    const table = { type: "tag", name: "table", attribs: { width: "100%", role: "presentation" }, children: [] as ParsedNode[], parent: node } as unknown as Element;
+    const row = { type: "tag", name: "tr", attribs: {}, children: [] as ParsedNode[], parent: table } as unknown as Element;
+    table.children.push(row);
+    columns.forEach((column, index) => {
+      const width = total > 0 ? `${Math.round((shares[index]! / total) * 1000) / 10}%` : `${Math.round(1000 / columns.length) / 10}%`;
+      const floated = /float\s*:\s*right/i.test(column.attribs.style ?? "") || /^right$/i.test(column.attribs.align ?? "") ? "right" : undefined;
+      const cell = { type: "tag", name: "td", attribs: { width, valign: "top", ...(floated === undefined ? {} : { align: floated }) }, children: [column], parent: row } as unknown as Element;
+      (column as Element & { parent?: unknown }).parent = cell;
+      row.children.push(cell);
+    });
+    node.children = [table];
+  }
+}
+
+/*
+  The pixel width a floated table declares on itself or its first cell.
+*/
+/*
+  Each cell's share of its row: from the widths the cells declare (all in
+  percent or all in pixels), else equal.
+*/
+function cellWidthShares(cells: Element[]): number[] {
+  const equal = cells.map(() => 100 / Math.max(cells.length, 1));
+  if (cells.length < 2) return equal;
+  const declared = cells.map((cell) => (cell.attribs.width ?? /(?:^|;)\s*width\s*:\s*([^;]+)/i.exec(cell.attribs.style ?? "")?.[1] ?? "").trim());
+  const percents = declared.map((value) => /^(\d+(?:\.\d+)?)%$/.exec(value)?.[1]);
+  const pixels = declared.map((value) => /^(\d+(?:\.\d+)?)(?:px)?$/.exec(value)?.[1]);
+  const values = percents.every((value) => value !== undefined) ? percents : pixels.every((value) => value !== undefined) ? pixels : null;
+  if (values === null) return equal;
+  const numbers = values.map(Number);
+  const total = numbers.reduce((sum, value) => sum + value, 0);
+  if (total <= 0 || numbers.some((value) => value <= 0)) return equal;
+  return numbers.map((value) => Math.max(1, Math.round((value / total) * 1000) / 10));
+}
+
+function pixelWidth(element: Element): number {
+  const own = /^(\d+)(?:px)?$/.exec((element.attribs.width ?? "").trim())?.[1] ?? /(?:^|;)\s*width\s*:\s*(\d+)px/i.exec(element.attribs.style ?? "")?.[1];
+  if (own !== undefined) return Number(own);
+  for (const child of element.children) {
+    if (child.type !== "tag") continue;
+    if (["td", "th"].includes(child.name.toLowerCase())) {
+      const width = /^(\d+)(?:px)?$/.exec((child.attribs.width ?? "").trim())?.[1] ?? /(?:^|;)\s*width\s*:\s*(\d+)px/i.exec(child.attribs.style ?? "")?.[1];
+      return width === undefined ? 0 : Number(width);
+    }
+    const nested = pixelWidth(child);
+    if (nested > 0) return nested;
+  }
+  return 0;
+}
+
+function hasVisibleContent(element: Element): boolean {
+  return element.children.some(
+    (child) =>
+      (child.type === "text" && child.data.replace(/\u00a0/g, " ").trim().length > 0) ||
+      (child.type === "tag" && (["img", "a", "hr"].includes(child.name.toLowerCase()) || hasVisibleContent(child))),
+  );
+}
+
 export function importHtmlEmail({ html, baseUrl }: { html: string; baseUrl?: string }): HtmlEmailImportResult {
   const byteLength = new TextEncoder().encode(html).byteLength;
   if (byteLength > MAX_HTML_IMPORT_BYTES) throw new HtmlEmailImportError("too-large", "That HTML file is larger than 512 KB.");
@@ -1496,6 +1903,7 @@ export function importHtmlEmail({ html, baseUrl }: { html: string; baseUrl?: str
   const parsed = parseDocument(html, { decodeEntities: true }) as unknown as { children: ParsedNode[] };
   recordActiveNodes(parsed.children, report);
   removeHiddenElements(parsed.children, report);
+  wrapInlineBlockColumns(parsed.children);
   const stylesheetRules = parseStylesheetRules(parsed.children, report);
   const context: ConversionContext = {
     document: { root: { id: "root", type: "root", parentId: null, childrenIds: [], properties: { globals: {} } } },
@@ -1503,6 +1911,7 @@ export function importHtmlEmail({ html, baseUrl }: { html: string; baseUrl?: str
     report,
     baseUrl: baseUrl ?? null,
     computedStyles: buildComputedStyles(parsed.children, stylesheetRules, report),
+    leafOrder: new Map(),
   };
   const body = sourceBody(parsed.children);
   const nodes = body?.children ?? parsed.children;

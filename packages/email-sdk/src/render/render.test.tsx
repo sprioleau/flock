@@ -30,6 +30,34 @@ describe("golden fixtures (plan §1.4: globals-only, overrides-only, mixed)", ()
   });
 });
 
+describe("full-width buttons", () => {
+  it("stretches a full-width button across its column and leaves others sized to the label", async () => {
+    const document = createBlockOverridesOnlyFixture();
+    const button = Object.values(document).find((block) => block.type === "button")!;
+    const plain = await renderToHTML(document);
+    button.properties = { ...button.properties, isFullWidth: true };
+    const html = await renderToHTML(document);
+    const anchor = (source: string) => source.match(/<a href="https:\/\/example.com\/shop"[^>]*>/)![0];
+    expect(anchor(html)).toContain("display:block");
+    expect(anchor(html)).toMatch(/;width:100%/);
+    expect(anchor(plain)).not.toMatch(/;width:100%/);
+  });
+});
+
+describe("column cards", () => {
+  it("draws a column's corner radius and solid border, and nothing when unset", async () => {
+    const document = createBlockOverridesOnlyFixture();
+    const columns = Object.values(document).filter((block) => block.type === "column");
+    const card = columns[0]!;
+    card.properties = { ...card.properties, backgroundColor: "#ffffff", borderRadius: 12, borderSize: 2, borderColor: "#027e6f" };
+    const html = await renderToHTML(document);
+    expect(html).toContain("border-radius:12px");
+    expect(html).toContain("border:2px solid #027e6f");
+    const plain = await renderToHTML(createBlockOverridesOnlyFixture());
+    expect(plain).not.toContain("border:2px solid #027e6f");
+  });
+});
+
 describe("renderToHTML style resolution end to end", () => {
   it("applies globals when blocks carry no overrides", async () => {
     const html = await renderToHTML(createGlobalsOnlyFixture());

@@ -39,6 +39,12 @@ export function ColumnBlockView({ resolvedStyles, children, annotation = {}, mob
         ...(resolvedStyles.backgroundColor !== undefined
           ? { backgroundColor: resolvedStyles.backgroundColor }
           : {}),
+        ...(resolvedStyles.borderRadius !== undefined && resolvedStyles.borderRadius > 0
+          ? { borderRadius: `${resolvedStyles.borderRadius}px` }
+          : {}),
+        ...(resolvedStyles.borderSize !== undefined && resolvedStyles.borderSize > 0 && resolvedStyles.borderColor !== undefined
+          ? { border: `${resolvedStyles.borderSize}px solid ${resolvedStyles.borderColor}` }
+          : {}),
         ...backgroundImageStyle(resolvedStyles),
         ...blockPaddingStyle(resolvedStyles),
       }}

@@ -542,6 +542,27 @@ export const columnBlockSchema = z
           .min(1)
           .optional()
           .describe("Background color of this column. Omit for transparent (the section background shows through)."),
+        borderRadius: z
+          .number()
+          .int()
+          .min(0)
+          .max(999)
+          .optional()
+          .describe(
+            "Corner radius of this column in pixels, for a card: a column with its own background (and padding) sitting inset in a section of another color. Outlook shows square corners.",
+          ),
+        borderSize: z
+          .number()
+          .int()
+          .min(0)
+          .max(20)
+          .optional()
+          .describe("Width in pixels of a solid border around this column, for an outlined card. 0 or omitted draws none."),
+        borderColor: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("Color of the column's border. Used only when borderSize is above 0."),
         ...backgroundImageFields(),
         ...blockPaddingFields("column"),
       })
@@ -707,6 +728,12 @@ export const buttonBlockSchema = z
           .optional()
           .describe(
             'Horizontal placement of the button within its container: "left", "center", or "right". Renderer default: "left".',
+          ),
+        isFullWidth: z
+          .boolean()
+          .optional()
+          .describe(
+            "true stretches the button across its column (less the block padding), the pill style many brands use for a main action. Omit or false for a button sized to its label.",
           ),
         ...blockPaddingFields("button block"),
       })
