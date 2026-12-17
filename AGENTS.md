@@ -47,6 +47,20 @@ Respond to the owner in a straight-to-the-point manner. Include enough context t
 
 Keep the main agent's context lean by acting as an orchestrator. For each substantial task, dispatch bounded exploration or implementation slices to parallel subagents whenever possible, using the Luna model for subagents when supported. Give every subagent an explicit file fence, required verification and failing-first/negative tests, and a no-git-mutation rule. Reconcile and personally review the results in the main agent before integrating, committing, or pushing.
 
+# Convex usage: keep tests and agents off the cloud dev deployment
+
+Flock runs on the Convex free plan, and the cloud dev deployment's database I/O and egress count against the same monthly limit as production. Do not point automated work at it:
+
+- `npx playwright test` starts its own local Convex backend (`e2e/support/local-convex.mjs`) and points the e2e Next server at it. Keep it that way.
+- An agent working in a worktree that needs a running backend starts the same local one instead of using the copied `.env.local`:
+
+  ```bash
+  node e2e/support/local-convex.mjs
+  ```
+
+  Then run Next with `NEXT_PUBLIC_CONVEX_URL=http://127.0.0.1:3290 NEXT_PUBLIC_CONVEX_SITE_URL=http://127.0.0.1:3291`. Set `FLOCK_LOCAL_CONVEX_PORT` to run a second one beside it. It never rewrites the repo's `.env.local`.
+- Keep large payloads (imported HTML, generated sources) out of rows that lists read. Convex reads whole documents, so one big field on `documents` is paid for by every list of drafts and resent by every live query.
+
 # MCP server versioning
 
 Flock's MCP server lives in `apps/web/src/lib/mcp/` (endpoint `apps/web/src/app/api/mcp/route.ts`). Connected agents rely on its tool names and inputs, so every change to it is versioned:
