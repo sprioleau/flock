@@ -12,6 +12,13 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.25.0 (2026-12-17)
+
+How a brand builds its images. One new optional input and new output fields; nothing existing breaks.
+
+- `analyze_campaigns` reads each campaign's images (up to 24, through the same address guard as the site scrape) and measures how they are built from their pixels, with no model call: flat color fills, smooth renders or photographs; a cut-out on a solid color, a transparent cut-out or full-bleed; how many subjects; whether the subject is in the background's own color (tonal, as in wardrobe matching the backdrop); and type set in the picture. It sums them up as an `## Image Build` section with a one-line `Directions:` for image-style.md. Type and 3D-vs-photo are heuristics and say so. New output fields `imageBuild` and `imageTraits`; new optional input `includeImageTraits` (default true) turns it off.
+- `generate_images` (without reference images) puts the brand's `## Image Build` Directions line at the head of the style it sends the model, so it survives a long image-style.md being cut.
+
 ## Unreleased
 
 Component instances (repeated sections stored once with per-copy overrides). No tool inputs change.

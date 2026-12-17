@@ -427,6 +427,7 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
         `Generate 1 to 3 images with Flock's image model (the one the editor's image panel uses). Costs ${IMAGE_GENERATION_CREDIT_COST} credits per image.`,
         "Nothing is saved: you get candidates to show the person, and only the one they pick is kept, with apply_image. Candidates expire after 30 minutes.",
         "Name an image block (documentId and blockId) to preview each candidate inside the email; that block's current photo is used as a reference unless shouldUseBlockImage is false.",
+        "Without reference images the brand's image-style.md shapes the image, led by the Directions line of its \"## Image Build\" section (from analyze_campaigns).",
         "To use an image the person made with their own tools instead, call upload_image.",
       ].join(" "),
       inputSchema: z.object({

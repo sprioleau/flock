@@ -28,7 +28,8 @@ vi.mock("./tool-kit", () => ({
   screenshotBlocks: (preview: { name: string }) => [{ type: "text", text: `Draft "${preview.name}"` }, { type: "image", data: "AAAA", mimeType: "image/jpeg" }],
 }));
 
-const { analyzeCampaigns, readBrandStyleDocs, registerStyleTools, saveBrandStyleDocs } = await import("./tools-style");
+const { analyzeCampaigns, describeCampaignAnalysis, readBrandStyleDocs, registerStyleTools, saveBrandStyleDocs } = await import("./tools-style");
+type MeasuredCampaignImage = import("@/lib/image-traits/read-campaign-image-traits").MeasuredCampaignImage;
 const { importHtmlEmail } = await import("@/lib/html-email-import");
 
 const ORIGIN = "https://flock.test";
@@ -78,7 +79,7 @@ describe("analyzeCampaigns", () => {
     loadOwnedDraft.mockImplementation(async (_caller: unknown, id: string) => ({ documentId: id, canvasId: "c_campaigns", name: `Name ${id}`, doc: slicedDoc() }));
     previewDoc.mockClear();
     const { caller } = createCaller();
-    const analysis = await analyzeCampaigns({ caller, origin: ORIGIN, emailId: "c_campaigns", documentIds: undefined, includeScreenshots: true });
+    const analysis = await analyzeCampaigns({ caller, origin: ORIGIN, emailId: "c_campaigns", documentIds: undefined, includeScreenshots: true, includeImageTraits: false });
     expect(analysis.documentIds).toEqual(["d1", "d2", "d3"]);
     expect(analysis.digest.campaignCount).toBe(3);
     expect(analysis.digest.patterns.map((pattern) => pattern.pattern)).toContain(
@@ -92,7 +93,7 @@ describe("analyzeCampaigns", () => {
   it("skips the screenshots when asked", async () => {
     previewDoc.mockClear();
     const { caller } = createCaller();
-    const analysis = await analyzeCampaigns({ caller, origin: ORIGIN, emailId: undefined, documentIds: ["d1", "d2", "d1"], includeScreenshots: false });
+    const analysis = await analyzeCampaigns({ caller, origin: ORIGIN, emailId: undefined, documentIds: ["d1", "d2", "d1"], includeScreenshots: false, includeImageTraits: false });
     expect(analysis.documentIds).toEqual(["d1", "d2"]);
     expect(previewDoc).not.toHaveBeenCalled();
   });
@@ -100,25 +101,103 @@ describe("analyzeCampaigns", () => {
   it("needs exactly one of emailId and documentIds", async () => {
     const { caller } = createCaller();
     await expect(
-      analyzeCampaigns({ caller, origin: ORIGIN, emailId: undefined, documentIds: undefined, includeScreenshots: false }),
+      analyzeCampaigns({ caller, origin: ORIGIN, emailId: undefined, documentIds: undefined, includeScreenshots: false, includeImageTraits: false }),
     ).rejects.toMatchObject({ code: "INVALID_INPUT" });
     await expect(
-      analyzeCampaigns({ caller, origin: ORIGIN, emailId: "c_campaigns", documentIds: ["d1", "d2"], includeScreenshots: false }),
+      analyzeCampaigns({ caller, origin: ORIGIN, emailId: "c_campaigns", documentIds: ["d1", "d2"], includeScreenshots: false, includeImageTraits: false }),
     ).rejects.toMatchObject({ code: "INVALID_INPUT" });
   });
 
   it("says how to get more campaigns when the email holds only one", async () => {
     const { caller } = createCaller();
     await expect(
-      analyzeCampaigns({ caller, origin: ORIGIN, emailId: "c_one", documentIds: undefined, includeScreenshots: false }),
+      analyzeCampaigns({ caller, origin: ORIGIN, emailId: "c_one", documentIds: undefined, includeScreenshots: false, includeImageTraits: false }),
     ).rejects.toMatchObject({ code: "INVALID_INPUT", message: expect.stringContaining("at least 2"), next: expect.stringContaining("import_email") });
   });
 
   it("reads someone else's email as not found", async () => {
     const { caller } = createCaller();
     await expect(
-      analyzeCampaigns({ caller, origin: ORIGIN, emailId: "c_theirs", documentIds: undefined, includeScreenshots: false }),
+      analyzeCampaigns({ caller, origin: ORIGIN, emailId: "c_theirs", documentIds: undefined, includeScreenshots: false, includeImageTraits: false }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+function imageDoc(srcs: string[]) {
+  return Object.fromEntries(srcs.map((src, index) => [`img${index}`, { id: `img${index}`, type: "image", properties: { src }, children: [] }]));
+}
+
+function flatCutOut(documentId: string, url: string): MeasuredCampaignImage {
+  return {
+    documentId,
+    url,
+    width: 600,
+    height: 600,
+    colorCount: 3,
+    topColorShare: 0.95,
+    flatPixelShare: 0.9,
+    rendering: "flat-graphic",
+    framing: "cut-out-solid",
+    backgroundHex: "#f4c6d0",
+    subjectHex: "#1f5a3a",
+    subjectCount: 1,
+    subjectBackgroundRelation: "contrasting",
+    textRowShare: 0,
+    hasLikelyText: false,
+    hasLargeType: false,
+  };
+}
+
+describe("analyzeCampaigns image build", () => {
+  it("measures the campaigns' images and sums them up as an Image Build section for image-style.md", async () => {
+    loadOwnedDraft.mockImplementation(async (_caller: unknown, id: string) => ({
+      documentId: id,
+      canvasId: "c_campaigns",
+      name: `Name ${id}`,
+      doc: imageDoc([`https://cdn.test/${id}-hero.png`, `https://cdn.test/${id}-tile.png`]),
+    }));
+    const readImageTraits = vi.fn(async ({ sources }: { sources: ReadonlyArray<{ documentId: string; url: string }> }) =>
+      sources.map((source) => flatCutOut(source.documentId, source.url)),
+    );
+    const { caller } = createCaller();
+    const analysis = await analyzeCampaigns({
+      caller,
+      origin: ORIGIN,
+      emailId: undefined,
+      documentIds: ["d1", "d2"],
+      includeScreenshots: false,
+      includeImageTraits: true,
+      readImageTraits,
+    });
+    expect(readImageTraits.mock.calls[0]![0].sources.map((source) => source.url)).toEqual([
+      "https://cdn.test/d1-hero.png",
+      "https://cdn.test/d2-hero.png",
+      "https://cdn.test/d1-tile.png",
+      "https://cdn.test/d2-tile.png",
+    ]);
+    expect(analysis.imageTraits).toHaveLength(4);
+    expect(analysis.imageBuild!.directions).toContain("cut-out single subjects on a solid #f4c6d0 background");
+    const text = describeCampaignAnalysis(analysis);
+    expect(text).toContain("## Image Build");
+    expect(text).toContain("Directions: flat");
+    expect(text).toContain("word for word");
+  });
+
+  it("reads no image when image traits are off, and says nothing about the image build", async () => {
+    const readImageTraits = vi.fn();
+    const { caller } = createCaller();
+    const analysis = await analyzeCampaigns({
+      caller,
+      origin: ORIGIN,
+      emailId: "c_campaigns",
+      documentIds: undefined,
+      includeScreenshots: false,
+      includeImageTraits: false,
+      readImageTraits,
+    });
+    expect(readImageTraits).not.toHaveBeenCalled();
+    expect(analysis.imageBuild).toBeNull();
+    expect(describeCampaignAnalysis(analysis)).not.toContain("Measured from the pixels");
   });
 });
 

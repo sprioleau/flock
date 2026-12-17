@@ -1,8 +1,8 @@
 {
-  "version": "1.24.0",
+  "version": "1.25.0",
   "tools": {
     "add_comment": "72eb798fd62d5dc1",
-    "analyze_campaigns": "4996bdaf5e6d1feb",
+    "analyze_campaigns": "8860eb00011e4ece",
     "animate_images": "c51032369d72746b",
     "apply_image": "3caf7de5fbc07031",
     "apply_theme": "4d58aab89a149e45",
