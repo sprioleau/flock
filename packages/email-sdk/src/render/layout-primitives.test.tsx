@@ -314,6 +314,29 @@ describe("row arrangement", () => {
     expect(html).toMatch(/<td align="right"[^>]*><table align="right"/);
   });
 
+  it("shrinks a placed group of fit or fixed columns to its content, so blocks inside cannot stretch it", async () => {
+    /*
+      Blocks render as full-width tables; inside an auto-width group a
+      full-width descendant makes the browser stretch the group across the
+      row. A 1% group width keeps it at its content (its cells will not wrap).
+    */
+    const document = plainDocument();
+    setProperties({ document, blockId: "col_l3ft", properties: { widthPercent: undefined, width: "fit" } });
+    setProperties({ document, blockId: "col_r1gt", properties: { widthPercent: undefined, width: 100 } });
+    setProperties({ document, blockId: "row_tw0c", properties: { align: "center" } });
+    const html = await renderToHTML(document);
+    expect(html).toMatch(/<td align="center"[^>]*><table align="center"[^>]*style="[^"]*width:1%/);
+  });
+
+  it("keeps a placed group with a percent column at its natural width", async () => {
+    const document = plainDocument();
+    setProperties({ document, blockId: "col_l3ft", properties: { widthPercent: undefined, width: "fit" } });
+    setProperties({ document, blockId: "row_tw0c", properties: { align: "center" } });
+    const html = await renderToHTML(document);
+    expect(html).toMatch(/<td align="center"[^>]*><table align="center"/);
+    expect(html).not.toMatch(/<td align="center"[^>]*><table align="center"[^>]*style="[^"]*width:1%/);
+  });
+
   it("leaves an unarranged row as it always was", async () => {
     const html = await renderToHTML(plainDocument());
     expect(html).not.toMatch(/<td align="(left|center|right)"[^>]*><table align=/);

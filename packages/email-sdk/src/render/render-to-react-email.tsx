@@ -228,6 +228,7 @@ function renderTreeNode({
           block={block}
           resolvedStyles={resolveBlockStyles(globals, block)}
           shouldStackOnMobile={isStackingRow}
+          shouldShrinkToContent={node.children.length > 0 && node.children.every((child) => child.block.type === "column" && child.block.properties.width !== undefined)}
         >
           {children}
         </RowBlockView>

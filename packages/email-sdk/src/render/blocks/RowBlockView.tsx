@@ -21,6 +21,12 @@ export interface RowBlockViewProps {
     cells are then hidden there, and an aligned group fills the width.
   */
   shouldStackOnMobile?: boolean;
+  /*
+    Whether every column has a fixed or "fit" width. A placed group of such
+    columns is held at 1% so the full-width tables inside its blocks cannot
+    stretch it across the row; its cells do not wrap, so it sizes to them.
+  */
+  shouldShrinkToContent?: boolean;
 }
 
 /*
@@ -41,7 +47,7 @@ export interface RowBlockViewProps {
   an unstyled row still renders the bare <Row> markup it always has (the
   golden snapshots are the proof).
 */
-export function RowBlockView({ resolvedStyles, children, annotation = {}, shouldStackOnMobile = false }: RowBlockViewProps) {
+export function RowBlockView({ resolvedStyles, children, annotation = {}, shouldStackOnMobile = false, shouldShrinkToContent = false }: RowBlockViewProps) {
   const { paddingTop, paddingBottom, paddingLeft, paddingRight, align, badge } = resolvedStyles;
   const hasPadding = paddingTop > 0 || paddingBottom > 0 || paddingLeft > 0 || paddingRight > 0;
   const surfaceStyle = boxSurfaceStyle(resolvedStyles);
@@ -73,7 +79,12 @@ export function RowBlockView({ resolvedStyles, children, annotation = {}, should
         <tbody>
           <tr>
             <td align={align}>
-              <Row align={align} width={undefined} {...(shouldStackOnMobile ? { className: MOBILE_STACK_GROUP_CLASS } : {})}>
+              <Row
+                align={align}
+                width={undefined}
+                {...(shouldShrinkToContent ? { style: { width: "1%" } } : {})}
+                {...(shouldStackOnMobile ? { className: MOBILE_STACK_GROUP_CLASS } : {})}
+              >
                 {cells}
               </Row>
             </td>
