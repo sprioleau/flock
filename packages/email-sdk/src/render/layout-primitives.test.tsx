@@ -249,6 +249,17 @@ describe("column sizing and stacking", () => {
     expect(cell).not.toContain("width:35%");
   });
 
+  it("keeps the words in a fit column whole, so the cell cannot shrink below its text", async () => {
+    const document = plainDocument();
+    addNestedRow({ document, columnId: "col_l3ft", columnProperties: [{}, { width: "fit" }], texts: ["Open cell", "Fit cell text"] });
+    const html = await renderToHTML(document);
+    const fitParagraph = html.match(/<p[^>]*>Fit cell text/)?.[0];
+    const openParagraph = html.match(/<p[^>]*>Open cell/)?.[0];
+    expect(fitParagraph).toBeDefined();
+    expect(fitParagraph).not.toContain("word-break:break-word");
+    expect(openParagraph).toContain("word-break:break-word");
+  });
+
   it("shrinks a fit column to its content", async () => {
     const document = plainDocument();
     setProperties({ document, blockId: "col_r1gt", properties: { width: "fit" } });

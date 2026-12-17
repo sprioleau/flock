@@ -51,6 +51,7 @@ import { getImageWidthForPercent, getImageWidthSliderState, MIN_IMAGE_WIDTH_PERC
 import { measureFillRowForBlock } from "@/components/studio/use-fill-row-measure";
 import { useEditorStore } from "@/lib/editor-store";
 import { PaddingFields } from "./PaddingFields";
+import { BadgeFields, BoxStyleFields } from "./BoxStyleFields";
 import { TextareaField } from "./TextareaField";
 import { BackgroundImageFields, type BackgroundImageProperties } from "./BackgroundImageFields";
 import { BackgroundOverlayFields } from "./BackgroundOverlayFields";
@@ -595,18 +596,37 @@ export function RowPanel({ block }: { block: RowBlock }) {
 
   return (
     <div className="space-y-4 p-4">
-      <ColorField
-        label="Background"
-        value={properties.backgroundColor}
-        /*
-          Unset row backgrounds are transparent — the section background shows
-          through, so it is the value the user actually sees.
-        */
-        fallbackColor={globals.contentBackgroundColor}
-        isClearable
-        transparentWhenUnset
-        helpText={helpFor("backgroundColor")}
-        onCommit={(value) => commit({ backgroundColor: value })}
+      <div className="space-y-2">
+        <PanelSectionHeading as="p">Layout</PanelSectionHeading>
+        <NumberField
+          label="Column gap"
+          value={properties.gap}
+          isClearable
+          min={0}
+          max={80}
+          unit="px"
+          /*
+            Unset, neighbouring columns sit one base spacing apart (the
+            automatic gutter), so that is the value shown.
+          */
+          placeholder={String(globals.baseSpacing)}
+          helpText={helpFor("gap")}
+          onCommit={(value) => commit({ gap: value })}
+        />
+        <AlignField
+          label="Align columns"
+          value={properties.align}
+          isClearable
+          helpText={helpFor("align")}
+          onCommit={(value) => commit({ align: value })}
+        />
+      </div>
+      <BoxStyleFields
+        properties={properties}
+        resolved={resolved}
+        backgroundFallbackColor={globals.contentBackgroundColor}
+        helpFor={helpFor}
+        onCommit={commit}
       />
       <BackgroundImageFields
         properties={properties as typeof properties & BackgroundImageProperties}
@@ -614,6 +634,12 @@ export function RowPanel({ block }: { block: RowBlock }) {
         onCommit={commit}
       />
       <PaddingFields blockType="row" properties={properties} resolvedPadding={resolved} onCommitPadding={commit} />
+      <BadgeFields
+        badge={properties.badge}
+        resolved={resolved}
+        helpText={helpFor("badge")}
+        onCommit={(badge) => commit({ badge })}
+      />
     </div>
   );
 }
@@ -632,45 +658,115 @@ const VERTICAL_ALIGN_OPTIONS: ReadonlyArray<{ value: ColumnVerticalAlign; label:
   { value: "bottom", label: "Bottom" },
 ];
 
+type ColumnSizing = "share" | "fixed" | "fit";
+
+const COLUMN_SIZING_OPTIONS: ReadonlyArray<{ value: ColumnSizing; label: string }> = [
+  { value: "share", label: "Share" },
+  { value: "fixed", label: "Fixed" },
+  { value: "fit", label: "Fit" },
+];
+
+/*
+  How a column is sized: a share of the row (widthPercent, or equal), a
+  fixed pixel width, or shrunk to its content. `width` wins over
+  widthPercent, so Share clears it.
+*/
+export function getColumnSizing(width: ColumnBlock["properties"]["width"]): ColumnSizing {
+  if (width === "fit") {
+    return "fit";
+  }
+  return typeof width === "number" ? "fixed" : "share";
+}
+
+const DEFAULT_FIXED_COLUMN_WIDTH = 200;
+
+function columnSizingChangeProperties(sizing: ColumnSizing): Partial<ColumnBlock["properties"]> {
+  switch (sizing) {
+    case "share":
+      return { width: undefined };
+    case "fixed":
+      return { width: DEFAULT_FIXED_COLUMN_WIDTH };
+    case "fit":
+      return { width: "fit" };
+  }
+}
+
 export function ColumnPanel({ block }: { block: ColumnBlock }) {
   const commit = useCommitBlockProperties(block.id);
   const globals = useResolvedGlobals();
   const { properties } = block;
   const helpFor = help("column");
   const resolved = resolveBlockStyles(globals, block);
+  const sizing = getColumnSizing(properties.width);
 
   return (
     <div className="space-y-4 p-4">
-      <NumberField
-        label="Width (%)"
-        value={properties.widthPercent}
-        isClearable
-        min={1}
-        max={100}
-        placeholder="auto"
-        helpText={helpFor("widthPercent")}
-        onCommit={(value) => commit({ widthPercent: value })}
-      />
-      <SelectField
-        label="Vertical align"
-        value={properties.verticalAlign}
-        options={VERTICAL_ALIGN_OPTIONS}
-        isClearable
-        helpText={helpFor("verticalAlign")}
-        onCommit={(value) => commit({ verticalAlign: value })}
-      />
-      <ColorField
-        label="Background"
-        value={properties.backgroundColor}
-        /*
-          Unset column backgrounds are transparent — the content background
-          shows through, so it is the value the user actually sees.
-        */
-        fallbackColor={globals.contentBackgroundColor}
-        isClearable
-        transparentWhenUnset
-        helpText={helpFor("backgroundColor")}
-        onCommit={(value) => commit({ backgroundColor: value })}
+      <div className="space-y-2">
+        <PanelSectionHeading as="p">Layout</PanelSectionHeading>
+        <SelectField
+          label="Sizing"
+          value={sizing}
+          options={COLUMN_SIZING_OPTIONS}
+          helpText={helpFor("width")}
+          onCommit={(value) => {
+            if (value !== undefined && value !== sizing) {
+              commit(columnSizingChangeProperties(value));
+            }
+          }}
+        />
+        {sizing === "share" && (
+          <NumberField
+            label="Width (%)"
+            value={properties.widthPercent}
+            isClearable
+            min={1}
+            max={100}
+            placeholder="auto"
+            helpText={helpFor("widthPercent")}
+            onCommit={(value) => commit({ widthPercent: value })}
+          />
+        )}
+        {sizing === "fixed" && (
+          <NumberField
+            label="Width"
+            value={typeof properties.width === "number" ? properties.width : undefined}
+            min={1}
+            max={800}
+            unit="px"
+            helpText={helpFor("width")}
+            onCommit={(value) => {
+              if (value !== undefined) {
+                commit({ width: value });
+              }
+            }}
+          />
+        )}
+        <NumberField
+          label="Gap"
+          value={properties.gap}
+          isClearable
+          min={0}
+          max={80}
+          unit="px"
+          placeholder="0"
+          helpText={helpFor("gap")}
+          onCommit={(value) => commit({ gap: value })}
+        />
+        <SelectField
+          label="Vertical align"
+          value={properties.verticalAlign}
+          options={VERTICAL_ALIGN_OPTIONS}
+          isClearable
+          helpText={helpFor("verticalAlign")}
+          onCommit={(value) => commit({ verticalAlign: value })}
+        />
+      </div>
+      <BoxStyleFields
+        properties={properties}
+        resolved={resolved}
+        backgroundFallbackColor={globals.contentBackgroundColor}
+        helpFor={helpFor}
+        onCommit={commit}
       />
       <BackgroundImageFields
         properties={properties as typeof properties & BackgroundImageProperties}
@@ -678,6 +774,12 @@ export function ColumnPanel({ block }: { block: ColumnBlock }) {
         onCommit={commit}
       />
       <PaddingFields blockType="column" properties={properties} resolvedPadding={resolved} onCommitPadding={commit} />
+      <BadgeFields
+        badge={properties.badge}
+        resolved={resolved}
+        helpText={helpFor("badge")}
+        onCommit={(badge) => commit({ badge })}
+      />
     </div>
   );
 }

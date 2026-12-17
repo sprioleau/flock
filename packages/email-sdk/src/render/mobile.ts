@@ -314,7 +314,7 @@ export function phoneRowWidthPx(desktopAvailablePx: number | undefined): number 
   return desktopAvailablePx === undefined ? PHONE_REFERENCE_CONTENT_PX : PHONE_EMAIL_PX - (DESKTOP_EMAIL_PX - desktopAvailablePx);
 }
 
-function getHasSqueezedOpenColumn(row: EmailTreeNode, columns: EmailTreeNode[], phoneWidthPx: number): boolean {
+function getHasSqueezedOpenColumn({ row, columns, phoneWidthPx }: { row: EmailTreeNode; columns: EmailTreeNode[]; phoneWidthPx: number }): boolean {
   const contentColumns = columns.filter((column) => !isGutterColumn(column));
   const widthOf = (column: EmailTreeNode) => (column.block.type === "column" ? column.block.properties.width : undefined);
   if (!contentColumns.some((column) => widthOf(column) !== undefined)) return false;
@@ -354,7 +354,7 @@ export function shouldStackRowOnMobile(row: EmailTreeNode, phoneWidthPx: number 
       getIsMosaicRow(columns) ||
       getIsArchedPhotoRow(columns) ||
       getHasWordWiderThanPhoneColumn(columns) ||
-      getHasSqueezedOpenColumn(row, columns, phoneWidthPx))
+      getHasSqueezedOpenColumn({ row, columns, phoneWidthPx }))
   );
 }
 

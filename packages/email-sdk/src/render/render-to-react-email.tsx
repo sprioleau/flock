@@ -32,6 +32,11 @@ import { SpacerBlockView } from "./blocks/SpacerBlockView";
 */
 interface RenderTreeNodeOptions {
   node: EmailTreeNode;
+  /*
+    Inside a column sized to fit its content: text there keeps its words
+    whole, since a fit cell takes its width from them.
+  */
+  isInFitColumn?: boolean;
   globals: GlobalStyles | undefined;
   /*
     The section directly above this one, so a band that continues the band
@@ -146,6 +151,7 @@ function renderTreeNode({
   availableWidth,
   mobileRole,
   parentRow,
+  isInFitColumn = false,
 }: RenderTreeNodeOptions): ReactElement {
   const { block } = node;
   /*
@@ -191,6 +197,7 @@ function renderTreeNode({
       availableWidth: resolveChildAvailableWidth({ node, child, globals, previousSection, availableWidth, parentRow }),
       mobileRole: mobileRoles?.get(child.block.id),
       parentRow: block.type === "row" ? node : undefined,
+      isInFitColumn: block.type === "column" ? block.properties.width === "fit" : isInFitColumn,
     }),
   );
   /*
@@ -239,7 +246,13 @@ function renderTreeNode({
       );
     case "text":
       return (
-        <TextBlockView key={block.id} annotation={annotation} block={block} resolvedStyles={resolveBlockStyles(globals, block)} />
+        <TextBlockView
+          key={block.id}
+          annotation={annotation}
+          block={block}
+          resolvedStyles={resolveBlockStyles(globals, block)}
+          shouldKeepWordsWhole={isInFitColumn}
+        />
       );
     case "button":
       return (
