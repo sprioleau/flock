@@ -1137,10 +1137,18 @@ function appendChild(parentId: string, childId: string, context: ConversionConte
   if (child !== undefined) child.parentId = parentId;
 }
 
-function addLeaf(element: Element, parentId: string, context: ConversionContext): string | null {
+/*
+  An image shows no wider than the column it lands in, whatever width its
+  markup names (builders often name the whole email's width).
+*/
+function widthWithin(width: number | undefined, available: number | undefined): number | undefined {
+  return width === undefined || available === undefined || available <= 0 ? width : Math.min(width, Math.round(available));
+}
+
+function addLeaf(element: Element, parentId: string, context: ConversionContext, available?: number): string | null {
   const name = element.name.toLowerCase();
   if (name === "img") {
-    const width = imageWidth(element);
+    const width = widthWithin(imageWidth(element), available);
     const height = safeDimension(element.attribs.height);
     if ((width !== undefined && width <= 2) || (height !== undefined && height <= 2)) {
       warn(context.report, "tracking-pixel-removed", "A one- or two-pixel image was treated as a tracking pixel and removed.");
@@ -1173,7 +1181,7 @@ function addLeaf(element: Element, parentId: string, context: ConversionContext)
     const linkedImages = imageDescendants(element);
     if (linkedImages.length === 1 && textContent(element.children).length === 0) {
       const linkedImage = linkedImages[0];
-      const width = imageWidth(linkedImage);
+      const width = widthWithin(imageWidth(linkedImage), available);
       const height = safeDimension(linkedImage.attribs.height);
       if ((width !== undefined && width <= 2) || (height !== undefined && height <= 2)) {
         warn(context.report, "tracking-pixel-removed", "A one- or two-pixel image was treated as a tracking pixel and removed.");
@@ -2201,7 +2209,7 @@ function convertContent(nodes: ChildNode[], parentId: string, depth: number, ava
       }
     }
     if (["p", "span"].includes(name) && hasStructuralDescendant(node) && convertInlineImages(node, parentId, depth, context)) continue;
-    const blockId = addLeaf(node, parentId, context);
+    const blockId = addLeaf(node, parentId, context, available);
     if (blockId !== null) {
       appendChild(parentId, blockId, context);
       continue;

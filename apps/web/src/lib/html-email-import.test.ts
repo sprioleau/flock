@@ -182,9 +182,12 @@ describe("importHtmlEmail", () => {
     expect(images[0].properties).toMatchObject({
       src: "https://cdn.example.com/product.png",
       href: "https://example.com/product",
-      width: 640,
       alt: "Product",
     });
+    /*
+      Wider than the email's content, so it shows at the content width.
+    */
+    expect(images[0].properties.width).toBeLessThan(640);
     expect(images[1].properties).toMatchObject({
       src: "https://cdn.example.com/safe.png",
       width: 300,
@@ -890,6 +893,15 @@ describe("generic layout mapping", () => {
     });
     const images = blocksOf(document).filter((block) => block.type === "image");
     expect(images.map((image) => image.properties.width)).toEqual([undefined, 120]);
+  });
+
+  it("never sizes an image wider than the column it lands in", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600" style="table-layout:fixed"><tr><td style="width:auto"><table><tr><td style="width:600px"><img src="https://example.com/a.jpg" alt="Left" width="600" style="width:100%"></td></tr></table></td><td style="width:auto"><table><tr><td style="width:600px"><img src="https://example.com/b.jpg" alt="Right" width="600" style="width:100%"></td></tr></table></td></tr></table></body></html>`,
+    });
+    const widths = blocksOf(document).filter((block) => block.type === "image").map((image) => image.properties.width as number | undefined);
+    expect(widths).toHaveLength(2);
+    for (const width of widths) expect(width === undefined || width <= 300).toBe(true);
   });
 
   it("sizes a fluid image by the fixed-width cell that holds it", () => {
