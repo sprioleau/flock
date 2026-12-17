@@ -30,6 +30,18 @@ export interface RowBlockViewProps {
 }
 
 /*
+  Whether a placed row should shrink to its content: every child is a
+  column with a fixed or "fit" width. Shared by the email renderer and the
+  editor canvas so both draw the same group.
+*/
+export function getShouldShrinkRowToContent(children: ReadonlyArray<{ type: string; properties?: object | null }>): boolean {
+  return (
+    children.length > 0 &&
+    children.every((child) => child.type === "column" && (child.properties as { width?: unknown } | null | undefined)?.width !== undefined)
+  );
+}
+
+/*
   row → React Email <Row>. Children must be ColumnBlockViews (td cells).
 
   Row box styles (padding, background, border, corners, shadow, minimum

@@ -417,6 +417,16 @@
 .email-canvas table {
   table-layout: fixed;
 }
+/*
+ * 3. A "fit" column (a 1%, no-wrap cell) only shrinks to its content under
+ *    auto layout: fixed layout takes the 1% literally and the cell collapses
+ *    to a sliver. The row holding one, and every table inside one, keep
+ *    auto layout, as in the emitted email.
+ */
+.email-canvas table:has(> tbody > tr > td[style*="white-space: nowrap"]),
+.email-canvas td[style*="white-space: nowrap"] table {
+  table-layout: auto;
+}
 
 ::selection {
   background-color: var(--background);

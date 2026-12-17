@@ -5,6 +5,7 @@ import { createTextDoc } from "../schema/text";
 import { emailDocumentSchema, type EmailDocument } from "../store/document";
 import { checkDocumentIntegrity } from "../store/integrity";
 import { renderToHTML } from "./render-to-html";
+import { getShouldShrinkRowToContent } from "./blocks/RowBlockView";
 import { createBlockOverridesOnlyFixture } from "./render.fixtures";
 
 /*
@@ -326,6 +327,12 @@ describe("row arrangement", () => {
     setProperties({ document, blockId: "row_tw0c", properties: { align: "center" } });
     const html = await renderToHTML(document);
     expect(html).toMatch(/<td align="center"[^>]*><table align="center"[^>]*style="[^"]*width:1%/);
+  });
+
+  it("decides the shrink from the columns alone, so the editor canvas makes the same call", () => {
+    expect(getShouldShrinkRowToContent([{ type: "column", properties: { width: "fit" } }, { type: "column", properties: { width: 80 } }])).toBe(true);
+    expect(getShouldShrinkRowToContent([{ type: "column", properties: { width: "fit" } }, { type: "column", properties: { widthPercent: 50 } }])).toBe(false);
+    expect(getShouldShrinkRowToContent([])).toBe(false);
   });
 
   it("keeps a placed group with a percent column at its natural width", async () => {
