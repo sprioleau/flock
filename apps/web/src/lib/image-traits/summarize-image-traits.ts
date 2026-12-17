@@ -19,6 +19,26 @@ export const IMAGE_BUILD_HEADING = "## Image Build";
 const DIRECTIONS_PREFIX = "Directions:";
 const MIN_SUPPORT = 2;
 const SAME_BACKGROUND_DISTANCE = 12;
+/*
+  A picture three times as wide as tall (or tall) is a wordmark, a store
+  badge, a row of logos or a banner strip, not the brand's imagery.
+*/
+const MIN_STRIP_ASPECT = 3;
+/*
+  A wide image that spans the email: the hero. Source pixels, so a 600px
+  slot filled at 2x is 1200.
+*/
+const MIN_HERO_WIDTH = 560;
+const MIN_HERO_ASPECT = 1.2;
+
+function isStrip(image: ImageTraits): boolean {
+  const aspect = image.width / Math.max(1, image.height);
+  return aspect >= MIN_STRIP_ASPECT || aspect <= 1 / MIN_STRIP_ASPECT;
+}
+
+function isHero(image: ImageTraits): boolean {
+  return image.width >= MIN_HERO_WIDTH && image.width / Math.max(1, image.height) >= MIN_HERO_ASPECT;
+}
 
 export interface ImageBuildSummary {
   markdown: string;
@@ -74,7 +94,7 @@ export function summarizeImageTraits({
   images: readonly ImageTraits[];
   campaignCount: number;
 }): ImageBuildSummary | null {
-  const usable = images.filter((image) => image.framing !== "plain");
+  const usable = images.filter((image) => image.framing !== "plain" && !isStrip(image));
   const total = usable.length;
   if (total < MIN_SUPPORT) {
     return null;
@@ -96,6 +116,10 @@ export function summarizeImageTraits({
   const textCount = countWhere(usable, (image) => image.hasLikelyText);
   const largeTypeCount = countWhere(usable, (image) => image.hasLargeType);
   const background = mostCommonBackground(solid);
+  const heroes = usable.filter(isHero);
+  const typedHeroes = heroes.filter((image) => image.hasLargeType);
+  const sides = (["left", "right"] as const).map((side) => ({ side, count: countWhere(typedHeroes, (image) => image.typeSide === side) }));
+  const heroSide = sides.find(({ count }) => isMajority(count, typedHeroes.length)) ?? null;
 
   const directions: string[] = [];
   if (isMajority(flat.length, total)) {
@@ -123,7 +147,13 @@ export function summarizeImageTraits({
     directions.push("the subject in a color that stands out against the background");
   }
 
-  if (isMajority(textCount, total)) {
+  if (isMajority(typedHeroes.length, heroes.length)) {
+    directions.push(
+      heroSide === null
+        ? "hero art with a large headline set into the picture"
+        : `hero art with a large headline set into the picture on the ${heroSide.side} half, the art on the ${heroSide.side === "left" ? "right" : "left"} half`,
+    );
+  } else if (isMajority(textCount, total)) {
     directions.push(
       isMajority(largeTypeCount, total) ? "a clean flat area left for large headline type" : "a clean flat area left for a line of type",
     );
@@ -141,7 +171,7 @@ export function summarizeImageTraits({
   const lines = [
     IMAGE_BUILD_HEADING,
     "",
-    `Measured from the pixels of ${total} image${total === 1 ? "" : "s"} in ${campaignCount} campaign${campaignCount === 1 ? "" : "s"} (plain color fills left out). Type in the image and 3D vs studio photo is a heuristic; check both against the screenshots.`,
+    `Measured from the pixels of ${total} image${total === 1 ? "" : "s"} in ${campaignCount} campaign${campaignCount === 1 ? "" : "s"} (plain color fills, logos, badges and banner strips left out). Type in the image and 3D vs studio photo is a heuristic; check both against the screenshots.`,
     "",
     `${DIRECTIONS_PREFIX} ${directionsLine}.`,
     "",
@@ -152,6 +182,9 @@ export function summarizeImageTraits({
       ? `- Subject vs background: tonal in ${tonalCount} of ${related.length}, contrasting in ${contrastingCount}, mixed in ${mixedCount}.`
       : null,
     `- Type in the image (heuristic): likely in ${textCount} of ${total}, large in ${largeTypeCount}.`,
+    heroes.length > 0
+      ? `- Heroes (wide images): large type set in ${typedHeroes.length} of ${heroes.length}${heroSide === null ? "" : `, on the ${heroSide.side} half in ${heroSide.count}`}.`
+      : null,
   ].filter((line) => line !== null);
 
   return { markdown: lines.join("\n"), directions: directionsLine, measuredCount: total };

@@ -145,6 +145,7 @@ function flatCutOut(documentId: string, url: string): MeasuredCampaignImage {
     textRowShare: 0,
     hasLikelyText: false,
     hasLargeType: false,
+    typeSide: null,
   };
 }
 

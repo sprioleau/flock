@@ -70,7 +70,14 @@ export interface ImageTraits {
   textRowShare: number;
   hasLikelyText: boolean;
   hasLargeType: boolean;
+  /*
+    The half of the picture the type sits in, or null with no type
+    (heuristic, like the type itself).
+  */
+  typeSide: TypeSide | null;
 }
+
+export type TypeSide = "left" | "right" | "center";
 
 const SAMPLE_SIDE = 160;
 const TEXT_SAMPLE_SIDE = 320;
@@ -81,7 +88,18 @@ const MIN_COLOR_SHARE = 0.01;
 const FLAT_LAPLACIAN = 3;
 const MIN_FLAT_GRAPHIC_TOP_SHARE = 0.8;
 const MIN_FLAT_GRAPHIC_FLAT_SHARE = 0.7;
-const MIN_PHOTO_TEXTURE_SHARE = 0.35;
+/*
+  Calibrated on real campaign images (logos, store badges, flat icons, 3D
+  renders, studio and lifestyle photos) cut from email screenshots. A
+  photo shows fine grain across the picture or a wide spread of colors;
+  a small crisp graphic is mostly edges, which said nothing about photos.
+*/
+const MIN_PHOTO_GRAIN_SHARE = 0.3;
+const MIN_PHOTO_COLOR_COUNT = 20;
+const MAX_GRAIN_LAPLACIAN = 24;
+const MIN_FEW_COLOR_TOP_SHARE = 0.85;
+const MAX_FEW_COLOR_COUNT = 8;
+const MIN_SIDE_SHARE = 0.65;
 
 const TRANSPARENT_ALPHA = 32;
 const MIN_TRANSPARENT_BORDER_SHARE = 0.85;
@@ -173,10 +191,12 @@ function measureColors(sample: Sample, opaque: readonly number[]): { colorCount:
 }
 
 /*
-  Share of opaque pixels whose brightness does not change against their
-  four neighbours (the absolute Laplacian at most FLAT_LAPLACIAN).
+  Shares of opaque pixels whose brightness does not change against their
+  four neighbours (the absolute Laplacian at most FLAT_LAPLACIAN), and
+  whose brightness changes a little (grain: above that, up to
+  MAX_GRAIN_LAPLACIAN), as against a sharp edge.
 */
-function measureFlatShare(sample: Sample): number {
+function measureTexture(sample: Sample): { flatShare: number; grainShare: number } {
   const { width, height } = sample;
   const grey = new Float32Array(width * height);
   for (let index = 0; index < width * height; index += 1) {
@@ -184,6 +204,7 @@ function measureFlatShare(sample: Sample): number {
     grey[index] = 0.299 * r + 0.587 * g + 0.114 * b;
   }
   let flat = 0;
+  let grain = 0;
   let count = 0;
   for (let y = 1; y < height - 1; y += 1) {
     for (let x = 1; x < width - 1; x += 1) {
@@ -195,10 +216,12 @@ function measureFlatShare(sample: Sample): number {
       count += 1;
       if (Math.abs(laplacian) <= FLAT_LAPLACIAN) {
         flat += 1;
+      } else if (Math.abs(laplacian) <= MAX_GRAIN_LAPLACIAN) {
+        grain += 1;
       }
     }
   }
-  return count === 0 ? 1 : flat / count;
+  return count === 0 ? { flatShare: 1, grainShare: 0 } : { flatShare: flat / count, grainShare: grain / count };
 }
 
 function borderIndices({ width, height }: Sample): number[] {
@@ -330,10 +353,17 @@ function measureSubject(sample: Sample, frame: Frame): Subject {
   the row stays flat, in runs of consecutive rows (one gap row allowed).
   A run as tall as MIN_LARGE_TYPE_RUN_SHARE of the picture is large type.
 */
-function measureText({ grey, width, height }: { grey: Buffer; width: number; height: number }): { textRowShare: number; hasLikelyText: boolean; hasLargeType: boolean } {
+function measureText({ grey, width, height }: { grey: Buffer; width: number; height: number }): {
+  textRowShare: number;
+  hasLikelyText: boolean;
+  hasLargeType: boolean;
+  typeSide: TypeSide | null;
+} {
   const isTextRow: boolean[] = [];
+  const rowEdges: Array<{ left: number; right: number }> = [];
   for (let y = 0; y < height; y += 1) {
     let transitions = 0;
+    let left = 0;
     let flat = 0;
     let isInEdge = false;
     for (let x = 1; x < width; x += 1) {
@@ -343,6 +373,7 @@ function measureText({ grey, width, height }: { grey: Buffer; width: number; hei
       */
       if (difference >= STRONG_TRANSITION) {
         transitions += isInEdge ? 0 : 1;
+        left += !isInEdge && x < width / 2 ? 1 : 0;
         isInEdge = true;
         continue;
       }
@@ -352,6 +383,7 @@ function measureText({ grey, width, height }: { grey: Buffer; width: number; hei
       }
     }
     isTextRow.push(transitions >= MIN_ROW_TRANSITIONS && flat / Math.max(1, width - 1) >= MIN_ROW_FLAT_SHARE);
+    rowEdges.push({ left, right: transitions - left });
   }
   const runs: number[] = [];
   let runLength = 0;
@@ -376,18 +408,42 @@ function measureText({ grey, width, height }: { grey: Buffer; width: number; hei
   const textRuns = runs.filter((length) => length >= MIN_TEXT_RUN_ROWS);
   const textRowShare = textRuns.reduce((sum, length) => sum + length, 0) / Math.max(1, height);
   const hasLikelyText = textRuns.length > 0 && textRowShare >= MIN_TEXT_ROW_SHARE;
+  let leftEdges = 0;
+  let allEdges = 0;
+  isTextRow.forEach((isText, y) => {
+    if (!isText) return;
+    leftEdges += rowEdges[y]!.left;
+    allEdges += rowEdges[y]!.left + rowEdges[y]!.right;
+  });
+  const leftShare = allEdges === 0 ? 0.5 : leftEdges / allEdges;
+  const typeSide: TypeSide | null = !hasLikelyText ? null : leftShare >= MIN_SIDE_SHARE ? "left" : 1 - leftShare >= MIN_SIDE_SHARE ? "right" : "center";
   return {
     textRowShare: Math.round(textRowShare * 1000) / 1000,
+    typeSide,
     hasLikelyText,
     hasLargeType: hasLikelyText && textRuns.some((length) => length / height >= MIN_LARGE_TYPE_RUN_SHARE),
   };
 }
 
-function classifyRendering({ topColorShare, flatPixelShare }: { topColorShare: number; flatPixelShare: number }): ImageRendering {
-  if (topColorShare >= MIN_FLAT_GRAPHIC_TOP_SHARE && flatPixelShare >= MIN_FLAT_GRAPHIC_FLAT_SHARE) {
+function classifyRendering({
+  colorCount,
+  topColorShare,
+  flatPixelShare,
+  grainShare,
+}: {
+  colorCount: number;
+  topColorShare: number;
+  flatPixelShare: number;
+  grainShare: number;
+}): ImageRendering {
+  if (colorCount >= MIN_PHOTO_COLOR_COUNT || grainShare >= MIN_PHOTO_GRAIN_SHARE) {
+    return "photo";
+  }
+  const isFewColors = topColorShare >= MIN_FEW_COLOR_TOP_SHARE && colorCount <= MAX_FEW_COLOR_COUNT;
+  if (isFewColors || (topColorShare >= MIN_FLAT_GRAPHIC_TOP_SHARE && flatPixelShare >= MIN_FLAT_GRAPHIC_FLAT_SHARE)) {
     return "flat-graphic";
   }
-  return 1 - flatPixelShare >= MIN_PHOTO_TEXTURE_SHARE ? "photo" : "smooth-render";
+  return "smooth-render";
 }
 
 function round(value: number): number {
@@ -430,7 +486,7 @@ export async function measureImageTraits(bytes: Uint8Array): Promise<ImageTraits
       }
     }
     const { colorCount, topColorShare } = measureColors(sample, opaque);
-    const flatPixelShare = measureFlatShare(sample);
+    const { flatShare: flatPixelShare, grainShare } = measureTexture(sample);
     const frame = measureFrame(sample);
     const subject = measureSubject(sample, frame);
     const isPlain = frame.framing !== "full-bleed" && subject.subjectShare < MIN_SUBJECT_SHARE;
@@ -441,7 +497,7 @@ export async function measureImageTraits(bytes: Uint8Array): Promise<ImageTraits
       colorCount,
       topColorShare: round(topColorShare),
       flatPixelShare: round(flatPixelShare),
-      rendering: classifyRendering({ topColorShare, flatPixelShare }),
+      rendering: classifyRendering({ colorCount, topColorShare, flatPixelShare, grainShare }),
       framing: isPlain ? "plain" : frame.framing,
       backgroundHex: frame.background === null ? null : toHex(frame.background),
       subjectHex: subject.subjectHex,

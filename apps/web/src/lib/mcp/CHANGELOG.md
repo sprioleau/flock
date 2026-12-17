@@ -12,6 +12,10 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.25.1 (2026-12-17)
+
+- `analyze_campaigns`: the Image Build section is calibrated on real campaign images. Logos, store badges and banner strips are left out; a photo is told by fine grain or a wide spread of colors, so small crisp graphics no longer read as photos. Heroes report large type set into the art and which half it sits on, and the Directions line says so.
+
 ## 1.25.0 (2026-12-17)
 
 How a brand builds its images. One new optional input and new output fields; nothing existing breaks.

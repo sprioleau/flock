@@ -18,6 +18,7 @@ function traits(overrides: Partial<ImageTraits>): ImageTraits {
     textRowShare: 0,
     hasLikelyText: false,
     hasLargeType: false,
+    typeSide: null,
     ...overrides,
   };
 }
@@ -85,6 +86,29 @@ describe("summarizeImageTraits", () => {
       images: [photo({ hasLikelyText: true, hasLargeType: true }), photo(), photo()],
     });
     expect(summary!.directions).not.toContain("type");
+  });
+});
+
+describe("summarizeImageTraits on wordmarks and heroes", () => {
+  it("leaves logos, store badges and banner strips out of the brand's imagery", () => {
+    const wordmark = traits({ width: 314, height: 68, rendering: "smooth-render", framing: "full-bleed", hasLikelyText: true, hasLargeType: true });
+    const summary = summarizeImageTraits({ images: [wordmark, wordmark, wordmark, photo(), photo()], campaignCount: 3 });
+    expect(summary!.measuredCount).toBe(2);
+    expect(summary!.directions).not.toContain("headline type");
+  });
+
+  it("records a headline set into wide hero art, and on which half", () => {
+    const hero = traits({ width: 1200, height: 720, rendering: "smooth-render", framing: "full-bleed", backgroundHex: null, subjectCount: null, subjectBackgroundRelation: null, hasLikelyText: true, hasLargeType: true, typeSide: "left" });
+    const summary = summarizeImageTraits({ images: [hero, hero, traits({})], campaignCount: 2 });
+    expect(summary!.directions).toContain("hero art with a large headline set into the picture on the left half, the art on the right half");
+    expect(summary!.markdown).toContain("- Heroes (wide images): large type set in 2 of 2, on the left half in 2.");
+  });
+
+  it("does not claim a type side the heroes do not share", () => {
+    const left = traits({ width: 1200, height: 700, framing: "full-bleed", hasLikelyText: true, hasLargeType: true, typeSide: "left" });
+    const right = { ...left, typeSide: "right" as const };
+    const summary = summarizeImageTraits({ images: [left, right, { ...right, typeSide: "center" as const }], campaignCount: 3 });
+    expect(summary!.directions).not.toMatch(/left half|right half/);
   });
 });
 

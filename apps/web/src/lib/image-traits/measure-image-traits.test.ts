@@ -135,6 +135,21 @@ describe("measureImageTraits", () => {
     expect(traits!.framing).toBe("plain");
   });
 
+  it("does not take a small crisp wordmark for a photograph", async () => {
+    const strokes = Array.from({ length: 14 }, (_, index) => `<rect x="${90 + index * 15}" y="18" width="8" height="32" rx="3" fill="#1c1c1c"/>`).join("");
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="314" height="68"><rect width="314" height="68" fill="#f5f5f5"/><circle cx="34" cy="34" r="30" fill="#027e6f"/><circle cx="34" cy="34" r="16" fill="none" stroke="#ffffff" stroke-width="7"/>${strokes}</svg>`;
+    const traits = await measureImageTraits(await sharp(Buffer.from(svg)).png().toBuffer());
+    expect(traits!.rendering).not.toBe("photo");
+  });
+
+  it("says which half of the picture the type sits in", async () => {
+    const strokes = (top: number) => Array.from({ length: 10 }, (_, index) => `<rect x="${30 + index * 15}" y="${top}" width="9" height="50" fill="#1b1b1b"/>`).join("");
+    const art = `<circle cx="300" cy="200" r="70" fill="#5a7be0"/>`;
+    const traits = await measureImageTraits(await fromSvg(`<rect width="${SIZE}" height="${SIZE}" fill="#2ee0c0"/>${strokes(90)}${strokes(170)}${art}`));
+    expect(traits!.hasLargeType).toBe(true);
+    expect(traits!.typeSide).toBe("left");
+  });
+
   it("returns null for bytes that are not an image", async () => {
     expect(await measureImageTraits(Buffer.from("not an image"))).toBeNull();
   });
