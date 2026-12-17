@@ -36,6 +36,12 @@ export interface SnapshotSection {
   documentId: string;
   sectionId: string;
   background: string | null;
+  /*
+    Every fill that covers a real share of the section (inner bands, cards,
+    a banner block, the average colour of a photo), so "the green one"
+    finds a section whose colour is not on its own background.
+  */
+  fills?: { color: string; share: number }[];
   headingColor: string | null;
   buttonColor: string | null;
   blockIdsByKind: Partial<Record<ReferenceBlockKind, string>>;
@@ -72,6 +78,11 @@ const ORDINAL_WORDS = ["1st", "2nd", "3rd", "4th", "5th"];
   for a scope ("…from the third email") before deciding it is ambiguous.
 */
 const PENDING_SCOPE_CHARACTERS = 24;
+
+/*
+  How much of a section a fill must cover to count as its colour.
+*/
+export const MIN_FILL_SHARE = 0.2;
 
 export function targetsEqual(a: ReferenceTarget | null, b: ReferenceTarget | null): boolean {
   return a !== null && b !== null && a.documentId === b.documentId && a.blockId === b.blockId;
@@ -287,7 +298,12 @@ export function resolveReference(input: ResolveInput): ResolvedReference {
         if (scopeDocumentId !== null && section.documentId !== scopeDocumentId) {
           continue;
         }
-        if (!colorMatchesName({ color: section[field], name: match.color })) {
+        const matchesFill =
+          field === "background" &&
+          (section.fills ?? []).some(
+            (fill) => fill.share >= MIN_FILL_SHARE && colorMatchesName({ color: fill.color, name: match.color }),
+          );
+        if (!matchesFill && !colorMatchesName({ color: section[field], name: match.color })) {
           continue;
         }
         let candidate: ReferenceTarget;
@@ -307,6 +323,7 @@ export function resolveReference(input: ResolveInput): ResolvedReference {
         }
       }
       const description = `${match.color} ${match.attribute}`;
+      const article = /^[aeiou]/.test(match.color) ? "an" : "a";
       const scopeName =
         scopeDocumentId === null
           ? ""
@@ -326,14 +343,14 @@ export function resolveReference(input: ResolveInput): ResolvedReference {
         return { ...base, status: "resolved", target: candidates[0], reason: `Matched “${description}”${scopeName}` };
       }
       if (candidates.length === 0) {
-        return { ...base, status: "unresolved", target: null, reason: `Nothing in view has a ${description}${scopeName}` };
+        return { ...base, status: "unresolved", target: null, reason: `Nothing in view has ${article} ${description}${scopeName}` };
       }
       return {
         ...base,
         status: "ambiguous",
         target: null,
         candidates,
-        reason: `${candidates.length} things in view have a ${description}. Pick one.`,
+        reason: `${candidates.length} things in view have ${article} ${description}. Pick one.`,
       };
     }
   }

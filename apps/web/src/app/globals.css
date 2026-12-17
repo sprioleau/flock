@@ -487,6 +487,12 @@
   font-weight: 600;
 }
 
+.spoken-reference-tag.is-below {
+  top: 100%;
+  bottom: auto;
+  border-radius: 0 4px 4px 4px;
+}
+
 .spoken-reference-number {
   position: absolute;
   right: -11px;

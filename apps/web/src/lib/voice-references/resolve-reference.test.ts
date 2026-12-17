@@ -166,6 +166,32 @@ describe("looks references", () => {
     expect(reference.status).toBe("pending");
   });
 
+  it("finds a colour on an inner fill, not only the section background", () => {
+    const matches = scanReferences({ text: "the green one" });
+    const snapshot: CanvasSnapshot = {
+      frames: SNAPSHOT.frames,
+      sections: [
+        { ...SNAPSHOT.sections[1], fills: [{ color: "rgb(46, 125, 50)", share: 0.6 }] },
+        { ...SNAPSHOT.sections[2], fills: [{ color: "rgb(46, 125, 50)", share: 0.05 }] },
+      ],
+    };
+    const resolved = resolveAll({
+      text: "the green one",
+      matches,
+      previous: new Map(),
+      trail: [],
+      now: 0,
+      isListening: false,
+      snapshot,
+    });
+    expect(resolved.get(matches[0].key)?.target?.blockId).toBe("s2");
+  });
+
+  it("uses the right article in its question", () => {
+    const [reference] = run({ text: "the orange button" });
+    expect(reference.reason).toMatch(/^Nothing in view has an orange button/);
+  });
+
   it("maps a heading colour to the draft for 'the one with the green heading'", () => {
     const [reference] = run({ text: "the one with the green heading" });
     expect(reference.target).toEqual({ documentId: "d1", level: "draft" });

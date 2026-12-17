@@ -41,6 +41,19 @@ const LEVEL_TAG_COLORS: Record<ReferenceTarget["level"], string> = {
   block: "var(--canvas-level-content-strong)",
 };
 
+/*
+  The canvas viewport the outlines are clipped to, so a target scrolled out
+  of view never draws over the chat panel or the toolbar.
+*/
+function readCanvasClip(): { left: number; top: number; width: number; height: number } | null {
+  const scroller = document.querySelector<HTMLElement>("[data-frames-scroller]");
+  if (scroller === null) {
+    return null;
+  }
+  const rect = scroller.getBoundingClientRect();
+  return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+}
+
 function readBoxes(): Box[] {
   const { matches, references, descriptions, hoveredKey, choosingKey, highlightUntil } =
     useSpokenReferencesStore.getState();
@@ -89,7 +102,16 @@ function readBoxes(): Box[] {
     const description = descriptions[targetKey(reference.target)];
     push({
       target: reference.target,
-      label: description === undefined ? "" : `${description.label} · ${description.title}`,
+      /*
+        Blocks are small on a zoomed-out canvas: their tag names the kind
+        only, and sits below them so it never covers neighbouring content.
+      */
+      label:
+        description === undefined
+          ? ""
+          : reference.target.level === "block"
+            ? description.label
+            : `${description.label} · ${description.title}`,
     });
   }
   return boxes;
@@ -97,6 +119,7 @@ function readBoxes(): Box[] {
 
 export function SpokenReferenceHighlights() {
   const [boxes, setBoxes] = useState<Box[]>([]);
+  const [clip, setClip] = useState<ReturnType<typeof readCanvasClip>>(null);
   const hasSession = useSpokenReferencesStore((state) => state.fromIndex !== null);
 
   useEffect(() => {
@@ -107,10 +130,12 @@ export function SpokenReferenceHighlights() {
     let previous = "";
     const tick = (): void => {
       const next = readBoxes();
-      const signature = JSON.stringify(next);
+      const nextClip = readCanvasClip();
+      const signature = JSON.stringify([next, nextClip]);
       if (signature !== previous) {
         previous = signature;
         setBoxes(next);
+        setClip(nextClip);
       }
       frame = requestAnimationFrame(tick);
     };
@@ -125,7 +150,18 @@ export function SpokenReferenceHighlights() {
     return null;
   }
   return createPortal(
-    <div className="pointer-events-none fixed inset-0 z-40" data-testid="spoken-reference-highlights" aria-hidden>
+    <div
+      className="pointer-events-none fixed inset-0 z-40"
+      style={
+        clip === null
+          ? undefined
+          : {
+              clipPath: `inset(${clip.top}px ${window.innerWidth - clip.left - clip.width}px ${window.innerHeight - clip.top - clip.height}px ${clip.left}px)`,
+            }
+      }
+      data-testid="spoken-reference-highlights"
+      aria-hidden
+    >
       {boxes.map((box) => (
         <div
           key={box.key}
@@ -146,7 +182,7 @@ export function SpokenReferenceHighlights() {
           ) : (
             box.label.length > 0 && (
               <span
-                className="spoken-reference-tag"
+                className={box.level === "block" ? "spoken-reference-tag is-below" : "spoken-reference-tag"}
                 style={{
                   backgroundColor: LEVEL_TAG_COLORS[box.level],
                   color: box.level === "draft" ? "var(--background)" : "#fff",

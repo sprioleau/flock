@@ -122,6 +122,84 @@ function readFill(element: HTMLElement): string | null {
   return null;
 }
 
+/*
+  The average colour of a loaded image, or null when the browser will not
+  let the page read its pixels (a cross-origin image without CORS).
+*/
+const imageColorCache = new Map<string, string | null>();
+
+function averageImageColor(image: HTMLImageElement): string | null {
+  const source = image.currentSrc || image.src;
+  if (source.length === 0 || !image.complete || image.naturalWidth === 0) {
+    return null;
+  }
+  const cached = imageColorCache.get(source);
+  if (cached !== undefined) {
+    return cached;
+  }
+  let color: string | null = null;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 8;
+    canvas.height = 8;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (context !== null) {
+      context.drawImage(image, 0, 0, 8, 8);
+      const { data } = context.getImageData(0, 0, 8, 8);
+      let red = 0;
+      let green = 0;
+      let blue = 0;
+      for (let index = 0; index < data.length; index += 4) {
+        red += data[index];
+        green += data[index + 1];
+        blue += data[index + 2];
+      }
+      const count = data.length / 4;
+      color = `rgb(${Math.round(red / count)}, ${Math.round(green / count)}, ${Math.round(blue / count)})`;
+    }
+  } catch {
+    color = null;
+  }
+  imageColorCache.set(source, color);
+  return color;
+}
+
+/*
+  Each fill inside a section with the share of the section's area it
+  covers. Nested fills are counted at their own size, which is close enough
+  for "which colour is this section".
+*/
+function readFillShares(section: HTMLElement): { color: string; share: number }[] {
+  const sectionRect = section.getBoundingClientRect();
+  const sectionArea = sectionRect.width * sectionRect.height;
+  if (sectionArea === 0) {
+    return [];
+  }
+  const areas = new Map<string, number>();
+  const add = ({ color, element }: { color: string; element: Element }): void => {
+    const rect = element.getBoundingClientRect();
+    areas.set(color, (areas.get(color) ?? 0) + rect.width * rect.height);
+  };
+  const elements = [section, ...section.querySelectorAll("*")].slice(0, 600);
+  for (const element of elements) {
+    if (element instanceof HTMLImageElement) {
+      const color = averageImageColor(element);
+      if (color !== null) {
+        add({ color, element });
+      }
+      continue;
+    }
+    const color = getComputedStyle(element).backgroundColor;
+    if (isVisibleColor(color)) {
+      add({ color, element });
+    }
+  }
+  return [...areas.entries()]
+    .map(([color, area]) => ({ color, share: Math.min(1, area / sectionArea) }))
+    .sort((a, b) => b.share - a.share)
+    .slice(0, 6);
+}
+
 function blockKindOf({ element, type }: { element: HTMLElement; type: string | undefined }): ReferenceBlockKind | null {
   if (type === "image") {
     return "image";
@@ -170,6 +248,7 @@ function readSection({ section, documentId }: { section: HTMLElement; documentId
     documentId,
     sectionId: readBlockId(section) as string,
     background: readFill(section),
+    fills: readFillShares(section),
     headingColor,
     buttonColor,
     blockIdsByKind,

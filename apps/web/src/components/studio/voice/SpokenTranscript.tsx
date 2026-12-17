@@ -14,6 +14,7 @@ import type { ReactNode } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { TargetDescription } from "@/lib/voice-references/canvas-targets";
+import { parseCssColor } from "@/lib/voice-references/color-names";
 import type { ResolvedReference } from "@/lib/voice-references/resolve-reference";
 import type { ReferenceMatch } from "@/lib/voice-references/scan-references";
 import { cn } from "@/lib/utils";
@@ -52,14 +53,18 @@ const PILL_BASE_CLASS_NAME = cn(
 );
 
 function Swatch({ color }: { color: string | null }) {
-  if (color === null) {
+  /*
+    A white or empty fill would read as an unchecked checkbox in the pill.
+  */
+  const parsed = parseCssColor(color);
+  if (parsed === null || parsed.alpha < 0.05 || parsed.lightness > 0.94) {
     return null;
   }
   return (
     <span
       aria-hidden
       className="size-2.5 shrink-0 rounded-[3px] shadow-[inset_0_0_0_1px_rgb(0_0_0/0.15)]"
-      style={{ backgroundColor: color }}
+      style={{ backgroundColor: color ?? undefined }}
     />
   );
 }
@@ -133,7 +138,7 @@ function ReferencePill({
           }
         >
           <CircleHelpIcon className="size-3" />
-          Which {match.kind === "looks" && match.level === "draft" ? "draft" : "one"}?
+          {match.text}?
         </PopoverTrigger>
         <PopoverContent side="top" className="w-72 p-2" data-testid="spoken-reference-choices">
           <p className="px-1 pb-2 text-xs text-muted-foreground">{reference.reason}</p>
@@ -193,6 +198,8 @@ function ReferencePill({
         </TooltipTrigger>
         <TooltipContent
           side="top"
+          align="start"
+          alignOffset={-4}
           className="border bg-popover px-3 py-2.5 text-popover-foreground shadow-md [&>:last-child]:hidden"
         >
           <HoverCard match={match} reference={reference} description={description} />

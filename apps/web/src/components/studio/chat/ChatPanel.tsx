@@ -692,7 +692,15 @@ export function ChatPanel() {
                     tabIndex={isExpanded ? 0 : -1}
                     aria-label="Edit dictated message"
                     onClick={(event) => {
-                      if ((event.target as HTMLElement).closest("[data-testid='spoken-reference-pill']") === null) {
+                      /*
+                        Clicks from a pill's portalled choice list bubble here
+                        through React but are not inside this box in the DOM.
+                      */
+                      const target = event.target as Node;
+                      if (
+                        event.currentTarget.contains(target) &&
+                        (target as HTMLElement).closest?.("[data-testid='spoken-reference-pill']") === null
+                      ) {
                         editSpokenTranscript();
                       }
                     }}
