@@ -1,0 +1,65 @@
+[
+ {
+  "png": "starbucks-1-festive-desktop.png",
+  "scores": {
+   "imageUse": 5,
+   "imageShape": 3,
+   "layoutVariety": 4,
+   "hierarchy": 5,
+   "brandPresence": 5,
+   "color": 5,
+   "textOverFaces": 5
+  },
+  "strengths": [
+   "Strong brand alignment using the iconic holiday red and green color palette and high-quality product photography.",
+   "Excellent visual hierarchy with a clear focal point, bold headlines, and high-contrast call-to-action buttons."
+  ],
+  "fixes": [
+   "Increase image shape variety by introducing circular crops or full-bleed imagery to break up the repetition of rounded rectangles.",
+   "Add a dedicated section for eGift cards, as they are a primary campaign goal but are currently missing from the design."
+  ],
+  "verdict": "A visually polished and on-brand execution that effectively drives seasonal product interest, though it fails to address the eGift card goal and lacks variety in image cropping."
+ },
+ {
+  "png": "starbucks-2-minimal-desktop.png",
+  "scores": {
+   "imageUse": 5,
+   "imageShape": 4,
+   "layoutVariety": 4,
+   "hierarchy": 5,
+   "brandPresence": 5,
+   "color": 4,
+   "textOverFaces": 5
+  },
+  "strengths": [
+   "Strong brand identity maintained through the iconic Starbucks green palette and high-quality, appetizing product photography.",
+   "Excellent visual hierarchy with bold, readable typography and high-contrast CTA buttons that guide the user's eye."
+  ],
+  "fixes": [
+   "The design completely omits eGift cards, which was a primary campaign goal; add a dedicated section or banner for gifting.",
+   "Introduce more variety in image shapes, such as a full-bleed section or circular crops, to break up the consistent use of rounded rectangles."
+  ],
+  "verdict": "A polished, brand-accurate design that excels in aesthetics and hierarchy, but fails to address the full scope of the campaign goals."
+ },
+ {
+  "png": "starbucks-3-cozy-desktop.png",
+  "scores": {
+   "imageUse": 4,
+   "imageShape": 2,
+   "layoutVariety": 3,
+   "hierarchy": 5,
+   "brandPresence": 5,
+   "color": 3,
+   "textOverFaces": 5
+  },
+  "strengths": [
+   "Strong brand identity maintained through the signature Starbucks green palette and clear logo placement.",
+   "Excellent visual hierarchy with a bold headline and a high-contrast, unmistakable call-to-action button."
+  ],
+  "fixes": [
+   "Break the monotony of rectangular images by using rounded corners or organic shapes for the eGift card imagery.",
+   "Introduce more dynamic layout elements, such as a split-screen section or asymmetrical grids, to move away from the single-column centered stack."
+  ],
+  "verdict": "A clean, brand-aligned email with a very clear conversion path, though it lacks visual excitement in its shapes and layout structure."
+ }
+]

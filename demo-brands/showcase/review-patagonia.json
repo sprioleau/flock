@@ -1,0 +1,65 @@
+[
+ {
+  "png": "patagonia-1-thrill-desktop.png",
+  "scores": {
+   "imageUse": 5,
+   "imageShape": 5,
+   "layoutVariety": 5,
+   "hierarchy": 5,
+   "brandPresence": 5,
+   "color": 4,
+   "textOverFaces": 5
+  },
+  "strengths": [
+   "Dynamic use of image shapes, specifically the arch crop, which elevates the design to a high-end editorial feel.",
+   "Excellent layout variety that breaks the monotony of a single column by using split sections and a product grid."
+  ],
+  "fixes": [
+   "Unify the primary CTA button colors; the mix of red, black, and white buttons creates slightly fragmented visual cues for the user.",
+   "Adjust the gradient in the shipping banner to be more subtle or flat to better match the rugged, organic aesthetic of the Patagonia brand."
+  ],
+  "verdict": "A visually sophisticated and high-performing email that perfectly balances brand authenticity with modern e-commerce design patterns."
+ },
+ {
+  "png": "patagonia-2-cozy-desktop.png",
+  "scores": {
+   "imageUse": 5,
+   "imageShape": 3,
+   "layoutVariety": 4,
+   "hierarchy": 5,
+   "brandPresence": 5,
+   "color": 4,
+   "textOverFaces": 5
+  },
+  "strengths": [
+   "Strong brand alignment through the use of a cohesive earth-toned color palette and clean, professional typography.",
+   "Excellent visual hierarchy with a clear focal point, readable headlines, and a highly visible call to action."
+  ],
+  "fixes": [
+   "Increase image shape variety by incorporating full-bleed imagery or circular crops to break the repetitive use of rounded rectangles.",
+   "Introduce more dynamic layout elements, such as a split-screen section or asymmetrical grid, to add visual energy to the centered vertical flow."
+  ],
+  "verdict": "A high-quality, brand-consistent email that effectively communicates the holiday offer, though it relies slightly too heavily on a single geometric motif (rounded corners) for its visual interest."
+ },
+ {
+  "png": "patagonia-3-explorer-desktop.png",
+  "scores": {
+   "imageUse": 5,
+   "imageShape": 2,
+   "layoutVariety": 4,
+   "hierarchy": 5,
+   "brandPresence": 5,
+   "color": 2,
+   "textOverFaces": 5
+  },
+  "strengths": [
+   "Excellent brand alignment by integrating the 'Worn Wear' sustainability narrative, which is core to Patagonia's identity.",
+   "Strong visual hierarchy with a bold, clear headline and a high-contrast call-to-action button that stands out."
+  ],
+  "fixes": [
+   "Increase image shape variety by implementing a full-bleed hero image or circular crops instead of relying solely on rounded rectangles.",
+   "Introduce brand-inspired background colors, such as earthy greens or muted neutrals, to break up the white space and add visual depth."
+  ],
+  "verdict": "A clean, brand-accurate email that excels in storytelling and hierarchy, but feels visually safe due to a lack of color and shape variety."
+ }
+]

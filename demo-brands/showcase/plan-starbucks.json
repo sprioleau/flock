@@ -1,0 +1,56 @@
+{
+ "goal": "Drive mid-December sales of seasonal products and eGift cards.",
+ "audience": "Coffee enthusiasts and last-minute holiday shoppers.",
+ "emails": [
+  {
+   "name": "Holiday Cheer",
+   "send": "Dec 15",
+   "idea": "Showcase festive cups and seasonal drinks to build craving."
+  },
+  {
+   "name": "The Gift Guide",
+   "send": "Dec 20",
+   "idea": "Promote eGift cards and Holiday Blend as easy gifting options."
+  },
+  {
+   "name": "Last Call Treats",
+   "send": "Dec 23",
+   "idea": "Urgency-driven push for Snowcap drinks and holiday pastries."
+  }
+ ],
+ "leadEmail": {
+  "subject": "Sip into the Holiday Spirit ☕️",
+  "preheader": "Discover our festive favorites.",
+  "headline": "It is a great day for coffee.",
+  "angle": "Emotional warmth and seasonal exclusivity."
+ },
+ "versions": [
+  {
+   "name": "Festive Bold",
+   "direction": "High energy and traditional holiday colors.",
+   "photos": [
+    "hero-holiday-cups.jpg",
+    "product-holiday-treats.jpg"
+   ],
+   "layoutNotes": "Red background, centered hero image, 2-column grid for treats."
+  },
+  {
+   "name": "Winter Minimal",
+   "direction": "Clean, cool, and sophisticated.",
+   "photos": [
+    "hero-snowcap-collection.jpg",
+    "detail-holiday-blend.jpg"
+   ],
+   "layoutNotes": "Warm cream background, asymmetric layout, focus on white space."
+  },
+  {
+   "name": "Cozy Lifestyle",
+   "direction": "Relatable, human-centric, and warm.",
+   "photos": [
+    "lifestyle-starbucks-shop.jpg",
+    "detail-egift-cards.jpg"
+   ],
+   "layoutNotes": "Full-width lifestyle header, clean card carousel at the bottom."
+  }
+ ]
+}

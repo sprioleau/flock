@@ -1,0 +1,54 @@
+{
+ "goal": "Drive holiday sales of versatile outdoor gear.",
+ "audience": "Eco-conscious outdoor enthusiasts.",
+ "emails": [
+  {
+   "name": "Holiday Gift Guide",
+   "send": "December 15",
+   "idea": "Curated gear categories based on activity."
+  },
+  {
+   "name": "Last Call Shipping",
+   "send": "December 20",
+   "idea": "Urgency focused on delivery deadlines."
+  }
+ ],
+ "leadEmail": {
+  "subject": "Gear for every adventure",
+  "preheader": "The ultimate holiday gift guide.",
+  "headline": "Give ’em what they really want.",
+  "angle": "High-performance gear for the active soul."
+ },
+ "versions": [
+  {
+   "name": "The Thrill-Seeker",
+   "direction": "High energy and bold",
+   "photos": [
+    "hero-surf.jpg",
+    "lifestyle-climbing.jpg",
+    "product-torrentshell.jpg"
+   ],
+   "layoutNotes": "Asymmetric split-screen with coral and amber accents."
+  },
+  {
+   "name": "The Cozy Classic",
+   "direction": "Warm and inviting",
+   "photos": [
+    "hero-synchilla.jpg",
+    "product-synchilla.jpg",
+    "product-fjord-flannel.jpg"
+   ],
+   "layoutNotes": "Centered product focus with warm sand background."
+  },
+  {
+   "name": "The Conscious Explorer",
+   "direction": "Minimalist and grounded",
+   "photos": [
+    "lifestyle-repair.jpg",
+    "lifestyle-canoes.jpg",
+    "product-torrentshell.jpg"
+   ],
+   "layoutNotes": "Clean grid layout using dark slate and off-white."
+  }
+ ]
+}
