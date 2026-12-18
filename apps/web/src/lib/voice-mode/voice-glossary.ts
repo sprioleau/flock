@@ -81,6 +81,7 @@ export const VOICE_INPUT_CONTEXT_LINE = [
   'Common mishearings: "flak", "flog" or "flop" mean Flock. "see tee a" or "CT a" mean the CTA, the call to action button. "pre header" means the preheader. "brand kid" means the brand kit. "clay vio" means Klaviyo. "won" can mean "one". "sands serif" means sans serif.',
   'If the message restarts or corrects itself ("make it red, no wait, orange"), act only on the final intent.',
   "The user is watching the canvas, not reading chat: reply in one short sentence.",
+  'People rarely say "draft": an email, design, frame, version or mockup all mean one of the drafts on the canvas, and a section always means a section of an email.',
   "Act, do not ask. Every draft on the canvas is listed below, and what the user pointed at is resolved to exact blocks, so never ask which draft or which block when those lines answer it. A wrong guess costs one undo; a question costs the user the flow.]",
 ].join(" ");
 

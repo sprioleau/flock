@@ -90,17 +90,28 @@ const ORDINAL_POSITIONS: Record<string, number> = {
   "5": 4,
 };
 
+/*
+  What people call things on the canvas. Product words ("draft") are the
+  least likely: most say "email", and designers say "design", "frame" or
+  "version". Voice mode is about what is on screen, so all of them mean a
+  draft, and "section" means a section of an email (canvas groups are left
+  out for now).
+*/
+const DRAFT_WORDS = "draft|email|e-mail|design|frame|version|variant|variation|mockup|mock-up";
+const BLOCK_WORDS = "image|photo|picture|pic|graphic|heading|header|headline|title|button|cta|text|copy|paragraph";
+const POINTABLE_WORDS = `one|section|block|${BLOCK_WORDS}|${DRAFT_WORDS}`;
+
 function nounLevel(noun: string | undefined): ReferenceLevel | null {
   if (noun === undefined) {
     return null;
   }
-  if (/^(draft|email|design)$/.test(noun)) {
+  if (new RegExp(`^(${DRAFT_WORDS})$`).test(noun)) {
     return "draft";
   }
   if (/^(section|block)$/.test(noun)) {
     return "section";
   }
-  if (/^(image|photo|picture|heading|header|headline|title|button|text|copy)$/.test(noun)) {
+  if (new RegExp(`^(${BLOCK_WORDS})$`).test(noun)) {
     return "block";
   }
   return null;
@@ -110,16 +121,16 @@ function nounBlockKind(noun: string | undefined): ReferenceBlockKind | null {
   if (noun === undefined) {
     return null;
   }
-  if (/^(image|photo|picture)$/.test(noun)) {
+  if (/^(image|photo|picture|pic|graphic)$/.test(noun)) {
     return "image";
   }
   if (/^(heading|header|headline|title)$/.test(noun)) {
     return "heading";
   }
-  if (noun === "button") {
+  if (noun === "button" || noun === "cta") {
     return "button";
   }
-  if (/^(text|copy)$/.test(noun)) {
+  if (/^(text|copy|paragraph)$/.test(noun)) {
     return "text";
   }
   return null;
@@ -149,7 +160,7 @@ const PATTERNS: Pattern[] = [
   */
   {
     regex: new RegExp(
-      `\\b(?:the\\s+)?(?:(section|block|one|email|draft|design)\\s+)?with\\s+(?:the\\s+|a\\s+)?(${COLOR_PATTERN})(?:-?ish)?\\s+(background|heading|header|headline|title|button)\\b`,
+      `\\b(?:the\\s+)?(?:(section|block|one|${DRAFT_WORDS})\\s+)?with\\s+(?:the\\s+|a\\s+)?(${COLOR_PATTERN})(?:-?ish)?\\s+(background|heading|header|headline|title|button)\\b`,
       "gi",
     ),
     read: (match) => {
@@ -173,7 +184,7 @@ const PATTERNS: Pattern[] = [
   */
   {
     regex: new RegExp(
-      `\\bthe\\s+(${COLOR_PATTERN})(?:-?ish)?\\s+(section|one|block|heading|header|headline|title|button|email|draft)\\b`,
+      `\\bthe\\s+(${COLOR_PATTERN})(?:-?ish)?\\s+(section|one|block|heading|header|headline|title|button|${DRAFT_WORDS})\\b`,
       "gi",
     ),
     read: (match) => {
@@ -191,8 +202,10 @@ const PATTERNS: Pattern[] = [
     "the third one", "the first email", "the last draft", "the middle one".
   */
   {
-    regex:
-      /\bthe\s+(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|last|middle)(?:\s+(?:one|email|draft|design))?\b/gi,
+    regex: new RegExp(
+      `\\bthe\\s+(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|last|middle)(?:\\s+(?:one|${DRAFT_WORDS}))?\\b`,
+      "gi",
+    ),
     read: (match) => {
       const word = match[1].toLowerCase();
       return {
@@ -205,14 +218,14 @@ const PATTERNS: Pattern[] = [
     "draft two", "email 3".
   */
   {
-    regex: /\b(?:draft|email)\s+(one|two|three|four|five|[1-5])\b/gi,
+    regex: new RegExp(`\\b(?:${DRAFT_WORDS})\\s+(one|two|three|four|five|[1-5])\\b`, "gi"),
     read: (match) => ({ kind: "ordinal", position: ORDINAL_POSITIONS[match[1].toLowerCase()] }),
   },
   /*
     "the one on the right", "the draft on the left".
   */
   {
-    regex: /\b(?:the\s+)?(?:one|draft|email|design)\s+on\s+the\s+(right|left)\b/gi,
+    regex: new RegExp(`\\b(?:the\\s+)?(?:one|${DRAFT_WORDS})\\s+on\\s+the\\s+(right|left)\\b`, "gi"),
     read: (match) => ({ kind: "side", side: match[1].toLowerCase() as "left" | "right" }),
   },
   /*
@@ -221,7 +234,10 @@ const PATTERNS: Pattern[] = [
   */
   {
     regex:
-      /\b(?:the\s+)?(one|section|block|image|photo|picture|heading|header|headline|title|button|text|copy|draft|email|design)\s+(?:that\s+|which\s+)?(?:(?:my|the)\s+(?:mouse|cursor|pointer)(?:\s+is|'s)?\s+(?:over|on|hovering\s+over|sitting\s+on)|i(?:'m|\s+am)\s+(?:pointing\s+at|pointing\s+to|hovering\s+over|on)|under\s+(?:my|the)\s+(?:mouse|cursor|pointer))\b/gi,
+      new RegExp(
+        `\\b(?:the\\s+)?(${POINTABLE_WORDS})\\s+(?:that\\s+|which\\s+)?(?:(?:my|the)\\s+(?:mouse|cursor|pointer)(?:\\s+is|'s)?\\s+(?:over|on|hovering\\s+over|sitting\\s+on)|i(?:'m|\\s+am)\\s+(?:pointing\\s+at|pointing\\s+to|hovering\\s+over|on)|under\\s+(?:my|the)\\s+(?:mouse|cursor|pointer))\\b`,
+        "gi",
+      ),
     read: (match) => {
       const noun = match[1].toLowerCase();
       return {
@@ -238,7 +254,7 @@ const PATTERNS: Pattern[] = [
   */
   {
     regex:
-      /\b(this|that|here)(?:\s+(one|section|block|image|photo|picture|heading|header|headline|title|button|text|copy|draft|email|design))?\b/gi,
+      new RegExp(`\\b(this|that|here)(?:\\s+(${POINTABLE_WORDS}))?\\b`, "gi"),
     read: (match) => {
       const word = match[1].toLowerCase() as "this" | "that" | "here";
       const noun = match[2]?.toLowerCase();

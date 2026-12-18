@@ -359,10 +359,24 @@ function readSection({ section, documentId }: { section: HTMLElement; documentId
   The drafts in view in reading order (rows top to bottom, then left to
   right), and every section of those drafts.
 */
-export function readCanvasSnapshot(): CanvasSnapshot {
-  const ordered = listFrames()
+function listFramesInReadingOrder(): { frame: HTMLElement; rect: DOMRect }[] {
+  return listFrames()
     .map((frame) => ({ frame, rect: frame.getBoundingClientRect() }))
     .sort((a, b) => (Math.abs(a.rect.top - b.rect.top) > 80 ? a.rect.top - b.rect.top : a.rect.left - b.rect.left));
+}
+
+/*
+  "Email 2": people call drafts emails and count them in reading order, so
+  the pill says which one in the same words. A lone draft is just "Email".
+*/
+function readEmailLabel(frame: HTMLElement): string {
+  const ordered = listFramesInReadingOrder();
+  const position = ordered.findIndex((item) => item.frame === frame);
+  return ordered.length < 2 || position === -1 ? "Email" : `Email ${position + 1}`;
+}
+
+export function readCanvasSnapshot(): CanvasSnapshot {
+  const ordered = listFramesInReadingOrder();
   const viewport = readCanvasViewport();
   const visible = ordered.filter(({ rect }) => isInViewport({ rect, viewport }));
   const sections: SnapshotSection[] = [];
@@ -390,7 +404,7 @@ export function readCanvasSnapshot(): CanvasSnapshot {
 
 export interface TargetDescription {
   /*
-    The pill's word: "Draft email", "Section", "Image", "Button", "Heading", "Text".
+    The pill's word: "Email 2", "Section", "Image", "Button", "Heading", "Text".
   */
   label: string;
   kind: "draft" | "section" | "image" | "button" | "heading" | "text" | "block";
@@ -417,7 +431,7 @@ export function describeTarget(target: ReferenceTarget): TargetDescription | nul
   if (target.blockId === undefined) {
     const firstSection = listBlocks(frame).find((block) => readBlockType(block) === "section");
     return {
-      label: "Draft email",
+      label: readEmailLabel(frame),
       kind: "draft",
       title: draftName,
       draftName,
@@ -429,7 +443,7 @@ export function describeTarget(target: ReferenceTarget): TargetDescription | nul
   const heading = element.querySelector<HTMLElement>("h1, h2, h3, h4");
   const snippet = textSnippet(heading ?? element);
   const labels: Record<TargetDescription["kind"], string> = {
-    draft: "Draft email",
+    draft: "Email",
     section: "Section",
     image: "Image",
     button: "Button",

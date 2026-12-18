@@ -20,6 +20,19 @@ describe("scanReferences", () => {
     expect(match).toMatchObject({ kind: "pointer", word: "this", level: null, blockKind: null });
   });
 
+  it("takes email, design, frame and version all to mean a draft", () => {
+    for (const noun of ["email", "design", "frame", "version", "draft"]) {
+      expect(scanReferences({ text: `copy it from the first ${noun}` }).at(-1)).toMatchObject({
+        kind: "ordinal",
+        text: `the first ${noun}`,
+      });
+      expect(scanReferences({ text: `use this ${noun}` })[0]).toMatchObject({ kind: "pointer", level: "draft" });
+    }
+    expect(scanReferences({ text: "move the picture to design 2" }).at(-1)).toMatchObject({ kind: "ordinal", position: 1 });
+    expect(scanReferences({ text: "make this pic bigger" })[0]).toMatchObject({ level: "block", blockKind: "image" });
+    expect(scanReferences({ text: "first, zoom in" })).toEqual([]);
+  });
+
   it("reads the pointer said in so many words", () => {
     expect(kinds("I like the theme of the email that my mouse is over")).toEqual([
       ["pointer", "the email that my mouse is over"],
