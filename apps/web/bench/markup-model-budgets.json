@@ -1,0 +1,7 @@
+{
+  "level1": {
+    "minCachedShare": 0.414,
+    "maxCallsPerEdit": 1.962,
+    "minEditSuccessRate": 0.846
+  }
+}

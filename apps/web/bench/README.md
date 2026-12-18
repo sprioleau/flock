@@ -16,7 +16,11 @@ Tokens are counted with `gpt-tokenizer` (o200k_base) through one function, `coun
 
 - **Level 2 markup.** The same static instructions, documents and conversation at markup level 2 (`FLOCK_MARKUP_LEVEL=2`, off by default; see `packages/markup/src/level2`): the level 2 grammar and property sheet, every fixture document in the level 2 view (with its own breakdown, where the `@style` and `@asset` header counts with the theme line and asset handles count as URLs), and the conversation with each edit written against the level 2 view. The fixture translates every level 2 script the way the level 2 edit tool does and throws unless it compiles to the same operations as the level 1 script of that turn.
 
-Skills in the conversation are routed by the regex fallback (`routeMarkupSkills`) because the Clef router is a network call. Every edit script in the fixture is compiled by the real edit compiler, so the fixture cannot drift from the grammar.
+Skills in the conversation are routed by the regex fallback (`routeMarkupSkills`) because the Clef router is a network call.
+
+- **Tool set changes.** The real-model bench's 26 scripted turns, routed by the regex with only the user messages as history: how many turns declare a different tool set from the turn before (ratcheted as `scriptedToolSetChanges`). Each change empties Gemini's implicit cache.
+
+Every edit script in the fixture is compiled by the real edit compiler, so the fixture cannot drift from the grammar.
 
 ## Running it
 
@@ -145,6 +149,10 @@ The run writes `bench/results/quality.json` and `quality.md`. The script itself 
 - **Measured per level.** Edit success, repair rounds (repair-hook re-asks plus compile or apply errors sent back), requests, input, output and reasoning tokens per turn from the API usage, thought-signature API errors, missing-signature warnings (split into the model's own calls and the scripted fixture calls, which never had signatures), templateIds named and how many are unknown to the section catalog.
 
 The key comes from `GOOGLE_GENERATIVE_AI_API_KEY` in the environment, else from `apps/web/.env.local` or the file named by `BENCH_ENV_FILE`; only that key and `GEMINI_MODEL_ID` are read and neither is printed. It stays inside the free tier: calls are spaced by `BENCH_MIN_INTERVAL_MS` (6000), a 429 backs off and retries, a daily quota error stops the run and `BENCH_MAX_CALLS` (150) caps every call, repairs and retries included. Turns a limit cuts off are reported as not run and left out of the rates. `BENCH_TURN_LIMIT=<n>` and `BENCH_LEVELS=1|2` make a smaller run. `BENCH_CONVERSATIONS=allbirds,patagonia` runs only the conversations whose name contains one of those words. `BENCH_CAPTURE_FILE=<path>` appends every request body the provider received, with its usageMetadata (promptTokenCount and cachedContentTokenCount), as one JSON line per call, for breaking a turn's input down by part; the key travels in a header, so the file holds no secret.
+
+- **Caching and calls.** Model calls per edit turn (repairs and continuations included), the cached share of input tokens from `usageMetadata.cachedContentTokenCount`, cached and uncached tokens per call, the share of calls with any cache hit and the main-loop steps whose declared tool set changed from the step before (Gemini's implicit cache compares tools first, so each change serves nothing). The pure code is `src/lib/bench/markup-model-metrics.ts`.
+
+**Ratchet.** `bench/markup-model-budgets.json` holds a level 1 floor for the cached share and edit success and a ceiling for calls per edit. A full run (no `BENCH_CONVERSATIONS`, no `BENCH_TURN_LIMIT`, every turn run) fails when a measure is worse than its budget by more than the noise margin in `MARKUP_MODEL_NOISE_MARGINS` (5 points of cached share, a quarter call per edit, two turns of success); a partial run is reported and not checked. `BENCH_UPDATE_BUDGETS=1` locks improvements in and never loosens. The seed values are the last full level 1 run (2026-12-15: 41.4% cached, 1.96 calls per edit, 22 of 26 in the lower of two runs).
 
 Treat one run as a sample, not a verdict to the decimal: 26 turns per level gives a rate within roughly 15 points.
 

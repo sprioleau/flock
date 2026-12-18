@@ -226,3 +226,25 @@ describe("toModelInputSchema — scaffoldSection's flattened declaration", () =>
     expect(plain.jsonSchema).toHaveProperty("anyOf");
   });
 });
+
+describe("toModelInputSchema — declaration text", () => {
+  /*
+    The JSON Schema dialect URL is metadata for validators, not for the
+    model (Gemini's provider drops it before sending), so declarations do not
+    spend tokens on it. Every parameter and constraint stays.
+  */
+  it("declares no $schema dialect URL and keeps the parameters", () => {
+    const declared = toModelInputSchema(
+      z.object({ sectionId: z.string().regex(/^sec_[a-z0-9]{4}$/).describe("The section."), depth: z.number().int().max(120).optional() }),
+    ).jsonSchema as Record<string, unknown>;
+    expect(declared).not.toHaveProperty("$schema");
+    expect(declared).toMatchObject({
+      type: "object",
+      required: ["sectionId"],
+      properties: {
+        sectionId: { type: "string", pattern: "^sec_[a-z0-9]{4}$", description: "The section." },
+        depth: { type: "integer", maximum: 120 },
+      },
+    });
+  });
+});

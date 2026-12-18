@@ -224,7 +224,14 @@ export function toModelInputSchema(
     io: "input",
     unrepresentable: "any",
   });
-  const numericSafeJsonSchema = rewriteNumericLiterals(rawJsonSchema);
+  /*
+    The "$schema" dialect URL is for validators, not the model: Gemini's
+    provider drops it before sending, and any other provider would only pay
+    tokens for it. Every parameter and constraint is kept.
+  */
+  const declaredJsonSchema = { ...rawJsonSchema };
+  delete declaredJsonSchema.$schema;
+  const numericSafeJsonSchema = rewriteNumericLiterals(declaredJsonSchema);
   const compatibleJsonSchema =
     toolName !== undefined && FLATTENED_UNION_TOOL_NAMES.has(toolName)
       ? flattenTemplateUnionSchema(numericSafeJsonSchema)
