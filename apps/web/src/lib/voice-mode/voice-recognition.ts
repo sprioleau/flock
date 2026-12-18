@@ -29,10 +29,10 @@ export const VOICE_ENGINE_LABELS: Record<VoiceRecognitionEngine, string> = {
 
 /*
   How strongly the word list is preferred, on the API's 0 to 10 scale.
-  Middle of the range: enough to win "Flock" over "flak" without forcing
+  Low in the range: a strong boost makes the model loop on listed words. Enough to win "Flock" over "flak" without forcing
   the list's words into sentences that did not contain them.
 */
-const PHRASE_BOOST = 5;
+const PHRASE_BOOST = 3;
 
 interface SpeechRecognitionStatics {
   available?: (options: { langs: string[]; processLocally: boolean }) => Promise<string>;

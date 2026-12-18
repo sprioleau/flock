@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CheckIcon, InfoIcon, Loader2Icon, MicIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
 import { Kbd } from "@/components/ui/kbd";
@@ -48,6 +48,39 @@ const NOTICE_ICON_CLASS_NAMES: Record<VoiceNoticeTone, string> = {
   error: "text-destructive",
 };
 
+/*
+  At most three lines, anchored to the newest words: a long hold lets its
+  start scroll away under a fade instead of growing the bar up the screen.
+*/
+function CappedTranscript({ text, isFinishing }: { text: string; isFinishing: boolean }) {
+  const containerRef = useRef<HTMLSpanElement>(null);
+  const [isClipped, setIsClipped] = useState(false);
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    const content = container?.firstElementChild;
+    if (container !== null && content !== null && content !== undefined) {
+      /*
+        justify-end pushes the overflow out of the top, which scrollHeight
+        does not count, so compare the content's own height.
+      */
+      setIsClipped(content.getBoundingClientRect().height > container.clientHeight + 1);
+    }
+  }, [text]);
+  return (
+    <span
+      ref={containerRef}
+      className={cn(
+        "flex max-h-[4.5rem] min-w-0 flex-col justify-end overflow-hidden",
+        isClipped && "[mask-image:linear-gradient(to_bottom,transparent,black_1.5rem)]",
+      )}
+      data-testid="voice-bar-transcript"
+      data-clipped={isClipped}
+    >
+      <SpokenTranscript text={text} className={cn(isFinishing && "opacity-70")} />
+    </span>
+  );
+}
+
 function VoiceBarStatus() {
   const phase = useVoiceModeStore((state) => state.phase);
   const transcript = useVoiceModeStore((state) => state.transcript);
@@ -57,8 +90,7 @@ function VoiceBarStatus() {
     if (transcript.trim().length === 0) {
       return <span className="text-muted-foreground">Listening…</span>;
     }
-    return <SpokenTranscript text={transcript} className={cn(phase === "finishing" && "opacity-70")} />;
-  }
+    return <CappedTranscript text={transcript} isFinishing={phase === "finishing"} />;  }
   if (phase === "working") {
     return (
       <span className="flex min-w-0 items-center gap-2">

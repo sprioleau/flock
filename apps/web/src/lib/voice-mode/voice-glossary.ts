@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { getInstantCommandPhrases } from "./instant-commands";
 
 /*
   The words Flock's users say that a general speech recogniser gets wrong.
@@ -35,7 +34,13 @@ const PRODUCT_AND_EMAIL_TERMS = [
   instant command, capped because browsers limit the list.
 */
 export function getVoiceBiasPhrases(): string[] {
-  return [...PRODUCT_AND_EMAIL_TERMS, ...getInstantCommandPhrases()].slice(0, 100);
+  /*
+    Product and email words only. Boosting the short command phrases
+    ("undo", "ignore that") made Chrome's on-device model loop on them,
+    filling the bar with dozens of copies from one "zoom in". Commands are
+    common words it already hears well.
+  */
+  return PRODUCT_AND_EMAIL_TERMS.slice(0, 100);
 }
 
 /*

@@ -30,7 +30,11 @@ describe("getVoiceBiasPhrases", () => {
   it("names the product and stays within the browser's list limit", () => {
     const phrases = getVoiceBiasPhrases();
     expect(phrases).toContain("Flock");
-    expect(phrases).toContain("undo");
+    /*
+      Boosted short commands made the on-device model loop on them.
+    */
+    expect(phrases).not.toContain("undo");
+    expect(phrases).not.toContain("ignore that");
     expect(phrases.length).toBeLessThanOrEqual(100);
   });
 });

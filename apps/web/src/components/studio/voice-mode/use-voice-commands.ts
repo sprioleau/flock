@@ -6,6 +6,7 @@ import posthog from "posthog-js";
 import { ROOT_BLOCK_ID } from "@flock/email-sdk";
 import type { Id } from "@convex/_generated/dataModel";
 import { getActiveEditorStore, peekEditorStore, useEditorStore } from "@/lib/editor-store";
+import { collapseRepeatedPhrases } from "@/lib/voice-mode/collapse-repeats";
 import { attachOtherDraftMarkup, pickVoiceTurnDocumentId } from "@/lib/voice-mode/voice-turn-target";
 import type { SpokenReference } from "@/lib/voice-references/spoken-references-context";
 import {
@@ -546,7 +547,8 @@ export function useVoiceCommands(): {
       configureRecognition: (recognition) => {
         configureVoiceRecognition({ recognition, engine: engineRef.current });
       },
-      onTranscriptChange: (text) => {
+      onTranscriptChange: (heard) => {
+        const text = collapseRepeatedPhrases(heard);
         useVoiceModeStore.getState().setTranscript(text);
         useVoiceLatencyStore.getState().recordTranscript({ transcript: text, now: performance.now() });
       },

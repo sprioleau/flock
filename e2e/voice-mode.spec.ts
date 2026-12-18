@@ -338,4 +338,33 @@ test.describe("voice mode", () => {
     await expect(page.getByTestId("voice-bar-notice")).toHaveAttribute("data-tone", "done");
     expect(chatBodies).toHaveLength(1);
   });
+
+  test("a looping recogniser never floods the bar, and the bar stays three lines tall", async ({ page }) => {
+    await openStudio(page, { isVoiceModeEnabled: true });
+    await turnVoiceModeOn(page);
+    const transcript = page.getByTestId("voice-bar-transcript");
+
+    await page.keyboard.down("Space");
+    await expect(page.getByTestId("voice-bar")).toHaveAttribute("data-phase", "listening");
+    /*
+      What Chrome's on-device model produced from "zoom in … undo" when it
+      looped on boosted phrases.
+    */
+    await speak(page, `${"ignore that ".repeat(30)}${"undo ".repeat(40)}it`);
+    await expect(transcript).toHaveText("ignore that undo it");
+
+    /*
+      A genuinely long hold: the bar keeps the newest words in three lines.
+    */
+    await speak(
+      page,
+      "and then make the heading in the first section much larger and change its colour to a deep navy blue and after that move the button under the image so it sits right below the picture with some space above it",
+    );
+    const box = await transcript.boundingBox();
+    expect(box?.height ?? 0).toBeLessThanOrEqual(73);
+    await expect(transcript).toHaveAttribute("data-clipped", "true");
+    await page.screenshot({ path: test.info().outputPath("long-hold-bar.png") });
+    await page.keyboard.press("Escape");
+    await page.keyboard.up("Space");
+  });
 });
