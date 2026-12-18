@@ -178,13 +178,27 @@ describe("missingFills", () => {
 });
 
 describe("rewriteTextDoc", () => {
+  it("sets **double-starred** words of new copy in bold on top of the reference's styling", () => {
+    const rewritten = rewriteTextDoc({
+      textDoc: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "x", marks: [{ type: "italic" }] }] }] } as never,
+      text: "Save **50%** today",
+    });
+    const runs = rewritten.content[0]!.content as Array<{ text: string; marks?: Array<{ type: string }> }>;
+    expect(runs.map((run) => [run.text, run.marks?.map((mark) => mark.type)])).toEqual([
+      ["Save ", ["italic"]],
+      ["50%", ["italic", "bold"]],
+      [" today", ["italic"]],
+    ]);
+  });
+
+
   it("splits paragraphs on blank lines and breaks on single newlines", () => {
     const original = rewriteTextDoc({
       textDoc: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "x", marks: [{ type: "bold" }] }] }] } as never,
       text: "One\ntwo\n\nThree",
     });
-    expect(original.content).toHaveLength(2);
+    expect(original.content.map((node) => node.content?.length ?? 0)).toEqual([3, 0, 1]);
     expect(original.content[0]!.content!.map((run) => run.type)).toEqual(["text", "hardBreak", "text"]);
-    expect((original.content[1]!.content![0] as { marks?: unknown[] }).marks).toEqual([{ type: "bold" }]);
+    expect((original.content[2]!.content![0] as { marks?: unknown[] }).marks).toEqual([{ type: "bold" }]);
   });
 });

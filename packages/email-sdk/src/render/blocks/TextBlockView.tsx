@@ -191,10 +191,16 @@ export function TextBlockView({ block, resolvedStyles, annotation = {}, shouldKe
                 ...typographyStyle,
               }}
             >
-              {renderInlineNodes(node.content, {
-                linkTextColor: resolvedStyles.linkTextColor,
-                isFixedLine: resolvedStyles.typography.lineHeight === undefined,
-              })}
+              {/*
+                An empty paragraph is a blank line. Margins are zeroed, so
+                without a break it would collapse to nothing.
+              */}
+              {(node.content ?? []).length === 0
+                ? <br />
+                : renderInlineNodes(node.content, {
+                    linkTextColor: resolvedStyles.linkTextColor,
+                    isFixedLine: resolvedStyles.typography.lineHeight === undefined,
+                  })}
             </Text>
           );
         })}

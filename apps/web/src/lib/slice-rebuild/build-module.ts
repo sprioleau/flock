@@ -9,6 +9,7 @@ import {
   type TextDoc,
 } from "@flock/email-sdk";
 import { z } from "zod";
+import { copyToTextDoc } from "../copy-to-text-doc";
 
 /*
   Rebuild a module a brand shipped as image slices (headline, copy, photos
@@ -157,23 +158,13 @@ function styledDoc({ text, heading, style }: { text: string; heading: 1 | 2 | 3 
     ...(style.fontFamily === undefined ? {} : { fontFamily: style.fontFamily }),
     ...(style.fontSize === undefined ? {} : { fontSize: `${style.fontSize}px` }),
   };
-  const marks = Object.keys(attrs).length === 0 ? undefined : [{ type: "textStyle" as const, attrs }];
-  const paragraphs = text
-    .split(/\n\s*\n/)
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
-  return {
-    type: "doc",
-    content: paragraphs.map((paragraph) => {
-      const content = paragraph.split("\n").flatMap((line, index) => [
-        ...(index > 0 ? [{ type: "hardBreak" as const }] : []),
-        { type: "text" as const, text: line, ...(marks === undefined ? {} : { marks }) },
-      ]);
-      return heading === null
-        ? { type: "paragraph" as const, content }
-        : { type: "heading" as const, attrs: { level: heading }, content };
-    }),
-  } as TextDoc;
+  const marks = Object.keys(attrs).length === 0 ? [] : [{ type: "textStyle", attrs }];
+  return copyToTextDoc({
+    text,
+    marks,
+    makeNode: (content) =>
+      (heading === null ? { type: "paragraph", content } : { type: "heading", attrs: { level: heading }, content }) as TextDoc["content"][number],
+  });
 }
 
 export class ModuleBuildError extends Error {}

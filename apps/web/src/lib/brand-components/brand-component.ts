@@ -7,6 +7,7 @@ import {
   type TextDoc,
 } from "@flock/email-sdk";
 import { cloneSubtreeWithFreshIds, collectSubtreeBlocks } from "../block-subtree";
+import { copyToTextDoc } from "../copy-to-text-doc";
 
 /*
   Brand components: a module lifted out of one of the brand's own emails
@@ -315,24 +316,18 @@ export function rewriteTextDoc({ textDoc, text }: { textDoc: TextDoc; text: stri
   const firstNode = textDoc.content[0];
   const firstRun = (firstNode?.content ?? []).find((run) => run.type === "text") as { marks?: Mark[] } | undefined;
   const marks = (firstRun?.marks ?? []).filter((mark) => mark.type !== "link");
-  const paragraphs = text
-    .split(/\n\s*\n/)
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
-  if (firstNode === undefined || paragraphs.length === 0) {
+  if (firstNode === undefined || text.trim().length === 0) {
     return createTextDoc(text);
   }
-  return {
-    type: "doc",
-    content: paragraphs.map((paragraph) => {
-      const lines = paragraph.split("\n");
-      const content = lines.flatMap((line, index) => [
-        ...(index > 0 ? [{ type: "hardBreak" as const }] : []),
-        { type: "text" as const, text: line, ...(marks.length > 0 ? { marks } : {}) },
-      ]);
-      return { ...structuredClone(firstNode), content } as TextDoc["content"][number];
-    }),
-  } as TextDoc;
+  /*
+    Each new paragraph is the reference's first node (its heading level and
+    alignment) with the new words in the reference's run styling.
+  */
+  return copyToTextDoc({
+    text,
+    marks: marks as Array<{ type: string; attrs?: Record<string, unknown> }>,
+    makeNode: (content) => ({ ...structuredClone(firstNode), content }) as TextDoc["content"][number],
+  });
 }
 
 function isKind(fill: SlotFill, key: "keep" | "remove" | "text" | "label" | "src"): boolean {

@@ -71,6 +71,15 @@ describe("buildModule", () => {
     }
   });
 
+  it("sets **double-starred** words in rebuilt copy in bold, not as literal stars", () => {
+    const spec = moduleSpecSchema.parse({ items: [{ text: "**16.7M** Display Colors", color: "#222222" }] });
+    const { children } = buildModule({ spec, background: null, cuts: new Map() });
+    const text = children.find((block) => block.type === "text")!;
+    const runs = (text.properties as { text: { content: Array<{ content: Array<{ text: string; marks?: Array<{ type: string }> }> }> } }).text.content[0]!.content;
+    expect(runs.map((run) => run.text)).toEqual(["16.7M", " Display Colors"]);
+    expect(runs[0]!.marks!.some((mark) => mark.type === "bold")).toBe(true);
+  });
+
   it("leaves a module of inset photos on the section's own margins", () => {
     const { section } = buildModule({ spec: SPEC, background: null, cuts: cuts() });
     expect(section.properties.paddingLeft).toBeUndefined();
@@ -91,8 +100,8 @@ describe("buildModule", () => {
     expect(heading?.type === "text" && heading.properties.textTransform).toBe("uppercase");
     expect(JSON.stringify(heading)).toContain("'Courier New', monospace");
     expect(JSON.stringify(heading)).toContain("22px");
-    const body = children.find((block) => block.type === "text" && block.properties.text.content.length === 2);
-    expect(body).toBeDefined();
+    const body = children.find((block) => block.type === "text" && block.properties.text.content.length === 3);
+    expect(body?.type === "text" && body.properties.text.content.map((node) => node.content?.length ?? 0)).toEqual([1, 0, 1]);
     const button = children.find((block) => block.type === "button");
     expect(button?.properties).toMatchObject({ label: "Cheers", backgroundColor: "#d4e157", borderRadius: 999, borderSize: 2, borderColor: "#1f3d2b" });
   });
