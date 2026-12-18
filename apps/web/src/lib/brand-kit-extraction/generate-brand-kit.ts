@@ -50,6 +50,7 @@ import {
   type BrandToneOfVoice,
 } from "@/lib/brand-kit";
 import { EMAIL_SAFE_FONT_OPTIONS } from "@/components/studio/text-editor/email-safe-fonts";
+import { BRAND_WEB_FONT_ROLES, MAX_BRAND_WEB_FONTS } from "@/lib/brand-kit-web-fonts";
 import { buildBrandColors } from "./build-brand-colors";
 import {
   describeCopySignals,
@@ -486,6 +487,16 @@ export const brandKitSchema = z.object({
     .optional(),
   name: z.string().min(1),
   fonts: z.object({ heading: z.string().min(1), body: z.string().min(1) }),
+  webFonts: z
+    .array(
+      z.object({
+        family: z.string().min(1),
+        url: z.string().url(),
+        roles: z.array(z.enum(BRAND_WEB_FONT_ROLES)).min(1),
+      }),
+    )
+    .max(MAX_BRAND_WEB_FONTS)
+    .optional(),
   logoUrl: z.string().optional(),
   logoVariants: z
     .array(
@@ -778,7 +789,13 @@ export async function generateBrandKit({
     finalUrl: sourcePage.finalUrl,
     ...(renderedPage === null
       ? {}
-      : { renderedColors: renderedPage.visualEvidence.colors }),
+      : {
+          renderedColors: renderedPage.visualEvidence.colors,
+          renderedFonts: {
+            elements: renderedPage.visualEvidence.elements,
+            fonts: renderedPage.visualEvidence.fonts,
+          },
+        }),
   });
   /*
     2b. Copy signals for tone of voice (§5.4) — deterministic, no fetching.
@@ -1073,6 +1090,11 @@ export async function generateBrandKit({
     */
     name: identity.siteName ?? modelOutput.brandName,
     fonts,
+    /*
+      The site's own heading/body fonts from Google or Bunny Fonts: drafts
+      lead with them, and `fonts` stays the email-safe backup.
+    */
+    ...(signals.webFonts.length > 0 ? { webFonts: signals.webFonts } : {}),
     ...(logoUrl === null ? {} : { logoUrl }),
     /*
       Only worth storing when there is more than the primary alone, or the

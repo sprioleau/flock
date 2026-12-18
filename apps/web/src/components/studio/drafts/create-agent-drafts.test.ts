@@ -17,6 +17,7 @@ import { describe, expect, it } from "vitest";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import schema from "@convex/schema";
+import type { BrandWebFont } from "@/lib/brand-kit-web-fonts";
 import { toCreateDraftToolOutput } from "@/lib/create-draft-report";
 import { createAgentDrafts, type AgentDraftsConvexClient } from "./create-agent-drafts";
 
@@ -243,6 +244,7 @@ async function runCreateDraft({
   kitThemes = KIT_THEMES,
   sourceGlobals = null,
   defaultBrandThemeGlobals = null,
+  brandWebFonts,
 }: {
   t: Backend;
   hasIngestedSource: boolean;
@@ -251,6 +253,7 @@ async function runCreateDraft({
   kitThemes?: NamedTheme[];
   sourceGlobals?: GlobalStyles | null;
   defaultBrandThemeGlobals?: GlobalStyles | null;
+  brandWebFonts?: BrandWebFont[];
 }) {
   const convexClient: AgentDraftsConvexClient = t;
   const canvasId = await seedCanvas(t);
@@ -266,6 +269,7 @@ async function runCreateDraft({
     kitThemes,
     sourceGlobals,
     defaultBrandThemeGlobals,
+    ...(brandWebFonts === undefined ? {} : { brandWebFonts }),
   });
   return outcome;
 }
@@ -768,5 +772,43 @@ describe("the panel lead in the studio", () => {
     const payload = await t.query(api.documents.getDocument, { documentId: outcome.createdDocumentIds[0]! });
     const doc = emailDocumentSchema.parse(payload!.doc);
     expect(Object.values(doc).some((block) => block.type === "section" && block.properties.surface === "inverse")).toBe(true);
+  });
+});
+
+describe("a new draft from a kit with a web font", () => {
+  const POPPINS: BrandWebFont = {
+    family: "Poppins",
+    url: "https://fonts.googleapis.com/css2?family=Poppins:wght@600&display=swap",
+    roles: ["heading"],
+  };
+  async function readStoredRoot(t: Backend, documentId: Id<"documents">) {
+    const payload = await t.query(api.documents.getDocument, { documentId });
+    const root = emailDocumentSchema.parse(payload!.doc).root;
+    return root.type === "root" ? root.properties : null;
+  }
+
+  it("loads the web font when the draft wears the kit theme that names it", async () => {
+    const t = createBackend();
+    const outcome = await runCreateDraft({
+      t,
+      hasIngestedSource: false,
+      defaultBrandThemeGlobals: { ...KIT_THEMES[0]!.globals, heading1FontFamily: "Poppins, Helvetica, Arial, sans-serif" },
+      brandWebFonts: [POPPINS],
+    });
+    const root = await readStoredRoot(t, outcome.createdDocumentIds[0]!);
+    expect(root?.webFonts).toEqual([{ family: "Poppins", url: POPPINS.url }]);
+    expect(root?.globals?.heading1FontFamily).toBe("Poppins, Helvetica, Arial, sans-serif");
+  });
+
+  it("loads nothing when the draft wears a page style that does not name it", async () => {
+    const t = createBackend();
+    const outcome = await runCreateDraft({
+      t,
+      hasIngestedSource: true,
+      input: { ...UNDER_FILLED_PORTFOLIO_PLAN, theme: "page" },
+      pageTheme: PAGE_THEME,
+      brandWebFonts: [POPPINS],
+    });
+    expect((await readStoredRoot(t, outcome.createdDocumentIds[0]!))?.webFonts).toBeUndefined();
   });
 });

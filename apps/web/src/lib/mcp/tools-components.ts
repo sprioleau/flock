@@ -6,6 +6,7 @@ import { z } from "zod";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { getLiveThemeVariations, type BrandKit } from "@/lib/brand-kit";
+import { applyBrandWebFontsToOps } from "@/lib/brand-kit-web-fonts";
 import {
   ComponentError,
   describeComponent,
@@ -275,9 +276,15 @@ export async function createBrandDraft({
     });
   }
 
+  /*
+    The kit's web fonts: loaded on the root, first in the theme's stacks,
+    and in place of the backup stack on runs and buttons the brand's own
+    emails set inline (lib/brand-kit-web-fonts.ts). Unchanged without them.
+  */
+  const fontedOps = applyBrandWebFontsToOps({ ops, fonts: kit.fonts, webFonts: kit.webFonts });
   const applied = await createConvexBackend(caller).applyOperations({
     documentId,
-    ops,
+    ops: fontedOps,
     context: { authorId: caller.userId, undoOwnerId: caller.sessionId, author: "agent", caller: "mcp", batchId: crypto.randomUUID() },
   });
   if (!applied.isOk) {

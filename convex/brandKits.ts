@@ -36,6 +36,10 @@ import {
   applyBrandFontsToVariations,
   getBrandFontsValidationErrors,
 } from "../apps/web/src/lib/brand-kit-fonts";
+import {
+  applyBrandWebFontsToVariations,
+  buildBrandWebFontOpsForGlobals,
+} from "../apps/web/src/lib/brand-kit-web-fonts";
 import { planSocialLinksUpdate } from "../apps/web/src/lib/brand-social-links";
 import {
   planBrandColorsUpdate,
@@ -238,6 +242,15 @@ const logoVariantValidator = v.object({
 });
 
 /*
+  One brand web font (lib/brand-kit-web-fonts.ts); the row's field shape.
+*/
+const brandWebFontValidator = v.object({
+  family: v.string(),
+  url: v.string(),
+  roles: v.array(v.union(v.literal("heading"), v.literal("body"))),
+});
+
+/*
   Save-args wire shape — mirrors the frontend scrape/save `BrandKit` shape.
 */
 export const brandKitValidator = v.object({
@@ -245,6 +258,7 @@ export const brandKitValidator = v.object({
   sourceUrl: v.optional(v.string()),
   sourceImages: v.optional(v.array(sourceImageValidator)),
   fonts: v.object({ heading: v.string(), body: v.string() }),
+  webFonts: v.optional(v.array(brandWebFontValidator)),
   logoUrl: v.optional(v.string()),
   logoVariants: v.optional(v.array(logoVariantValidator)),
   faviconUrl: v.optional(v.string()),
@@ -281,6 +295,7 @@ export const activeBrandKitValidator = v.object({
   sourceUrl: v.optional(v.string()),
   sourceImages: v.optional(v.array(sourceImageValidator)),
   fonts: v.object({ heading: v.string(), body: v.string() }),
+  webFonts: v.optional(v.array(brandWebFontValidator)),
   logoUrl: v.optional(v.string()),
   logoVariants: v.optional(v.array(logoVariantValidator)),
   faviconUrl: v.optional(v.string()),
@@ -358,6 +373,7 @@ export function projectBrandKitRow(row: Doc<"brandKits">): ActiveBrandKitPayload
     ...(row.sourceUrl !== undefined ? { sourceUrl: row.sourceUrl } : {}),
     ...(row.sourceImages !== undefined ? { sourceImages: row.sourceImages } : {}),
     fonts: row.fonts,
+    ...(row.webFonts !== undefined ? { webFonts: row.webFonts } : {}),
     ...(row.logoUrl !== undefined ? { logoUrl: row.logoUrl } : {}),
     ...(row.logoVariants !== undefined ? { logoVariants: row.logoVariants } : {}),
     ...(row.faviconUrl !== undefined ? { faviconUrl: row.faviconUrl } : {}),
@@ -619,12 +635,24 @@ export const saveBrandKit = mutation({
   handler: async (ctx, args) => {
     const ownerId = await resolveOwnerId(ctx, { claimedSessionId: args.sessionId });
     assertBrandKitIsValid(args.brandKit);
+    /*
+      A kit with web fonts wears them in its themes: the web family first,
+      the email-safe `fonts` stack after it. Drafts that take a theme then
+      carry the brand font and still match the theme they came from. A kit
+      without web fonts keeps its variations byte for byte.
+    */
+    const variations = applyBrandWebFontsToVariations({
+      variations: args.brandKit.variations,
+      fonts: args.brandKit.fonts,
+      webFonts: args.brandKit.webFonts,
+    });
     const now = Date.now();
     const primaryRow = await loadActiveOwnerBrandKitRow(ctx, ownerId);
     if (primaryRow === null) {
       await ctx.db.insert("brandKits", {
         sessionId: ownerId,
         ...args.brandKit,
+        variations,
         revision: 1,
         activatedAtMs: now,
         createdAtMs: now,
@@ -675,7 +703,8 @@ export const saveBrandKit = mutation({
         §8.3: only draft-renderable changes re-arm the staleness pills.
       */
       hasRenderableChange:
-        JSON.stringify(primaryRow.variations) !== JSON.stringify(args.brandKit.variations),
+        JSON.stringify(primaryRow.variations) !== JSON.stringify(variations) ||
+        JSON.stringify(primaryRow.webFonts) !== JSON.stringify(args.brandKit.webFonts),
     });
     await ctx.db.patch(primaryRow._id, {
       name: args.brandKit.name,
@@ -687,7 +716,11 @@ export const saveBrandKit = mutation({
       */
       logoVariants: args.brandKit.logoVariants,
       fonts: args.brandKit.fonts,
-      variations: args.brandKit.variations,
+      /*
+        Scan evidence like the fonts, replaced wholesale; `undefined` removes it.
+      */
+      webFonts: args.brandKit.webFonts,
+      variations,
       /*
         Reconciled, not replaced (§8.2). Links a human typed in the panel are
         stamped `origin: "user"` and survive this scrape; the ones the previous
@@ -879,9 +912,18 @@ export const updateBrandFonts = mutation({
     if (row.fonts.heading === args.fonts.heading && row.fonts.body === args.fonts.body) {
       return null; /* Nothing changed — don't re-arm every draft's pill for a no-op. */
     }
-    const variations = applyBrandFontsToVariations({
-      variations: row.variations as BrandKit["variations"],
+    /*
+      The picked fonts are the email-safe BACKUP. A kit with a web font
+      keeps it in front of the new backup, so the themes stay
+      "<Web family>, <new backup>".
+    */
+    const variations = applyBrandWebFontsToVariations({
+      variations: applyBrandFontsToVariations({
+        variations: row.variations as BrandKit["variations"],
+        fonts: args.fonts,
+      }),
       fonts: args.fonts,
+      webFonts: row.webFonts,
     });
     /*
       Same gate every stored kit passes: completeness + WCAG contrast. Fonts
@@ -2356,6 +2398,19 @@ export const applyBrandToDocuments = mutation({
           ...(sectionOverrides.length > 0 ? { sectionOverrides } : {}),
         } as Operation);
       }
+      /*
+        A kit theme that leads with a brand web font needs the font loaded
+        on the draft too (lib/brand-kit-web-fonts.ts). No op for a kit
+        without web fonts, or a draft already loading them.
+      */
+      ops.push(
+        ...buildBrandWebFontOpsForGlobals({
+          globals: composedGlobals,
+          webFonts: kitRow.webFonts,
+          currentWebFonts:
+            rootBlock !== undefined && rootBlock.type === "root" ? rootBlock.properties.webFonts : undefined,
+        }),
+      );
       if (brandLogoUrl !== null) {
         /*
           The same rule and the same update the logo panel uses

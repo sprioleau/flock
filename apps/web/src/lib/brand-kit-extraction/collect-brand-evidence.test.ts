@@ -20,6 +20,7 @@ function createSignals(): BrandSignals {
     pageTitle: "Evidence page",
     themeColor: null,
     fontFamilies: [],
+    webFonts: [],
     rankedColors: [],
     accentCandidates: [],
     logoCandidates: [],

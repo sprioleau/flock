@@ -81,6 +81,7 @@ export type { GlobalStyles, TextAlign } from "./schema/globals";
 export {
   blockSchema,
   rootBlockSchema,
+  webFontSchema,
   sectionBlockSchema,
   rowBlockSchema,
   columnBlockSchema,
@@ -132,6 +133,7 @@ export {
 } from "./schema/blocks";
 export type {
   BackgroundOverlay,
+  WebFont,
   TextTransform,
   BackgroundPosition,
   BackgroundRepeat,

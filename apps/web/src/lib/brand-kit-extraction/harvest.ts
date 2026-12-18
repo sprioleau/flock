@@ -16,7 +16,9 @@
   invented.
 */
 
+import type { BrandWebFont } from "@/lib/brand-kit-web-fonts";
 import { getChroma, isNearBlack, isNearWhite, normalizeCssColor } from "./color-utils";
+import { extractBrandWebFonts, type RenderedFontEvidence } from "./extract-web-fonts";
 import { findMetaContent, findPageTitle, findTags, getAttribute, resolveUrl } from "./html-utils";
 
 export interface LogoCandidate {
@@ -56,6 +58,12 @@ export interface BrandSignals {
     Distinct font family names seen in CSS / Google Fonts links.
   */
   fontFamilies: string[];
+  /*
+    The page's heading and body fonts that load from a public font service
+    (Google Fonts, Bunny Fonts), for the kit's webFonts. Empty when the page
+    uses none, or only Typekit or self-hosted files (extract-web-fonts.ts).
+  */
+  webFonts: BrandWebFont[];
   /*
     Normalized #rrggbb colors, noise filtered, ordered by a vibrancy-boosted
     usage score (NOT raw frequency — signature accents are used sparingly).
@@ -624,10 +632,16 @@ export async function harvestBrandSignals({
   finalUrl,
   fetchCss,
   renderedColors = [],
+  renderedFonts,
 }: {
   html: string;
   finalUrl: string;
   fetchCss: CssFetcher | null;
+  /*
+    Computed fonts from the rendered page, when a browser saw it: they say
+    which font the headings and the body really show.
+  */
+  renderedFonts?: RenderedFontEvidence;
   /*
     When present, computed styles are an allow-list: stylesheet tokens that
     never appeared on a visible rendered element are not brand candidates.
@@ -676,6 +690,12 @@ export async function harvestBrandSignals({
     pageTitle: findPageTitle(html),
     themeColor,
     fontFamilies: uniqueFontFamilies,
+    webFonts: extractBrandWebFonts({
+      html,
+      baseUrl: finalUrl,
+      cssText: externalCssTexts.join("\n"),
+      ...(renderedFonts === undefined ? {} : { rendered: renderedFonts }),
+    }),
     rankedColors,
     accentCandidates,
     logoCandidates: harvestLogoCandidates({ html, baseUrl: finalUrl }),

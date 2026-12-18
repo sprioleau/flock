@@ -255,12 +255,27 @@ function hostOf(url: string): string | null {
 */
 const NOTES_SUMMARY_CHARS = 300;
 
+/*
+  One line on the kit's web fonts, or null for a kit without them.
+*/
+function describeBrandWebFonts(webFonts: BrandKit["webFonts"]): string | null {
+  if (webFonts === undefined || webFonts.length === 0) {
+    return null;
+  }
+  const fonts = webFonts.map((font) => {
+    const roles = font.roles.map((role) => (role === "heading" ? "headings" : "body text")).join(" and ");
+    return `${font.family} for ${roles}`;
+  });
+  return `Web fonts: ${fonts.join(", ")} (Apple Mail shows it; Gmail and Outlook show the email-safe font)`;
+}
+
 export function summarizeBrandKit(kit: BrandKit): string {
   const variation = kit.variations?.[0];
   const lines = [
     `Brand: ${kit.name}`,
     kit.sourceUrl === undefined ? null : `Source: ${kit.sourceUrl}`,
     `Fonts: heading ${kit.fonts.heading}, body ${kit.fonts.body}`,
+    describeBrandWebFonts(kit.webFonts),
     variation === undefined ? null : `Theme: ${variation.name}`,
     kit.logoUrl === undefined ? null : `Logo: ${kit.logoUrl}`,
     `Source images: ${kit.sourceImages?.length ?? 0}`,

@@ -181,3 +181,21 @@ describe("list_themes", () => {
     expect(result.drafts.map((draft) => draft.currentThemeName)).toEqual(["Sand", "Midnight"]);
   });
 });
+
+describe("summarizeBrandKit", () => {
+  it("names the brand web font and the backup clients without web fonts show", async () => {
+    const { summarizeBrandKit } = await import("./tools");
+    const summary = summarizeBrandKit({
+      name: "Acme",
+      fonts: { heading: "Helvetica, Arial, sans-serif", body: "Helvetica, Arial, sans-serif" },
+      webFonts: [{ family: "Poppins", url: "https://fonts.googleapis.com/css2?family=Poppins", roles: ["heading"] }],
+      variations: [],
+    });
+    expect(summary).toContain("Web fonts: Poppins for headings (Apple Mail shows it; Gmail and Outlook show the email-safe font)");
+  });
+
+  it("says nothing about web fonts for a kit without them", async () => {
+    const { summarizeBrandKit } = await import("./tools");
+    expect(summarizeBrandKit({ name: "Acme", fonts: { heading: "Arial", body: "Arial" }, variations: [] })).not.toContain("Web fonts");
+  });
+});
