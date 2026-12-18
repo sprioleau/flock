@@ -12,6 +12,7 @@ import { z } from "zod";
 import type { DesignReview } from "@/app/api/design-judge/contract";
 import { chatProviderIdSchema } from "./chat-provider";
 import { spokenReferencesSchema } from "./voice-references/spoken-references-context";
+import { canvasDraftsSchema } from "./voice-mode/voice-glossary";
 import {
   blockIdSchema,
   classifyActionErrors,
@@ -175,6 +176,11 @@ export const chatRequestBodySchema = z.object({
     it as speech (lib/voice-mode/voice-glossary.ts). Absent means typed.
   */
   inputMode: z.enum(["typed", "voice"]).optional(),
+  /*
+    Voice mode only: the drafts on the canvas in reading order, so the agent
+    knows there are others and can resolve "the second email".
+  */
+  canvasDrafts: canvasDraftsSchema.optional(),
   /*
     Which inference provider to run this turn on. A REQUEST, not a decision:
     the route honours it only for a caller holding a valid owner override

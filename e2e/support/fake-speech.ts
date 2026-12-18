@@ -36,6 +36,9 @@ export async function installFakeSpeech(page: Page): Promise<void> {
         (window as unknown as { __fakeSpeech: FakeSpeechRecognition | null }).__fakeSpeech = this;
         this.onstart?.();
       }
+      heardSoFar(): string {
+        return this.isRunning ? this.heard : "";
+      }
       hear(text: string): void {
         if (!this.isRunning) {
           return;
@@ -76,19 +79,21 @@ export async function installFakeSpeech(page: Page): Promise<void> {
 }
 
 /*
-  Says `text` into the open microphone, a word at a time.
+  Says `text` into the open microphone, a word at a time, after whatever
+  was already said in this hold (the way a recogniser's transcript grows).
 */
 export async function speak(page: Page, text: string): Promise<void> {
-  const words = text.split(" ");
-  for (let count = 1; count <= words.length; count += 1) {
-    await page.evaluate((heard: string) => {
-      const recognition = (window as unknown as { __fakeSpeech: { hear: (text: string) => void } | null })
-        .__fakeSpeech;
+  for (const word of text.split(" ")) {
+    await page.evaluate((nextWord: string) => {
+      const recognition = (
+        window as unknown as { __fakeSpeech: { hear: (text: string) => void; heardSoFar: () => string } | null }
+      ).__fakeSpeech;
       if (recognition === null) {
         throw new Error("Nothing is listening: the microphone was never opened.");
       }
-      recognition.hear(heard);
-    }, words.slice(0, count).join(" "));
+      const soFar = recognition.heardSoFar();
+      recognition.hear(soFar.length === 0 ? nextWord : `${soFar} ${nextWord}`);
+    }, word);
     await page.waitForTimeout(40);
   }
 }

@@ -1,4 +1,4 @@
-import { joinVoiceContextLines } from "@/lib/voice-mode/voice-glossary";
+import { joinVoiceContextLines, type CanvasDraft } from "@/lib/voice-mode/voice-glossary";
 import { api } from "@convex/_generated/api";
 import { fetchAuthQuery } from "@/lib/auth/auth-server";
 import { expandComponentInstances, type ActionContext, type BlockId, type EmailDocument } from "@flock/email-sdk";
@@ -107,6 +107,10 @@ export interface ChatPipelineInput {
     "voice" when the message was dictated in voice mode.
   */
   inputMode?: "typed" | "voice";
+  /*
+    Voice mode: the drafts on the canvas, in reading order.
+  */
+  canvasDrafts?: CanvasDraft[];
   /*
     Chat/thread id from the client transport, used for op provenance.
   */
@@ -426,6 +430,7 @@ async function runStreamingPipeline(
     selectedBlockId,
     spokenReferences,
     inputMode,
+    canvasDrafts,
     threadId,
     sessionId,
     documentId,
@@ -580,6 +585,8 @@ async function runStreamingPipeline(
   */
   const spokenReferencesContextLine = joinVoiceContextLines({
     inputMode,
+    canvasDrafts,
+    activeDocumentId: documentId,
     spokenReferencesContextLine: buildSpokenReferencesContextLine({
       references: spokenReferences,
       activeDocumentId: documentId,

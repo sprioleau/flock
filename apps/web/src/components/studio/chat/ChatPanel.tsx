@@ -307,10 +307,12 @@ export function ChatPanel() {
     }
     if (getPromptDispatchAction({ isAgentBusy, hasQueuedMessages }) === "queue") {
       /*
-        A queued message is sent later against whatever the canvas is by
-        then, so its spoken references are not carried (the words still are).
+        A typed message is sent later against whatever the canvas is by
+        then, so its dictated references are not carried (the words still
+        are). A voice command keeps them: it queues mostly because the chat
+        is reloading for the draft it just switched to.
       */
-      queue.enqueueMessage(trimmedText, { inputMode });
+      queue.enqueueMessage(trimmedText, { inputMode, ...(inputMode === "voice" ? { spokenReferences } : {}) });
     } else {
       sendUserMessage(trimmedText, { spokenReferences, inputMode });
     }

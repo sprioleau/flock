@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { SpokenReference } from "@/lib/voice-references/spoken-references-context";
 
 /**
  * The composer's FIFO message queue (Phase: chat-UX upgrade).
@@ -43,7 +44,16 @@ export interface QueuedMessage {
     wait its turn still reaches the agent marked as speech.
   */
   inputMode?: "typed" | "voice";
+  /*
+    What a voice command pointed at. Spoken commands queue whenever the chat
+    is momentarily busy (a draft switch reloads it), and without these the
+    agent would get "this image" with nothing to say which one. Dropped when
+    the queued text is edited, since the words may no longer match.
+  */
+  spokenReferences?: SpokenReference[];
 }
+
+type QueuedSendOptions = { inputMode?: "typed" | "voice"; spokenReferences?: SpokenReference[] };
 
 export interface UseMessageQueueInput {
   /*
@@ -69,12 +79,12 @@ export interface UseMessageQueueInput {
   /*
     Sends one message into the thread (also records prompt history).
   */
-  sendUserMessage: (text: string, options?: { inputMode?: "typed" | "voice" }) => void;
+  sendUserMessage: (text: string, options?: QueuedSendOptions) => void;
 }
 
 export interface MessageQueue {
   queuedMessages: QueuedMessage[];
-  enqueueMessage: (text: string, options?: { inputMode?: "typed" | "voice" }) => void;
+  enqueueMessage: (text: string, options?: QueuedSendOptions) => void;
   updateQueuedMessage: (input: { id: string; text: string }) => void;
   removeQueuedMessage: (id: string) => void;
   clearQueue: () => void;
@@ -141,7 +151,15 @@ export function useMessageQueue({
       return;
     }
     setQueueForThisDocument(rest);
-    sendUserMessage(head.text, head.inputMode === undefined ? undefined : { inputMode: head.inputMode });
+    sendUserMessage(
+      head.text,
+      head.inputMode === undefined
+        ? undefined
+        : {
+            inputMode: head.inputMode,
+            ...(head.spokenReferences === undefined ? {} : { spokenReferences: head.spokenReferences }),
+          },
+    );
   };
 
   useEffect(() => {
@@ -164,20 +182,25 @@ export function useMessageQueue({
 
   return {
     queuedMessages,
-    enqueueMessage: (text: string, options?: { inputMode?: "typed" | "voice" }): void => {
+    enqueueMessage: (text: string, options?: QueuedSendOptions): void => {
       setQueueForThisDocument([
         ...getQueueForThisDocument(),
         {
           id: crypto.randomUUID(),
           text,
           ...(options?.inputMode === "voice" ? { inputMode: options.inputMode } : {}),
+          ...(options?.inputMode === "voice" && options.spokenReferences !== undefined && options.spokenReferences.length > 0
+            ? { spokenReferences: options.spokenReferences }
+            : {}),
         },
       ]);
     },
     updateQueuedMessage: ({ id, text }: { id: string; text: string }): void => {
       setQueueForThisDocument(
         getQueueForThisDocument().map((message) =>
-          message.id === id ? { ...message, text } : message,
+          message.id === id
+            ? { id: message.id, text, ...(message.inputMode === undefined ? {} : { inputMode: message.inputMode }) }
+            : message,
         ),
       );
     },
@@ -190,3 +213,4 @@ export function useMessageQueue({
     sendNextQueuedMessage: dispatchHead,
   };
 }
+

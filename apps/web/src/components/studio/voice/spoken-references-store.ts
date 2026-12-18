@@ -130,12 +130,21 @@ export const useSpokenReferencesStore = create<SpokenReferencesState>()((set) =>
 */
 export function collectSpokenReferences({
   text,
+  fromIndex = 0,
 }: {
   text: string;
+  /*
+    Only references spoken at or after this character. Voice mode sends a
+    long hold as several commands, one per pause, each with its own words.
+  */
+  fromIndex?: number;
 }): SpokenReference[] {
   const { matches, references, descriptions } = useSpokenReferencesStore.getState();
   const collected: SpokenReference[] = [];
   for (const match of matches) {
+    if (match.start < fromIndex) {
+      continue;
+    }
     const reference = references[match.key];
     if (reference === undefined || reference.target === null) {
       continue;

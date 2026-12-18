@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { getInstantCommandPhrases } from "./instant-commands";
 
 /*
@@ -38,6 +39,40 @@ export function getVoiceBiasPhrases(): string[] {
 }
 
 /*
+  The drafts on the canvas in reading order, as the browser sees them. The
+  chat route only receives the draft being edited, so without this the
+  agent believed it was the only one ("there is only one draft on your
+  canvas") while the person was looking at three.
+*/
+export const canvasDraftSchema = z.object({
+  documentId: z.string().min(1).max(64),
+  name: z.string().max(160),
+});
+export type CanvasDraft = z.infer<typeof canvasDraftSchema>;
+export const canvasDraftsSchema = z.array(canvasDraftSchema).max(40);
+
+export function buildCanvasDraftsContextLine({
+  canvasDrafts,
+  activeDocumentId,
+}: {
+  canvasDrafts: CanvasDraft[] | undefined;
+  activeDocumentId: string | undefined;
+}): string | null {
+  if (canvasDrafts === undefined || canvasDrafts.length === 0) {
+    return null;
+  }
+  const lines = canvasDrafts.map((draft, index) => {
+    const name = draft.name.replace(/[\r\n"]+/g, " ").trim();
+    const isActive = draft.documentId === activeDocumentId;
+    return `${index + 1}. "${name}"${isActive ? " (the one you are editing)" : ""}`;
+  });
+  return [
+    `[DRAFTS ON THE CANVAS — auto-attached: ${canvasDrafts.length} in reading order. "The first email", "the second one" and so on count in this order. You edit only the one marked; content from another draft reaches you as markup under SPOKEN REFERENCES.]`,
+    ...lines,
+  ].join("\n");
+}
+
+/*
   One fresh-layer context line for a dictated message. It rides beside the
   document context, never in the cached static prefix.
 */
@@ -45,7 +80,8 @@ export const VOICE_INPUT_CONTEXT_LINE = [
   "[VOICE INPUT — auto-attached: the user spoke this message and the browser transcribed it. It has no reliable punctuation or capitals and may contain misheard words. Read it for intent.",
   'Common mishearings: "flak", "flog" or "flop" mean Flock. "see tee a" or "CT a" mean the CTA, the call to action button. "pre header" means the preheader. "brand kid" means the brand kit. "clay vio" means Klaviyo. "won" can mean "one". "sands serif" means sans serif.',
   'If the message restarts or corrects itself ("make it red, no wait, orange"), act only on the final intent.',
-  "The user is watching the canvas, not reading chat: reply in one short sentence.]",
+  "The user is watching the canvas, not reading chat: reply in one short sentence.",
+  "Act, do not ask. Every draft on the canvas is listed below, and what the user pointed at is resolved to exact blocks, so never ask which draft or which block when those lines answer it. A wrong guess costs one undo; a question costs the user the flow.]",
 ].join(" ");
 
 /*
@@ -56,12 +92,17 @@ export const VOICE_INPUT_CONTEXT_LINE = [
 export function joinVoiceContextLines({
   inputMode,
   spokenReferencesContextLine,
+  canvasDrafts,
+  activeDocumentId,
 }: {
   inputMode: "typed" | "voice" | undefined;
   spokenReferencesContextLine: string | null;
+  canvasDrafts?: CanvasDraft[] | undefined;
+  activeDocumentId?: string | undefined;
 }): string | null {
   const lines = [
     inputMode === "voice" ? VOICE_INPUT_CONTEXT_LINE : null,
+    inputMode === "voice" ? buildCanvasDraftsContextLine({ canvasDrafts, activeDocumentId }) : null,
     spokenReferencesContextLine,
   ].filter((line): line is string => line !== null);
   return lines.length === 0 ? null : lines.join("\n");

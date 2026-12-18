@@ -224,4 +224,118 @@ test.describe("voice mode", () => {
     await say(page, "open chat");
     await expect(page.getByTestId("chat-panel").getByText("delete everything")).toHaveCount(0);
   });
+
+  test("a command across two drafts edits the one named last and carries what was pointed at", async ({ page }) => {
+    const firstDocumentId = await openStudio(page, { isVoiceModeEnabled: true });
+    /*
+      A second draft beside the first, the way a person makes one.
+    */
+    await getCanvasRoot(page, firstDocumentId)
+      .locator("xpath=ancestor::*[@data-testid='draft-frame']")
+      .getByRole("button", { name: /^Draft actions for / })
+      .click();
+    await page.getByRole("menu", { name: /^Draft actions for / }).getByRole("menuitem", { name: "Duplicate draft" }).click();
+    const frames = page.getByTestId("draft-frame");
+    await expect(frames).toHaveCount(2);
+    const secondDocumentId = await frames.nth(1).getAttribute("data-document-id");
+    expect(secondDocumentId).not.toBeNull();
+    expect(secondDocumentId).not.toBe(firstDocumentId);
+    await page.getByTestId("canvas-zoom-out").click();
+    await page.getByTestId("canvas-zoom-out").click();
+
+    await turnVoiceModeOn(page);
+    const imageIn = (documentId: string) =>
+      page.locator(`[data-testid='draft-frame'][data-document-id='${documentId}'] [data-block-type='image']`).first();
+    const pointAt = async (documentId: string) => {
+      const box = await imageIn(documentId).boundingBox();
+      expect(box).not.toBeNull();
+      await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    };
+
+    /*
+      "Use this image [pointing into the first draft] over here, side by
+      side with this image [pointing into the second]". The pointer moves
+      while the words are still coming, as it does for a person.
+    */
+    const chatRequest = page.waitForRequest(
+      (request) => request.url().includes("/api/chat") && request.method() === "POST",
+    );
+    await pointAt(firstDocumentId);
+    await page.keyboard.down("Space");
+    await expect(page.getByTestId("voice-bar")).toHaveAttribute("data-phase", "listening");
+    await speak(page, "use this image");
+    await pointAt(secondDocumentId!);
+    await speak(page, "and put it side by side with this image");
+    await page.keyboard.up("Space");
+
+    const body = (await chatRequest).postDataJSON() as {
+      documentId: string;
+      inputMode: string;
+      canvasDrafts: { documentId: string; name: string }[];
+      spokenReferences: { phrase: string; documentId: string; blockId?: string; markup?: string }[];
+    };
+    /*
+      The draft named last is the one being changed, and it became the
+      active draft first.
+    */
+    expect(body.documentId).toBe(secondDocumentId);
+    expect(body.inputMode).toBe("voice");
+    expect(body.canvasDrafts.map((draft) => draft.documentId)).toEqual([firstDocumentId, secondDocumentId]);
+    /*
+      "this image", then "it" (the same image), then the second "this image".
+    */
+    const source = body.spokenReferences[0];
+    const destination = body.spokenReferences.at(-1);
+    expect(source?.documentId).toBe(firstDocumentId);
+    expect(source?.markup).toMatch(/^<image /);
+    expect(destination?.documentId).toBe(secondDocumentId);
+    expect(destination?.markup).toBeUndefined();
+  });
+
+  test("acts while the key is still held, one phrase per pause", async ({ page }) => {
+    await openStudio(page, { isVoiceModeEnabled: true });
+    await turnVoiceModeOn(page);
+    const voiceBar = page.getByTestId("voice-bar");
+    const zoomIndicator = page.getByTestId("canvas-zoom-indicator");
+    const zoomBefore = await zoomIndicator.textContent();
+    const chatBodies: { messages: { parts: { text?: string }[] }[]; inputMode?: string }[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/api/chat") && request.method() === "POST") {
+        const body = request.postDataJSON() as { trigger?: string; messages: { role: string }[] };
+        /*
+          New messages only, not the same turn's tool-result rounds.
+        */
+        if (body.trigger === "submit-message" && body.messages.at(-1)?.role === "user") {
+          chatBodies.push(body as never);
+        }
+      }
+    });
+
+    await page.keyboard.down("Space");
+    await expect(voiceBar).toHaveAttribute("data-phase", "listening");
+    await speak(page, "zoom in");
+    /*
+      The pause after an instant command: it runs with the key still down.
+    */
+    await expect(zoomIndicator).not.toHaveText(zoomBefore ?? "", { timeout: 3000 });
+    await expect(voiceBar).toHaveAttribute("data-phase", "listening");
+
+    await speak(page, SPOKEN_AGENT_COMMAND);
+    /*
+      The longer pause after anything else: it goes to the agent, still
+      without letting go, and carries only the words after "zoom in".
+    */
+    await expect.poll(() => chatBodies.length, { timeout: 5000 }).toBe(1);
+    await expect(voiceBar).toHaveAttribute("data-phase", "listening");
+    const lastMessage = chatBodies[0]?.messages.at(-1);
+    expect(lastMessage?.parts.map((part) => part.text ?? "").join("")).toBe(SPOKEN_AGENT_COMMAND);
+    expect(chatBodies[0]?.inputMode).toBe("voice");
+
+    await page.keyboard.up("Space");
+    /*
+      Nothing was left unsaid at release, so nothing more is sent.
+    */
+    await expect(page.getByTestId("voice-bar-notice")).toHaveAttribute("data-tone", "done");
+    expect(chatBodies).toHaveLength(1);
+  });
 });

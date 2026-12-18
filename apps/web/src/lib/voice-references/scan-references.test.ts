@@ -20,6 +20,21 @@ describe("scanReferences", () => {
     expect(match).toMatchObject({ kind: "pointer", word: "this", level: null, blockKind: null });
   });
 
+  it("reads the pointer said in so many words", () => {
+    expect(kinds("I like the theme of the email that my mouse is over")).toEqual([
+      ["pointer", "the email that my mouse is over"],
+    ]);
+    expect(scanReferences({ text: "move the image I'm pointing at up" })[0]).toMatchObject({
+      kind: "pointer",
+      level: "block",
+      blockKind: "image",
+    });
+    expect(scanReferences({ text: "delete the section under my cursor" })[0]).toMatchObject({
+      kind: "pointer",
+      level: "section",
+    });
+  });
+
   it("ignores a bare 'that' used as a conjunction", () => {
     expect(kinds("make it so that the button pops")).toEqual([]);
     expect(kinds("use that one")).toEqual([["pointer", "that one"]]);

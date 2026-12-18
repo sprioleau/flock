@@ -63,3 +63,45 @@ describe("chat request body", () => {
     expect(withDocument.safeParse(Array.from({ length: 21 }, () => SECTION)).success).toBe(false);
   });
 });
+
+describe("buildSpokenReferencesContextLine, other drafts", () => {
+  it("carries the markup of a block in another draft so it can be copied", () => {
+    const line = buildSpokenReferencesContextLine({
+      references: [
+        {
+          phrase: "this image",
+          documentId: "doc_a",
+          blockId: "img_mug",
+          level: "block",
+          label: "Image",
+          title: "A mug",
+          draftName: "Meet Flock",
+          markup: '<image id=img_mug src="https://example.test/mug.png" />',
+        },
+      ],
+      activeDocumentId: "doc_b",
+    });
+    expect(line).toContain('in another draft, "Meet Flock"');
+    expect(line).toContain("without ids");
+    expect(line).toContain('    <image id=img_mug src="https://example.test/mug.png" />');
+  });
+
+  it("does not repeat markup for the draft being edited", () => {
+    const line = buildSpokenReferencesContextLine({
+      references: [
+        {
+          phrase: "this image",
+          documentId: "doc_b",
+          blockId: "img_mug",
+          level: "block",
+          label: "Image",
+          title: "A mug",
+          draftName: "Meet Flock",
+          markup: "<image id=img_mug />",
+        },
+      ],
+      activeDocumentId: "doc_b",
+    });
+    expect(line).not.toContain("<image");
+  });
+});

@@ -273,7 +273,7 @@ export function VoiceModeLayer() {
 
   return (
     <div
-      className="pointer-events-none absolute inset-x-0 z-30 flex justify-center px-4"
+      className="pointer-events-none absolute inset-x-0 z-50 flex justify-center px-4"
       style={{ bottom: BAR_BOTTOM_PX }}
       data-testid="voice-mode-layer"
     >

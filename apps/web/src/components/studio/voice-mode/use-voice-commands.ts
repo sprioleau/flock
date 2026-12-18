@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useTheme } from "next-themes";
 import posthog from "posthog-js";
-import { getActiveEditorStore } from "@/lib/editor-store";
+import { ROOT_BLOCK_ID } from "@flock/email-sdk";
+import type { Id } from "@convex/_generated/dataModel";
+import { getActiveEditorStore, peekEditorStore, useEditorStore } from "@/lib/editor-store";
+import { attachOtherDraftMarkup, pickVoiceTurnDocumentId } from "@/lib/voice-mode/voice-turn-target";
+import type { SpokenReference } from "@/lib/voice-references/spoken-references-context";
 import {
   INSTANT_COMMAND_LABELS,
   matchInstantCommand,
@@ -35,6 +39,30 @@ import { useSpokenReferences } from "../voice/use-spoken-references";
 import { useVoiceModeStore } from "./voice-mode-store";
 
 /*
+  How long a draft switch may take before a spoken command gives up on it.
+  A switch is a URL change the studio picks up and loads; it is usually a
+  frame or two because every draft on the canvas is already loaded.
+*/
+const DRAFT_SWITCH_TIMEOUT_MS = 3000;
+
+async function activateDraftAndWait(documentId: string): Promise<boolean> {
+  const activateDraft = useDraftGroupCanvasBridge.getState().activateDraft;
+  if (activateDraft === null) {
+    return false;
+  }
+  activateDraft(documentId as Id<"documents">);
+  const startedAt = performance.now();
+  while (performance.now() - startedAt < DRAFT_SWITCH_TIMEOUT_MS) {
+    const state = useEditorStore.getState();
+    if (state.documentId === documentId && state.storedDoc[ROOT_BLOCK_ID] !== undefined) {
+      return true;
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 30));
+  }
+  return false;
+}
+
+/*
   The voice command loop: one hold of the talk key in, one action out.
 
     hold ─▶ listen (words stream into the bar, "this" binds to the pointer)
@@ -56,6 +84,14 @@ import { useVoiceModeStore } from "./voice-mode-store";
   under half a second; this only guards the times it never answers.
 */
 const FINISH_TIMEOUT_MS = 1500;
+/*
+  Acting while the key is still held. Each pause in speech commits the
+  words since the last one: an instant command after a short pause, a
+  request to the agent after a longer one, so a breath in the middle of a
+  sentence ("put this image… beside that one") is not sent half-said.
+*/
+const INSTANT_PAUSE_MS = 600;
+const AGENT_PAUSE_MS = 1200;
 /*
   A press shorter than this with nothing heard was a tap, not a hold.
 */
@@ -145,6 +181,17 @@ export function useVoiceCommands(): {
   }, []);
 
   const controllerRef = useRef<SpeechInputController | null>(null);
+  /*
+    How much of this hold's transcript has already been acted on, and
+    whether anything was. Reset on every new hold.
+  */
+  const committedLengthRef = useRef(0);
+  const hasCommittedRef = useRef(false);
+  const pauseTimerRef = useRef<number | null>(null);
+  const isAgentBusyRef = useRef(isAgentBusy);
+  useEffect(() => {
+    isAgentBusyRef.current = isAgentBusy;
+  });
   const finishTimerRef = useRef<number | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
   const hasAgentBeenBusyRef = useRef(false);
@@ -153,6 +200,7 @@ export function useVoiceCommands(): {
     reached through a ref that always holds the latest closures.
   */
   const stepsRef = useRef<{ finalize: () => void }>({ finalize: () => {} });
+  const settleRef = useRef<() => void>(() => {});
 
   const showNotice = useCallback((
     notice: { text: string; tone: "done" | "hint" | "error" },
@@ -253,10 +301,136 @@ export function useVoiceCommands(): {
     }
   }, []);
 
+  /*
+    Sends a spoken command to the Flock agent, on the right draft.
+
+    A command that names two drafts edits the one named last (see
+    lib/voice-mode/voice-turn-target.ts), so that draft is made active
+    first, exactly as a click on it would, and the content pointed at in
+    the other draft travels with the message as markup.
+  */
+  const handToAgent = useCallback(
+    async ({ prompt, spokenReferences }: { prompt: string; spokenReferences: SpokenReference[] }): Promise<void> => {
+      const voice = useVoiceModeStore.getState();
+      const turnDocumentId = pickVoiceTurnDocumentId({
+        references: spokenReferences,
+        activeDocumentId: useEditorStore.getState().documentId,
+      });
+      if (turnDocumentId !== null && turnDocumentId !== useEditorStore.getState().documentId) {
+        const isActive = await activateDraftAndWait(turnDocumentId);
+        if (!isActive) {
+          voice.setVoiceTurn("none");
+          if (useVoiceModeStore.getState().phase === "working") {
+            closeTrace();
+            voice.setPhase("idle");
+          }
+          showNotice({ text: "I could not open that draft. Click it and try again", tone: "error" });
+          return;
+        }
+      }
+      const references = attachOtherDraftMarkup({
+        references: spokenReferences,
+        activeDocumentId: useEditorStore.getState().documentId,
+        readStoredDoc: (documentId) => peekEditorStore(documentId as Id<"documents">)?.getState().storedDoc ?? null,
+      });
+      /*
+        Before the handoff: a direct send flips this to "sent" inside it.
+      */
+      voice.setVoiceTurn("handed");
+      const wasSent = sendVoicePromptThroughComposer({ prompt, spokenReferences: references });
+      useVoiceLatencyStore.getState().mark("routed", performance.now());
+      if (!wasSent) {
+        voice.setVoiceTurn("none");
+        if (useVoiceModeStore.getState().phase === "working") {
+          closeTrace();
+          voice.setPhase("idle");
+        }
+        showNotice({ text: "Flock is not ready yet. Try again in a moment", tone: "error" });
+      }
+    },
+    [closeTrace, showNotice],
+  );
+
+  /*
+    Acts on the words spoken since the last commit: an instant command on
+    the spot, anything else to the agent. Returns false when there was
+    nothing new to act on.
+  */
+  const commitSegment = useCallback(
+    ({ isRelease }: { isRelease: boolean }): boolean => {
+      const transcript = useVoiceModeStore.getState().transcript;
+      const fromIndex = Math.min(committedLengthRef.current, transcript.length);
+      const segment = transcript.slice(fromIndex).trim();
+      if (segment.length === 0) {
+        return false;
+      }
+      committedLengthRef.current = transcript.length;
+      hasCommittedRef.current = true;
+      const latency = useVoiceLatencyStore.getState();
+      const instantCommandId = matchInstantCommand(segment);
+      if (instantCommandId !== null) {
+        if (latency.openTrace?.path === null || latency.openTrace?.path === undefined) {
+          latency.setPath({ path: instantCommandId === "discard" ? "dropped" : "instant", instantCommandId });
+        }
+        latency.mark("routed", performance.now());
+        const outcome = runInstantCommand(instantCommandId);
+        showNotice({ text: outcome.text, tone: outcome.didAct ? "done" : "hint" });
+        if (outcome.didAct) {
+          markVoiceActionApplied();
+        }
+        return true;
+      }
+      /*
+        Read what was pointed at before the session that tracks it ends.
+      */
+      const spokenReferences = collectSpokenReferences({ text: transcript, fromIndex });
+      if (latency.openTrace?.path !== "agent") {
+        latency.setPath({ path: "agent" });
+      }
+      void handToAgent({ prompt: segment, spokenReferences });
+      if (!isRelease) {
+        showNotice({ text: `Sent to Flock: “${segment}”`, tone: "hint" });
+      }
+      return true;
+    },
+    [handToAgent, runInstantCommand, showNotice],
+  );
+
+  /*
+    While the key is held, a pause commits what was said so far.
+  */
+  useEffect(() => {
+    if (pauseTimerRef.current !== null) {
+      window.clearTimeout(pauseTimerRef.current);
+      pauseTimerRef.current = null;
+    }
+    if (phase !== "listening") {
+      return;
+    }
+    const pending = transcript.slice(committedLengthRef.current).trim();
+    if (pending.length === 0) {
+      return;
+    }
+    const isInstant = matchInstantCommand(pending) !== null;
+    pauseTimerRef.current = window.setTimeout(
+      () => {
+        pauseTimerRef.current = null;
+        if (useVoiceModeStore.getState().phase === "listening") {
+          commitSegment({ isRelease: false });
+        }
+      },
+      isInstant ? INSTANT_PAUSE_MS : AGENT_PAUSE_MS,
+    );
+  }, [phase, transcript, commitSegment]);
+
   const finalize = useCallback((): void => {
     if (finishTimerRef.current !== null) {
       window.clearTimeout(finishTimerRef.current);
       finishTimerRef.current = null;
+    }
+    if (pauseTimerRef.current !== null) {
+      window.clearTimeout(pauseTimerRef.current);
+      pauseTimerRef.current = null;
     }
     const voice = useVoiceModeStore.getState();
     if (voice.phase !== "listening" && voice.phase !== "finishing") {
@@ -271,12 +445,14 @@ export function useVoiceCommands(): {
     latency.mark("release", now);
     latency.mark("finalTranscript", now);
     const heldMs = now - (latency.openTrace?.marks.holdStart ?? now);
-    const spokenText = voice.transcript.trim();
 
-    if (spokenText.length === 0) {
+    const didCommitNow = commitSegment({ isRelease: true });
+    endSpokenSession();
+
+    if (!didCommitNow && !hasCommittedRef.current) {
       latency.setPath({ path: "dropped" });
       closeTrace();
-      endSpokenSession();
+      voice.setTranscript("");
       voice.setPhase("idle");
       /*
         An error from the recogniser already wrote its own line.
@@ -290,49 +466,25 @@ export function useVoiceCommands(): {
       return;
     }
 
-    const instantCommandId = matchInstantCommand(spokenText);
-    if (instantCommandId !== null) {
-      latency.setPath({
-        path: instantCommandId === "discard" ? "dropped" : "instant",
-        instantCommandId,
-      });
-      latency.mark("routed", performance.now());
-      const outcome = runInstantCommand(instantCommandId);
-      endSpokenSession();
+    const isWaitingOnAgent = useVoiceModeStore.getState().voiceTurn !== "none";
+    if (!isWaitingOnAgent) {
+      /*
+        Only instant commands this hold: they are done already.
+      */
       voice.setTranscript("");
       voice.setPhase("idle");
-      showNotice({ text: outcome.text, tone: outcome.didAct ? "done" : "hint" });
-      if (!outcome.didAct) {
-        closeTrace();
-        return;
-      }
-      markVoiceActionApplied();
       closeTraceAfterPaint();
       return;
     }
-
-    /*
-      Before the handoff: a direct send flips this to "sent" inside it.
-    */
-    voice.setVoiceTurn("handed");
-    const wasSent = sendVoicePromptThroughComposer({
-      prompt: spokenText,
-      spokenReferences: collectSpokenReferences({ text: spokenText }),
-    });
-    latency.mark("routed", performance.now());
-    endSpokenSession();
-    if (!wasSent) {
-      voice.setVoiceTurn("none");
-      latency.setPath({ path: "dropped" });
-      closeTrace();
-      voice.setPhase("idle");
-      showNotice({ text: "Flock is not ready yet. Try again in a moment", tone: "error" });
-      return;
-    }
-    latency.setPath({ path: "agent" });
-    hasAgentBeenBusyRef.current = false;
     voice.setPhase("working");
-  }, [closeTrace, closeTraceAfterPaint, endSpokenSession, runInstantCommand, showNotice]);
+    /*
+      A command sent mid-hold whose turn already ended before the key came
+      up: the settle step will not see the busy signal rise again.
+    */
+    if (!didCommitNow && !isAgentBusyRef.current && useVoiceModeStore.getState().voiceTurn === "sent") {
+      settleRef.current();
+    }
+  }, [closeTrace, closeTraceAfterPaint, commitSegment, endSpokenSession, showNotice]);
 
   useEffect(() => {
     stepsRef.current = { finalize };
@@ -345,18 +497,7 @@ export function useVoiceCommands(): {
     (voiceTurn "handed"); the end of the turn ahead of it is not its own.
   */
   const voiceTurn = useVoiceModeStore((state) => state.voiceTurn);
-  useEffect(() => {
-    if (phase !== "working" || voiceTurn !== "sent") {
-      hasAgentBeenBusyRef.current = false;
-      return;
-    }
-    if (isAgentBusy) {
-      hasAgentBeenBusyRef.current = true;
-      return;
-    }
-    if (!hasAgentBeenBusyRef.current) {
-      return;
-    }
+  const settle = useCallback((): void => {
     hasAgentBeenBusyRef.current = false;
     useVoiceLatencyStore.getState().mark("settled", performance.now());
     closeTraceAfterPaint();
@@ -373,7 +514,28 @@ export function useVoiceCommands(): {
       return;
     }
     showNotice({ text: summarizeReply(voice.lastReply), tone: "done" }, REPLY_LINGER_MS);
-  }, [phase, voiceTurn, isAgentBusy, closeTraceAfterPaint, showNotice]);
+  }, [closeTraceAfterPaint, showNotice]);
+  useEffect(() => {
+    settleRef.current = settle;
+  });
+  useEffect(() => {
+    if (phase !== "working" || voiceTurn !== "sent") {
+      /*
+        Busy seen before this command's own request went out belongs to
+        another turn (page load, or the turn queued ahead of it).
+      */
+      hasAgentBeenBusyRef.current = false;
+      return;
+    }
+    if (isAgentBusy) {
+      hasAgentBeenBusyRef.current = true;
+      return;
+    }
+    if (!hasAgentBeenBusyRef.current) {
+      return;
+    }
+    settle();
+  }, [phase, voiceTurn, isAgentBusy, settle]);
 
   const getController = useCallback((): SpeechInputController => {
     controllerRef.current ??= createSpeechInputController({
@@ -430,6 +592,8 @@ export function useVoiceCommands(): {
     });
     voice.setNotice(null);
     voice.setTranscript("");
+    committedLengthRef.current = 0;
+    hasCommittedRef.current = false;
     beginSpokenSession(0);
     voice.setPhase("listening");
     getController().start("");

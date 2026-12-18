@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { getVoiceBiasPhrases, joinVoiceContextLines, VOICE_INPUT_CONTEXT_LINE } from "./voice-glossary";
+import {
+  buildCanvasDraftsContextLine,
+  getVoiceBiasPhrases,
+  joinVoiceContextLines,
+  VOICE_INPUT_CONTEXT_LINE,
+} from "./voice-glossary";
 
 describe("joinVoiceContextLines", () => {
   it("adds nothing to a typed message that points at nothing", () => {
@@ -27,5 +32,28 @@ describe("getVoiceBiasPhrases", () => {
     expect(phrases).toContain("Flock");
     expect(phrases).toContain("undo");
     expect(phrases.length).toBeLessThanOrEqual(100);
+  });
+});
+
+describe("buildCanvasDraftsContextLine", () => {
+  it("lists every draft in reading order and marks the edited one", () => {
+    const line = buildCanvasDraftsContextLine({
+      canvasDrafts: [
+        { documentId: "doc_a", name: "Meet Flock" },
+        { documentId: "doc_b", name: "Meet Flock (dark)" },
+      ],
+      activeDocumentId: "doc_b",
+    });
+    expect(line).toContain("2 in reading order");
+    expect(line).toContain('1. "Meet Flock"\n');
+    expect(line).toContain('2. "Meet Flock (dark)" (the one you are editing)');
+  });
+
+  it("joins into the voice lines only for spoken messages", () => {
+    const canvasDrafts = [{ documentId: "doc_a", name: "One" }];
+    expect(joinVoiceContextLines({ inputMode: "voice", spokenReferencesContextLine: null, canvasDrafts })).toContain(
+      "DRAFTS ON THE CANVAS",
+    );
+    expect(joinVoiceContextLines({ inputMode: undefined, spokenReferencesContextLine: null, canvasDrafts })).toBeNull();
   });
 });

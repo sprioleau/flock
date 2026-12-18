@@ -78,6 +78,7 @@ import {
 } from "../drafts/theme-candidates";
 import { getOrCreateSessionId } from "@/lib/session";
 import { EDIT_TOOL_NAME } from "@flock/markup";
+import { readCanvasSnapshot } from "@/lib/voice-references/canvas-targets";
 import {
   applyEditScript,
   getIsTurnCompleteAfterEdits,
@@ -696,6 +697,11 @@ function createFlockChatController({
           speech. Typed messages leave the field out.
         */
         ...(inputMode === "voice" ? { inputMode } : {}),
+        /*
+          Voice mode: every draft on the canvas, so "the second email" means
+          something to an agent that only receives the one it edits.
+        */
+        ...(inputMode === "voice" ? { canvasDrafts: readCanvasDrafts() } : {}),
       };
     },
   });
@@ -1609,6 +1615,16 @@ export interface FlockChat {
     live by the server. Empty until the thread loads.
   */
   persistedTurnArtifacts: readonly TurnWithArtifacts[];
+}
+
+/*
+  The drafts on the canvas in reading order, for a voice turn's context.
+*/
+function readCanvasDrafts(): { documentId: string; name: string }[] {
+  return (readCanvasSnapshot().allFrames ?? [])
+    .filter((frame) => frame.documentId.length > 0)
+    .slice(0, 40)
+    .map((frame) => ({ documentId: frame.documentId, name: frame.name.slice(0, 160) }));
 }
 
 export function useFlockChat(): FlockChat {

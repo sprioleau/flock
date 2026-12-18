@@ -216,6 +216,23 @@ const PATTERNS: Pattern[] = [
     read: (match) => ({ kind: "side", side: match[1].toLowerCase() as "left" | "right" }),
   },
   /*
+    "the email my mouse is over", "the image I'm pointing at", "the one
+    under my cursor": the pointer, said in so many words.
+  */
+  {
+    regex:
+      /\b(?:the\s+)?(one|section|block|image|photo|picture|heading|header|headline|title|button|text|copy|draft|email|design)\s+(?:that\s+|which\s+)?(?:(?:my|the)\s+(?:mouse|cursor|pointer)(?:\s+is|'s)?\s+(?:over|on|hovering\s+over|sitting\s+on)|i(?:'m|\s+am)\s+(?:pointing\s+at|pointing\s+to|hovering\s+over|on)|under\s+(?:my|the)\s+(?:mouse|cursor|pointer))\b/gi,
+    read: (match) => {
+      const noun = match[1].toLowerCase();
+      return {
+        kind: "pointer",
+        word: "this",
+        level: nounLevel(noun),
+        blockKind: nounBlockKind(noun),
+      };
+    },
+  },
+  /*
     "this", "this one", "that section", "this image", "here". A bare "that"
     is left alone: it is usually a conjunction ("make it so that…").
   */
