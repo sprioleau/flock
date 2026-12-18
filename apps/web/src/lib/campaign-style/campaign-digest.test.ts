@@ -136,3 +136,17 @@ describe("recurring modules", () => {
     expect(set.recurringModules.filter((item) => item.kind !== "footer")).toEqual([]);
   });
 });
+
+describe("GIFs", () => {
+  it("counts GIF images per email and across the set", () => {
+    const gifEmail = `<html><body>${table(`<img src="https://cdn.test/pour.gif?v=2" width="600" alt="Oil pouring">`)}${table(`<img src="https://cdn.test/still.jpg" width="600" alt="Bottle">`)}${FOOTER}</body></html>`;
+    const set = digestCampaigns([
+      { name: "gif", doc: importHtmlEmail({ html: gifEmail }).document },
+      { name: "plain", doc: importHtmlEmail({ html: designedEmail() }).document },
+    ]);
+    expect(set.campaigns[0]!.gifCount).toBe(1);
+    expect(set.campaigns[1]!.gifCount).toBe(0);
+    expect(set.markdown).toContain("1 GIF");
+    expect(set.markdown).toContain("GIFs (likely animated): 1 in 1 of 2 emails (gif)");
+  });
+});

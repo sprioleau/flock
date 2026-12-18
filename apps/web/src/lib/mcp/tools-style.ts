@@ -7,6 +7,13 @@ import type { Id } from "@convex/_generated/dataModel";
 import { MAX_EMAIL_DESIGN_DOC_LENGTH } from "@/lib/brand-kit";
 import { MAX_IMAGE_STYLE_DOC_LENGTH } from "@/lib/brand-kit-extraction/assemble-image-style-doc";
 import { digestCampaigns, type CampaignSetDigest } from "@/lib/campaign-style/campaign-digest";
+import {
+  collectCampaignImageSources,
+  readCampaignImageTraits,
+  type CampaignImageSource,
+  type MeasuredCampaignImage,
+} from "@/lib/image-traits/read-campaign-image-traits";
+import { summarizeImageTraits, type ImageBuildSummary } from "@/lib/image-traits/summarize-image-traits";
 import type { McpCaller } from "./caller";
 import { McpToolError } from "./errors";
 import { errorResult, screenshotBlocks, type RegisterTools } from "./tool-kit";
@@ -20,7 +27,9 @@ import { buildEditorUrl, loadOwnedDraft, previewDoc, type DraftPreview } from ".
      emailId to the rest), so the person sees them side by side on the canvas.
   2. analyze_campaigns on that email: a measured digest of what recurs across
      them (openings, section kinds and order, photo shapes, buttons, type,
-     length) plus a screenshot of each, for what only the eye can judge.
+     length), how the images are built (measured from their pixels, summed
+     up as an "## Image Build" section) and a screenshot of each, for what
+     only the eye can judge.
   3. get_brand_style_docs, fold the patterns into email-design.md and
      image-style.md, and save_brand_style_docs.
   4. create_email_drafts for the new campaign: the saved docs reach every
@@ -40,7 +49,11 @@ export interface CampaignAnalysis {
   digest: CampaignSetDigest;
   previews: DraftPreview[];
   documentIds: string[];
+  imageTraits: MeasuredCampaignImage[];
+  imageBuild: ImageBuildSummary | null;
 }
+
+export type CampaignImageTraitReader = (args: { sources: readonly CampaignImageSource[] }) => Promise<MeasuredCampaignImage[]>;
 
 async function resolveCampaignDraftIds({
   caller,
@@ -74,12 +87,16 @@ export async function analyzeCampaigns({
   emailId,
   documentIds,
   includeScreenshots,
+  includeImageTraits,
+  readImageTraits = readCampaignImageTraits,
 }: {
   caller: McpCaller;
   origin: string;
   emailId: string | undefined;
   documentIds: string[] | undefined;
   includeScreenshots: boolean;
+  includeImageTraits: boolean;
+  readImageTraits?: CampaignImageTraitReader;
 }): Promise<CampaignAnalysis> {
   const ids = await resolveCampaignDraftIds({ caller, emailId, documentIds });
   if (ids.length < MIN_CAMPAIGNS) {
@@ -110,7 +127,11 @@ export async function analyzeCampaigns({
       });
     }
   }
-  return { digest, previews, documentIds: drafts.map((draft) => draft.documentId) };
+  const imageTraits = includeImageTraits
+    ? await readImageTraits({ sources: collectCampaignImageSources({ drafts }) })
+    : [];
+  const imageBuild = includeImageTraits ? summarizeImageTraits({ images: imageTraits, campaignCount: drafts.length }) : null;
+  return { digest, previews, documentIds: drafts.map((draft) => draft.documentId), imageTraits, imageBuild };
 }
 
 export const LEARNING_GUIDE = [
@@ -118,11 +139,17 @@ export const LEARNING_GUIDE = [
   "1. Look at the screenshots for what the digest cannot measure: photo subjects and crops, mood, colour of the photography, how much white space, how headlines are set, and which photos repeat.",
   "2. Call get_brand_style_docs and keep what is still true.",
   "3. In email-design.md, add or rewrite a \"## Campaign Patterns\" section: the usual opening, the section order that recurs, the section kinds to reach for (by the Flock section template that matches, from list_section_templates: for example hero-arch, hero-collage, hero-overlay, image-trio, image-rows, image-mosaic, product-grid, quote-band, letter), how photos are cut (shape, aspect, rounding), button shape and fill, headline case, typical length. Update Signature Moves where the campaigns show a stronger move.",
-  "4. In image-style.md, describe the photography the campaigns use: subjects, framing, crops and shapes, light, colour, and what never appears.",
+  "4. In image-style.md, describe the photography the campaigns use: subjects, framing, crops and shapes, light, colour and what never appears. If the digest finds GIFs, say what moves in them (a pour, a product turning, a ticker) and how often, so new campaigns animate the same kind of moment. If this result has an \"## Image Build\" section, put it into image-style.md word for word (replacing an older one): generate_images follows its Directions line for every new image. Correct it only where the screenshots plainly contradict it (its type and 3D-vs-photo calls are heuristic).",
   "5. Only write what at least two campaigns show, and say how many. Then save_brand_style_docs and show the person what changed.",
   "6. For each recurring module above, call save_brand_component with its documentId and sectionIds and a name and useWhen in the brand's terms (\"Product spotlight\", \"Recipe band\"). New emails for this brand are then built with create_brand_draft from these components, so they look like the brand's own sends.",
   "7. If the campaigns are image-sliced, their modules are pictures with the copy baked in, so components lifted from them cannot take new words. First rebuild each module worth reusing on one reference: inspect_slices on its slices, then rebuild_slices with the band color, the photos and art cut out, the copy retyped and the button rebuilt. Save the rebuilt section with save_brand_component.",
 ].join("\n");
+
+export function describeCampaignAnalysis(analysis: CampaignAnalysis): string {
+  return [analysis.digest.markdown, analysis.imageBuild?.markdown ?? null, LEARNING_GUIDE]
+    .filter((part) => part !== null)
+    .join("\n\n");
+}
 
 /*
   ---------------------------------------------------------------------------
@@ -225,7 +252,7 @@ export const registerStyleTools: RegisterTools = ({ server, caller, origin }) =>
       title: "Analyze past campaigns",
       description: [
         `Learn a brand's style from ${MIN_CAMPAIGNS} to ${MAX_CAMPAIGNS} emails it already sent. First import each one with import_email, passing the first import's emailId to the rest so they sit side by side on one canvas. Then pass that emailId here (or the drafts' documentIds).`,
-        "Returns a measured digest: what recurs across the emails (how they open, section kinds and order in Flock's vocabulary, photo shapes and proportions, button shape and fill, headline case, fonts, length) and a breakdown of each, plus a mobile screenshot of each email for what only the eye can judge. Read-only.",
+        "Returns a measured digest: what recurs across the emails (how they open, section kinds and order in Flock's vocabulary, photo shapes and proportions, button shape and fill, headline case, fonts, length) and a breakdown of each, how their images are built (measured from the pixels: flat color fills or photos, cut-out on a solid color or full-bleed, one subject or several, subject in the background's color, type in the picture) summed up as an \"## Image Build\" section for image-style.md, plus a mobile screenshot of each email for what only the eye can judge. Read-only.",
         "Then call get_brand_style_docs and save_brand_style_docs to write what you learned into the brand's email-design.md and image-style.md, which every later draft follows.",
       ].join("\n"),
       inputSchema: z.object({
@@ -237,10 +264,11 @@ export const registerStyleTools: RegisterTools = ({ server, caller, origin }) =>
           .optional()
           .describe("The imported campaigns' draft ids, if they are spread over several emails."),
         includeScreenshots: z.boolean().optional().describe("Default true. false returns the digest alone, which is faster."),
+        includeImageTraits: z.boolean().optional().describe("Default true. false skips reading and measuring the campaigns' images."),
       }),
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
-    async ({ emailId, documentIds, includeScreenshots }) => {
+    async ({ emailId, documentIds, includeScreenshots, includeImageTraits }) => {
       try {
         const analysis = await analyzeCampaigns({
           caller,
@@ -248,8 +276,9 @@ export const registerStyleTools: RegisterTools = ({ server, caller, origin }) =>
           emailId,
           documentIds,
           includeScreenshots: includeScreenshots ?? true,
+          includeImageTraits: includeImageTraits ?? true,
         });
-        const text = `${analysis.digest.markdown}\n\n${LEARNING_GUIDE}`;
+        const text = describeCampaignAnalysis(analysis);
         const content: CallToolResult["content"] = [{ type: "text", text }, ...analysis.previews.flatMap(screenshotBlocks)];
         return {
           content,
@@ -260,6 +289,8 @@ export const registerStyleTools: RegisterTools = ({ server, caller, origin }) =>
             averages: analysis.digest.averages,
             patterns: analysis.digest.patterns,
             campaigns: analysis.digest.campaigns,
+            imageBuild: analysis.imageBuild,
+            imageTraits: analysis.imageTraits,
           },
         };
       } catch (error) {

@@ -28,7 +28,7 @@ import {
 
 const MAX_URLS_PER_CALL = 24;
 
-type AnalysisFields = Pick<Doc<"assets">, "regions" | "focalPoint" | "width" | "height" | "isPhoto" | "analysisVersion">;
+type AnalysisFields = Pick<Doc<"assets">, "regions" | "focalPoint" | "width" | "height" | "isPhoto" | "palette" | "isAnimated" | "description" | "analysisVersion">;
 
 function readAnalysis(row: AnalysisFields): ImageAnalysis | null {
   if (
@@ -46,6 +46,9 @@ function readAnalysis(row: AnalysisFields): ImageAnalysis | null {
     width: row.width,
     height: row.height,
     ...(row.isPhoto === undefined ? {} : { isPhoto: row.isPhoto }),
+    ...(row.palette === undefined ? {} : { palette: row.palette }),
+    ...(row.isAnimated === undefined ? {} : { isAnimated: row.isAnimated }),
+    ...(row.description === undefined ? {} : { description: row.description }),
     analysisVersion: row.analysisVersion,
   };
 }
@@ -137,6 +140,9 @@ export const saveImageAnalysis = mutation({
         width: analysis.width,
         height: analysis.height,
         isPhoto: analysis.isPhoto,
+        palette: analysis.palette,
+        isAnimated: analysis.isAnimated,
+        description: analysis.description,
         analysisVersion: analysis.analysisVersion,
       });
     }
@@ -154,6 +160,9 @@ export const saveImageAnalysis = mutation({
           width: image.width ?? analysis.width,
           height: image.height ?? analysis.height,
           ...(analysis.isPhoto === undefined ? {} : { isPhoto: analysis.isPhoto }),
+          ...(analysis.palette === undefined ? {} : { palette: analysis.palette }),
+          ...(analysis.isAnimated === undefined ? {} : { isAnimated: analysis.isAnimated }),
+          ...(analysis.description === undefined ? {} : { description: analysis.description }),
           analysisVersion: analysis.analysisVersion,
         };
       });

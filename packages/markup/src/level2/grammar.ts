@@ -14,7 +14,7 @@ The document context shows the email as Flock markup, one tag per block with a s
 
 Short forms (long names and full URLs also work): pad="t r b l" in px, CSS order; bgimg="<url> cover center no-repeat"; overlay="#000000 0.4"; text fontSize, fontFamily and bold style every word lacking its own <span>; s=<name> applies an @style (later attributes override; reuse styles so new blocks match); img:<name>/<path> and url:<name>/<path> are the @asset URL plus path; gutter=<id> is an empty gap column holding spacer <id>.
 
-Nesting: email > section > (row | leaf) and row > column > leaf. Use a row only when content must sit side by side.
+Nesting: email > section > (row | leaf) and row > column > (row | leaf), at most 3 rows deep from a section. Use a row only when content must sit side by side.
 
 Change the email with the ${EDIT_TOOL_NAME} tool. Its script is one or more lines:
 set <id> name=value …   merge (quote values with spaces: alt="Two cups")

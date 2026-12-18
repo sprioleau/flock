@@ -24,6 +24,7 @@ const REPLY: ImageRegionsModelOutput = {
   logos: [],
   subjects: [[250, 550, 900, 800]],
   focus: [400, 650],
+  description: "a woman holding a banner in a sunny street",
 };
 
 async function noisyJpeg({ width, height }: { width: number; height: number }): Promise<Buffer> {
@@ -68,6 +69,10 @@ describe("analyzeImageRegions", () => {
     });
     expect(analysis?.regions.text).toEqual([{ x: 0.05, y: 0.1, width: expect.closeTo(0.9, 6), height: expect.closeTo(0.1, 6) }]);
     expect(analysis?.regions.faces[0]).toMatchObject({ x: 0.6, y: 0.3 });
+    expect(analysis?.description).toBe("a woman holding a banner in a sunny street");
+    expect(analysis?.isAnimated).toBe(false);
+    expect(analysis?.palette?.length).toBeGreaterThan(0);
+    expect(analysis?.palette?.[0]?.hex).toMatch(/^#[0-9a-f]{6}$/);
   });
 
   it("sends the model a small copy, never the full file", async () => {

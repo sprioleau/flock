@@ -10,7 +10,7 @@ export const EDIT_GRAMMAR = `## Reading and editing the email
 
 The document context shows the email as Flock markup: one tag per block (<email> <section> <row> <column> <text> <button> <image> <divider> <link> <code> <spacer>), each with its id. Attributes are the block's properties by their exact names. A missing property inherits the email defaults, so only overrides appear. A text block holds <h1>-<h3> and <p> with inline <b> <i> <u> <s> <a href> <span color fontFamily fontSize> <mark color> <br/>. A button's label, a link's text and a code block's code sit inside the tag.
 
-Nesting: email > section > (row | leaf) and row > column > leaf. Use a row only when content must sit side by side.
+Nesting: email > section > (row | leaf) and row > column > (row | leaf), at most 3 rows deep from a section. Use a row only when content must sit side by side.
 
 Change the email with the ${EDIT_TOOL_NAME} tool. Its script is one or more lines:
 set <id> name=value …            merge properties (quote values with spaces: alt="Two cups")

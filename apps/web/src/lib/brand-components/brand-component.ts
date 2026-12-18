@@ -1,4 +1,5 @@
 import {
+  DEFAULT_GLOBAL_STYLES,
   createTextDoc,
   type Block,
   type EmailDocument,
@@ -6,6 +7,7 @@ import {
   type TextDoc,
 } from "@flock/email-sdk";
 import { cloneSubtreeWithFreshIds, collectSubtreeBlocks } from "../block-subtree";
+import { copyToTextDoc } from "../copy-to-text-doc";
 
 /*
   Brand components: a module lifted out of one of the brand's own emails
@@ -87,6 +89,21 @@ export class ComponentError extends Error {}
   so a module is usually several; they are merged into one section, which
   needs them to share a background. The first section's properties win.
 */
+/*
+  A section with no color of its own shows the page ground of the email it
+  sits in. A past campaign's ground is not the new draft's: a kit whose
+  theme ground is dark would turn a white module dark under its own dark
+  copy. The component keeps the ground it was seen on.
+*/
+function withSourceGround(section: SectionBlock, doc: EmailDocument): SectionBlock {
+  const { innerBackgroundColor, surface, backgroundImageUrl } = section.properties;
+  const hasOwnColor = innerBackgroundColor !== undefined && innerBackgroundColor.trim().toLowerCase() !== "transparent";
+  if (hasOwnColor || surface !== undefined || backgroundImageUrl !== undefined) return section;
+  const root = doc.root;
+  const ground = (root?.type === "root" ? root.properties.globals?.contentBackgroundColor : undefined) ?? DEFAULT_GLOBAL_STYLES.contentBackgroundColor;
+  return { ...section, properties: { ...section.properties, innerBackgroundColor: ground } };
+}
+
 export function liftComponent({ doc, sectionIds }: { doc: EmailDocument; sectionIds: string[] }): Block[] {
   if (sectionIds.length === 0 || sectionIds.length > MAX_COMPONENT_SECTIONS) {
     throw new ComponentError(`A component is 1 to ${MAX_COMPONENT_SECTIONS} consecutive sections.`);
@@ -102,22 +119,113 @@ export function liftComponent({ doc, sectionIds }: { doc: EmailDocument; section
   }
   const sections = sectionIds.map((id) => doc[id] as SectionBlock);
   if (sections.length === 1) {
-    return collectSubtreeBlocks({ doc, blockId: sections[0]!.id });
+    const [section, ...rest] = collectSubtreeBlocks({ doc, blockId: sections[0]!.id });
+    return [withSourceGround(section as SectionBlock, doc), ...rest];
   }
   const first = sections[0]!;
   if (sections.some((section) => backgroundKey(section) !== backgroundKey(first))) {
     throw new ComponentError("Those sections sit on different backgrounds, so they are separate modules. Save each as its own component.");
   }
-  const merged: SectionBlock = {
-    ...structuredClone(first),
-    childrenIds: sections.flatMap((section) => section.childrenIds),
-  };
+  const merged: SectionBlock = withSourceGround(
+    {
+      ...structuredClone(first),
+      childrenIds: sections.flatMap((section) => section.childrenIds),
+    },
+    doc,
+  );
   const descendants = sections.flatMap((section) =>
     collectSubtreeBlocks({ doc, blockId: section.id })
       .slice(1)
       .map((block) => (block.parentId === section.id ? ({ ...block, parentId: first.id } as Block) : block)),
   );
-  return [merged, ...descendants];
+  return keepSectionInsets({ merged, sections, descendants });
+}
+
+type Inset = { paddingTop: number; paddingBottom: number; paddingLeft: number; paddingRight: number };
+
+function readInset(properties: Record<string, unknown>): Inset | null {
+  const sides = ["paddingTop", "paddingBottom", "paddingLeft", "paddingRight"] as const;
+  if (sides.some((side) => typeof properties[side] !== "number")) return null;
+  return Object.fromEntries(sides.map((side) => [side, properties[side] as number])) as Inset;
+}
+
+/*
+  Merged sections each kept their own inset in the source: a full-bleed
+  picture over copy set in from the edges, a gap above the buttons. The
+  merged section keeps the inset they share (the first's top, the last's
+  bottom, the narrowest sides) and each section's rows take the rest of
+  its own, so nothing runs to the edge or loses its gap.
+*/
+function keepSectionInsets({
+  merged,
+  sections,
+  descendants,
+}: {
+  merged: SectionBlock;
+  sections: SectionBlock[];
+  descendants: Block[];
+}): Block[] {
+  const insets = sections.map((section) => readInset(section.properties as Record<string, unknown>));
+  if (insets.some((inset) => inset === null)) return [merged, ...descendants];
+  const known = insets as Inset[];
+  /*
+    A section holding only spacers has no visible width, so its side inset
+    must not pull the shared one in (and push every other section's inset
+    onto its rows, inside a card's border where a row is a card).
+  */
+  const byIdForLeaves = new Map(descendants.map((block) => [block.id, block] as const));
+  /*
+    Every leaf in a section at any depth: leaves may sit straight under the
+    section or inside rows nested in columns.
+  */
+  function leavesUnder(blockId: string): (Block | undefined)[] {
+    const block = byIdForLeaves.get(blockId);
+    if (block === undefined) return [];
+    if (block.type === "section" || block.type === "row" || block.type === "column") {
+      return block.childrenIds.flatMap((childId) => leavesUnder(childId));
+    }
+    return [block];
+  }
+  function isSpacerOnly(section: SectionBlock): boolean {
+    const leaves = section.childrenIds.flatMap((childId) => leavesUnder(childId));
+    return leaves.length > 0 && leaves.every((leaf) => leaf?.type === "spacer");
+  }
+  const spacerOnly = sections.map(isSpacerOnly);
+  const sided = known.filter((_, index) => !spacerOnly[index]);
+  const sideSource = sided.length > 0 ? sided : known;
+  const left = Math.min(...sideSource.map((inset) => inset.paddingLeft));
+  const right = Math.min(...sideSource.map((inset) => inset.paddingRight));
+  const mergedSection: SectionBlock = {
+    ...merged,
+    properties: {
+      ...merged.properties,
+      paddingTop: known[0]!.paddingTop,
+      paddingBottom: known[known.length - 1]!.paddingBottom,
+      paddingLeft: left,
+      paddingRight: right,
+    },
+  };
+  const byId = new Map(descendants.map((block) => [block.id, block] as const));
+  sections.forEach((section, index) => {
+    const inset = known[index]!;
+    section.childrenIds.forEach((rowId, rowIndex) => {
+      const row = byId.get(rowId);
+      if (row === undefined) return;
+      const properties = { ...(row.properties as Record<string, unknown>) };
+      const add = (side: keyof Inset, extra: number) => {
+        if (extra <= 0) return;
+        properties[side] = (typeof properties[side] === "number" ? (properties[side] as number) : 0) + extra;
+      };
+      if (!spacerOnly[index]) {
+        add("paddingLeft", inset.paddingLeft - left);
+        add("paddingRight", inset.paddingRight - right);
+      }
+      if (index > 0 && rowIndex === 0) add("paddingTop", inset.paddingTop);
+      if (index < sections.length - 1 && rowIndex === section.childrenIds.length - 1) add("paddingBottom", inset.paddingBottom);
+      byId.set(rowId, { ...row, properties } as Block);
+    });
+  });
+  return [mergedSection, ...descendants.map((block) => byId.get(block.id)!)];
 }
 
 /*
@@ -208,24 +316,18 @@ export function rewriteTextDoc({ textDoc, text }: { textDoc: TextDoc; text: stri
   const firstNode = textDoc.content[0];
   const firstRun = (firstNode?.content ?? []).find((run) => run.type === "text") as { marks?: Mark[] } | undefined;
   const marks = (firstRun?.marks ?? []).filter((mark) => mark.type !== "link");
-  const paragraphs = text
-    .split(/\n\s*\n/)
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
-  if (firstNode === undefined || paragraphs.length === 0) {
+  if (firstNode === undefined || text.trim().length === 0) {
     return createTextDoc(text);
   }
-  return {
-    type: "doc",
-    content: paragraphs.map((paragraph) => {
-      const lines = paragraph.split("\n");
-      const content = lines.flatMap((line, index) => [
-        ...(index > 0 ? [{ type: "hardBreak" as const }] : []),
-        { type: "text" as const, text: line, ...(marks.length > 0 ? { marks } : {}) },
-      ]);
-      return { ...structuredClone(firstNode), content } as TextDoc["content"][number];
-    }),
-  } as TextDoc;
+  /*
+    Each new paragraph is the reference's first node (its heading level and
+    alignment) with the new words in the reference's run styling.
+  */
+  return copyToTextDoc({
+    text,
+    marks: marks as Array<{ type: string; attrs?: Record<string, unknown> }>,
+    makeNode: (content) => ({ ...structuredClone(firstNode), content }) as TextDoc["content"][number],
+  });
 }
 
 function isKind(fill: SlotFill, key: "keep" | "remove" | "text" | "label" | "src"): boolean {

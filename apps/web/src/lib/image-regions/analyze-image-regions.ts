@@ -5,6 +5,7 @@ import sharp from "sharp";
 import { z } from "zod";
 import type { ImageFocalPoint, RegionBox } from "@flock/email-sdk";
 import { IMAGE_ANALYSIS_VERSION, type ImageAnalysis } from "@convex/model/imageRegions";
+import { isAnimatedImage, measurePalette, type PaletteColor } from "./image-palette";
 import { getIsAllowedProxySource } from "@/lib/image-proxy/image-proxy-url";
 import { createTraceId, hashIdentifier } from "@/lib/observability/log";
 import { modelTelemetryFor } from "@/lib/observability/model-telemetry";
@@ -84,6 +85,9 @@ export const imageRegionsModelSchema = z.object({
   logos: z.array(boxSchema).describe("Every brand logo or wordmark."),
   subjects: z.array(boxSchema).describe("The main subject or subjects (a product, a person, a dish). Empty for a texture or scenery with no subject."),
   focus: z.array(z.number()).describe("[y, x] on a 0 to 1000 scale: the single point a crop should keep in view."),
+  description: z
+    .string()
+    .describe("What is shown, in a short phrase someone would search for: subject, setting and mood (\"green squeeze bottle of olive oil on marble, bright daylight\")."),
 });
 
 export type ImageRegionsModelOutput = z.infer<typeof imageRegionsModelSchema>;
@@ -92,6 +96,7 @@ export const ANALYSIS_PROMPT = [
   "Locate what a crop of this image must keep. Use [ymin, xmin, ymax, xmax] boxes on a 0 to 1000 scale, tight around each item.",
   "text: blocks of words baked into the image. faces: human faces. logos: brand logos or wordmarks. subjects: the main subject.",
   "focus: the one point to keep in view. isPhoto: false only when nothing recognisable is shown (flat color, color blobs, gradients, plain patterns, placeholders).",
+  "description: a short phrase naming what is shown, the setting and the mood.",
   "Return empty arrays when there is nothing of a kind.",
 ].join("\n");
 
@@ -129,11 +134,15 @@ export function buildImageAnalysis({
   width,
   height,
   detail,
+  palette,
+  isAnimated,
 }: {
   output: ImageRegionsModelOutput;
   width: number;
   height: number;
   detail: number;
+  palette?: PaletteColor[];
+  isAnimated?: boolean;
 }): ImageAnalysis {
   const subject = toRegionBoxes(output.subjects);
   const focalPoint = toFocalPoint(output, subject);
@@ -148,6 +157,9 @@ export function buildImageAnalysis({
     width,
     height,
     isPhoto: output.isPhoto && detail >= MIN_PHOTO_DETAIL,
+    ...(palette === undefined || palette.length === 0 ? {} : { palette }),
+    ...(isAnimated === undefined ? {} : { isAnimated }),
+    ...(typeof output.description === "string" && output.description.trim().length > 0 ? { description: output.description.trim() } : {}),
     analysisVersion: IMAGE_ANALYSIS_VERSION,
   };
 }
@@ -228,9 +240,9 @@ export async function analyzeImageRegions({
       .resize({ width: ANALYSIS_MAX_SIDE, height: ANALYSIS_MAX_SIDE, fit: "inside", withoutEnlargement: true })
       .jpeg({ quality: 80 })
       .toBuffer();
-    const detail = await measureImageDetail(small);
+    const [detail, palette, isAnimated] = await Promise.all([measureImageDetail(small), measurePalette(small), isAnimatedImage(bytes)]);
     const output = await generate({ image: small, sessionId });
-    return buildImageAnalysis({ output, width, height, detail });
+    return buildImageAnalysis({ output, width, height, detail, palette, isAnimated });
   } catch {
     return null;
   }

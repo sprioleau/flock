@@ -770,7 +770,7 @@ export async function sendTestEmail({
   runs inside a request, so after() is available; outside one, as in tests,
   it is skipped). Never delays or fails the tool call.
 */
-function scheduleImageRegions({ caller, urls }: { caller: McpCaller; urls: readonly string[] }): void {
+export function scheduleImageRegions({ caller, urls }: { caller: McpCaller; urls: readonly string[] }): void {
   if (urls.length === 0) return;
   try {
     after(async () => {

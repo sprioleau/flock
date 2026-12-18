@@ -29,6 +29,12 @@ const ANALYSIS: ImageAnalysis = {
   width: 1600,
   height: 900,
   isPhoto: true,
+  palette: [
+    { hex: "#ffd60a", share: 0.6 },
+    { hex: "#1f3d2b", share: 0.3 },
+  ],
+  isAnimated: false,
+  description: "green squeeze bottle on a yellow counter",
   analysisVersion: IMAGE_ANALYSIS_VERSION,
 };
 
@@ -104,6 +110,23 @@ describe("imageRegions", () => {
     });
     const asset = await t.run(async (ctx) => ctx.db.get(assetId));
     expect(asset?.regions?.faces).toEqual([{ x: 0.9, y: 0, width: expect.closeTo(0.1, 5), height: 0.5 }]);
+  });
+
+  it("stores the palette, animated flag and description on the library row and the kit image", async () => {
+    const t = createBackend();
+    const { assetId, url } = await registerAsset(t, OWNER);
+    const kitId = await seedKit(t, { sessionId: OWNER, url });
+    await t.mutation(api.imageRegions.saveImageAnalysis, {
+      sessionId: OWNER,
+      url,
+      analysis: { ...ANALYSIS, palette: [{ hex: "#FFD60A", share: 1.4 }, { hex: "yellow", share: 0.2 }], description: `  ${"a".repeat(300)}  ` },
+    });
+    const asset = await t.run(async (ctx) => ctx.db.get(assetId));
+    expect(asset?.palette).toEqual([{ hex: "#ffd60a", share: 1 }]);
+    expect(asset?.isAnimated).toBe(false);
+    expect(asset?.description).toHaveLength(200);
+    const kit = await t.run(async (ctx) => ctx.db.get(kitId));
+    expect(kit?.sourceImages?.[0]?.palette).toEqual([{ hex: "#ffd60a", share: 1 }]);
   });
 
   it("finds an analysis a sibling row already holds, so a re-scraped kit copies it", async () => {

@@ -263,7 +263,7 @@ describe("checkDocumentIntegrity — nesting rules", () => {
     expect(hasError(document, "invalid_nesting")).toBe(true);
   });
 
-  it("rejects a row inside a column", () => {
+  it("accepts a row inside a column and rejects a column inside a column", () => {
     const document = asDocument({
       root: { id: "root", type: "root", parentId: null, childrenIds: ["sec_a1b2"], properties: {} },
       sec_a1b2: { id: "sec_a1b2", type: "section", parentId: "root", childrenIds: ["row_b2c3"], properties: {} },
@@ -271,7 +271,14 @@ describe("checkDocumentIntegrity — nesting rules", () => {
       col_c3d4: { id: "col_c3d4", type: "column", parentId: "row_b2c3", childrenIds: ["row_deep"], properties: {} },
       row_deep: { id: "row_deep", type: "row", parentId: "col_c3d4", childrenIds: [], properties: {} },
     });
-    expect(hasError(document, "invalid_nesting")).toBe(true);
+    expect(checkDocumentIntegrity(document).errors).toEqual([]);
+    const columnInColumn = asDocument({
+      ...document,
+      col_c3d4: { ...document.col_c3d4!, childrenIds: ["col_deep"] },
+      col_deep: { id: "col_deep", type: "column", parentId: "col_c3d4", childrenIds: [], properties: {} },
+    });
+    delete (columnInColumn as Record<string, unknown>).row_deep;
+    expect(hasError(columnInColumn, "invalid_nesting")).toBe(true);
   });
 
   it("flags a leaf that lists children", () => {

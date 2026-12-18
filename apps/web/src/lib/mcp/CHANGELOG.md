@@ -12,6 +12,50 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.28.1 (2026-12-17)
+
+Fixes, no change to any tool's inputs.
+
+- `import_email`: an empty fixed-width gutter cell between two columns becomes the row's gap, so a menu's links keep their spacing instead of running together.
+- `rebuild_slices`: a photo cut across a slice's whole width stays edge to edge; the section drops its side margins and the copy keeps them.
+- `scrape_brand`: the logo comes from a logo-labeled header element (even an unlabeled SVG wordmark after a long menu), falls back to that header logo when a declared logo is dead, and is never the social card photo.
+
+## 1.28.0 (2026-12-17)
+
+Composable layout primitives replace layout-shaped props. 1.26.0 and 1.27.0 never shipped to production, so their removed props break no released client.
+
+- Rows can nest inside columns, at most 3 rows deep on any path from a section down. A card holding side-by-side cells is a column with a box style around a row.
+- Rows and columns share one box style: `backgroundGradient` (with a solid fallback), `borderStyle` (solid, dashed or dotted), `shadow`, `minHeight` and `badge`. Background, border, radius and padding are unchanged.
+- `badge`: a short label attached to any row or column, at a top or bottom corner or the middle of that edge, either flush on the edge or inset as a pill.
+- Column `width` (fixed px or `"fit"`) and `gap` (space between its children). Row `gap` (space between cells) and `align` (where a group of narrow cells sits).
+- Image `derivedFrom` records the source image, tool and settings an image was made with, so a tool can re-run from the source.
+- Removed: row `edgeLabel`, `edgeLabelColor` and `edgeLabelTextColor` (use `badge`), and image `headlineArt` (now `derivedFrom`).
+- `set_image_headline`: `side` accepts `center` and a new optional `vertical` (top, middle or bottom) places the type up and down.
+
+## 1.27.0 (2026-12-17)
+
+- New tool `set_image_headline`: sets a headline (with an optional eyebrow and subline) into the picture of an image block, the way brands bake hero headlines into their art. Type is set in the email's brand web font when it can be read (Google Fonts or a TTF, OTF or WOFF file), otherwise a clean sans; it is sized to fit the chosen half and colored dark or light against the art. Alt text becomes the words set in the picture.
+- Image blocks gain an optional `headlineArt` property (written only by `set_image_headline`) that keeps the clean art, the words and the layout, so changing the headline re-renders from the art instead of stacking type on type. `apply_image` with another picture drops it.
+- `generate_images`: the description says the model draws no lettering and points at `set_image_headline`.
+
+## 1.26.0 (2026-12-17)
+
+- Rows can be cards: new optional row properties `borderRadius`, `borderSize` and `borderColor`, for a card that holds side-by-side content (a plan with its price and a Select button).
+- New optional row properties `edgeLabel`, `edgeLabelColor` and `edgeLabelTextColor`: a short tab set flush on a card's top-left edge ("Most popular", "Best value").
+- `import_email`: a bordered or filled card whose content sits side by side becomes a row card; side-by-side cells keep their vertical alignment.
+- `save_brand_component`: a section holding only a spacer no longer pulls the component's side inset in.
+
+## 1.25.1 (2026-12-17)
+
+- `analyze_campaigns`: the Image Build section is calibrated on real campaign images. Logos, store badges and banner strips are left out; a photo is told by fine grain or a wide spread of colors, so small crisp graphics no longer read as photos. Heroes report large type set into the art and which half it sits on, and the Directions line says so.
+
+## 1.25.0 (2026-12-17)
+
+How a brand builds its images. One new optional input and new output fields; nothing existing breaks.
+
+- `analyze_campaigns` reads each campaign's images (up to 24, through the same address guard as the site scrape) and measures how they are built from their pixels, with no model call: flat color fills, smooth renders or photographs; a cut-out on a solid color, a transparent cut-out or full-bleed; how many subjects; whether the subject is in the background's own color (tonal, as in wardrobe matching the backdrop); and type set in the picture. It sums them up as an `## Image Build` section with a one-line `Directions:` for image-style.md. Type and 3D-vs-photo are heuristics and say so. New output fields `imageBuild` and `imageTraits`; new optional input `includeImageTraits` (default true) turns it off.
+- `generate_images` (without reference images) puts the brand's `## Image Build` Directions line at the head of the style it sends the model, so it survives a long image-style.md being cut.
+
 ## Unreleased
 
 Component instances (repeated sections stored once with per-copy overrides). No tool inputs change.
@@ -53,6 +97,16 @@ Composition round 2. No tool inputs change; `list_section_templates` shows each 
 - A plain one-column photo lead with short copy is set as type on its photo when the photo is clear under the text area (no face, no main subject, no words in it), in one draft of a set at most.
 - No three neighbouring bands start on three different sides: a picture beside text is mirrored, or a centred band set on the left, to remove the zigzag.
 - More room between and inside sections (half a spacing unit more above and below each) and level-1 headings at 36px, over 2.5 times the body text.
+
+## 1.24.0 (2026-12-17)
+
+Images that know what they are, and GIFs. Two new tools and new optional inputs; nothing existing breaks.
+
+- Every image Flock analyses now also stores its main colors (with how much of the picture each covers), whether it is animated and a short phrase saying what it shows. Images analysed before are analysed again the next time they are used.
+- `list_images` shows those, searches what an image shows (every word must match), filters animated or still images and, given a `color`, ranks images by how well they go with a band or background of that color.
+- `animate_images` makes a looping GIF from the person's own photos (a crossfading slideshow of 2 to 4, or a slow push-in on one), under 2.5 MB, and saves it to the content studio.
+- `analyze_campaigns` counts GIFs in the references and its guide asks for what moves in them in image-style.md.
+- `match_image_background` (new) recolors the plain background of lettering, a drawing or a cut-out to a band's exact color, so generated lettering sits in the band with no box. `create_brand_draft` asks for it after generating lettering, with a spelling check; `rebuild_slices` asks for type sizes read off the preview.
 
 ## 1.23.0 (2026-12-17)
 

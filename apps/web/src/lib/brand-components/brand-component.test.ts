@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Block, EmailDocument } from "@flock/email-sdk";
+import type { Block, EmailDocument, SectionBlock } from "@flock/email-sdk";
 import { importHtmlEmail } from "../html-email-import";
 import {
   ComponentError,
@@ -48,6 +48,39 @@ describe("liftComponent", () => {
     expect(blocks.slice(1).every((block) => block.id !== ids[1])).toBe(true);
     const kinds = describeSlots(blocks).map((slot) => slot.kind);
     expect(kinds).toEqual(["image", "text", "text", "button"]);
+  });
+
+  it("keeps the page ground a module was seen on when it has no color of its own", () => {
+    const doc = importHtmlEmail({ html: `<html><body><table width="600"><tr><td><h2>Plain module</h2></td></tr></table>${PROMO}</body></html>` }).document;
+    const ids = sectionIds(doc);
+    const [plain] = liftComponent({ doc, sectionIds: [ids[0]!] });
+    const [band] = liftComponent({ doc, sectionIds: [ids[1]!] });
+    expect((plain as SectionBlock).properties.innerBackgroundColor).toBe("#ffffff");
+    expect((band as SectionBlock).properties.innerBackgroundColor?.toLowerCase()).toBe("#1f3d2b");
+  });
+
+  it("keeps each merged section's own inset on its rows", () => {
+    const doc = importHtmlEmail({
+      html: `<html><body><table width="600" bgcolor="#163300"><tr><td style="padding:20px 0 0"><table width="100%"><tr><td><img src="https://cdn.test/art.png" width="600" alt="Art"></td></tr></table></td></tr></table><table width="600" bgcolor="#163300"><tr><td style="padding:10px 40px 30px"><table width="100%"><tr><td><p>Copy set in from the edges</p></td></tr></table></td></tr></table></body></html>`,
+    }).document;
+    const ids = sectionIds(doc);
+    const blocks = liftComponent({ doc, sectionIds: ids.slice(0, 2) });
+    const section = blocks[0] as SectionBlock;
+    expect(section.properties).toMatchObject({ paddingTop: 20, paddingBottom: 30, paddingLeft: 0, paddingRight: 0 });
+    const rows = section.childrenIds.map((id) => blocks.find((block) => block.id === id)!);
+    expect(rows[1]!.properties).toMatchObject({ paddingLeft: 40, paddingRight: 40, paddingTop: 10 });
+    expect((rows[0]!.properties as { paddingBottom?: number }).paddingBottom ?? 0).toBe(0);
+  });
+
+  it("does not let a gap made only of a spacer pull the shared side inset in", () => {
+    const card = (name: string) => `<table width="600" bgcolor="#ffffff"><tr><td style="padding:0 24px"><table width="100%" bgcolor="#f4f4f4" style="border:1px solid #a8a8a8;border-radius:8px"><tr><td><p>${name}</p></td><td><p>$10.00 USD</p></td></tr></table></td></tr></table>`;
+    const gap = `<table width="600" bgcolor="#ffffff"><tr><td height="16" style="font-size:1px;line-height:1px">&nbsp;</td></tr></table>`;
+    const doc = importHtmlEmail({ html: `<html><body>${card("Quarterly")}${gap}${card("Monthly")}</body></html>` }).document;
+    const ids = sectionIds(doc);
+    const blocks = liftComponent({ doc, sectionIds: ids.slice(0, 3) });
+    expect(blocks[0]!.properties).toMatchObject({ paddingLeft: 24, paddingRight: 24 });
+    const cards = blocks.filter((block) => block.type === "row" && block.childrenIds.length === 2);
+    expect(cards.map((row) => (row.properties as { paddingLeft?: number }).paddingLeft ?? 0)).toEqual([0, 0]);
   });
 
   it("refuses sections on different backgrounds", () => {
@@ -145,13 +178,27 @@ describe("missingFills", () => {
 });
 
 describe("rewriteTextDoc", () => {
+  it("sets **double-starred** words of new copy in bold on top of the reference's styling", () => {
+    const rewritten = rewriteTextDoc({
+      textDoc: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "x", marks: [{ type: "italic" }] }] }] } as never,
+      text: "Save **50%** today",
+    });
+    const runs = rewritten.content[0]!.content as Array<{ text: string; marks?: Array<{ type: string }> }>;
+    expect(runs.map((run) => [run.text, run.marks?.map((mark) => mark.type)])).toEqual([
+      ["Save ", ["italic"]],
+      ["50%", ["italic", "bold"]],
+      [" today", ["italic"]],
+    ]);
+  });
+
+
   it("splits paragraphs on blank lines and breaks on single newlines", () => {
     const original = rewriteTextDoc({
       textDoc: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "x", marks: [{ type: "bold" }] }] }] } as never,
       text: "One\ntwo\n\nThree",
     });
-    expect(original.content).toHaveLength(2);
+    expect(original.content.map((node) => node.content?.length ?? 0)).toEqual([3, 0, 1]);
     expect(original.content[0]!.content!.map((run) => run.type)).toEqual(["text", "hardBreak", "text"]);
-    expect((original.content[1]!.content![0] as { marks?: unknown[] }).marks).toEqual([{ type: "bold" }]);
+    expect((original.content[2]!.content![0] as { marks?: unknown[] }).marks).toEqual([{ type: "bold" }]);
   });
 });

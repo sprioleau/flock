@@ -84,10 +84,51 @@ function horizontalPadding(padding: { paddingLeft: number; paddingRight: number 
 }
 
 /*
-  The width the text block's content gets, in px: the section's content width
-  less the section's side padding, then (inside a column) the row's padding,
-  the column's share and the column's padding, and finally the text block's
-  own side padding.
+  The inner width of a container (section or column) its children are laid
+  out in, in px, or null when the chain up to a section is broken. A
+  section gives its content width less its side padding. A column takes its
+  share of its row's inner width (the row's own side padding off, and its
+  gap between columns) less its own padding. Rows may nest inside columns,
+  so a column's row is measured inside whatever container holds it.
+*/
+function getContainerInnerWidth({
+  document,
+  container,
+  globals,
+}: {
+  document: EmailDocument;
+  container: Block;
+  globals: GlobalStyles | undefined;
+}): number | null {
+  if (container.type === "section") {
+    const section = resolveBlockStyles(globals, container);
+    return section.contentWidth - horizontalPadding(section);
+  }
+  if (container.type !== "column" || container.parentId === null) {
+    return null;
+  }
+  const row: Block | undefined = document[container.parentId];
+  if (row?.type !== "row" || row.parentId === null) {
+    return null;
+  }
+  const rowHost: Block | undefined = document[row.parentId];
+  const hostWidth = rowHost === undefined ? null : getContainerInnerWidth({ document, container: rowHost, globals });
+  if (hostWidth === null) {
+    return null;
+  }
+  const rowStyles = resolveBlockStyles(globals, row);
+  const columnCount = Math.max(1, row.childrenIds.length);
+  const rowWidth = hostWidth - horizontalPadding(rowStyles) - (rowStyles.gap ?? 0) * (columnCount - 1);
+  const { width, widthPercent } = container.properties;
+  const columnOuterWidth =
+    typeof width === "number" ? Math.min(width, rowWidth) : (rowWidth * (widthPercent ?? 100 / columnCount)) / 100;
+  return columnOuterWidth - horizontalPadding(resolveBlockStyles(globals, container));
+}
+
+/*
+  The width the text block's content gets, in px: the inner width of the
+  section or column it sits in (see getContainerInnerWidth), less the text
+  block's own side padding.
 */
 export function estimateTextBlockMeasure({
   document,
@@ -100,31 +141,12 @@ export function estimateTextBlockMeasure({
 }): number {
   const blockPadding = horizontalPadding(resolveBlockStyles(globals, block));
   const parent: Block | undefined = document[block.parentId];
-  if (parent === undefined) {
+  const containerWidth =
+    parent === undefined ? null : getContainerInnerWidth({ document, container: parent, globals });
+  if (containerWidth === null) {
     return 0;
   }
-  if (parent.type === "section") {
-    const section = resolveBlockStyles(globals, parent);
-    return Math.max(0, section.contentWidth - horizontalPadding(section) - blockPadding);
-  }
-  if (parent.type !== "column") {
-    return 0;
-  }
-  const row: Block | undefined = document[parent.parentId];
-  if (row?.type !== "row") {
-    return 0;
-  }
-  const section: Block | undefined = document[row.parentId];
-  if (section?.type !== "section") {
-    return 0;
-  }
-  const sectionStyles = resolveBlockStyles(globals, section);
-  const rowWidth =
-    sectionStyles.contentWidth - horizontalPadding(sectionStyles) - horizontalPadding(resolveBlockStyles(globals, row));
-  const columnCount = Math.max(1, row.childrenIds.length);
-  const columnShare = (parent.properties.widthPercent ?? 100 / columnCount) / 100;
-  const columnWidth = rowWidth * columnShare - horizontalPadding(resolveBlockStyles(globals, parent));
-  return Math.max(0, Math.floor(columnWidth - blockPadding));
+  return Math.max(0, Math.floor(containerWidth - blockPadding));
 }
 
 export interface HeadingFitPlan {

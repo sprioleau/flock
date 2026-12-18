@@ -12,6 +12,7 @@ import {
   resolveSectionStylesInFlow,
   resolveSurfaceGlobals,
   RowBlockView,
+  getShouldShrinkRowToContent,
   SectionBlockView,
   SpacerBlockView,
   type EmailTreeNode,
@@ -88,7 +89,11 @@ export function CanvasNode({ node, globals, previousSection, parentRow, availabl
     case "row":
       return (
         <BlockShell block={block}>
-          <RowBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)}>
+          <RowBlockView
+            block={block}
+            resolvedStyles={resolveBlockStyles(globals, block)}
+            shouldShrinkToContent={getShouldShrinkRowToContent(node.children.map((child) => child.block))}
+          >
             {children}
           </RowBlockView>
         </BlockShell>

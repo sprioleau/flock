@@ -10,7 +10,7 @@ vi.mock("./panel-preferences", () => ({
 vi.mock("./add-blocks/AddBlocksPanel", () => ({ AddBlocksPanel: () => null }));
 vi.mock("./property-panel/PropertyPanel", () => ({ PropertyPanel: () => null }));
 
-const { PropertyPanelSlot } = await import("./PropertyPanelSlot");
+const { PropertyPanelSlot, getPanelBreadcrumbAncestorIds } = await import("./PropertyPanelSlot");
 
 /*
   The opening tags still open at the point `needle` appears in static
@@ -62,5 +62,17 @@ describe("PropertyPanelSlot keyboard reach", () => {
     expect(getIsInsideInertElement(markup, 'aria-label="Collapse blocks and properties panel"')).toBe(
       false,
     );
+  });
+});
+
+describe("panel breadcrumb with nested rows", () => {
+  it("keeps short paths whole", () => {
+    expect(getPanelBreadcrumbAncestorIds(["sec_a", "row_a", "col_a"])).toEqual(["sec_a", "row_a", "col_a"]);
+  });
+
+  it("folds the middle of a deep path, keeping the section and the two nearest ancestors", () => {
+    expect(
+      getPanelBreadcrumbAncestorIds(["sec_a", "row_a", "col_a", "row_b", "col_b", "row_c", "col_c"]),
+    ).toEqual(["sec_a", null, "row_c", "col_c"]);
   });
 });
