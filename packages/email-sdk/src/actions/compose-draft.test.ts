@@ -1715,4 +1715,38 @@ describe("brand composition treatment", () => {
     const result = applyOperations(createEmptyDocument(), composed!.ops);
     expect(result.isOk).toBe(true);
   });
+
+  it("keeps an outlined button's label readable when the brand's button color is pale", () => {
+    const command = resolveCreateDraftCommand({
+      count: 1,
+      shouldInheritTheme: true,
+      drafts: [
+        {
+          sections: [
+            { templateId: "cta", params: { headline: "Refill cans are back", ctaLabel: "Crack a can", ctaHref: "https://example.com" } },
+          ],
+        },
+      ],
+    });
+    const [composed] = buildComposedDrafts({
+      sourceDoc: createEmptyDocument(),
+      command,
+      themeGlobals: {
+        contentBackgroundColor: "#f6e6d9",
+        buttonBackgroundColor: "#d1e030",
+        heading1TextColor: "#3c422e",
+      },
+      brandTreatment: { shouldOutlineButtons: true, shouldFrameImages: false, shouldSeparateSections: false },
+      random: createSeededRandom(7),
+    });
+    const buttons = composed!.ops
+      .filter((operation) => operation.name === "addSection")
+      .flatMap((operation) => operation.children)
+      .filter((block): block is Block => block !== undefined && block.type === "button");
+    expect(buttons).toEqual([
+      expect.objectContaining({
+        properties: expect.objectContaining({ backgroundColor: "#f6e6d9", textColor: "#3c422e", borderColor: "#3c422e" }),
+      }),
+    ]);
+  });
 });

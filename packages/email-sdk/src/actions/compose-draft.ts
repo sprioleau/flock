@@ -27,6 +27,7 @@ import type { GlobalStyles } from "../schema/globals";
 import type { EmailDocument } from "../store/document";
 import type { SectionBuildResult } from "../sections/types";
 import { applyColorBand, colorPalePanels, ensureSetBand } from "./composition-color";
+import { getSurfaceContrast, SURFACE_TEXT_MIN_CONTRAST } from "../render/surface";
 import {
   applyCompositionRules,
   demoteButtonsToLinks,
@@ -1114,6 +1115,23 @@ const MAX_BUILD_ATTEMPTS = 5;
   only to body/social-proof sections: headers and footers already establish
   their own edges, and several footer templates contain a divider themselves.
 */
+/*
+  An outlined button sets its label on the page surface, so a pale brand
+  button color (a lime fill) would leave the label unreadable. Take the
+  first candidate that reads as text on the surface, else the one that
+  contrasts most.
+*/
+function pickReadableInk({ surface, candidates }: { surface: string; candidates: (string | undefined)[] }): string {
+  const colors = candidates.filter((color): color is string => typeof color === "string" && color.length > 0);
+  const readable = colors.find((color) => getSurfaceContrast(color, surface) >= SURFACE_TEXT_MIN_CONTRAST);
+  if (readable !== undefined) {
+    return readable;
+  }
+  return colors.reduce((best, color) =>
+    getSurfaceContrast(color, surface) > getSurfaceContrast(best, surface) ? color : best,
+  );
+}
+
 function applyBrandCompositionTreatment({
   built,
   category,
@@ -1134,6 +1152,10 @@ function applyBrandCompositionTreatment({
     globals?.buttonBackgroundColor ?? globals?.linkTextColor ?? globals?.heading1TextColor ?? "#111827";
   const surfaceColor = globals?.contentBackgroundColor ?? "#ffffff";
   const ruleColor = globals?.dividerColor ?? globals?.paragraphTextColor ?? accentColor;
+  const outlineInk = pickReadableInk({
+    surface: surfaceColor,
+    candidates: [accentColor, globals?.heading1TextColor, globals?.paragraphTextColor, "#111827"],
+  });
   const children: Block[] = built.children.map((block) => {
     if (treatment.shouldOutlineButtons && block.type === "button") {
       return {
@@ -1141,10 +1163,10 @@ function applyBrandCompositionTreatment({
         properties: {
           ...block.properties,
           backgroundColor: surfaceColor,
-          textColor: accentColor,
+          textColor: outlineInk,
           borderSize: 1,
           borderStyle: "solid",
-          borderColor: accentColor,
+          borderColor: outlineInk,
         },
       };
     }

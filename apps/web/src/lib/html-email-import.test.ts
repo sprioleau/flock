@@ -309,4 +309,13 @@ describe("importHtmlEmail", () => {
       ]),
     );
   });
+  it("keeps a button's corner radius from the link or the cell drawn around it", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table><tr><td style="border-radius:999px;background-color:#222222"><a href="https://example.com/a" style="background-color:#222222;color:#ffffff">Pill</a></td></tr></table><table><tr><td><a href="https://example.com/b" style="background-color:#222222;border-radius:6px">Soft</a></td></tr></table><table><tr><td><a href="https://example.com/c" style="background-color:#222222">Square</a></td></tr></table></body></html>`,
+    });
+    const radii = Object.values(result.document)
+      .filter((block) => block.type === "button")
+      .map((block) => (block.properties as { borderRadius?: number }).borderRadius);
+    expect(radii).toEqual([999, 6, undefined]);
+  });
 });

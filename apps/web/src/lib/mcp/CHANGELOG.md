@@ -54,6 +54,15 @@ Composition round 2. No tool inputs change; `list_section_templates` shows each 
 - No three neighbouring bands start on three different sides: a picture beside text is mirrored, or a centred band set on the left, to remove the zigzag.
 - More room between and inside sections (half a spacing unit more above and below each) and level-1 headings at 36px, over 2.5 times the body text.
 
+## 1.21.0 (2026-12-15)
+
+Learn a brand's style from its past campaigns. Three new tools; no existing input changes.
+
+- `analyze_campaigns` reads 2 to 12 imported campaigns (an `emailId` holding them, or `documentIds`) and returns a measured digest of what recurs across them: how they open, section kinds and order in Flock's own vocabulary, photo shapes and proportions, button shape and fill, headline case, fonts and length. It adds a mobile screenshot of each for what only the eye can judge, and a short guide to turning the digest into style docs. Read-only.
+- `get_brand_style_docs` reads a brand kit's email-design.md and image-style.md, with who wrote each.
+- `save_brand_style_docs` replaces either or both. They are saved as the person's own, so a later re-scrape keeps them, and they reach every later draft, review, generated image and the in-app agent.
+- `import_email` and `create_email_drafts` descriptions point at the loop: import past campaigns into one email, analyze them, save the docs, then draft.
+
 ## 1.20.1 (2026-12-15)
 
 Batch 02 fixes. No tool inputs change; `read_web_page` gains an optional `logos` output.
