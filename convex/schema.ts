@@ -1202,9 +1202,23 @@ export default defineSchema({
     */
     useCount: v.optional(v.number()),
     lastUsedAtMs: v.optional(v.number()),
+    /*
+      ADDITIVE + OPTIONAL. Set when the section is a BRAND COMPONENT: a
+      module the agent lifted out of one of the brand's own past emails
+      (save_brand_component) to compose new drafts from. Absent on ordinary
+      saved sections; brand components still show in the session's saved
+      list, so a person can insert them by hand too.
+    */
+    brandKitId: v.optional(v.id("brandKits")),
+    /*
+      The imported draft the component was lifted from, for provenance.
+    */
+    sourceDocumentId: v.optional(v.id("documents")),
     createdAtMs: v.number(),
     updatedAtMs: v.number(),
-  }).index("by_sessionId", ["sessionId"]),
+  })
+    .index("by_sessionId", ["sessionId"])
+    .index("by_brandKitId", ["brandKitId"]),
 
   /*
     Comments mode — click-anywhere review threads on the editor canvas.

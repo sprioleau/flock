@@ -49,6 +49,32 @@ export type ButtonFill = "filled" | "outline" | "text";
 export interface CampaignInput {
   name: string;
   doc: EmailDocument;
+  /*
+    The draft id, so a recurring module can be named precisely enough for
+    save_brand_component to lift it.
+  */
+  documentId?: string;
+}
+
+/*
+  One module of one campaign: its kind, the sections it spans and a
+  structural signature (what it is made of, in order) that two campaigns
+  share when they reuse the same module.
+*/
+export interface CampaignModule {
+  kind: SectionKind;
+  sectionIds: string[];
+  signature: string;
+}
+
+export interface RecurringModule {
+  signature: string;
+  kind: SectionKind;
+  campaignCount: number;
+  /*
+    Where it appears, first occurrence per campaign.
+  */
+  examples: { campaignName: string; documentId?: string; sectionIds: string[] }[];
 }
 
 /*
@@ -61,6 +87,8 @@ export type CampaignFormat = "designed" | "image-sliced" | "letter";
 
 export interface CampaignDigest {
   name: string;
+  documentId?: string;
+  modules: CampaignModule[];
   format: CampaignFormat;
   sections: SectionKind[];
   wordCount: number;
@@ -97,6 +125,7 @@ export interface CampaignSetDigest {
   campaignCount: number;
   campaigns: CampaignDigest[];
   patterns: RecurringPattern[];
+  recurringModules: RecurringModule[];
   averages: {
     sections: number;
     words: number;
@@ -429,7 +458,72 @@ function unique<T>(values: T[]): T[] {
   return [...new Set(values)];
 }
 
-export function digestCampaign({ name, doc }: CampaignInput): CampaignDigest {
+/*
+  What a module is made of, in reading order, in a designer's words: photo,
+  icon, head, copy, button, link, rule. Side-by-side rows read as
+  "cols2(photo copy button)". Runs collapse ("photo ×3").
+*/
+function moduleSignature(doc: EmailDocument, sections: SectionBlock[]): string {
+  const tokenOf = (leaf: Block): string | null => {
+    if (leaf.type === "image") {
+      return isSmallImage(leaf) ? "icon" : "photo";
+    }
+    if (leaf.type === "text") {
+      if (leafWords(leaf) === 0) {
+        return null;
+      }
+      return leaf.properties.text.content[0]?.type === "heading" ? "head" : "copy";
+    }
+    if (leaf.type === "button") {
+      return "button";
+    }
+    if (leaf.type === "link") {
+      return "link";
+    }
+    if (leaf.type === "divider") {
+      return "rule";
+    }
+    return null;
+  };
+  const tokens: string[] = [];
+  for (const section of sections) {
+    for (const child of childrenOf(doc, section)) {
+      if (child.type === "row") {
+        const columns = childrenOf(doc, child);
+        const inner = columns.flatMap((column) => childrenOf(doc, column).flatMap((leaf) => tokenOf(leaf) ?? []));
+        if (columns.length >= 2) {
+          tokens.push(`cols${columns.length}(${unique(inner).join(" ")})`);
+        } else {
+          tokens.push(...inner);
+        }
+      } else {
+        const token = tokenOf(child);
+        if (token !== null) {
+          tokens.push(token);
+        }
+      }
+    }
+  }
+  const runs: string[] = [];
+  let previous: string | null = null;
+  let n = 0;
+  for (const token of [...tokens, "\u0000"]) {
+    if (token === previous) {
+      n += 1;
+      continue;
+    }
+    if (previous !== null) {
+      runs.push(n > 1 ? `${previous} ×${n}` : previous);
+    }
+    previous = token;
+    n = 1;
+  }
+  const hasBand = sections.some((section) => section.properties.innerBackgroundColor !== undefined || section.properties.surface !== undefined);
+  const hasPhotoBackground = sections.some((section) => section.properties.backgroundImageUrl !== undefined);
+  return `${runs.join(", ")}${hasPhotoBackground ? " on photo" : hasBand ? " on band" : ""}`;
+}
+
+export function digestCampaign({ name, doc, documentId }: CampaignInput): CampaignDigest {
   const root = doc.root;
   const globals: GlobalStyles = root?.type === "root" ? (root.properties.globals ?? {}) : {};
   const sections = (root?.childrenIds ?? []).flatMap((id) => {
@@ -526,6 +620,12 @@ export function digestCampaign({ name, doc }: CampaignInput): CampaignDigest {
 
   return {
     name,
+    ...(documentId === undefined ? {} : { documentId }),
+    modules: modules.map((moduleSections, index) => ({
+      kind: kinds[index]!,
+      sectionIds: moduleSections.map((section) => section.id),
+      signature: moduleSignature(doc, moduleSections),
+    })),
     format,
     sections: kinds,
     wordCount: leaves.reduce((sum, leaf) => sum + leafWords(leaf), 0),
@@ -684,7 +784,51 @@ export function digestCampaigns(inputs: CampaignInput[]): CampaignSetDigest {
     images: average((campaign) => campaign.imageCount),
   };
 
-  return { campaignCount: total, campaigns, patterns, averages, markdown: renderDigestMarkdown({ campaigns, patterns, averages }) };
+  const recurringModules = findRecurringModules({ campaigns, threshold: Math.min(threshold, MODULE_THRESHOLD_CAP) });
+  return {
+    campaignCount: total,
+    campaigns,
+    patterns,
+    recurringModules,
+    averages,
+    markdown: renderDigestMarkdown({ campaigns, patterns, averages, recurringModules }),
+  };
+}
+
+/*
+  A module recurs when two or more campaigns (at most three need agree, so a
+  large set still surfaces the modules a brand reuses every few sends)
+  contain one with the same kind and signature. Plain dividers and footers
+  are left out of the list: every email has them and they teach nothing.
+*/
+const MODULE_THRESHOLD_CAP = 3;
+
+function findRecurringModules({ campaigns, threshold }: { campaigns: CampaignDigest[]; threshold: number }): RecurringModule[] {
+  const byKey = new Map<string, RecurringModule>();
+  for (const campaign of campaigns) {
+    const seen = new Set<string>();
+    for (const campaignModule of campaign.modules) {
+      if (campaignModule.kind === "divider" || campaignModule.signature.length === 0) {
+        continue;
+      }
+      const key = `${campaignModule.kind}|${campaignModule.signature}`;
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      const entry = byKey.get(key) ?? { signature: campaignModule.signature, kind: campaignModule.kind, campaignCount: 0, examples: [] };
+      entry.campaignCount += 1;
+      entry.examples.push({
+        campaignName: campaign.name,
+        ...(campaign.documentId === undefined ? {} : { documentId: campaign.documentId }),
+        sectionIds: campaignModule.sectionIds,
+      });
+      byKey.set(key, entry);
+    }
+  }
+  return [...byKey.values()]
+    .filter((entry) => entry.campaignCount >= Math.max(2, threshold))
+    .sort((a, b) => b.campaignCount - a.campaignCount || a.signature.localeCompare(b.signature));
 }
 
 /*
@@ -707,10 +851,12 @@ function renderDigestMarkdown({
   campaigns,
   patterns,
   averages,
+  recurringModules,
 }: {
   campaigns: CampaignDigest[];
   patterns: RecurringPattern[];
   averages: CampaignSetDigest["averages"];
+  recurringModules: RecurringModule[];
 }): string {
   const lines = [`# Campaign digest (${campaigns.length} emails)`, ""];
   lines.push(
@@ -726,6 +872,17 @@ function renderDigestMarkdown({
   } else {
     for (const pattern of patterns) {
       lines.push(`- ${pattern.pattern} (${pattern.campaignCount} of ${campaigns.length})`);
+    }
+  }
+  lines.push("", "## Recurring modules", "");
+  if (recurringModules.length === 0) {
+    lines.push("No module repeats across campaigns. Lift the strongest one-off modules instead.");
+  } else {
+    lines.push("Modules the brand reuses. Save the ones worth reusing with save_brand_component (documentId and sectionIds below).", "");
+    for (const recurring of recurringModules) {
+      const example = recurring.examples[0]!;
+      const where = example.documentId === undefined ? example.campaignName : `documentId ${example.documentId}, sectionIds ${example.sectionIds.join(",")}`;
+      lines.push(`- ${recurring.kind}: ${recurring.signature} (${recurring.campaignCount} of ${campaigns.length}; e.g. ${where})`);
     }
   }
   lines.push("", "## Each email", "");
