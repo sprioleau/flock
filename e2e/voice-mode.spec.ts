@@ -330,6 +330,10 @@ test.describe("voice mode", () => {
     const lastMessage = chatBodies[0]?.messages.at(-1);
     expect(lastMessage?.parts.map((part) => part.text ?? "").join("")).toBe(SPOKEN_AGENT_COMMAND);
     expect(chatBodies[0]?.inputMode).toBe("voice");
+    /*
+      Every spoken command is in one arm of the slimmer-prompt experiment.
+    */
+    expect(["full", "slim"]).toContain((chatBodies[0] as { voicePromptVariant?: string }).voicePromptVariant);
 
     await page.keyboard.up("Space");
     /*

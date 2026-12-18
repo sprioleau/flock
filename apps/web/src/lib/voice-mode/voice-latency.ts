@@ -55,6 +55,10 @@ export interface VoiceTrace {
     Which recogniser heard it ("on-device with word list" and so on).
   */
   engine: string;
+  /*
+    Agent commands only: the slimmer-prompt experiment arm.
+  */
+  promptVariant: "full" | "slim" | null;
   transcript: string;
   words: VoiceTraceWord[];
   marks: Partial<Record<VoiceMark, number>>;
@@ -162,6 +166,7 @@ interface VoiceLatencyState {
   mark: (mark: VoiceMark, now: number) => void;
   recordTranscript: (input: { transcript: string; now: number }) => void;
   setPath: (input: { path: VoiceCommandPath; instantCommandId?: string | null }) => void;
+  setPromptVariant: (promptVariant: "full" | "slim") => void;
   /*
     Moves the open trace into the finished list and returns it.
   */
@@ -180,6 +185,7 @@ export const useVoiceLatencyStore = create<VoiceLatencyState>()((set, get) => ({
         path: null,
         instantCommandId: null,
         engine,
+        promptVariant: null,
         transcript: "",
         words: [],
         marks: { holdStart: now },
@@ -220,6 +226,8 @@ export const useVoiceLatencyStore = create<VoiceLatencyState>()((set, get) => ({
     set((state) =>
       state.openTrace === null ? state : { openTrace: { ...state.openTrace, path, instantCommandId } },
     ),
+  setPromptVariant: (promptVariant) =>
+    set((state) => (state.openTrace === null ? state : { openTrace: { ...state.openTrace, promptVariant } })),
   closeTrace: () => {
     const trace = get().openTrace;
     if (trace === null) {

@@ -181,6 +181,7 @@ function reportTrace(trace: VoiceTrace): void {
     path: trace.path,
     instant_command: trace.instantCommandId,
     engine: trace.engine,
+    prompt_variant: trace.promptVariant,
     word_count: trace.words.length,
     speaking_ms: summary.speakingMs,
     finalize_ms: summary.finalizeMs,

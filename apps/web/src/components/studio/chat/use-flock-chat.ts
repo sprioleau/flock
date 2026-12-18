@@ -667,6 +667,7 @@ function createFlockChatController({
     body: () => {
       const spokenReferences = useSpokenReferencesStore.getState().sentReferences;
       const inputMode = useVoiceModeStore.getState().sentInputMode;
+      const voicePromptVariant = useVoiceModeStore.getState().sentPromptVariant;
       const store = getIsTurnDocumentActive()
         ? useEditorStore.getState()
         : (getTurnDocumentStore()?.getState() ?? useEditorStore.getState());
@@ -697,6 +698,7 @@ function createFlockChatController({
           speech. Typed messages leave the field out.
         */
         ...(inputMode === "voice" ? { inputMode } : {}),
+        ...(inputMode === "voice" && voicePromptVariant !== null ? { voicePromptVariant } : {}),
         /*
           Voice mode: every draft on the canvas, so "the second email" means
           something to an agent that only receives the one it edits.

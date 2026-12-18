@@ -1,4 +1,6 @@
 import { create } from "zustand";
+import { useVoiceLatencyStore } from "@/lib/voice-mode/voice-latency";
+import { pickVoicePromptVariant, type VoicePromptVariant } from "@/lib/voice-mode/voice-prompt";
 
 /*
   Voice mode's UI state, shared by the bar over the canvas, the hold-to-talk
@@ -76,6 +78,11 @@ interface VoiceModeState {
   */
   sentInputMode: "typed" | "voice";
   /*
+    The slimmer-prompt experiment arm for the last spoken message
+    (lib/voice-mode/voice-prompt.ts), picked at send time. Null for typed.
+  */
+  sentPromptVariant: VoicePromptVariant | null;
+  /*
     What the agent said back to the last spoken command, published by
     ChatPanel as the turn settles so the bar can show the answer without
     the chat panel being open.
@@ -98,12 +105,19 @@ interface VoiceModeState {
   setVoiceTurn: (voiceTurn: "none" | "handed" | "sent") => void;
 }
 
+function pickAndRecordVoicePromptVariant(): VoicePromptVariant {
+  const variant = pickVoicePromptVariant();
+  useVoiceLatencyStore.getState().setPromptVariant(variant);
+  return variant;
+}
+
 export const useVoiceModeStore = create<VoiceModeState>()((set) => ({
   isOn: false,
   phase: "idle",
   transcript: "",
   notice: null,
   sentInputMode: "typed",
+  sentPromptVariant: null,
   lastReply: null,
   voiceTurn: "none",
   /*
@@ -121,6 +135,7 @@ export const useVoiceModeStore = create<VoiceModeState>()((set) => ({
   setSentInputMode: (sentInputMode) =>
     set((state) => ({
       sentInputMode,
+      sentPromptVariant: sentInputMode === "voice" ? pickAndRecordVoicePromptVariant() : null,
       lastReply: null,
       voiceTurn: sentInputMode === "voice" && state.voiceTurn === "handed" ? "sent" : state.voiceTurn,
     })),

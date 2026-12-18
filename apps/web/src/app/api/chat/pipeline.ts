@@ -1,3 +1,4 @@
+import { toSlimVoiceInstructions, type VoicePromptVariant } from "@/lib/voice-mode/voice-prompt";
 import { joinVoiceContextLines, type CanvasDraft } from "@/lib/voice-mode/voice-glossary";
 import { api } from "@convex/_generated/api";
 import { fetchAuthQuery } from "@/lib/auth/auth-server";
@@ -107,6 +108,10 @@ export interface ChatPipelineInput {
     "voice" when the message was dictated in voice mode.
   */
   inputMode?: "typed" | "voice";
+  /*
+    Voice mode: the slimmer-prompt experiment arm (lib/voice-mode/voice-prompt.ts).
+  */
+  voicePromptVariant?: VoicePromptVariant;
   /*
     Voice mode: the drafts on the canvas, in reading order.
   */
@@ -430,6 +435,7 @@ async function runStreamingPipeline(
     selectedBlockId,
     spokenReferences,
     inputMode,
+    voicePromptVariant,
     canvasDrafts,
     threadId,
     sessionId,
@@ -697,7 +703,10 @@ async function runStreamingPipeline(
       toolLoadedSkillNames,
       markupLevel,
     });
-    staticInstructions = assembledPrompt.system;
+    staticInstructions =
+      inputMode === "voice" && voicePromptVariant === "slim"
+        ? toSlimVoiceInstructions(assembledPrompt.system)
+        : assembledPrompt.system;
     modelMessages = assembledPrompt.messages;
   } else {
     const { staticInstructions: singlePassStaticInstructions, documentContext: baseDocumentContext } =

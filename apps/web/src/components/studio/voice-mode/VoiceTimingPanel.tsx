@@ -201,6 +201,7 @@ export function VoiceTimingPanel() {
           <p className="mt-1 text-sm">“{latest.transcript}”</p>
           <p className="mt-1 text-xs text-muted-foreground" data-testid="voice-timing-path">
             {latest.path === null ? "" : PATH_LABELS[latest.path]} · {latest.engine}
+            {latest.promptVariant === null ? "" : ` · ${latest.promptVariant === "slim" ? "slim" : "full"} prompt`}
           </p>
         </div>
         <div className="grid grid-cols-3 gap-2 text-center">

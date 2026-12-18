@@ -1,3 +1,4 @@
+import { voicePromptVariantSchema } from "./voice-mode/voice-prompt";
 import type {
   AskForClarificationInput,
   BlockDetails,
@@ -176,6 +177,11 @@ export const chatRequestBodySchema = z.object({
     it as speech (lib/voice-mode/voice-glossary.ts). Absent means typed.
   */
   inputMode: z.enum(["typed", "voice"]).optional(),
+  /*
+    Voice mode only: which arm of the slimmer-prompt experiment this
+    command is in (lib/voice-mode/voice-prompt.ts).
+  */
+  voicePromptVariant: voicePromptVariantSchema.optional(),
   /*
     Voice mode only: the drafts on the canvas in reading order, so the agent
     knows there are others and can resolve "the second email".

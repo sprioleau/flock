@@ -8,7 +8,7 @@ import {
 } from "./voice-latency";
 
 function buildTrace(marks: VoiceTrace["marks"]): VoiceTrace {
-  return { id: 1, path: "agent", instantCommandId: null, engine: "test", transcript: "", words: [], marks };
+  return { id: 1, path: "agent", instantCommandId: null, engine: "test", promptVariant: null, transcript: "", words: [], marks };
 }
 
 describe("summarizeVoiceTrace", () => {
