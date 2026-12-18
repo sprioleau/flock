@@ -15,7 +15,7 @@ import { resolveSurfaceGlobals } from "./surface";
 import { buildBlockAnnotation } from "./blocks/shared";
 import { buildMobileStyles, mobileColumnRoles, phoneRowWidthPx, shouldStackRowOnMobile, type MobileColumnRole } from "./mobile";
 import { SectionBlockView } from "./blocks/SectionBlockView";
-import { RowBlockView, getShouldShrinkRowToContent } from "./blocks/RowBlockView";
+import { RowBlockView, getFixedRowGroupWidth, getShouldShrinkRowToContent } from "./blocks/RowBlockView";
 import { ColumnBlockView } from "./blocks/ColumnBlockView";
 import { TextBlockView } from "./blocks/TextBlockView";
 import { ButtonBlockView } from "./blocks/ButtonBlockView";
@@ -229,6 +229,13 @@ function renderTreeNode({
           resolvedStyles={resolveBlockStyles(globals, block)}
           shouldStackOnMobile={isStackingRow}
           shouldShrinkToContent={getShouldShrinkRowToContent(node.children.map((child) => child.block))}
+          fixedGroupWidth={getFixedRowGroupWidth({
+            columns: node.children
+              .map((child) => child.block)
+              .filter((child) => child.type === "column")
+              .map((column) => resolveColumnStylesInRow({ globals, row: node, column })),
+            gap: block.properties.gap,
+          })}
         >
           {children}
         </RowBlockView>

@@ -329,6 +329,49 @@ describe("row arrangement", () => {
     expect(html).toMatch(/<td align="center"[^>]*><table align="center"[^>]*style="[^"]*width:1%/);
   });
 
+  /*
+    A 1% group sizes to its content's narrowest width. Text that may break
+    anywhere has a narrowest width of one character, so with nothing wider
+    beside it (an image that has not loaded) a fixed 300px text column
+    collapsed into a strip one letter wide. A group of pixel columns knows
+    the width it needs, so it cannot shrink below it (nor past the row on a
+    phone).
+  */
+  it("keeps a placed group of pixel columns from shrinking below their summed width, capped at the row", async () => {
+    const document = plainDocument();
+    setProperties({ document, blockId: "col_l3ft", properties: { widthPercent: undefined, width: 300 } });
+    setProperties({ document, blockId: "col_r1gt", properties: { widthPercent: undefined, width: 200 } });
+    setProperties({ document, blockId: "row_tw0c", properties: { align: "left", gap: 20 } });
+    const html = await renderToHTML(document);
+    const group = html.match(/<td align="left"[^>]*><table align="left"[^>]*>/)?.[0] ?? "";
+    const groupWidth = Number(/min-width:min\((\d+)px, 100%\)/.exec(group)?.[1]);
+    /*
+      The group fits its cells exactly: each pixel column's width and side
+      padding as rendered, plus the 20px gap.
+    */
+    const cells = [...html.matchAll(/<td[^>]* width="(300|200)"[^>]*style="([^"]*)"/g)].map(([, width, style]) => {
+      const side = (name: string) => Number(new RegExp(`${name}:(\\d+)px`).exec(style)?.[1] ?? 0);
+      return Number(width) + side("padding-left") + side("padding-right");
+    });
+    expect(cells).toHaveLength(2);
+    expect(groupWidth).toBe(cells[0]! + cells[1]! + 20);
+  });
+
+  /*
+    A group with a "fit" column keeps 1% but cannot shrink below its pixel
+    columns, nor past the row on a phone.
+  */
+  it("keeps a mixed group of fit and pixel columns from shrinking below its pixel columns", async () => {
+    const document = plainDocument();
+    setProperties({ document, blockId: "col_l3ft", properties: { widthPercent: undefined, width: "fit" } });
+    setProperties({ document, blockId: "col_r1gt", properties: { widthPercent: undefined, width: 300 } });
+    setProperties({ document, blockId: "row_tw0c", properties: { align: "left" } });
+    const html = await renderToHTML(document);
+    const group = html.match(/<td align="left"[^>]*><table align="left"[^>]*>/)?.[0] ?? "";
+    expect(group).toMatch(/width:1%;min-width:min\(\d+px, 100%\)/);
+    expect(Number(/min\((\d+)px/.exec(group)?.[1])).toBeGreaterThanOrEqual(300);
+  });
+
   it("decides the shrink from the columns alone, so the editor canvas makes the same call", () => {
     expect(getShouldShrinkRowToContent([{ type: "column", properties: { width: "fit" } }, { type: "column", properties: { width: 80 } }])).toBe(true);
     expect(getShouldShrinkRowToContent([{ type: "column", properties: { width: "fit" } }, { type: "column", properties: { widthPercent: 50 } }])).toBe(false);

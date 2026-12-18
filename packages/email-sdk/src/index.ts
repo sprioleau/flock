@@ -329,7 +329,7 @@ export type { RenderedEmailNode } from "./render/render-to-json";
 // Per-block wrapper views — reused by the Phase 2 editing canvas.
 export { SectionBlockView } from "./render/blocks/SectionBlockView";
 export type { SectionBlockViewProps } from "./render/blocks/SectionBlockView";
-export { RowBlockView, getShouldShrinkRowToContent } from "./render/blocks/RowBlockView";
+export { RowBlockView, getShouldShrinkRowToContent, getFixedRowGroupWidth } from "./render/blocks/RowBlockView";
 export type { RowBlockViewProps } from "./render/blocks/RowBlockView";
 export { ColumnBlockView } from "./render/blocks/ColumnBlockView";
 export type { ColumnBlockViewProps } from "./render/blocks/ColumnBlockView";

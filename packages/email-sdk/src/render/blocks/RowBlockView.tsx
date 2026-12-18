@@ -27,6 +27,13 @@ export interface RowBlockViewProps {
     stretch it across the row; its cells do not wrap, so it sizes to them.
   */
   shouldShrinkToContent?: boolean;
+  /*
+    The pixels a shrinking group's pixel columns need (from
+    getFixedRowGroupWidth). The group keeps its 1% width but cannot shrink
+    below this, or below the row on a narrow screen, so text that may wrap
+    cannot squeeze those columns.
+  */
+  fixedGroupWidth?: number;
 }
 
 /*
@@ -39,6 +46,37 @@ export function getShouldShrinkRowToContent(children: ReadonlyArray<{ type: stri
     children.length > 0 &&
     children.every((child) => child.type === "column" && (child.properties as { width?: unknown } | null | undefined)?.width !== undefined)
   );
+}
+
+/*
+  The width a placed group's pixel columns take: each one's width, padding
+  (which includes its gutter) and border, plus the row's gaps. "Fit"
+  columns add nothing (they hold their own width: they do not wrap).
+  Undefined when the group has no pixel column. Shared by the email
+  renderer and the editor canvas.
+
+  Why it matters: a 1% group sizes to its content's narrowest width, and
+  text that may break anywhere is one character wide at its narrowest. With
+  no image beside it to hold the group open (one that has not loaded, or a
+  text-only group), a text column collapsed into a strip one letter wide.
+*/
+export function getFixedRowGroupWidth({
+  columns,
+  gap,
+}: {
+  columns: ReadonlyArray<{ width: unknown; paddingLeft: number; paddingRight: number; borderSize?: number | undefined }>;
+  gap: number | undefined;
+}): number | undefined {
+  const pixelColumns = columns.filter((column) => typeof column.width === "number");
+  if (pixelColumns.length === 0) {
+    return undefined;
+  }
+  const cells = pixelColumns.reduce(
+    (sum, column) => sum + (column.width as number) + column.paddingLeft + column.paddingRight + 2 * (column.borderSize ?? 0),
+    0,
+  );
+  const gaps = gap !== undefined && gap > 0 ? gap * (columns.length - 1) : 0;
+  return cells + gaps;
 }
 
 /*
@@ -59,7 +97,7 @@ export function getShouldShrinkRowToContent(children: ReadonlyArray<{ type: stri
   an unstyled row still renders the bare <Row> markup it always has (the
   golden snapshots are the proof).
 */
-export function RowBlockView({ resolvedStyles, children, annotation = {}, shouldStackOnMobile = false, shouldShrinkToContent = false }: RowBlockViewProps) {
+export function RowBlockView({ resolvedStyles, children, annotation = {}, shouldStackOnMobile = false, shouldShrinkToContent = false, fixedGroupWidth }: RowBlockViewProps) {
   const { paddingTop, paddingBottom, paddingLeft, paddingRight, align, badge } = resolvedStyles;
   const hasPadding = paddingTop > 0 || paddingBottom > 0 || paddingLeft > 0 || paddingRight > 0;
   const surfaceStyle = boxSurfaceStyle(resolvedStyles);
@@ -94,7 +132,9 @@ export function RowBlockView({ resolvedStyles, children, annotation = {}, should
               <Row
                 align={align}
                 width={undefined}
-                {...(shouldShrinkToContent ? { style: { width: "1%" } } : {})}
+                {...(shouldShrinkToContent
+                  ? { style: { width: "1%", ...(fixedGroupWidth === undefined ? {} : { minWidth: `min(${fixedGroupWidth}px, 100%)` }) } }
+                  : {})}
                 {...(shouldStackOnMobile ? { className: MOBILE_STACK_GROUP_CLASS } : {})}
               >
                 {cells}
