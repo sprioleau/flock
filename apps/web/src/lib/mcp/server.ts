@@ -5,7 +5,7 @@ import { z } from "zod";
 import { IMAGE_ASPECT_RATIOS, IMAGE_GENERATION_CREDIT_COST } from "@/app/api/generate-image/constants";
 import type { McpCaller } from "./caller";
 import { McpToolError } from "./errors";
-import { applyImage, generateImages, uploadImage } from "./images";
+import { applyImage, generateImages, setImageHeadline, uploadImage } from "./images";
 import { MCP_SERVER_NAME, MCP_SERVER_VERSION } from "./config";
 import {
   createProgress,
@@ -427,6 +427,8 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
         `Generate 1 to 3 images with Flock's image model (the one the editor's image panel uses). Costs ${IMAGE_GENERATION_CREDIT_COST} credits per image.`,
         "Nothing is saved: you get candidates to show the person, and only the one they pick is kept, with apply_image. Candidates expire after 30 minutes.",
         "Name an image block (documentId and blockId) to preview each candidate inside the email; that block's current photo is used as a reference unless shouldUseBlockImage is false.",
+        "Without reference images the brand's image-style.md shapes the image, led by the Directions line of its \"## Image Build\" section (from analyze_campaigns).",
+        "The model draws no lettering: when the brand sets headlines into its hero art, ask for the area the headline will use to be left clean, then call set_image_headline.",
         "To use an image the person made with their own tools instead, call upload_image.",
       ].join(" "),
       inputSchema: z.object({
@@ -524,6 +526,58 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
         return {
           content: [{ type: "text", text }, ...screenshotBlocks(applied.preview)],
           structuredContent: { summary: text, url: applied.url, editorUrl: applied.preview.editorUrl },
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "set_image_headline",
+    {
+      title: "Set a headline into an image",
+      description: [
+        "Set a headline into the picture of an image block, the way brands bake a hero's headline into its art (image-style.md's Image Build says when and where a brand does).",
+        "Make the art first with generate_images, asking for the area the type will use to be left clean, and apply_image it to the block. The type is set in the brand's web font when the email loads one (or the fontFamily named, read from Google Fonts), otherwise in a clean sans, sized to fit its area, dark or light against the art.",
+        "The alt text becomes the words set in the picture. Call again on the same block to change the words: it re-renders from the clean art, never on top of the old type. apply_image with another picture drops the headline.",
+      ].join(" "),
+      inputSchema: z.object({
+        documentId: z.string().min(1),
+        blockId: z.string().min(1).describe("An image block id from get_email_outline, holding the art."),
+        headline: z.string().min(1).max(80).describe("The headline, set large. Keep it short: two to six words."),
+        eyebrow: z.string().min(1).max(60).optional().describe("A short line above the headline, e.g. a product name."),
+        subline: z.string().min(1).max(80).optional().describe("A short line below the headline."),
+        side: z.enum(["left", "center", "right"]).optional().describe("Where the type sits across the picture; the art should leave that area clean. Default left."),
+        vertical: z.enum(["top", "middle", "bottom"]).optional().describe("Where the type sits up and down. Default middle."),
+        textColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().describe("Type color as #rrggbb. Default: dark or light, whichever reads on the art."),
+        fontFamily: z.string().min(1).max(60).optional().describe("Font family to set the type in. Default: the email's first brand web font."),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    },
+    async (args, ctx) => {
+      try {
+        const result = await setImageHeadline({
+          caller,
+          origin,
+          documentId: args.documentId,
+          blockId: args.blockId,
+          headline: args.headline,
+          eyebrow: args.eyebrow ?? null,
+          subline: args.subline ?? null,
+          side: args.side ?? "left",
+          vertical: args.vertical ?? "middle",
+          textColor: args.textColor ?? null,
+          fontFamily: args.fontFamily ?? null,
+          progress: createProgress(ctx),
+        });
+        const text = [
+          `Set "${result.alt}" into the picture on ${args.blockId} (${result.isBrandFont ? `in ${result.fontFamily}` : "in the fallback sans: no brand font could be read"}). Alt text is now the headline.`,
+          `Saved to the content studio: ${result.url}`,
+        ].join(" ");
+        return {
+          content: [{ type: "text", text }, ...screenshotBlocks(result.preview)],
+          structuredContent: { summary: text, url: result.url, alt: result.alt, fontFamily: result.fontFamily, editorUrl: result.preview.editorUrl },
         };
       } catch (error) {
         return errorResult(error);

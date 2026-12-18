@@ -148,4 +148,30 @@ describe("estimateTextBlockMeasure", () => {
     expect(inSection).toBe(552);
     expect(inColumn).toBe(276);
   });
+
+  it("measures a heading in a row nested inside a column", () => {
+    const document = {
+      sec_a1b2: { id: "sec_a1b2", type: "section", parentId: "root", childrenIds: ["row_a1b2"], properties: {} },
+      row_a1b2: { id: "row_a1b2", type: "row", parentId: "sec_a1b2", childrenIds: ["col_a1b2"], properties: {} },
+      col_a1b2: {
+        id: "col_a1b2",
+        type: "column",
+        parentId: "row_a1b2",
+        childrenIds: ["row_c3d4"],
+        properties: { paddingLeft: 16, paddingRight: 16 },
+      },
+      row_c3d4: { id: "row_c3d4", type: "row", parentId: "col_a1b2", childrenIds: ["col_c3d4", "col_e5f6"], properties: {} },
+      col_c3d4: { id: "col_c3d4", type: "column", parentId: "row_c3d4", childrenIds: ["txt_a1b2"], properties: {} },
+      col_e5f6: { id: "col_e5f6", type: "column", parentId: "row_c3d4", childrenIds: [], properties: {} },
+    } as unknown as EmailDocument;
+    const measure = estimateTextBlockMeasure({
+      document,
+      block: { ...textBlock(headingDoc({ headline: SHORT_HEADLINE })), parentId: "col_c3d4" },
+      globals: undefined,
+    });
+    /*
+      552 less the host column's 32px of side padding, then half of that.
+    */
+    expect(measure).toBe(260);
+  });
 });

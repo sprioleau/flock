@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useState } from "react";
+import type { BlockId } from "@flock/email-sdk";
 import { PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -210,6 +211,21 @@ export function RightRailTabButton({
 }
 
 /*
+  Rows nest inside columns, so a deep block can have up to seven ancestors,
+  more than the panel header fits. Past three, the header keeps the
+  section and the two nearest ancestors and folds the middle into one
+  "…" (null here). The canvas breadcrumb bar below still shows every step.
+*/
+const MAX_PANEL_BREADCRUMB_ANCESTORS = 3;
+
+export function getPanelBreadcrumbAncestorIds(ancestorIds: readonly BlockId[]): Array<BlockId | null> {
+  if (ancestorIds.length <= MAX_PANEL_BREADCRUMB_ANCESTORS) {
+    return [...ancestorIds];
+  }
+  return [ancestorIds[0]!, null, ...ancestorIds.slice(-2)];
+}
+
+/*
   The Properties tab: the ancestor-breadcrumb header ("Section › Row ›
   Column › Button", each ancestor clickable) over the schema-driven property
   panel. With no selection it shows document settings (the root block's
@@ -232,10 +248,20 @@ function PropertiesTab() {
         {hasSelection ? (
           <nav
             aria-label="Selected block ancestors"
-            className="flex min-w-0 items-baseline"
+            className="flex min-w-0 items-baseline whitespace-nowrap"
             data-testid="panel-breadcrumb"
           >
-            {getAncestorIds({ doc, blockId: selectedBlockId }).map((ancestorId) => {
+            {getPanelBreadcrumbAncestorIds(getAncestorIds({ doc, blockId: selectedBlockId })).map((ancestorId) => {
+              if (ancestorId === null) {
+                return (
+                  <Fragment key="collapsed">
+                    <span className="text-xs text-muted-foreground">…</span>
+                    <span aria-hidden className="px-1 text-xs text-muted-foreground/60">
+                      ›
+                    </span>
+                  </Fragment>
+                );
+              }
               const ancestorBlock = doc[ancestorId];
               if (ancestorBlock === undefined) {
                 return null;

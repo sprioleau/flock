@@ -24,6 +24,25 @@ async function renderDoc(doc: TextDoc, globals?: Parameters<typeof resolveBlockS
 }
 
 describe("TextBlockView", () => {
+  /*
+    An empty paragraph is the blank line between two paragraphs. Paragraph
+    margins are zeroed, so an empty <p> would collapse and the two
+    paragraphs would run together: it has to hold one line.
+  */
+  it("keeps an empty paragraph one line tall so a blank line shows as a gap", async () => {
+    const html = await renderDoc({
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "First" }] },
+        { type: "paragraph" },
+        { type: "paragraph", content: [{ type: "text", text: "Second" }] },
+      ],
+    });
+    const paragraphs = [...html.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)].map((match) => match[1]);
+    expect(paragraphs).toHaveLength(3);
+    expect(paragraphs[1]).toMatch(/<br\s*\/?>|&nbsp;|\u00a0/);
+  });
+
   it("renders heading nodes as h1/h2/h3 with level-scoped global styles", async () => {
     const html = await renderDoc(
       {

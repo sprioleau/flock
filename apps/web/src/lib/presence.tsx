@@ -183,6 +183,15 @@ function hashString(input: string): number {
   capability, not a substitute for one: it removes the trivial "read it off
   the roster" path, and real ownership still comes from the verified identity.
 */
+
+/*
+  Human heartbeat interval. The component's default is 10s; 20s halves the
+  idle writes of every open editor tab on the free Convex plan. A closed tab
+  leaves the facepile after 2.5x this (50s) unless its disconnect lands
+  first, and the hook already stops beating while the tab is hidden.
+*/
+const PRESENCE_HEARTBEAT_INTERVAL_MS = 20_000;
+
 export function derivePresenceUserId(sessionId: string): string {
   const high = hashString(`flock-presence-1|${sessionId}`);
   const low = hashString(`flock-presence-2|${sessionId}`);
@@ -351,7 +360,12 @@ export function PresenceProvider({
   */
   const payloadRef = useRef<PresenceData | null>(initialIdentity);
 
-  const presenceState = usePresence(api.presence, documentId, presenceUserId);
+  const presenceState = usePresence(
+    api.presence,
+    documentId,
+    presenceUserId,
+    PRESENCE_HEARTBEAT_INTERVAL_MS,
+  );
 
   /*
     --- throttled + single-flighted updateRoomUser writes ---

@@ -9,6 +9,7 @@ import {
   type TextDoc,
 } from "@flock/email-sdk";
 import { z } from "zod";
+import { copyToTextDoc } from "../copy-to-text-doc";
 
 /*
   Rebuild a module a brand shipped as image slices (headline, copy, photos
@@ -157,23 +158,13 @@ function styledDoc({ text, heading, style }: { text: string; heading: 1 | 2 | 3 
     ...(style.fontFamily === undefined ? {} : { fontFamily: style.fontFamily }),
     ...(style.fontSize === undefined ? {} : { fontSize: `${style.fontSize}px` }),
   };
-  const marks = Object.keys(attrs).length === 0 ? undefined : [{ type: "textStyle" as const, attrs }];
-  const paragraphs = text
-    .split(/\n\s*\n/)
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
-  return {
-    type: "doc",
-    content: paragraphs.map((paragraph) => {
-      const content = paragraph.split("\n").flatMap((line, index) => [
-        ...(index > 0 ? [{ type: "hardBreak" as const }] : []),
-        { type: "text" as const, text: line, ...(marks === undefined ? {} : { marks }) },
-      ]);
-      return heading === null
-        ? { type: "paragraph" as const, content }
-        : { type: "heading" as const, attrs: { level: heading }, content };
-    }),
-  } as TextDoc;
+  const marks = Object.keys(attrs).length === 0 ? [] : [{ type: "textStyle", attrs }];
+  return copyToTextDoc({
+    text,
+    marks,
+    makeNode: (content) =>
+      (heading === null ? { type: "paragraph", content } : { type: "heading", attrs: { level: heading }, content }) as TextDoc["content"][number],
+  });
 }
 
 export class ModuleBuildError extends Error {}
@@ -193,6 +184,13 @@ export function nearestAspect(ratio: number): ImageAspect {
   The live section, as an addSection payload. `cuts` maps cutKey to the
   uploaded image for every rectangle listCuts returned.
 */
+/*
+  A cut that takes the slice's whole width: the slice showed it edge to edge.
+*/
+function isFullWidthCut(box: { x: number; width: number }): boolean {
+  return box.x <= 0.01 && box.x + box.width >= 0.99;
+}
+
 export function buildModule({
   spec,
   background,
@@ -225,6 +223,7 @@ export function buildModule({
     return cut;
   };
   const contentWidth = EMAIL_WIDTH_PX - SECTION_SIDE_PADDING_PX * 2;
+  const edgeToEdgeIds = new Set<string>();
 
   for (const item of spec.items) {
     if ("photos" in item) {
@@ -249,7 +248,13 @@ export function buildModule({
         } as Block;
       };
       if (item.photos.length === 1) {
-        const image = imageBlock({ piece: item.photos[0]!, parentId: sectionId, slotWidth: contentWidth });
+        const piece = item.photos[0]!;
+        const isEdgeToEdge = isFullWidthCut(piece.box);
+        const image = imageBlock({ piece, parentId: sectionId, slotWidth: isEdgeToEdge ? EMAIL_WIDTH_PX : contentWidth });
+        if (isEdgeToEdge) {
+          Object.assign(image.properties, { paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 });
+          edgeToEdgeIds.add(image.id);
+        }
         children.push(image);
         top.push(image.id);
         continue;
@@ -320,12 +325,28 @@ export function buildModule({
     }
   }
 
+  /*
+    A photo the slice ran edge to edge stays edge to edge: the section drops
+    its side margins and every other block takes them on itself.
+  */
+  const edgeToEdgePadding: Record<string, number> = {};
+  if (edgeToEdgeIds.size > 0) {
+    Object.assign(edgeToEdgePadding, { paddingLeft: 0, paddingRight: 0 });
+    if (edgeToEdgeIds.has(top[0]!)) edgeToEdgePadding.paddingTop = 0;
+    if (edgeToEdgeIds.has(top[top.length - 1]!)) edgeToEdgePadding.paddingBottom = 0;
+    for (const block of children) {
+      if (block.parentId === sectionId && !edgeToEdgeIds.has(block.id) && block.type !== "spacer") {
+        Object.assign(block.properties, { paddingLeft: SECTION_SIDE_PADDING_PX, paddingRight: SECTION_SIDE_PADDING_PX });
+      }
+    }
+  }
+
   const section: SectionBlock = {
     id: sectionId,
     type: "section",
     parentId: ROOT_BLOCK_ID,
     childrenIds: top,
-    properties: background === null ? {} : { innerBackgroundColor: background },
+    properties: { ...(background === null ? {} : { innerBackgroundColor: background }), ...edgeToEdgePadding },
   };
   return { section, children };
 }

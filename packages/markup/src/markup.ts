@@ -288,6 +288,9 @@ export function serializeComponents({
   ]);
 }
 
+const WEB_FONT_TAG = "webfont";
+const WEB_FONT_FIELDS = ["family", "url", "weight", "style"] as const;
+
 /*
   The whole document as markup.
 */
@@ -296,8 +299,14 @@ export function toMarkup(doc: EmailDocument, options: ToMarkupOptions = {}): str
   const root = doc[ROOT_BLOCK_ID];
   const globals =
     root?.type === "root" ? ((root.properties.globals ?? {}) as Record<string, unknown>) : {};
+  const webFonts = root?.type === "root" ? ((root.properties as { webFonts?: Record<string, unknown>[] }).webFonts ?? []) : [];
+  const fontPadding = shouldIndent ? "  " : "";
   const lines = [
     `<email${formatAttributes(globals)}>`,
+    /*
+      Brand web fonts the email loads, one tag each, ahead of the sections.
+    */
+    ...webFonts.map((font) => `${fontPadding}<${WEB_FONT_TAG}${formatAttributes(font)}></${WEB_FONT_TAG}>`),
     ...(getHasComponents(doc) ? serializeComponents({ doc, depth: 1, shouldIndent }) : []),
     ...(root?.childrenIds ?? []).flatMap((sectionId) =>
       serializeBlock({ doc, blockId: sectionId, depth: 1, shouldIndent }),
@@ -680,7 +689,14 @@ export function fromMarkup(source: string): EmailDocument {
   const globals = readTypedAttributes({ attribs: emailElement.attribs, kinds: GLOBAL_STYLE_KINDS });
   const allElements = emailElement.children.filter(isElement);
   const components = readComponentElements(allElements.filter((element) => element.name === COMPONENT_TAG));
-  const sectionElements = allElements.filter((element) => element.name !== COMPONENT_TAG);
+  const webFonts = allElements
+    .filter((element) => element.name === WEB_FONT_TAG)
+    .map((element) =>
+      Object.fromEntries(
+        WEB_FONT_FIELDS.flatMap((field) => (element.attribs[field] === undefined ? [] : [[field, decodeText(element.attribs[field]!)]])),
+      ),
+    );
+  const sectionElements = allElements.filter((element) => element.name !== COMPONENT_TAG && element.name !== WEB_FONT_TAG);
   const doc: EmailDocument = {};
   const { topLevelIds, blocks } =
     sectionElements.length === 0
@@ -696,7 +712,11 @@ export function fromMarkup(source: string): EmailDocument {
     type: "root",
     parentId: null,
     childrenIds: topLevelIds,
-    properties: Object.keys(components).length === 0 ? { globals } : { globals, components },
+    properties: {
+      globals,
+      ...(webFonts.length === 0 ? {} : { webFonts }),
+      ...(Object.keys(components).length === 0 ? {} : { components }),
+    },
   } as unknown as Block;
   Object.assign(doc, blocks);
   return doc;

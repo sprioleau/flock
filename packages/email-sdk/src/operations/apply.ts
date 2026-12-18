@@ -265,6 +265,18 @@ function applyUpdateBlockProperties(
     block.properties as Record<string, unknown>,
     op.properties,
   );
+  /*
+    A new picture has its own size: the old one's would hold the wrong
+    space, so it goes unless this same edit gives the new size.
+  */
+  if (
+    block.type === "image" &&
+    "src" in op.properties &&
+    op.properties.src !== (block.properties as Record<string, unknown>).src &&
+    !("naturalSize" in op.properties)
+  ) {
+    delete mergedProperties.naturalSize;
+  }
   const parsed = parseBlock({ ...block, properties: mergedProperties }, op.blockId);
   if ("isOk" in parsed) {
     return parsed;
@@ -1592,7 +1604,11 @@ export function applyOperation(document: EmailDocument, operation: Operation): A
     return fail(
       ...integrity.errors.map(
         (error): OperationError => ({
-          code: "integrity_check_failed",
+          /*
+            Too-deep rows are a nesting rule, so the operation reports them
+            as one, with the checker's message naming the limit.
+          */
+          code: error.code === "nesting_too_deep" ? "nesting_violation" : "integrity_check_failed",
           message: `Integrity violation (${error.code}): ${error.message}`,
           blockId: error.blockId,
           relatedBlockId: error.relatedBlockId,

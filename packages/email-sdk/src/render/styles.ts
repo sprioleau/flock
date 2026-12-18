@@ -1,6 +1,12 @@
 import type { CSSProperties } from "react";
 import type {
   BackgroundOverlay,
+  Badge,
+  BadgeAttachment,
+  BadgePosition,
+  BoxBorderStyle,
+  BoxGradient,
+  BoxShadow,
   BackgroundPosition,
   BackgroundRepeat,
   BackgroundSize,
@@ -173,31 +179,98 @@ export interface ResolvedSectionStyles extends ResolvedPadding {
   backgroundOverlay: BackgroundOverlay | undefined;
 }
 
-export interface ResolvedRowStyles extends ResolvedPadding {
+/*
+  A badge with every default filled in.
+*/
+export interface ResolvedBadge {
+  text: string;
+  position: BadgePosition;
+  attach: BadgeAttachment;
+  fill: string;
+  textColor: string;
+  fontSize: number;
+  isBold: boolean;
   /*
-    Undefined means transparent (the section background shows through).
+    Badges are set in the email's paragraph font.
   */
-  backgroundColor: string | undefined;
-  backgroundImageUrl: string | undefined;
-  backgroundSize: BackgroundSize | undefined;
-  backgroundPosition: BackgroundPosition | undefined;
-  backgroundRepeat: BackgroundRepeat | undefined;
+  fontFamily: string;
 }
 
-export interface ResolvedColumnStyles extends ResolvedPadding {
+/*
+  The box style rows and columns share (see boxStyleFields in the schema).
+*/
+export interface ResolvedBoxStyles extends ResolvedPadding, ResolvedBackgroundImageStyles {
+  /*
+    Undefined means transparent. With a gradient and no color of its own,
+    this is the gradient's first color: the solid fallback.
+  */
+  backgroundColor: string | undefined;
+  backgroundGradient: BoxGradient | undefined;
+  borderRadius: number | undefined;
+  borderSize: number | undefined;
+  borderColor: string | undefined;
+  borderStyle: BoxBorderStyle;
+  shadow: BoxShadow | undefined;
+  minHeight: number | undefined;
+  badge: ResolvedBadge | undefined;
+}
+
+export interface ResolvedRowStyles extends ResolvedBoxStyles {
+  /*
+    Pixels between neighbouring columns. Undefined means the automatic
+    gutter (see resolveColumnStylesInRow).
+  */
+  gap: number | undefined;
+  /*
+    Where the columns sit as a group. Undefined stretches them across.
+  */
+  align: "left" | "center" | "right" | undefined;
+}
+
+export interface ResolvedColumnStyles extends ResolvedBoxStyles {
   /*
     Undefined means "share the row equally with sibling columns".
   */
   widthPercent: number | undefined;
-  verticalAlign: "top" | "middle" | "bottom";
   /*
-    Undefined means transparent (the section background shows through).
+    Fixed pixels or "fit"; wins over widthPercent.
   */
-  backgroundColor: string | undefined;
-  backgroundImageUrl: string | undefined;
-  backgroundSize: BackgroundSize | undefined;
-  backgroundPosition: BackgroundPosition | undefined;
-  backgroundRepeat: BackgroundRepeat | undefined;
+  width: number | "fit" | undefined;
+  /*
+    Pixels between the column's children. Undefined means none.
+  */
+  gap: number | undefined;
+  verticalAlign: "top" | "middle" | "bottom";
+}
+
+/*
+  Is a border drawn around this box?
+*/
+export function getHasBoxBorder({ borderSize, borderColor }: { borderSize?: number; borderColor?: string }): boolean {
+  return borderSize !== undefined && borderSize > 0 && borderColor !== undefined;
+}
+
+/*
+  Inline CSS for a box's surface: fill, corners, border, background image or
+  gradient, shadow and minimum height. Only set fields are emitted, so an
+  unstyled box adds nothing. Padding is left to the caller, which puts it on
+  this cell or, when a badge sits on the edge, on an inner one.
+*/
+export function boxSurfaceStyle(box: ResolvedBoxStyles): CSSProperties {
+  const imageStyle = backgroundImageStyle(box);
+  const hasImage = imageStyle.backgroundImage !== undefined;
+  const { backgroundGradient: gradient, shadow } = box;
+  return {
+    ...(box.backgroundColor === undefined ? {} : { backgroundColor: box.backgroundColor }),
+    ...(box.borderRadius !== undefined && box.borderRadius > 0 ? { borderRadius: `${box.borderRadius}px` } : {}),
+    ...(getHasBoxBorder(box) ? { border: `${box.borderSize}px ${box.borderStyle} ${box.borderColor}` } : {}),
+    ...imageStyle,
+    ...(gradient === undefined || hasImage
+      ? {}
+      : { backgroundImage: `linear-gradient(${gradient.angle}deg, ${gradient.from}, ${gradient.to})` }),
+    ...(shadow === undefined ? {} : { boxShadow: `${shadow.x}px ${shadow.y}px ${shadow.blur}px ${shadow.color}` }),
+    ...(box.minHeight === undefined ? {} : { height: `${box.minHeight}px` }),
+  };
 }
 
 /*
@@ -261,6 +334,7 @@ export interface ResolvedButtonStyles extends ResolvedPadding {
   verticalPadding: number;
   fontFamily: string;
   align: TextAlign;
+  isFullWidth: boolean;
 }
 
 export interface ResolvedImageStyles extends ResolvedPadding {
@@ -448,10 +522,53 @@ function resolveSectionSpacing({
   };
 }
 
-function resolveRowStyles(block: RowBlock): ResolvedRowStyles {
-  const { properties } = block;
+interface BoxProperties {
+  backgroundColor?: string;
+  backgroundGradient?: BoxGradient;
+  borderRadius?: number;
+  borderSize?: number;
+  borderColor?: string;
+  borderStyle?: BoxBorderStyle;
+  shadow?: BoxShadow;
+  minHeight?: number;
+  badge?: Badge;
+  backgroundImageUrl?: string;
+  backgroundSize?: BackgroundSize;
+  backgroundPosition?: BackgroundPosition;
+  backgroundRepeat?: BackgroundRepeat;
+  paddingTop?: number;
+  paddingBottom?: number;
+  paddingLeft?: number;
+  paddingRight?: number;
+}
+
+const DEFAULT_BADGE_FONT_SIZE = 12;
+
+function resolveBoxStyles(globals: Required<GlobalStyles>, properties: BoxProperties): ResolvedBoxStyles {
+  const { badge } = properties;
+  const hasBorder = getHasBoxBorder(properties);
   return {
-    backgroundColor: properties.backgroundColor,
+    backgroundColor: properties.backgroundColor ?? properties.backgroundGradient?.from,
+    backgroundGradient: properties.backgroundGradient,
+    borderRadius: properties.borderRadius,
+    borderSize: properties.borderSize,
+    borderColor: properties.borderColor,
+    borderStyle: properties.borderStyle ?? "solid",
+    shadow: properties.shadow,
+    minHeight: properties.minHeight,
+    badge:
+      badge === undefined
+        ? undefined
+        : {
+            text: badge.text,
+            position: badge.position,
+            attach: badge.attach ?? "edge",
+            fill: badge.fill ?? (hasBorder ? properties.borderColor! : globals.heading1TextColor),
+            textColor: badge.textColor ?? globals.contentBackgroundColor,
+            fontSize: badge.fontSize ?? DEFAULT_BADGE_FONT_SIZE,
+            isBold: badge.isBold ?? true,
+            fontFamily: globals.paragraphFontFamily,
+          },
     backgroundImageUrl: properties.backgroundImageUrl,
     backgroundSize: properties.backgroundSize,
     backgroundPosition: properties.backgroundPosition,
@@ -465,22 +582,23 @@ function resolveRowStyles(block: RowBlock): ResolvedRowStyles {
   };
 }
 
-function resolveColumnStyles(block: ColumnBlock): ResolvedColumnStyles {
+function resolveRowStyles(globals: Required<GlobalStyles>, block: RowBlock): ResolvedRowStyles {
   const { properties } = block;
   return {
+    ...resolveBoxStyles(globals, properties),
+    gap: properties.gap,
+    align: properties.align,
+  };
+}
+
+function resolveColumnStyles(globals: Required<GlobalStyles>, block: ColumnBlock): ResolvedColumnStyles {
+  const { properties } = block;
+  return {
+    ...resolveBoxStyles(globals, properties),
     widthPercent: properties.widthPercent,
+    width: properties.width,
+    gap: properties.gap,
     verticalAlign: properties.verticalAlign ?? "top",
-    backgroundColor: properties.backgroundColor,
-    backgroundImageUrl: properties.backgroundImageUrl,
-    backgroundSize: properties.backgroundSize,
-    backgroundPosition: properties.backgroundPosition,
-    backgroundRepeat: properties.backgroundRepeat,
-    ...resolvePadding(properties, {
-      paddingTop: 0,
-      paddingBottom: 0,
-      paddingLeft: 0,
-      paddingRight: 0,
-    }),
   };
 }
 
@@ -535,6 +653,7 @@ function resolveButtonStyles(
     verticalPadding: properties.verticalPadding ?? globals.buttonVerticalPadding,
     fontFamily: properties.fontFamily ?? globals.buttonFontFamily,
     align: properties.align ?? "left",
+    isFullWidth: properties.isFullWidth ?? false,
     ...resolvePadding(properties, leafPaddingDefaults(globals.baseSpacing)),
   };
 }
@@ -693,9 +812,9 @@ function resolveAnyBlockStyles(
     case "section":
       return resolveSectionStyles(globals, block);
     case "row":
-      return resolveRowStyles(block);
+      return resolveRowStyles(globals, block);
     case "column":
-      return resolveColumnStyles(block);
+      return resolveColumnStyles(globals, block);
     case "text":
       return resolveTextStyles(globals, block);
     case "button":
@@ -768,7 +887,8 @@ export function resolveSectionStylesInFlow({
 
   Only unset sides take the gutter: an explicit paddingLeft/paddingRight
   (0 included) is the author's own spacing. A row spaced by a spacer-only
-  gutter column already has its gap, so none of its columns take another.
+  gutter column, or by its own `gap`, already has its space, so none of its
+  columns take another.
   On phones a stacking row drops every column's side padding (see ./mobile),
   so the gutter never becomes a side inset there.
 */
@@ -781,10 +901,11 @@ export function resolveColumnStylesInRow({
   row: EmailTreeNode;
   column: ColumnBlock;
 }): ResolvedColumnStyles {
-  const resolved = resolveColumnStyles(column);
+  const resolved = resolveColumnStyles(resolveGlobalStyles(globals), column);
   const columns = row.children.filter((child) => child.block.type === "column");
   const index = columns.findIndex((child) => child.block.id === column.id);
-  if (index === -1 || columns.some((child) => isGutterColumn(child))) {
+  const hasOwnGap = row.block.type === "row" && row.block.properties.gap !== undefined;
+  if (index === -1 || hasOwnGap || columns.some((child) => isGutterColumn(child))) {
     return resolved;
   }
   const gutter = resolveGlobalStyles(globals).baseSpacing;

@@ -392,7 +392,14 @@ export default defineSchema({
         */
         sourceDocumentId: v.optional(v.id("documents")),
         sourceChecksum: v.string(),
-        sanitizedHtml: v.string(),
+        /*
+          Legacy: rows imported before 2026-12-17 carried the sanitized source
+          here, which made every read of a documents row (the dashboard list,
+          the draft list, the cleanup sweep) pull tens of KB it never used.
+          New imports keep it in htmlImportSources; migrations
+          moveHtmlImportSources moves the old ones. Never read this field.
+        */
+        sanitizedHtml: v.optional(v.string()),
         warnings: v.array(
           v.object({
             code: v.string(),
@@ -1622,6 +1629,18 @@ export default defineSchema({
     code that is only correct once a backfill has finished: the asset
     in-use check refuses every delete until "blockImageSrc" is done.
   */
+  /*
+    The sanitized HTML an imported draft was built from, kept as provenance
+    only. It lives in its own table, one row per imported draft, so the
+    documents row stays small: Convex reads whole rows, and every list of
+    drafts would otherwise pay for the full source on each read.
+  */
+  htmlImportSources: defineTable({
+    documentId: v.id("documents"),
+    sanitizedHtml: v.string(),
+    createdAtMs: v.number(),
+  }).index("by_documentId", ["documentId"]),
+
   migrationState: defineTable({
     name: v.string(),
     isDone: v.boolean(),

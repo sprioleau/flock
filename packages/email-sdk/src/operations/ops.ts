@@ -182,7 +182,7 @@ export const addBlockOperationSchema = z
       "The complete new block, including a caller-generated id (see generateBlockId) that must not already exist in the document. Its parentId is overwritten with this operation's parentId on apply.",
     ),
     parentId: blockIdSchema.describe(
-      "Id of the container block to insert into. The parent's type must accept the new block's type (root > section > (row | leaf) · row > column > leaf).",
+      "Id of the container block to insert into. The parent's type must accept the new block's type (root > section > (row | leaf) · row > column > (row | leaf)).",
     ),
     index: insertionIndexSchema,
   })

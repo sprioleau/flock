@@ -1,8 +1,8 @@
 // @vitest-environment edge-runtime
 import { register as registerProsemirrorSync } from "@convex-dev/prosemirror-sync/test";
 import { convexTest } from "convex-test";
-import { describe, expect, it } from "vitest";
-import { api } from "@convex/_generated/api";
+import { describe, expect, it, vi } from "vitest";
+import { api, internal } from "@convex/_generated/api";
 import schema from "@convex/schema";
 import { parseHtmlEmailImport } from "./html-email-import";
 
@@ -43,7 +43,18 @@ describe("HTML import persistence", () => {
 
     expect(imported?.name).toBe("Imported HTML");
     expect(imported?.doc).toEqual(preview.document);
-    expect(imported?.htmlImport?.sanitizedHtml).not.toContain("script");
+    expect(imported?.htmlImport).not.toHaveProperty("sanitizedHtml");
+    const storedSources = await backend.run((ctx) =>
+      ctx.db
+        .query("htmlImportSources")
+        .withIndex("by_documentId", (q) => q.eq("documentId", created.documentId))
+        .collect(),
+    );
+    expect(storedSources).toHaveLength(1);
+    expect(storedSources[0]?.sanitizedHtml).toContain("Imported launch");
+    expect(storedSources[0]?.sanitizedHtml).not.toContain("script");
+    const storedRow = await backend.run((ctx) => ctx.db.get(created.documentId));
+    expect(storedRow?.htmlImport).not.toHaveProperty("sanitizedHtml");
     expect(imported?.htmlImport?.sourceChecksum).toMatch(/^[a-f0-9]{64}$/);
     expect(imported?.htmlImport?.sourceDocumentId).toBe(source.documentId);
     expect(imported?.htmlImport?.warnings).toEqual(preview.report.warnings);
@@ -123,6 +134,7 @@ describe("HTML import persistence", () => {
     });
 
     expect(rolledBack).toEqual({ isOk: true, status: "rolled_back" });
+    expect(await backend.run((ctx) => ctx.db.query("htmlImportSources").collect())).toEqual([]);
     expect(await backend.query(api.documents.getDocument, { documentId: created.documentId })).toBeNull();
     expect(await backend.query(api.documents.getDocument, { documentId: source.documentId })).toEqual(
       sourceBefore,
@@ -207,5 +219,55 @@ describe("HTML import persistence", () => {
     ).rejects.toThrow("HTML import");
     expect(await backend.query(api.documents.getDocument, { documentId: ordinary.documentId })).not.toBeNull();
     expect(await backend.query(api.documents.getDocument, { documentId: source.documentId })).not.toBeNull();
+  });
+
+  it("moves legacy inline import sources off the draft row and hides them from reads", async () => {
+    vi.useFakeTimers();
+    const backend = createBackend();
+    const source = await backend.mutation(api.documents.createDocument, { sessionId: "owner" });
+    const preview = parseHtmlEmailImport({ html: "<body><h1>Legacy import</h1></body>" });
+    const created = await backend.mutation(api.documents.createImportedDocument, {
+      sessionId: "owner",
+      canvasId: source.canvasId,
+      sourceDocumentId: source.documentId,
+      doc: preview.document,
+      sanitizedHtml: preview.sanitizedHtml,
+      warnings: [],
+      unsupportedFeatures: [],
+    });
+    /*
+      Recreate a row as it was stored before the move: source inline, no
+      source row.
+    */
+    await backend.run(async (ctx) => {
+      const row = await ctx.db.get(created.documentId);
+      if (row?.htmlImport === undefined) {
+        throw new Error("expected an imported draft");
+      }
+      await ctx.db.patch(created.documentId, {
+        htmlImport: { ...row.htmlImport, sanitizedHtml: preview.sanitizedHtml },
+      });
+      for (const sourceRow of await ctx.db.query("htmlImportSources").collect()) {
+        await ctx.db.delete(sourceRow._id);
+      }
+    });
+    const legacyRead = await backend.query(api.documents.getDocument, {
+      documentId: created.documentId,
+    });
+    expect(legacyRead?.htmlImport).not.toHaveProperty("sanitizedHtml");
+
+    await backend.mutation(internal.migrations.moveHtmlImportSources, {});
+    await backend.finishAllScheduledFunctions(vi.runAllTimers);
+
+    const movedRow = await backend.run((ctx) => ctx.db.get(created.documentId));
+    expect(movedRow?.htmlImport).not.toHaveProperty("sanitizedHtml");
+    expect(movedRow?.htmlImport?.sourceDocumentId).toBe(source.documentId);
+    const sources = await backend.run((ctx) => ctx.db.query("htmlImportSources").collect());
+    expect(sources.map((row) => row.sanitizedHtml)).toEqual([preview.sanitizedHtml]);
+
+    await backend.mutation(internal.migrations.moveHtmlImportSources, {});
+    await backend.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await backend.run((ctx) => ctx.db.query("htmlImportSources").collect())).toHaveLength(1);
+    vi.useRealTimers();
   });
 });

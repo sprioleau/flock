@@ -38,6 +38,7 @@ export function ButtonBlockView({ block, resolvedStyles, annotation = {} }: Butt
               : {}),
             padding: `${resolvedStyles.verticalPadding}px ${resolvedStyles.horizontalPadding}px`,
             fontFamily: resolvedStyles.fontFamily,
+            ...(resolvedStyles.isFullWidth ? { display: "block", textAlign: "center", boxSizing: "border-box", width: "100%" } : {}),
           }}
         >
           {block.properties.label}

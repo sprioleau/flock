@@ -193,8 +193,10 @@ describe("rowBlockSchema", () => {
     expect(rowBlockSchema.safeParse({ ...validRow, childrenIds: ["txt_a1b2"] }).success).toBe(false);
   });
 
-  it("rejects a non-section parentId", () => {
-    expect(rowBlockSchema.safeParse({ ...validRow, parentId: "col_a1b2" }).success).toBe(false);
+  it("accepts a section or a column as parent and rejects anything else", () => {
+    expect(rowBlockSchema.safeParse({ ...validRow, parentId: "col_a1b2" }).success).toBe(true);
+    expect(rowBlockSchema.safeParse({ ...validRow, parentId: "txt_a1b2" }).success).toBe(false);
+    expect(rowBlockSchema.safeParse({ ...validRow, parentId: "row_a1b2" }).success).toBe(false);
   });
 
   /*
@@ -261,9 +263,10 @@ describe("columnBlockSchema", () => {
     ).toBe(false);
   });
 
-  it("rejects row or column children ids", () => {
-    expect(columnBlockSchema.safeParse({ ...validColumn, childrenIds: ["row_a1b2"] }).success).toBe(false);
+  it("accepts nested row children ids and rejects column or section ones", () => {
+    expect(columnBlockSchema.safeParse({ ...validColumn, childrenIds: ["row_a1b2"] }).success).toBe(true);
     expect(columnBlockSchema.safeParse({ ...validColumn, childrenIds: ["col_a1b2"] }).success).toBe(false);
+    expect(columnBlockSchema.safeParse({ ...validColumn, childrenIds: ["sec_a1b2"] }).success).toBe(false);
   });
 
   it("accepts a background image with bounded size and position", () => {

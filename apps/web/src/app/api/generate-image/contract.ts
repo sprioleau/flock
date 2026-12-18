@@ -22,6 +22,10 @@ export const generateImageRequestBodySchema = z.strictObject({
     .optional(),
   aspectRatio: z.enum(IMAGE_ASPECT_RATIOS).optional(),
   documentId: z.string().min(1).max(128).optional(),
+  /*
+    "transparent" returns each image as a PNG cut out from its background.
+  */
+  background: z.enum(["transparent"]).optional(),
 });
 
 export type GenerateImageRequestBody = z.infer<typeof generateImageRequestBodySchema>;

@@ -177,6 +177,9 @@ importers:
       convex:
         specifier: ^1.42.3
         version: 1.42.3(react@19.2.8)
+      gifenc:
+        specifier: 1.0.3
+        version: 1.0.3
       htmlparser2:
         specifier: 10.1.0
         version: 10.1.0
@@ -189,6 +192,9 @@ importers:
       next-themes:
         specifier: ^0.4.6
         version: 0.4.6(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      parse5:
+        specifier: 7.3.0
+        version: 7.3.0
       posthog-js:
         specifier: ^1.458.0
         version: 1.458.0(@types/react@19.2.17)(react@19.2.8)
@@ -4202,6 +4208,9 @@ packages:
 
   get-tsconfig@4.14.0:
     resolution: {integrity: sha512-yTb+8DXzDREzgvYmh6s9vHsSVCHeC0G3PI5bEXNBHtmshPnO+S5O7qgLEOn0I5QvMy6kpZN8K1NKGyilLb93wA==}
+
+  gifenc@1.0.3:
+    resolution: {integrity: sha512-xdr6AdrfGBcfzncONUOlXMBuc5wJDtOueE3c5rdG0oNgtINLD+f2iFZltrBRZYzACRbKr+mSVU/x98zv2u3jmw==}
 
   glob-parent@5.1.2:
     resolution: {integrity: sha512-AOIgSQCepiJYwP3ARnGx+5VnTu2HBYdzbGP45eLw1vr3zB3vZLeyed1sC9hnbcOc9/SrMyM5RPQrkGz4aS9Zow==}
@@ -10393,6 +10402,8 @@ snapshots:
   get-tsconfig@4.14.0:
     dependencies:
       resolve-pkg-maps: 1.0.0
+
+  gifenc@1.0.3: {}
 
   glob-parent@5.1.2:
     dependencies:
