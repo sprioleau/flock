@@ -13,6 +13,11 @@ import { readNoul, runClef, type ClefConfig, type ClefModel, type ClefQuestion }
   The question text says what each skill's TOOLS do in the markup pipeline,
   not the regex's keywords: in-place edits of text, colors, alignment and
   structure go through the always-on `edit` tool and need no skill at all.
+  Each question names the plain edits that do NOT count (a heading, a link,
+  a color, an existing image's size or crop, checking one detail), so a
+  plain edit carries no skill tools and the declared tool set stays the same
+  from turn to turn, which Gemini's implicit cache needs. The regex fallback
+  (routeMarkupSkills) follows the same rule.
 */
 
 const SKILL_QUESTIONS: Readonly<Record<string, string>> = {
@@ -21,11 +26,11 @@ const SKILL_QUESTIONS: Readonly<Record<string, string>> = {
   "brand-and-style":
     "Does the request ask to apply a saved brand kit or theme to a whole draft (for example 'apply my brand kit', 'use the Allbirds theme on this draft')? Changing individual colors, fonts or text styles does NOT count.",
   layout:
-    "Does the request need whole-section building: redesigning or rebuilding the entire email, adding a new prebuilt section (hero, footer, testimonials, columns, stats band, product grid), adding a shaped divider (slant, wave, curve, zigzag) or proposing section variations? Editing text, colors or settings inside existing sections does NOT count.",
+    "Does the request need whole-section building: redesigning or rebuilding the entire email, adding a new prebuilt section (hero, footer, testimonials, columns, stats band, product grid), adding a shaped divider (slant, wave, curve, zigzag) or proposing section variations or moving and reordering whole sections? Fixing a heading, link, color, spacing or other setting inside an existing section, moving a block inside a section or removing a section, does NOT count.",
   images:
-    "Does the request involve images: finding a photo or logo in the person's library, swapping or fixing an image or logo, or generating a new image or illustration?",
+    "Does the request need a picture the email does not have yet: finding a photo or logo in the person's library, choosing a different or new photo, or generating an image or illustration? Changing an existing image's size, crop, corners, alignment, alt text or link, or putting in an image URL the person gave, does NOT count.",
   "review-and-send":
-    "Does the request ask to check, review or QA the rendered email, switch the preview (mobile, desktop, dark mode), suggest improvements as cards, or send a test email?",
+    "Does the request ask for a review or QA pass over the whole rendered email ('check this for problems before I send it'), to switch the preview (mobile, desktop, dark mode), for improvement suggestions as cards, or to send a test email? Checking or fixing one detail ('check the heading', 'make sure the footer is centered', 'fix the link') does NOT count.",
   "drafts-and-versions":
     "Does the request ask to create a new or separate draft, make variants as new drafts, or go back to an earlier version?",
   workspace: "Does the request ask to open an editor panel or create a new reviewer agent or persona?",
