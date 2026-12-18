@@ -22,8 +22,8 @@
       already is (stable ids, per-category ordering);
     - font labels resolve through the SAME email-safe stack table
       (`EMAIL_SAFE_FONT_OPTIONS`) `generate-brand-kit.ts` maps a scraped
-      site's fonts through, so "Georgia" here is byte-for-byte the same
-      stack a scraped Georgia-using site would get.
+      site's fonts through, so "Avenir Next" here is byte-for-byte the same
+      stack a scraped Avenir-using site would get.
 
   Each archetype ships with exactly ONE named theme variation (the owner's
   spec) — not the 3-4 the scrape pipeline requires of ITSELF as a quality
@@ -67,7 +67,7 @@ interface ArchetypeSpec {
 }
 
 /*
-  Resolve an EMAIL_SAFE_FONT_OPTIONS label ("Georgia") to its email-safe
+  Resolve an EMAIL_SAFE_FONT_OPTIONS label ("Avenir Next") to its email-safe
   stack — the same lookup `generate-brand-kit.ts`'s `findFontStack` performs
   for a scraped site, reused rather than duplicated (there is exactly one
   label→stack table in the app).
@@ -105,8 +105,8 @@ const ARCHETYPE_SPECS: readonly ArchetypeSpec[] = [
   },
   {
     name: "Gilded",
-    headingFontLabel: "Georgia",
-    bodyFontLabel: "Georgia",
+    headingFontLabel: "Avenir Next",
+    bodyFontLabel: "Helvetica",
     buttonShape: "square",
     emailBackgroundColor: "#f3ede2",
     contentBackgroundColor: "#fbf7f0",

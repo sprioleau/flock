@@ -111,10 +111,17 @@ export const proposeSectionVariationsInputSchema = z
             .min(1)
             .max(48)
             .describe('Short user-facing label for this take, e.g. "Bold announcement".'),
+          /*
+            Checked against the catalog rather than declared as an enum, like
+            createDraft's: the catalog listing already names every id.
+          */
           templateId: z
-            .enum(SECTION_TEMPLATE_IDS as readonly string[] as [string, ...string[]])
+            .string()
+            .refine((templateId) => (SECTION_TEMPLATE_IDS as readonly string[]).includes(templateId), {
+              message: `Not a catalog templateId. Valid templateIds: ${SECTION_TEMPLATE_IDS.join(", ")}.`,
+            })
             .describe(
-              "A section catalog templateId (same catalog as scaffoldSection). Vary the template and/or the content across variations.",
+              "A scaffoldSection catalog templateId. Vary template or content across takes.",
             ),
           params: variationContentHintsSchema.optional(),
         }),

@@ -91,3 +91,11 @@ describe("applyBrandFontsToVariations — a font edit reaches the themes", () =>
     expect(MOCK_BRAND_KIT.variations[0]!.globals.heading1FontFamily).toBe(original);
   });
 });
+
+describe("EMAIL_SAFE_FONT_OPTIONS display sans", () => {
+  it("offers a characterful display sans whose fallback chain ends in plain sans-serif", () => {
+    const option = EMAIL_SAFE_FONT_OPTIONS.find((candidate) => candidate.label === "Avenir Next");
+    expect(option?.value).toMatch(/Helvetica, Arial, sans-serif$/);
+    expect(isEmailSafeFontStack(option?.value ?? "")).toBe(true);
+  });
+});

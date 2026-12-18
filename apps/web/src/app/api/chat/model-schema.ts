@@ -142,7 +142,11 @@ function collectObjectBranches(node: unknown): Record<string, unknown>[] {
 */
 export function flattenTemplateUnionSchema(rawJsonSchema: unknown): JSONSchema7 {
   const branches = collectObjectBranches(rawJsonSchema);
-  const catalogLines: string[] = [];
+  /*
+    Templates whose params share one shape share one line ("- hero |
+    hero-split: {...}"), so a sibling layout costs its id and nothing more.
+  */
+  const templateIdsBySummary = new Map<string, string[]>();
   let positionSchema: unknown;
   let nameSchema: unknown;
   let templateIdDescriptions: string[] = [];
@@ -170,8 +174,14 @@ export function flattenTemplateUnionSchema(rawJsonSchema: unknown): JSONSchema7 
     }
     const paramsSummary =
       properties.params === undefined ? "no params" : summarizeJsonSchemaShape(properties.params);
-    catalogLines.push(`- ${templateIds.join(" | ")}: ${paramsSummary}`);
+    templateIdsBySummary.set(paramsSummary, [
+      ...(templateIdsBySummary.get(paramsSummary) ?? []),
+      ...templateIds.map(String),
+    ]);
   }
+  const catalogLines = [...templateIdsBySummary].map(
+    ([paramsSummary, templateIds]) => `- ${templateIds.join(" | ")}: ${paramsSummary}`,
+  );
   const rootDescription =
     isJsonObject(rawJsonSchema) && typeof rawJsonSchema.description === "string"
       ? rawJsonSchema.description
@@ -192,7 +202,7 @@ export function flattenTemplateUnionSchema(rawJsonSchema: unknown): JSONSchema7 
       ...(positionSchema === undefined ? {} : { position: positionSchema as JSONSchema7 }),
       params: {
         type: "object",
-        description: `Content for the chosen catalog template. Every field is optional and has a sensible default: pass only what the user specified. Saved sections take no params. Fields by templateId ("?" marks optional, nested shapes in braces and brackets):\n${catalogLines.join("\n")}`,
+        description: `Template content. Pass only what the user specified; the rest has defaults. Saved sections take none. Fields by templateId ("?" = optional):\n${catalogLines.join("\n")}`,
       },
     },
   };
@@ -214,7 +224,14 @@ export function toModelInputSchema(
     io: "input",
     unrepresentable: "any",
   });
-  const numericSafeJsonSchema = rewriteNumericLiterals(rawJsonSchema);
+  /*
+    The "$schema" dialect URL is for validators, not the model: Gemini's
+    provider drops it before sending, and any other provider would only pay
+    tokens for it. Every parameter and constraint is kept.
+  */
+  const declaredJsonSchema = { ...rawJsonSchema };
+  delete declaredJsonSchema.$schema;
+  const numericSafeJsonSchema = rewriteNumericLiterals(declaredJsonSchema);
   const compatibleJsonSchema =
     toolName !== undefined && FLATTENED_UNION_TOOL_NAMES.has(toolName)
       ? flattenTemplateUnionSchema(numericSafeJsonSchema)

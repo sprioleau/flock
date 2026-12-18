@@ -112,7 +112,15 @@ export const MOBILE_STACK_GAP_PX = 24;
               space (a button's 24px inset plus a 24px gap read as a hole).
     "last"    the final content column: full width, its own padding.
 */
-export type MobileColumnRole = "gutter" | "gap" | "flush" | "last";
+export type MobileColumnRole = "gutter" | "gap" | "flush" | "last" | "tight";
+
+/*
+  A stacked mosaic spaces its pieces by the one gap the mosaic uses on a
+  desktop (the template's gutter), so the lead sits the same distance above
+  the tiles as the tiles sit from each other. Role "tight".
+*/
+export const MOBILE_MOSAIC_GAP_PX = 10;
+export const MOBILE_STACK_TIGHT_CLASS = "flock-stack-tight";
 
 /*
   Spacers alone do not make a gutter: a column can paint a photo (or a color)
@@ -155,6 +163,9 @@ export function mobileColumnRoles(
     if (column.block.id === lastContentId) {
       return "last";
     }
+    if (getIsMosaicRow(columns)) {
+      return "tight";
+    }
     return trailingInsetOf(column) >= MOBILE_STACK_GAP_PX ? "flush" : "gap";
   }
   return new Map(columns.map((column) => [column.block.id, roleOf(column)]));
@@ -166,6 +177,8 @@ export function mobileColumnClass(role: MobileColumnRole): string {
       return MOBILE_GUTTER_CLASS;
     case "gap":
       return `${MOBILE_STACK_CLASS} ${MOBILE_STACK_GAP_CLASS}`;
+    case "tight":
+      return `${MOBILE_STACK_CLASS} ${MOBILE_STACK_TIGHT_CLASS}`;
     case "flush":
     case "last":
       return MOBILE_STACK_CLASS;
@@ -211,12 +224,131 @@ function textLengthOf(node: EmailTreeNode): number {
 }
 
 /*
+  WORDS WIDER THAN A PHONE COLUMN. Three tiles side by side leave each about
+  a third of a 375px phone: batch 04's Allbirds tiles broke "Eucalyptus"
+  mid-word at heading size. A row of three or more columns stacks when any
+  word in it is estimated wider than its column would be on a phone.
+  Estimated from the document alone, like the rest of this file: a word's
+  width is its length times a share of its font size (wide for headings,
+  which are bold), the font size its own textStyle mark or the heading
+  level's usual size.
+*/
+const PHONE_REFERENCE_CONTENT_PX = 375 - 48;
+const HEADING_GLYPH_EM = 0.6;
+const BODY_GLYPH_EM = 0.5;
+const HEADING_SIZE_BY_LEVEL: Readonly<Record<number, number>> = { 1: 32, 2: 26, 3: 20, 4: 18, 5: 16, 6: 16 };
+const BODY_SIZE_PX = 16;
+
+function widestWordPx(node: EmailTreeNode): number {
+  const { block } = node;
+  let widest = 0;
+  if (block.type === "text") {
+    for (const textNode of block.properties.text.content) {
+      const level = textNode.type === "heading" ? Number((textNode.attrs as { level?: number } | undefined)?.level ?? 2) : null;
+      for (const inline of textNode.content ?? []) {
+        if (inline.type !== "text") continue;
+        const markSize = (inline.marks ?? [])
+          .map((mark) => (mark.type === "textStyle" ? parsePixels(mark.attrs.fontSize ?? "") : undefined))
+          .find((size) => size !== undefined);
+        const size = markSize ?? (level === null ? BODY_SIZE_PX : (HEADING_SIZE_BY_LEVEL[level] ?? BODY_SIZE_PX));
+        const em = level === null ? BODY_GLYPH_EM : HEADING_GLYPH_EM;
+        for (const word of inline.text.split(/\s+/)) {
+          /*
+            Punctuation may hang past the edge; only the letters must fit.
+          */
+          const letters = word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+          widest = Math.max(widest, letters.length * size * em);
+        }
+      }
+    }
+  }
+  return node.children.reduce((max, child) => Math.max(max, widestWordPx(child)), widest);
+}
+
+function getHasWordWiderThanPhoneColumn(columns: EmailTreeNode[]): boolean {
+  const contentColumns = columns.filter((column) => !isGutterColumn(column));
+  if (contentColumns.length < 3) return false;
+  return contentColumns.some((column) => {
+    const percent =
+      column.block.type === "column" && column.block.properties.widthPercent !== undefined
+        ? column.block.properties.widthPercent
+        : 100 / contentColumns.length;
+    return widestWordPx(column) > (PHONE_REFERENCE_CONTENT_PX * percent) / 100;
+  });
+}
+
+/*
   Does this row stack on phones? Only a row of two or more columns, and only
-  when one of them carries running copy.
+  when one of them carries running copy, a word too wide for a phone
+  column, or a mosaic or arch layout.
 */
 export function shouldStackRowOnMobile(row: EmailTreeNode): boolean {
   const columns = row.children.filter((child) => child.block.type === "column");
-  return columns.length > 1 && columns.some((column) => textLengthOf(column) >= STACKING_TEXT_LENGTH);
+  return (
+    columns.length > 1 &&
+    (columns.some((column) => textLengthOf(column) >= STACKING_TEXT_LENGTH) ||
+      getIsMosaicRow(columns) ||
+      getIsArchedPhotoRow(columns) ||
+      getHasWordWiderThanPhoneColumn(columns))
+  );
+}
+
+function isArchImage(node: EmailTreeNode): boolean {
+  return (
+    node.block.type === "image" &&
+    (node.block.properties.shape === "arch-top" || node.block.properties.shape === "arch-bottom")
+  );
+}
+
+function hasBlockOfType(node: EmailTreeNode, type: EmailTreeNode["block"]["type"]): boolean {
+  return node.block.type === type || node.children.some((child) => hasBlockOfType(child, type));
+}
+
+/*
+  Rows built around an arch-cut photo stack on phones whatever their copy
+  length: short copy never reaches STACKING_TEXT_LENGTH, yet at phone width
+  the pieces get too narrow to read.
+    - An arch beside its copy and button (the hero-arch lead): side by side
+      at 390px the headline breaks every word and the button label wraps
+      inside a cramped button. Stacked, the photo leads and the copy gets
+      the full width.
+    - Three or more arch-topped photos, each over its caption (the
+      image-trio row): a third of a phone leaves four-line captions about
+      100px wide. Stacked, each photo keeps its own display width, centred,
+      over a caption that reads in two lines.
+  Photos with other shapes keep the general rule, so alternating photo rows
+  (leaf shapes) and product grids stay side by side.
+*/
+function getIsArchedPhotoRow(columns: EmailTreeNode[]): boolean {
+  const isArchBesideAction = columns.some(
+    (column) =>
+      column.children.length === 1 &&
+      isArchImage(column.children[0]!) &&
+      columns.some((other) => other !== column && hasBlockOfType(other, "button")),
+  );
+  const isArchTrio =
+    columns.length >= 3 &&
+    columns.every(
+      (column) => column.children.some((child) => isArchImage(child)) && hasBlockOfType(column, "text"),
+    );
+  return isArchBesideAction || isArchTrio;
+}
+
+/*
+  A mosaic: a column holding a fill-row picture beside a column of two or
+  more pictures. The picture is cut to the height of the stack for ONE
+  width, and the gaps between pieces are fixed pixels, so at any other
+  width the two sides end at different heights. Stacked on a phone there is
+  nothing left to misalign: the lead on top, then the tiles.
+*/
+function getIsMosaicRow(columns: EmailTreeNode[]): boolean {
+  const imageCount = (node: EmailTreeNode): number =>
+    node.children.filter((child) => child.block.type === "image").length;
+  return columns.some(
+    (column) =>
+      hasFillRowImage(column) &&
+      columns.some((other) => other !== column && imageCount(other) >= 2 && textLengthOf(other) === 0),
+  );
 }
 
 function collectDisplaySizes(node: EmailTreeNode, sizes: Set<number>): void {
@@ -241,6 +373,11 @@ function collectDisplaySizes(node: EmailTreeNode, sizes: Set<number>): void {
   for (const child of node.children) {
     collectDisplaySizes(child, sizes);
   }
+}
+
+function hasMosaicRow(node: EmailTreeNode): boolean {
+  const columns = node.children.filter((child) => child.block.type === "column");
+  return (node.block.type === "row" && getIsMosaicRow(columns)) || node.children.some((child) => hasMosaicRow(child));
 }
 
 function hasStackingRow(node: EmailTreeNode): boolean {
@@ -281,6 +418,9 @@ export function buildMobileStyles(root: EmailTreeNode): string | undefined {
       `.${MOBILE_STACK_GAP_CLASS}{margin-bottom:${MOBILE_STACK_GAP_PX}px!important}`,
       `.${MOBILE_GUTTER_CLASS}{display:none!important}`,
     );
+    if (hasMosaicRow(root)) {
+      rules.push(`.${MOBILE_STACK_TIGHT_CLASS}{margin-bottom:${MOBILE_MOSAIC_GAP_PX}px!important}`);
+    }
   }
   if (hasStackingFillRowImage(root)) {
     rules.push(

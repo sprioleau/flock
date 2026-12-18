@@ -48,7 +48,7 @@ export const rebuildEmailInputSchema = z
       .min(1)
       .max(MAX_DRAFT_PLAN_SECTIONS)
       .describe(
-        "The redesigned email's sections in reading order: a header, several body sections (a hero, then supporting sections such as product, feature columns, image gallery or mosaic, testimonial or stats, and a closing call to action), and a footer. A missing header, body or footer is added for you. Write each section's copy from the current email's content and the user's request; any copy you leave out is carried over from the current email.",
+        "The redesigned email's sections in reading order: a header, several body sections (a hero, then picture-led, product, feature, quote or stats sections and a closing cta) and a footer; a missing header, body or footer is added for you. Write each section's copy from the current email and the user's request.",
       ),
     dividers: z
       .enum(AUTO_DIVIDER_CHOICES)

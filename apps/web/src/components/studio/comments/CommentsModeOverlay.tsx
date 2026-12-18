@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useMutation } from "convex/react";
 import { MessageSquarePlusIcon, XIcon } from "lucide-react";
-import type { BlockId, EmailDocument } from "@flock/email-sdk";
+import { toCommentAnchorBlockId, type BlockId, type EmailDocument } from "@flock/email-sdk";
 import { api } from "@convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -116,6 +116,7 @@ function CommentsCaptureLayer() {
         overlayElement,
         canvasRoot,
         doc: editorStoreApi.getState().doc,
+        storedDoc: editorStoreApi.getState().storedDoc,
       }),
     );
   };
@@ -146,12 +147,19 @@ function resolveClickToPendingPin({
   overlayElement,
   canvasRoot,
   doc,
+  storedDoc,
 }: {
   clientX: number;
   clientY: number;
   overlayElement: HTMLDivElement;
   canvasRoot: HTMLElement;
   doc: EmailDocument;
+  /*
+    The document as stored, to anchor a block inside a component instance
+    by its instance and child (toCommentAnchorBlockId), which survives a
+    detach.
+  */
+  storedDoc: EmailDocument;
 }): PendingCommentPin {
   /*
     Topmost-first hit list; skip our own layers (capture overlay + pins).
@@ -183,7 +191,10 @@ function resolveClickToPendingPin({
   const anchorElement = blockContext !== null && blockElement !== null ? blockElement : canvasRoot;
   const anchorRect = anchorElement.getBoundingClientRect();
   const anchor: CommentAnchor = {
-    blockId: blockContext !== null && blockId !== undefined ? blockId : null,
+    blockId:
+      blockContext !== null && blockId !== undefined
+        ? toCommentAnchorBlockId({ storedDoc, blockId: blockId as BlockId })
+        : null,
     x: toAnchorFraction({ pointerCoordinate: clientX, rectStart: anchorRect.left, rectSize: anchorRect.width }),
     y: toAnchorFraction({ pointerCoordinate: clientY, rectStart: anchorRect.top, rectSize: anchorRect.height }),
   };

@@ -1,6 +1,8 @@
 import type { ReactElement } from "react";
 import { Body, Head, Html, Preview } from "react-email";
+import { expandComponentInstances } from "../components/expand";
 import type { EmailDocument } from "../store/document";
+import { suppressHairlinesAtShapedDividers } from "../dividers/hairlines";
 import { stripEmptyColumnSlots } from "../store/empty-slots";
 import { checkDocumentIntegrity } from "../store/integrity";
 import { inflate, type EmailTreeNode } from "../store/tree";
@@ -317,13 +319,18 @@ export interface RenderToReactEmailOptions {
 }
 
 export function renderToReactEmail(
-  document: EmailDocument,
+  storedDocument: EmailDocument,
   options: RenderToReactEmailOptions = {},
 ): ReactElement {
-  const integrity = checkDocumentIntegrity(document);
+  const integrity = checkDocumentIntegrity(storedDocument);
   if (!integrity.isValid) {
     throw new DocumentIntegrityError(integrity.errors);
   }
+  /*
+    Component instances render as the blocks they stand for (the same
+    object back for a document without components).
+  */
+  const document = expandComponentInstances(storedDocument);
 
   /*
     Empty columns are editor drop zones, never email content: strip them
@@ -334,7 +341,9 @@ export function renderToReactEmail(
     shown at the estimated one (./estimate-fill-row) until the editor
     measures the row.
   */
-  const tree = inflate(stripEmptyColumnSlots(withEstimatedFillRowRatios(document)));
+  const tree = inflate(
+    suppressHairlinesAtShapedDividers(stripEmptyColumnSlots(withEstimatedFillRowRatios(document))),
+  );
   const globals = tree.block.properties.globals;
   const rootStyles = resolveBlockStyles(globals, tree.block);
 

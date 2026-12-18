@@ -144,8 +144,7 @@ export const productGridTemplate = defineSectionTemplate({
   id: "product-grid",
   name: "Product grid",
   category: "content",
-  useWhen:
-    "Show 2–6 products for sale in a shoppable grid, each a square photo, its name, its price and a buy link, for new arrivals, best sellers, gift guides or a curated edit.",
+  useWhen: "Show 2–6 products for sale in a shoppable grid of photo, name, price and buy link.",
   paramsSchema: productGridParamsSchema,
   /*
     Every tile's name and price is a claim about a real thing for sale, the

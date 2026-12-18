@@ -327,3 +327,26 @@ describe("derivePageTheme — real pages, fetched with a plain GET", () => {
     expect(sprioleau).toBeNull();
   });
 });
+
+describe("derivePageTheme — fonts when the page names none", () => {
+  const html = `<!doctype html><html><head>
+    <meta name="theme-color" content="#16032c">
+    <style>:root{--brand-accent:#ffc400}.cta{background:var(--brand-accent)}</style>
+    </head><body><div class="cta"><h1>Hi</h1></div></body></html>`;
+
+  it("falls back to a sans-serif display heading over Helvetica body, never a serif", async () => {
+    const theme = await derivePageTheme({ html, finalUrl: "https://nofont.test/", fetchCss: null });
+    expect(theme).not.toBeNull();
+    expect(theme?.globals.heading1FontFamily).toBe(
+      "'Avenir Next', Avenir, 'Helvetica Neue', Helvetica, Arial, sans-serif",
+    );
+    expect(theme?.globals.heading2FontFamily).toBe(theme?.globals.heading1FontFamily);
+    expect(theme?.globals.paragraphFontFamily).toBe("Helvetica, Arial, sans-serif");
+  });
+
+  it("keeps an unrecognised custom family on plain Helvetica rather than guessing a serif", async () => {
+    const withCustom = html.replace("</style>", "body{font-family:Aeonik}</style>");
+    const theme = await derivePageTheme({ html: withCustom, finalUrl: "https://nofont.test/", fetchCss: null });
+    expect(theme?.globals.heading1FontFamily).toBe("Helvetica, Arial, sans-serif");
+  });
+});

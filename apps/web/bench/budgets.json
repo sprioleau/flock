@@ -1,0 +1,18 @@
+{
+  "staticInstructionTokens": 3654,
+  "toolDeclarationTokensCore": 616,
+  "toolDeclarationTokensWorstCase": 8587,
+  "repairRoundWorstCaseInputTokens": 5080,
+  "meanMarkupDocumentTokens": 2494,
+  "meanBrandBlockTokens": 1161,
+  "conversationCumulativeInputTokens": 66535,
+  "conversationUncachedInputTokens": 40488,
+  "staticInstructionTokensLevel2": 3634,
+  "meanMarkupDocumentTokensLevel2": 1489,
+  "conversationCumulativeInputTokensLevel2": 59707,
+  "componentAutoIncludedBenchDocuments": 0,
+  "staticInstructionTokensWithComponents": 3959,
+  "staticInstructionTokensWithComponentsLevel2": 3932,
+  "conversationUncachedInputTokensToolsFirst": 51450,
+  "scriptedToolSetChanges": 6
+}

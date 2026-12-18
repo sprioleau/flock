@@ -1691,8 +1691,12 @@ describe("brand composition treatment", () => {
         }),
       }),
     ]);
-    expect(blocks.filter((block) => block.type === "image")).toHaveLength(2);
-    expect(blocks.filter((block) => block.type === "image")).toEqual(
+    /*
+      Content images only: the color band adds a shaped divider image at its seam.
+    */
+    const contentImages = blocks.filter((block) => block.type === "image" && block.properties.alt !== "");
+    expect(contentImages).toHaveLength(2);
+    expect(contentImages).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           properties: expect.objectContaining({

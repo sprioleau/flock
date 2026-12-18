@@ -59,4 +59,19 @@ describe("resolveBrandContext", () => {
     expect(fetchAuthQueryMock.mock.calls[0]?.[1]).toEqual({ sessionId: "session-owner" });
     expect(result?.generation.brandName).toBe("Session");
   });
+
+  it("uses the turn's shared document read instead of fetching the row itself", async () => {
+    const readDocument = vi.fn(async () => ({ canvasId: "canvas-bound" }));
+    fetchAuthQueryMock.mockResolvedValueOnce({ kitId: "kit-bound", source: "binding", kit: buildKit("Bound") });
+
+    const result = await resolveBrandContext({
+      sessionId: "session",
+      documentId: "doc",
+      readDocument: readDocument as never,
+    });
+
+    expect(readDocument).toHaveBeenCalledTimes(1);
+    expect(fetchAuthQueryMock).toHaveBeenCalledTimes(1);
+    expect(result).not.toBeNull();
+  });
 });

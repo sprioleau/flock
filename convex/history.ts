@@ -1,6 +1,7 @@
 import {
   applyOperation,
   applyOperations as applyOperationsToDocument,
+  decodeStoredOperation,
   type Operation,
 } from "@flock/email-sdk";
 import { v } from "convex/values";
@@ -210,7 +211,7 @@ export const undo = mutation({
       Rebase-by-revalidation: the inverse may no longer apply cleanly if
       another author changed the target since. The SDK decides.
     */
-    const result = applyOperation(state.doc, target.inverse as Operation);
+    const result = applyOperation(state.doc, decodeStoredOperation(target.inverse as Operation));
     if (!result.isOk) {
       return {
         isOk: false as const,
@@ -224,7 +225,7 @@ export const undo = mutation({
       newDoc: result.doc,
       entries: [
         {
-          op: target.inverse as Operation,
+          op: decodeStoredOperation(target.inverse as Operation),
           inverse: result.inverse,
           kind: "undo" as const,
           undoesVersion: target.version,
@@ -294,7 +295,7 @@ export const redo = mutation({
     /*
       The undo entry's inverse re-applies the original edit's effect.
     */
-    const result = applyOperation(state.doc, undoEntry.inverse as Operation);
+    const result = applyOperation(state.doc, decodeStoredOperation(undoEntry.inverse as Operation));
     if (!result.isOk) {
       return {
         isOk: false as const,
@@ -308,7 +309,7 @@ export const redo = mutation({
       newDoc: result.doc,
       entries: [
         {
-          op: undoEntry.inverse as Operation,
+          op: decodeStoredOperation(undoEntry.inverse as Operation),
           inverse: result.inverse,
           kind: "redo" as const,
           redoesVersion: undoEntry.version,
@@ -405,7 +406,7 @@ export const revertBatch = mutation({
       Apply the inverses newest-first (LIFO), all-or-nothing. If any inverse
       no longer applies (cross-user conflict), nothing is written.
     */
-    const inverseOps = targets.map((row) => row.inverse as Operation);
+    const inverseOps = targets.map((row) => decodeStoredOperation(row.inverse as Operation));
     const result = applyOperationsToDocument(state.doc, inverseOps);
     if (!result.isOk) {
       return {
@@ -415,7 +416,7 @@ export const revertBatch = mutation({
       };
     }
     const entries: CommitEntry[] = targets.map((row, targetIndex) => ({
-      op: row.inverse as Operation,
+      op: decodeStoredOperation(row.inverse as Operation),
       inverse: result.inverses[targets.length - 1 - targetIndex]!,
       kind: "undo" as const,
       undoesVersion: row.version,
@@ -544,7 +545,7 @@ export const rollbackToVersion = mutation({
       Unreachable in practice (see doc comment) but the SDK still arbitrates;
       on any failure nothing is written.
     */
-    const inverseOps = targets.map((row) => row.inverse as Operation);
+    const inverseOps = targets.map((row) => decodeStoredOperation(row.inverse as Operation));
     const result = applyOperationsToDocument(state.doc, inverseOps);
     if (!result.isOk) {
       return {
@@ -555,7 +556,7 @@ export const rollbackToVersion = mutation({
     }
     const rollbackBatchId = `rollback:${args.version}`;
     const entries: CommitEntry[] = targets.map((row, targetIndex) => ({
-      op: row.inverse as Operation,
+      op: decodeStoredOperation(row.inverse as Operation),
       inverse: result.inverses[targets.length - 1 - targetIndex]!,
       kind: "undo" as const,
       undoesVersion: row.version,

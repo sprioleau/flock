@@ -190,7 +190,7 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
     {
       title: "Read a web page",
       description:
-        "Read one public web page and return what is actually on it: title, prose in reading order, lists and lead image. Use its real copy when composing drafts; never invent facts the page does not state.",
+        "Read one public web page and return what is actually on it: title, prose in reading order, lists and lead image (never a logo; the page's logo comes separately as logos). Use its real copy when composing drafts; never invent facts the page does not state.",
       inputSchema: z.object({ url: z.string().min(1).describe("The page to read.") }),
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
@@ -211,7 +211,7 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
       description: [
         "Create a new Flock email with 1 to 5 drafts, each composed from section templates and your copy, styled with the brand kit. For options, make drafts genuinely different (layout, section order, angle). Returns a screenshot of every draft and a link to open each in the Flock editor.",
         "Call list_section_templates first for each template's exact params; params that do not match are refused with the reason.",
-        "Compose like a designer: lead with hero-overlay when you pass a real photo (imageSrc) and a headline under about 40 characters, otherwise headline-product or hero-split, with a short eyebrow; never put two sections of the same layout next to each other; use one call-to-action verb, with the same label wherever it goes to the same place; keep one ground or one or two bands (quote-band, stats); write in the brand notes' voice and never invent a fact. Flock applies these too: a plain hero is re-cut to suit its photo and copy, sibling drafts get different leads, a closing cta repeats the lead's action as a button, and a content section's button with another verb to another place becomes a text link.",
+        "Compose like a designer: vary the lead across drafts (hero, hero-arch, hero-collage, hero-inset, hero-split, headline-product; hero-type with no strong photo; hero-corner or hero-overlay only with a real photo (imageSrc) and a headline under about 40 characters), with a short eyebrow; prefer picture-led sections (image-trio, image-rows, circle-list, quote-portrait; steps or link-index when photos are few) and four or more body sections; never repeat a layout; use one call-to-action verb, with the same label wherever it goes to the same place; keep one ground or one or two bands (quote-band, stats); write in the brand notes' voice and never invent a fact. Flock applies these too: a plain hero is re-cut to suit its photo and copy, sibling drafts get different leads and bodies, a draft on a neutral ground gets one brand-color band, a closing cta repeats the lead's action as a button, and a content section's button with another verb to another place becomes a text link.",
         "Section templates:",
         describeSectionTemplates(),
       ].join("\n"),

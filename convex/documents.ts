@@ -6,6 +6,8 @@ import {
   createStarterDocument,
   emailDocumentSchema,
   withRemoveBlockCascadeDefault,
+  decodeStoredOperation,
+  encodeStoredDocument,
   type EmailDocument,
   type Operation,
 } from "@flock/email-sdk";
@@ -142,7 +144,7 @@ async function insertDraftDocument(
   await ctx.db.insert("snapshots", {
     documentId,
     version: 0,
-    doc: doc as Record<string, unknown>,
+    doc: encodeStoredDocument(doc) as Record<string, unknown>,
     createdAtMs: now,
   });
   await createTextBlockSyncDocs({
@@ -418,7 +420,7 @@ export const createImportedDocument = mutation({
     await ctx.db.insert("snapshots", {
       documentId,
       version: 0,
-      doc: parsed.data as Record<string, unknown>,
+      doc: encodeStoredDocument(parsed.data) as Record<string, unknown>,
       createdAtMs: now,
     });
     await createTextBlockSyncDocs({
@@ -570,7 +572,7 @@ export const duplicateDocument = mutation({
     await ctx.db.insert("snapshots", {
       documentId: newDocumentId,
       version: 0,
-      doc: state.doc as Record<string, unknown>,
+      doc: encodeStoredDocument(state.doc) as Record<string, unknown>,
       createdAtMs: now,
     });
     /*
@@ -1186,8 +1188,8 @@ export const getOperations = query({
     return {
       operations: page.map((row) => ({
         version: row.version,
-        op: row.op,
-        inverse: row.inverse,
+        op: decodeStoredOperation(row.op),
+        inverse: decodeStoredOperation(row.inverse),
         authorId: row.authorId,
         ...(row.undoOwnerId !== undefined ? { undoOwnerId: row.undoOwnerId } : {}),
         author: row.author,
@@ -1230,7 +1232,7 @@ export const getDocumentAtVersion = query({
       return null;
     }
     return {
-      doc: doc as Record<string, unknown>,
+      doc: encodeStoredDocument(doc) as Record<string, unknown>,
       version: args.version,
       headVersion: document.headVersion,
     };

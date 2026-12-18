@@ -7,12 +7,18 @@ import { defineSectionTemplate } from "../types";
   description, separated by dividers. The scannable, mobile-friendly sibling
   of `feature-columns`. Reference: react.email/components feature-list
   patterns ("features-with-lists").
+
+  A full-width item needs more than a fragment: one under LIST_BODY_MIN_CHARS
+  fills under half a line, and a stack of those reads better as columns
+  (composition-rules fitTextToLayouts).
 */
+
+export const LIST_BODY_MIN_CHARS = 40;
 
 const featureSchema = z
   .strictObject({
     title: z.string().min(1).describe("The feature's short title (a few words)."),
-    body: z.string().min(1).describe("One or two sentences describing the feature."),
+    body: z.string().min(1).describe(`One or two sentences (${LIST_BODY_MIN_CHARS}+ chars).`),
   })
   .describe("One feature: title and short description.");
 
@@ -51,6 +57,7 @@ export const featureListTemplate = defineSectionTemplate({
     listParams: [{ param: "features", minimumCount: 2 }],
     imageCount: 0,
   },
+  textLimits: [{ slot: "features[].body", minChars: LIST_BODY_MIN_CHARS }],
   build: ({ params, random }) => {
     const composer = createSectionComposer(random);
     if (params.headline !== undefined) {

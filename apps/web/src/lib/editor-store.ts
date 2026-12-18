@@ -1,9 +1,11 @@
 import {
   applyOperation,
   applyOperations,
-  dispatchContentAction,
+  dispatchStoredContentAction,
   emailActionRegistry,
   createEmptyDocument,
+  expandComponentInstances,
+  getExpandedBlockOrigins,
   type ActionContext,
   type BlockId,
   type DispatchContentActionResult,
@@ -450,9 +452,18 @@ export type RestoreVersionResult = { isOk: true } | { isOk: false; message: stri
 
 export interface EditorState {
   /*
-    The rendered email document: server head + the pending local overlay.
+    The rendered email document: server head + the pending local overlay,
+    with every component instance expanded into ordinary blocks. Everything
+    the canvas, panels and selection read; the same object as storedDoc for
+    a document without components.
   */
   doc: EmailDocument;
+  /*
+    The same document as stored (server head + overlay): component
+    instances stay instances. What is sent to Convex, the chat route and the
+    markup edit script.
+  */
+  storedDoc: EmailDocument;
   /*
     Last server snapshot from the reactive getDocument query (null until loaded).
   */
@@ -635,6 +646,29 @@ function reconcileSelection(
 }
 
 /*
+  The stored document and the expanded one every reader sees.
+*/
+function withDocument(storedDoc: EmailDocument): { storedDoc: EmailDocument; doc: EmailDocument } {
+  return { storedDoc, doc: expandComponentInstances(storedDoc) };
+}
+
+/*
+  The block id to tell the agent about for a selection: an expanded child
+  of a component instance is not in the stored document the agent reads,
+  so it is named by its instance section instead.
+*/
+export function toStoredSelectionId({
+  storedDoc,
+  blockId,
+}: {
+  storedDoc: EmailDocument;
+  blockId: BlockId | null;
+}): BlockId | null {
+  if (blockId === null || storedDoc[blockId] !== undefined) return blockId;
+  return getExpandedBlockOrigins(storedDoc).get(blockId)?.instanceId ?? blockId;
+}
+
+/*
   One independent editor-store instance (vanilla zustand StoreApi).
 */
 export type EditorStoreApi = StoreApi<EditorState>;
@@ -675,11 +709,12 @@ export function createEditorStore(): EditorStoreApi {
         serverHeadVersion: state.serverHeadVersion,
         pendingOps,
       });
+      const documents = withDocument(rebased.doc);
       return {
         pendingOps: rebased.pendingOps,
-        doc: rebased.doc,
-        selectedBlockId: reconcileSelection(state.selectedBlockId, rebased.doc),
-        editingBlockId: reconcileSelection(state.editingBlockId, rebased.doc),
+        ...documents,
+        selectedBlockId: reconcileSelection(state.selectedBlockId, documents.doc),
+        editingBlockId: reconcileSelection(state.editingBlockId, documents.doc),
       };
     });
     if (noticeMessage !== null) {
@@ -702,7 +737,7 @@ export function createEditorStore(): EditorStoreApi {
           serverHeadVersion: state.serverHeadVersion,
           pendingOps: pendingOpsWithAck,
         });
-        return { pendingOps: rebased.pendingOps, doc: rebased.doc };
+        return { pendingOps: rebased.pendingOps, ...withDocument(rebased.doc) };
       }
       return { pendingOps: pendingOpsWithAck };
     });
@@ -861,8 +896,10 @@ export function createEditorStore(): EditorStoreApi {
     }, UNDO_COALESCE_WINDOW_MS);
   };
 
+  const emptyDocument = createEmptyDocument();
   return {
-    doc: createEmptyDocument(),
+    doc: emptyDocument,
+    storedDoc: emptyDocument,
     serverDoc: null,
     serverHeadVersion: 0,
     isDocumentReady: false,
@@ -892,7 +929,7 @@ export function createEditorStore(): EditorStoreApi {
         flushTimerId = null;
       }
       set({
-        doc: createEmptyDocument(),
+        ...withDocument(createEmptyDocument()),
         serverDoc: null,
         serverHeadVersion: 0,
         isDocumentReady: false,
@@ -915,14 +952,15 @@ export function createEditorStore(): EditorStoreApi {
           serverHeadVersion: headVersion,
           pendingOps: state.pendingOps,
         });
+        const documents = withDocument(rebased.doc);
         return {
           serverDoc: doc,
           serverHeadVersion: headVersion,
-          doc: rebased.doc,
+          ...documents,
           pendingOps: rebased.pendingOps,
           isDocumentReady: true,
-          selectedBlockId: reconcileSelection(state.selectedBlockId, rebased.doc),
-          editingBlockId: reconcileSelection(state.editingBlockId, rebased.doc),
+          selectedBlockId: reconcileSelection(state.selectedBlockId, documents.doc),
+          editingBlockId: reconcileSelection(state.editingBlockId, documents.doc),
         };
       });
     },
@@ -934,9 +972,15 @@ export function createEditorStore(): EditorStoreApi {
         sessionAuthorId: get().authorId,
         ...(provenance === undefined ? {} : { provenance }),
       });
-      const result = dispatchContentAction({
+      /*
+        The action runs on the expanded document the canvas shows; an edit
+        inside a component instance comes back as the stored operations it
+        amounts to (an override, or a detach-and-edit), see
+        dispatchStoredContentAction. Without components `ops` is [op].
+      */
+      const result = dispatchStoredContentAction({
         registry: emailActionRegistry,
-        doc: get().doc,
+        doc: get().storedDoc,
         name: op.name,
         input: op,
         context,
@@ -959,24 +1003,62 @@ export function createEditorStore(): EditorStoreApi {
       */
       set((state) => ({
         doc: result.doc,
+        storedDoc: result.storedDoc,
         selectedBlockId: reconcileSelection(state.selectedBlockId, result.doc),
         editingBlockId: reconcileSelection(state.editingBlockId, result.doc),
       }));
+
+      /*
+        An edit that had to become several stored operations (detaching
+        more than one instance) goes as one save, never coalesced.
+      */
+      if (result.ops.length !== 1) {
+        flushHeldOp();
+        const now = Date.now();
+        const pendingGroup: PendingOp[] = result.ops.map((storedOp) => ({
+          kind: "op",
+          clientId: crypto.randomUUID(),
+          op: storedOp,
+          styleTextSpanIntent: null,
+          context,
+          isHeld: false,
+          coalesceKey: null,
+          lastDispatchedAt: now,
+          confirmedVersion: null,
+          shouldForceTextSyncDocs: false,
+        }));
+        set((state) => ({ pendingOps: [...state.pendingOps, ...pendingGroup] }));
+        sendPendingOpsInOrder(pendingGroup);
+        return result;
+      }
 
       /*
         2. Outbound bookkeeping. Agent ops never coalesce: each tool call is a
         discrete edit with its own provenance.
       */
       const now = Date.now();
-      const coalesceKey = context.author === "agent" ? null : getCoalesceKey(op);
       /*
         result.op is always a plain, canonical Operation: for styleTextSpan the
         SDK's resolveOperation hook already translated the intent into an
         updateText op against the current doc — that's what the local overlay
-        replays, and it is exactly what submitOperationToConvex sends.
+        replays, and it is exactly what submitOperationToConvex sends. On an
+        instance child it is the stored operation it became instead.
       */
-      const appliedOp = result.op;
-      const styleTextSpanIntent = op.name === "styleTextSpan" ? op : null;
+      const appliedOp = result.ops[0]!;
+      const isTranslated = appliedOp !== result.op;
+      /*
+        A gesture on an instance child coalesces as overrides (the latest
+        override supersedes the held one); one that detached the instance
+        is sent at once, and the rest of the gesture edits ordinary blocks.
+      */
+      const baseCoalesceKey = context.author === "agent" ? null : getCoalesceKey(op);
+      const coalesceKey =
+        baseCoalesceKey === null || !isTranslated
+          ? baseCoalesceKey
+          : appliedOp.name === "setInstanceOverride"
+            ? `override:${baseCoalesceKey}`
+            : null;
+      const styleTextSpanIntent = op.name === "styleTextSpan" && !isTranslated ? op : null;
       const heldOp = getHeldOp();
       const isSameGesture =
         coalesceKey !== null &&
@@ -1032,12 +1114,13 @@ export function createEditorStore(): EditorStoreApi {
       /*
         Apply the whole batch to a working copy first: all or nothing.
       */
+      let storedDoc = get().storedDoc;
       let doc = get().doc;
       const applied: { op: Operation; styleTextSpanIntent: StyleTextSpanInput | null }[] = [];
       for (const [index, op] of ops.entries()) {
-        const result = dispatchContentAction({
+        const result = dispatchStoredContentAction({
           registry: emailActionRegistry,
-          doc,
+          doc: storedDoc,
           name: op.name,
           input: op,
           context,
@@ -1054,10 +1137,14 @@ export function createEditorStore(): EditorStoreApi {
           };
         }
         doc = result.doc;
-        applied.push({
-          op: result.op,
-          styleTextSpanIntent: op.name === "styleTextSpan" ? op : null,
-        });
+        storedDoc = result.storedDoc;
+        const isTranslated = result.ops.length !== 1 || result.ops[0] !== result.op;
+        for (const storedOp of result.ops) {
+          applied.push({
+            op: storedOp,
+            styleTextSpanIntent: op.name === "styleTextSpan" && !isTranslated ? op : null,
+          });
+        }
       }
       /*
         A held gesture is older than this batch: it goes to the server first.
@@ -1078,6 +1165,7 @@ export function createEditorStore(): EditorStoreApi {
       }));
       set((state) => ({
         doc,
+        storedDoc,
         pendingOps: [...state.pendingOps, ...pendingOps],
         selectedBlockId: reconcileSelection(state.selectedBlockId, doc),
         editingBlockId: reconcileSelection(state.editingBlockId, doc),
@@ -1170,13 +1258,14 @@ export function createEditorStore(): EditorStoreApi {
         Restore now. If the inverses no longer apply locally (someone else
         rewrote those blocks), nothing is shown early and the server decides.
       */
-      const restored = applyPendingEntry(get().doc, pending);
+      const restored = applyPendingEntry(get().storedDoc, pending);
       if (restored.isOk) {
+        const documents = withDocument(restored.doc);
         set((state) => ({
-          doc: restored.doc,
+          ...documents,
           pendingOps: [...state.pendingOps, pending],
-          selectedBlockId: reconcileSelection(state.selectedBlockId, restored.doc),
-          editingBlockId: reconcileSelection(state.editingBlockId, restored.doc),
+          selectedBlockId: reconcileSelection(state.selectedBlockId, documents.doc),
+          editingBlockId: reconcileSelection(state.editingBlockId, documents.doc),
         }));
       }
       try {

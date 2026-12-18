@@ -58,16 +58,21 @@ interface StoredDocumentWithHtmlImport {
 */
 export async function resolveHtmlImportContext({
   documentId,
+  readDocument,
 }: {
   documentId?: string;
+  /*
+    The turn's shared read of the document row (see pipeline.ts), so the chat
+    POST fetches it once. Falls back to its own read when absent.
+  */
+  readDocument?: () => Promise<unknown>;
 }): Promise<string | null> {
   if (documentId === undefined) {
     return null;
   }
   try {
-    const payload = await fetchAuthQuery(api.documents.getDocumentByKey, {
-      documentKey: documentId,
-    });
+    const payload = await (readDocument ??
+      (() => fetchAuthQuery(api.documents.getDocumentByKey, { documentKey: documentId })))();
     const report = (payload as StoredDocumentWithHtmlImport | null)?.htmlImport;
     return report === undefined ? null : formatHtmlImportContextLine(report);
   } catch {

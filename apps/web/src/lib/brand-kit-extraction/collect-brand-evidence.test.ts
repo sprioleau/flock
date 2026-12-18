@@ -92,6 +92,7 @@ describe("collectBrandEvidence", () => {
     expect(selectImages).toHaveBeenCalledWith({
       html: "<html><head></head><body></body></html>",
       finalUrl: "https://example.com/page",
+      fetchSupplementalText: expect.any(Function),
     });
     expect(fetchCss).toHaveBeenCalledWith("https://example.com/site.css");
     expect(evidence).toEqual({ signals, sourceImages });

@@ -86,7 +86,7 @@ export const imageGalleryTemplate = defineSectionTemplate({
   id: "image-gallery",
   name: "Image gallery",
   category: "content",
-  useWhen: "Show a set of 2–6 images in a tidy grid — product shots, lookbooks, event photos.",
+  useWhen: "Show 2–6 images in a tidy grid.",
   paramsSchema: imageGalleryParamsSchema,
   /*
     Each image's alt text is the copy the caller must write; the grid needs at least two of them.

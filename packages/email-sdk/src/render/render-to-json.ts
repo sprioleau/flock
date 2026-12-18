@@ -1,5 +1,7 @@
 import type { Block } from "../schema/blocks";
+import { expandComponentInstances } from "../components/expand";
 import type { EmailDocument } from "../store/document";
+import { suppressHairlinesAtShapedDividers } from "../dividers/hairlines";
 import { stripEmptyColumnSlots } from "../store/empty-slots";
 import { checkDocumentIntegrity } from "../store/integrity";
 import { inflate, type EmailTreeNode } from "../store/tree";
@@ -22,17 +24,18 @@ export interface RenderedEmailNode {
   Inflate the document and attach resolved styles to every node.
   Throws DocumentIntegrityError when the document fails the integrity check.
 */
-export function renderToJSON(document: EmailDocument): RenderedEmailNode {
-  const integrity = checkDocumentIntegrity(document);
+export function renderToJSON(storedDocument: EmailDocument): RenderedEmailNode {
+  const integrity = checkDocumentIntegrity(storedDocument);
   if (!integrity.isValid) {
     throw new DocumentIntegrityError(integrity.errors);
   }
+  const document = expandComponentInstances(storedDocument);
 
   /*
     Empty columns are editor drop zones, never email content: strip them
     (and any row they leave empty) before anything is rendered.
   */
-  const tree = inflate(stripEmptyColumnSlots(document));
+  const tree = inflate(suppressHairlinesAtShapedDividers(stripEmptyColumnSlots(document)));
   const globals = tree.block.properties.globals;
 
   /*

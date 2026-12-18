@@ -47,7 +47,7 @@ describe("SectionBlockView", () => {
         <p>Headline</p>
       </SectionBlockView>,
     );
-    expect(html).toMatchInlineSnapshot(`"<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><!--$--><table align="center" width="100%" border="0" cellPadding="0" cellSpacing="0" role="presentation" style="background-color:#f4f4f4"><tbody><tr><td><table align="center" width="100%" border="0" cellPadding="0" cellSpacing="0" role="presentation" style="max-width:600px;width:100%;background-color:#f8f7f2;background-image:url(&quot;https://cdn.example.com/hero.jpg&quot;);background-size:cover"><tbody><tr style="width:100%"><td style="padding-top:48px;padding-bottom:0px;padding-left:24px;padding-right:24px"><p>Headline</p></td></tr></tbody></table></td></tr></tbody></table><!--/$-->"`);
+    expect(html).toMatchInlineSnapshot(`"<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><!--$--><table align="center" width="100%" border="0" cellPadding="0" cellSpacing="0" role="presentation" style="background-color:#f4f4f4"><tbody><tr><td><table align="center" width="100%" border="0" cellPadding="0" cellSpacing="0" role="presentation" style="max-width:600px;width:100%;background-color:#f8f7f2;background-image:url(&quot;https://cdn.example.com/hero.jpg&quot;);background-size:cover"><tbody><tr style="width:100%"><td style="padding-top:48px;padding-bottom:12px;padding-left:24px;padding-right:24px"><p>Headline</p></td></tr></tbody></table></td></tr></tbody></table><!--/$-->"`);
   });
 
   it("lays a translucent scrim over the photo and falls back to the solid scrim color", async () => {

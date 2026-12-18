@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatBrandSocialContextLine, formatBrandThemeContextLine } from "./brand-context";
+import {
+  BRAND_CATALOG_MAX_SCRAPED_IMAGES,
+  BRAND_EMAIL_DESIGN_MAX_CHARS,
+  buildBrandContextFromKit,
+  formatBrandSocialContextLine,
+  formatBrandThemeContextLine,
+  trimMarkdownToBudget,
+} from "./brand-context";
 import { formatBrandEmailDesignContextLine } from "@/lib/brand-email-design";
 import { formatBrandImageStyleContextLine } from "@/lib/brand-image-style";
 import { buildSystemContext } from "./system-context";
@@ -139,5 +146,105 @@ describe("buildSystemContext brand line placement", () => {
     expect(ordinary.documentContext).not.toContain("style_removed");
     expect(imported.staticInstructions).toBe(ordinary.staticInstructions);
     expect(imported.staticInstructions).toContain("## Refining imported HTML");
+  });
+});
+
+describe("trimMarkdownToBudget", () => {
+  const markdown = [
+    "Intro line.",
+    "## Typography",
+    "t".repeat(300),
+    "## Components",
+    "### Header",
+    "h".repeat(300),
+    "### Footer",
+    "f".repeat(300),
+    "## Voice & Tone",
+    "Warm and direct. Never say synergy.",
+  ].join("\n");
+  const dropOrder = ["level:3", "components", "typography"];
+
+  it("returns a document inside the budget untouched", () => {
+    expect(trimMarkdownToBudget({ markdown, maxChars: 10_000, dropOrder })).toBe(markdown);
+  });
+
+  it("drops the lowest-value sections first and keeps voice", () => {
+    const trimmed = trimMarkdownToBudget({ markdown, maxChars: 450, dropOrder });
+    expect(trimmed.length).toBeLessThanOrEqual(450);
+    expect(trimmed).not.toContain("### Footer");
+    expect(trimmed).toContain("Never say synergy.");
+    expect(trimmed).toContain("Intro line.");
+  });
+
+  it("never drops a section that is not in the drop order", () => {
+    const trimmed = trimMarkdownToBudget({ markdown, maxChars: 120, dropOrder });
+    expect(trimmed).toContain("## Voice & Tone");
+    expect(trimmed).toContain("Never say synergy.");
+  });
+});
+
+describe("buildBrandContextFromKit budget", () => {
+  const longDoc = ["## Layout & Structure", "x".repeat(2400), "## Voice & Tone", "Do not say cheap."].join("\n");
+  const kit = {
+    name: "Acme",
+    fonts: { heading: "Georgia", body: "Arial" },
+    colors: [{ name: "Brand", hex: "#112233", category: "brand" }],
+    variations: [{ name: "Default" }],
+    notes: "Never use the word cheap.",
+    toneOfVoice: { descriptors: ["warm"], avoid: ["synergy"] },
+    emailDesignDoc: { markdown: longDoc, origin: "user" },
+    imageStyleDoc: { markdown: "## Overview\n\nBold flat illustration.", origin: "agent" },
+    sourceImages: Array.from({ length: 5 }, (_, index) => ({ url: `https://cdn.example.com/${index}.jpg`, alt: `img ${index}` })),
+    logoUrl: "https://cdn.example.com/logo.png",
+  } as never;
+
+  it("keeps the image-style document out of the block", () => {
+    const resolved = buildBrandContextFromKit(kit);
+    expect(resolved.block).not.toContain("<brand-image-style>");
+    expect(resolved.imageStyleBlock).toContain("Bold flat illustration.");
+  });
+
+  it("caps the email-design doc but keeps colors, fonts, notes, voice and banned words", () => {
+    const { block } = buildBrandContextFromKit(kit);
+    const design = block.slice(block.indexOf("<brand-email-design>"), block.indexOf("</brand-email-design>"));
+    expect(design.length).toBeLessThan(BRAND_EMAIL_DESIGN_MAX_CHARS + 50);
+    expect(design).toContain("Do not say cheap.");
+    expect(block).toContain("#112233");
+    expect(block).toContain("heading=Georgia");
+    expect(block).toContain("Never use the word cheap.");
+    expect(block).toContain("synergy");
+  });
+
+  it("lists the logo and only a few scraped images in the catalog", () => {
+    const { block, generation } = buildBrandContextFromKit(kit);
+    expect(block).toContain("logo.png");
+    expect(block.match(/cdn\.example\.com\/\d\.jpg/g)).toHaveLength(BRAND_CATALOG_MAX_SCRAPED_IMAGES);
+    expect(generation.assets.filter((asset) => asset.kind === "scraped")).toHaveLength(5);
+  });
+
+  it("adds a few words per analysed image on which masks keep it whole, and nothing for one never analysed", () => {
+    const analysed = {
+      ...(kit as object),
+      sourceImages: [
+        {
+          url: "https://cdn.example.com/poster.jpg",
+          alt: "Sale poster",
+          width: 1000,
+          height: 1000,
+          regions: {
+            text: [{ x: 0.3, y: 0.45, width: 0.4, height: 0.1 }],
+            faces: [],
+            logo: [{ x: 0.02, y: 0.03, width: 0.18, height: 0.09 }],
+            subject: [],
+          },
+          analysisVersion: 1,
+        },
+        { url: "https://cdn.example.com/plain.jpg", alt: "Plain", width: 1000, height: 800 },
+      ],
+    } as never;
+    const { block } = buildBrandContextFromKit(analysed);
+    const lines = block.split("\n");
+    expect(lines.find((line) => line.includes("poster.jpg"))).toMatch(/\| ok 16:9; circle\/arch cut logo; has text$/);
+    expect(lines.find((line) => line.includes("plain.jpg"))).toMatch(/plain\.jpg$/);
   });
 });

@@ -5,6 +5,7 @@ import {
   type BlockType,
   type LeafBlockType,
 } from "../schema/ids";
+import { checkComponentIntegrity } from "../components/integrity";
 import type { EmailDocument } from "./document";
 
 /*
@@ -72,7 +73,25 @@ export type IntegrityErrorCode =
   /*
     A leaf block (text, button, image, divider) lists children.
   */
-  | "leaf_has_children";
+  | "leaf_has_children"
+  /*
+    An instance section names a component the document does not define.
+  */
+  | "component_not_found"
+  /*
+    An instance section lists children of its own.
+  */
+  | "instance_has_children"
+  /*
+    A component definition is not a closed, well-nested section subtree, or
+    reuses an id the email already has.
+  */
+  | "invalid_component"
+  /*
+    An instance override names a missing child or a property that child may
+    not override, or leaves the child invalid.
+  */
+  | "invalid_override";
 
 /*
   One structured integrity violation.
@@ -351,6 +370,11 @@ export function checkDocumentIntegrity(document: EmailDocument): IntegrityCheckR
       }
     }
   }
+
+  /*
+    --- Components (only on documents that use them) ------------------------
+  */
+  errors.push(...checkComponentIntegrity(document));
 
   return { isValid: errors.length === 0, errors };
 }

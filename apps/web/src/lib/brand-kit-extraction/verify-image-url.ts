@@ -15,11 +15,14 @@
     or a CDN that rejects HEAD outright — gets ONE authoritative GET whose
     body is never downloaded (headers only, stream cancelled).
   - The GET must be 2xx with an `image/*` content-type; everything else fails.
+  - An answer that declares an empty or stub-sized body (a 0-byte favicon
+    behind a 200) fails like a 404: it would render as a broken image.
   - Each probe runs through the SSRF-guarded fetch rails with a few-second
     timeout, so a slow asset host can't stall generation.
 */
 
 import type { BrandLogoVariant } from "@/lib/brand-kit";
+import { isFaviconClassUrl, isLogoFileUsable } from "@/lib/brand-logo-selection";
 import {
   probeAssetUrl,
   type AssetProbeMethod,
@@ -47,6 +50,7 @@ function isRenderableImageResult(result: AssetProbeResult): boolean {
     result.isOk &&
     result.status >= 200 &&
     result.status < 300 &&
+    isLogoFileUsable({ contentType: result.contentType, byteLength: result.contentLength }) &&
     result.contentType.startsWith("image/")
   );
 }
@@ -106,6 +110,15 @@ export async function pickFirstRenderableImageUrl({
     }
   }
   return null;
+}
+
+/*
+  Try favicon-class files (.ico) only after every other logo candidate; all
+  other candidates keep their given order.
+*/
+export function rankLogoCandidateUrls(urls: readonly (string | null | undefined)[]): (string | null | undefined)[] {
+  const isFavicon = (url: string | null | undefined) => url !== null && url !== undefined && isFaviconClassUrl(url);
+  return [...urls.filter((url) => !isFavicon(url)), ...urls.filter(isFavicon)];
 }
 
 /*

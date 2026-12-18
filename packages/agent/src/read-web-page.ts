@@ -175,6 +175,11 @@ export interface ReadWebPagePayload {
    * from the original site.
    */
   images: ReadWebPageImage[];
+  /**
+   * The page's own logo, when it has one, kept apart from `images`. A logo is
+   * never the lead image and never a hero photo, so it is not in `images`.
+   */
+  logos?: ReadWebPageImage[];
   /** True when the page was long enough that trailing content was cut. */
   isTruncated: boolean;
   /**

@@ -372,7 +372,7 @@ describe("buildIdeateDraftPrompt", () => {
     for (const prompt of prompts) {
       expect(prompt).toMatch(/hero-overlay\) only occasionally/);
       expect(prompt).toContain("never \"Learn more\"");
-      expect(prompt).toContain("Never put two sections of the same layout next to each other");
+      expect(prompt).toContain("Never repeat a layout");
       expect(prompt).toContain("one call to action with one verb");
     }
   });
