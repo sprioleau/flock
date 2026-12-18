@@ -24,7 +24,25 @@ export type InstantCommandId =
   | "zoomToFit"
   | "showMobile"
   | "showDesktop"
-  | "discard";
+  | "discard"
+  | "deleteTarget"
+  | "duplicateTarget"
+  | "moveUp"
+  | "moveDown"
+  | "twoColumns";
+
+/*
+  The commands that act on one block: the thing pointed at while speaking
+  ("delete THIS"), else the selected block. They stay instant because the
+  target comes from the pointer, not from a model.
+*/
+export const TARGETED_INSTANT_COMMANDS: ReadonlySet<InstantCommandId> = new Set([
+  "deleteTarget",
+  "duplicateTarget",
+  "moveUp",
+  "moveDown",
+  "twoColumns",
+]);
 
 /*
   What each command is called in the voice bar once it has run.
@@ -42,13 +60,67 @@ export const INSTANT_COMMAND_LABELS: Record<InstantCommandId, string> = {
   showMobile: "Mobile view",
   showDesktop: "Desktop view",
   discard: "Never mind",
+  deleteTarget: "Deleted",
+  duplicateTarget: "Duplicated",
+  moveUp: "Moved up",
+  moveDown: "Moved down",
+  twoColumns: "Made two columns",
 };
+
+/*
+  "this", "that image", "the selected section", or nothing at all ("delete"
+  acts on the selection).
+*/
+const TARGET_NOUNS = [
+  "section",
+  "block",
+  "image",
+  "picture",
+  "photo",
+  "pic",
+  "button",
+  "cta",
+  "heading",
+  "header",
+  "headline",
+  "title",
+  "text",
+  "paragraph",
+  "copy",
+  "divider",
+  "spacer",
+  "logo",
+  "row",
+  "one",
+];
+const TARGET_PHRASES = [
+  "",
+  "this",
+  "that",
+  "it",
+  ...TARGET_NOUNS.flatMap((noun) => [`this ${noun}`, `that ${noun}`, `the selected ${noun}`]),
+];
+
+function withTargets(verbs: readonly string[], suffixes: readonly string[] = [""]): string[] {
+  return verbs.flatMap((verb) =>
+    TARGET_PHRASES.flatMap((target) =>
+      suffixes.map((suffix) => [verb, target, suffix].filter((part) => part.length > 0).join(" ")),
+    ),
+  );
+}
 
 const INSTANT_COMMAND_PHRASES: Record<InstantCommandId, readonly string[]> = {
   undo: ["undo", "undo that", "undo it", "undo the last one", "undo the last change", "take that back", "revert that"],
   redo: ["redo", "redo that", "redo it"],
   openChat: ["open chat", "open the chat", "show chat", "show the chat", "open the chat panel"],
-  closeChat: ["close chat", "close the chat", "hide chat", "hide the chat", "collapse the chat", "close the chat panel"],
+  closeChat: [
+    "close chat",
+    "close the chat",
+    "hide chat",
+    "hide the chat",
+    "collapse the chat",
+    "close the chat panel",
+  ],
   /*
     "Theme" is left out on purpose: "use the dark theme" is about the email,
     not the app, and belongs to the agent.
@@ -69,11 +141,28 @@ const INSTANT_COMMAND_PHRASES: Record<InstantCommandId, readonly string[]> = {
   ],
   showDesktop: ["desktop view", "show desktop", "switch to desktop", "back to desktop", "go back to desktop"],
   discard: ["never mind", "nevermind", "forget it", "scratch that", "ignore that"],
+  deleteTarget: withTargets(["delete", "remove", "get rid of", "trash"]),
+  duplicateTarget: withTargets(["duplicate", "clone"]),
+  moveUp: withTargets(["move", "bump", "shift", "nudge"], ["up", "up one"]),
+  moveDown: withTargets(["move", "bump", "shift", "nudge"], ["down", "down one"]),
+  twoColumns: withTargets(
+    ["make", "turn", "split"],
+    [
+      "two columns",
+      "2 columns",
+      "a two column layout",
+      "a 2 column layout",
+      "a two column grid",
+      "a 2 column grid",
+      "into two columns",
+      "into 2 columns",
+    ],
+  ),
 };
 
 const PHRASE_TO_COMMAND: ReadonlyMap<string, InstantCommandId> = new Map(
-  (Object.entries(INSTANT_COMMAND_PHRASES) as [InstantCommandId, readonly string[]][]).flatMap(
-    ([commandId, phrases]) => phrases.map((phrase) => [phrase, commandId] as const),
+  (Object.entries(INSTANT_COMMAND_PHRASES) as [InstantCommandId, readonly string[]][]).flatMap(([commandId, phrases]) =>
+    phrases.map((phrase) => [phrase, commandId] as const),
   ),
 );
 
@@ -144,11 +233,7 @@ export function matchInstantCommand(utterance: string): InstantCommandId | null 
   if (normalizedUtterance.length === 0) {
     return null;
   }
-  return (
-    PHRASE_TO_COMMAND.get(normalizedUtterance) ??
-    PHRASE_TO_COMMAND.get(stripFillers(normalizedUtterance)) ??
-    null
-  );
+  return PHRASE_TO_COMMAND.get(normalizedUtterance) ?? PHRASE_TO_COMMAND.get(stripFillers(normalizedUtterance)) ?? null;
 }
 
 /*

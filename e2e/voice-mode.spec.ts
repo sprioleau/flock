@@ -367,4 +367,49 @@ test.describe("voice mode", () => {
     await page.keyboard.press("Escape");
     await page.keyboard.up("Space");
   });
+
+  test("block commands act on what is pointed at, with no model", async ({ page }) => {
+    const documentId = await openStudio(page, { isVoiceModeEnabled: true });
+    await turnVoiceModeOn(page);
+    const chatRequests: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/api/chat") && request.method() === "POST") {
+        chatRequests.push(request.url());
+      }
+    });
+    const canvas = getCanvasRoot(page, documentId);
+    const image = canvas.locator("[data-block-type='image']").first();
+    const imageId = await image.getAttribute("data-block-id");
+    const pointAt = async (locator: ReturnType<typeof canvas.locator>) => {
+      const box = await locator.boundingBox();
+      expect(box).not.toBeNull();
+      await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    };
+    const notice = page.getByTestId("voice-bar-notice");
+
+    await pointAt(image);
+    await say(page, "make this two columns");
+    await expect(notice).toHaveText("Made two columns");
+    const row = canvas.locator(`[data-block-type='row']:has([data-block-id='${imageId}'])`);
+    await expect(row.locator("[data-block-type='image']")).toHaveCount(2);
+    await page.screenshot({ path: test.info().outputPath("two-columns.png") });
+
+    await say(page, "undo");
+    await expect(notice).toHaveText("Undone");
+    await expect(row).toHaveCount(0);
+
+    const sections = canvas.locator("[data-block-type='section']");
+    const secondSectionId = await sections.nth(1).getAttribute("data-block-id");
+    await pointAt(sections.nth(1));
+    await say(page, "move this section up");
+    await expect(notice).toHaveText("Moved up");
+    await expect(sections.first()).toHaveAttribute("data-block-id", secondSectionId!);
+
+    await pointAt(sections.first());
+    await say(page, "delete this section");
+    await expect(notice).toHaveText("Deleted");
+    await expect(canvas.locator(`[data-block-id='${secondSectionId}']`)).toHaveCount(0);
+
+    expect(chatRequests).toHaveLength(0);
+  });
 });

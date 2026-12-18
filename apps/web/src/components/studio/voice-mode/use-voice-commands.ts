@@ -4,14 +4,18 @@ import { useCallback, useEffect, useRef } from "react";
 import { useTheme } from "next-themes";
 import posthog from "posthog-js";
 import { ROOT_BLOCK_ID } from "@flock/email-sdk";
+import type { BlockId } from "@flock/email-sdk";
 import type { Id } from "@convex/_generated/dataModel";
 import { getActiveEditorStore, peekEditorStore, useEditorStore } from "@/lib/editor-store";
 import { collapseRepeatedPhrases } from "@/lib/voice-mode/collapse-repeats";
 import { attachOtherDraftMarkup, pickVoiceTurnDocumentId } from "@/lib/voice-mode/voice-turn-target";
 import type { SpokenReference } from "@/lib/voice-references/spoken-references-context";
+import { deleteBlockAndReselect } from "@/lib/block-deletion";
+import { planBlockCommand, type BlockCommandId } from "@/lib/voice-mode/block-commands";
 import {
   INSTANT_COMMAND_LABELS,
   matchInstantCommand,
+  TARGETED_INSTANT_COMMANDS,
   type InstantCommandId,
 } from "@/lib/voice-mode/instant-commands";
 import {
@@ -61,6 +65,45 @@ async function activateDraftAndWait(documentId: string): Promise<boolean> {
     await new Promise((resolve) => window.setTimeout(resolve, 30));
   }
   return false;
+}
+
+const TARGET_VERBS: Partial<Record<InstantCommandId, string>> = {
+  deleteTarget: "delete",
+  duplicateTarget: "duplicate",
+  moveUp: "move",
+  moveDown: "move",
+  twoColumns: "split into columns",
+};
+
+/*
+  What a block command acts on: the last block or section pointed at while
+  it was said ("delete THIS"), else the selected block.
+*/
+function pickCommandTarget(references: SpokenReference[]): { documentId: string; blockId: BlockId } | null {
+  const pointed = [...references].reverse().find((reference) => reference.blockId !== undefined);
+  if (pointed?.blockId !== undefined) {
+    return {
+      documentId: pointed.documentId,
+      blockId: pointed.blockId as BlockId,
+    };
+  }
+  const editor = getActiveEditorStore().getState();
+  if (
+    editor.documentId !== null &&
+    editor.selectedBlockId !== null &&
+    editor.doc[editor.selectedBlockId] !== undefined
+  ) {
+    return { documentId: editor.documentId, blockId: editor.selectedBlockId };
+  }
+  return null;
+}
+
+function readDocOf(documentId: string) {
+  const active = getActiveEditorStore().getState();
+  if (active.documentId === documentId) {
+    return active.doc;
+  }
+  return peekEditorStore(documentId as Id<"documents">)?.getState().doc ?? null;
 }
 
 /*
@@ -113,7 +156,11 @@ const REPLY_LINGER_MS = 7000;
 const REPLY_MAX_LENGTH = 140;
 
 function summarizeReply(reply: string | null): string {
-  const firstLine = (reply ?? "").split("\n").find((line) => line.trim().length > 0)?.trim() ?? "";
+  const firstLine =
+    (reply ?? "")
+      .split("\n")
+      .find((line) => line.trim().length > 0)
+      ?.trim() ?? "";
   if (firstLine.length === 0) {
     return "Done";
   }
@@ -165,7 +212,10 @@ export function useVoiceCommands(): {
     is sampled and "this", "the third one" and "the purple one" resolve to
     real blocks, exactly as they do for the composer's mic.
   */
-  const spokenReferences = useSpokenReferences({ text: transcript, isListening: phase === "listening" });
+  const spokenReferences = useSpokenReferences({
+    text: transcript,
+    isListening: phase === "listening",
+  });
   const { beginSession: beginSpokenSession, endSession: endSpokenSession } = spokenReferences;
 
   const engineRef = useRef<VoiceRecognitionEngine>("cloud");
@@ -203,21 +253,21 @@ export function useVoiceCommands(): {
   const stepsRef = useRef<{ finalize: () => void }>({ finalize: () => {} });
   const settleRef = useRef<() => void>(() => {});
 
-  const showNotice = useCallback((
-    notice: { text: string; tone: "done" | "hint" | "error" },
-    lingerMs: number = NOTICE_LINGER_MS,
-  ): void => {
-    useVoiceModeStore.getState().setNotice(notice);
-    if (noticeTimerRef.current !== null) {
-      window.clearTimeout(noticeTimerRef.current);
-    }
-    noticeTimerRef.current = window.setTimeout(() => {
-      noticeTimerRef.current = null;
-      if (useVoiceModeStore.getState().phase === "idle") {
-        useVoiceModeStore.getState().setNotice(null);
+  const showNotice = useCallback(
+    (notice: { text: string; tone: "done" | "hint" | "error" }, lingerMs: number = NOTICE_LINGER_MS): void => {
+      useVoiceModeStore.getState().setNotice(notice);
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
       }
-    }, lingerMs);
-  }, []);
+      noticeTimerRef.current = window.setTimeout(() => {
+        noticeTimerRef.current = null;
+        if (useVoiceModeStore.getState().phase === "idle") {
+          useVoiceModeStore.getState().setNotice(null);
+        }
+      }, lingerMs);
+    },
+    [],
+  );
 
   const closeTrace = useCallback((): void => {
     const trace = useVoiceLatencyStore.getState().closeTrace();
@@ -254,17 +304,25 @@ export function useVoiceCommands(): {
     const editor = getActiveEditorStore().getState();
     const canvas = useDraftGroupCanvasBridge.getState();
     switch (commandId) {
+      /*
+        canUndo comes back from the server after each save, so right after a
+        spoken edit it can still say false. The server orders this undo
+        after that edit's save anyway, so ask it and correct the bar if
+        there was nothing to undo.
+      */
       case "undo":
-        if (!editor.canUndo) {
-          return { text: "Nothing to undo", didAct: false };
-        }
-        void editor.undo();
+        void editor.undo().then((outcome) => {
+          if (!outcome.isOk) {
+            showNotice({ text: "Nothing to undo", tone: "hint" });
+          }
+        });
         return { text: label, didAct: true };
       case "redo":
-        if (!editor.canRedo) {
-          return { text: "Nothing to redo", didAct: false };
-        }
-        void editor.redo();
+        void editor.redo().then((outcome) => {
+          if (!outcome.isOk) {
+            showNotice({ text: "Nothing to redo", tone: "hint" });
+          }
+        });
         return { text: label, didAct: true };
       case "openChat":
         updatePanelPreferences({ isChatPanelExpanded: true });
@@ -299,8 +357,75 @@ export function useVoiceCommands(): {
         return { text: label, didAct: true };
       case "discard":
         return { text: label, didAct: false };
+      case "deleteTarget":
+      case "duplicateTarget":
+      case "moveUp":
+      case "moveDown":
+      case "twoColumns":
+        /*
+          Block commands need a target and run through runBlockCommand.
+        */
+        return { text: label, didAct: false };
     }
-  }, []);
+  }, [showNotice]);
+
+  /*
+    Runs a block command on its target, opening the target's draft first
+    when it is not the active one. Same ops as the block toolbar.
+  */
+  const runBlockCommand = useCallback(
+    async ({
+      commandId,
+      target,
+    }: {
+      commandId: InstantCommandId;
+      target: { documentId: string; blockId: BlockId };
+    }): Promise<{ text: string; didAct: boolean }> => {
+      if (getActiveEditorStore().getState().documentId !== target.documentId) {
+        const isActive = await activateDraftAndWait(target.documentId);
+        if (!isActive) {
+          return {
+            text: "I could not open that email. Click it and try again",
+            didAct: false,
+          };
+        }
+      }
+      const state = getActiveEditorStore().getState();
+      if (state.doc[target.blockId] === undefined) {
+        return { text: "That is no longer there", didAct: false };
+      }
+      if (commandId === "deleteTarget") {
+        const didDelete = deleteBlockAndReselect({
+          state,
+          blockId: target.blockId,
+        });
+        return didDelete
+          ? { text: INSTANT_COMMAND_LABELS.deleteTarget, didAct: true }
+          : { text: "That can't be deleted", didAct: false };
+      }
+      const plan = planBlockCommand({
+        doc: state.doc,
+        blockId: target.blockId,
+        command: commandId as BlockCommandId,
+      });
+      if (plan.kind !== "op") {
+        return {
+          text: plan.kind === "nothing" ? plan.reason : "That needs Flock",
+          didAct: false,
+        };
+      }
+      const result = state.dispatch(plan.op);
+      if (!result.isOk) {
+        return {
+          text: "That didn't work. Try saying it another way",
+          didAct: false,
+        };
+      }
+      state.selectBlock(target.blockId);
+      return { text: INSTANT_COMMAND_LABELS[commandId], didAct: true };
+    },
+    [],
+  );
 
   /*
     Sends a spoken command to the Flock agent, on the right draft.
@@ -325,7 +450,10 @@ export function useVoiceCommands(): {
             closeTrace();
             voice.setPhase("idle");
           }
-          showNotice({ text: "I could not open that draft. Click it and try again", tone: "error" });
+          showNotice({
+            text: "I could not open that draft. Click it and try again",
+            tone: "error",
+          });
           return;
         }
       }
@@ -338,7 +466,10 @@ export function useVoiceCommands(): {
         Before the handoff: a direct send flips this to "sent" inside it.
       */
       voice.setVoiceTurn("handed");
-      const wasSent = sendVoicePromptThroughComposer({ prompt, spokenReferences: references });
+      const wasSent = sendVoicePromptThroughComposer({
+        prompt,
+        spokenReferences: references,
+      });
       useVoiceLatencyStore.getState().mark("routed", performance.now());
       if (!wasSent) {
         voice.setVoiceTurn("none");
@@ -346,7 +477,10 @@ export function useVoiceCommands(): {
           closeTrace();
           voice.setPhase("idle");
         }
-        showNotice({ text: "Flock is not ready yet. Try again in a moment", tone: "error" });
+        showNotice({
+          text: "Flock is not ready yet. Try again in a moment",
+          tone: "error",
+        });
       }
     },
     [closeTrace, showNotice],
@@ -369,13 +503,71 @@ export function useVoiceCommands(): {
       hasCommittedRef.current = true;
       const latency = useVoiceLatencyStore.getState();
       const instantCommandId = matchInstantCommand(segment);
+      if (instantCommandId !== null && TARGETED_INSTANT_COMMANDS.has(instantCommandId)) {
+        const references = collectSpokenReferences({
+          text: transcript,
+          fromIndex,
+        });
+        const target = pickCommandTarget(references);
+        const doc = target === null ? null : readDocOf(target.documentId);
+        /*
+          A block command that needs judgement (a whole section into
+          columns) goes to the agent with what was pointed at.
+        */
+        if (
+          target !== null &&
+          doc !== null &&
+          instantCommandId !== "deleteTarget" &&
+          planBlockCommand({
+            doc,
+            blockId: target.blockId,
+            command: instantCommandId as BlockCommandId,
+          }).kind === "needs-agent"
+        ) {
+          if (latency.openTrace?.path !== "agent") {
+            latency.setPath({ path: "agent" });
+          }
+          void handToAgent({ prompt: segment, spokenReferences: references });
+          if (!isRelease) {
+            showNotice({ text: `Sent to Flock: “${segment}”`, tone: "hint" });
+          }
+          return true;
+        }
+        if (latency.openTrace?.path === null || latency.openTrace?.path === undefined) {
+          latency.setPath({ path: "instant", instantCommandId });
+        }
+        latency.mark("routed", performance.now());
+        if (target === null) {
+          showNotice({
+            text: `Point at what to ${TARGET_VERBS[instantCommandId] ?? "change"}, or select it`,
+            tone: "hint",
+          });
+          return true;
+        }
+        void runBlockCommand({ commandId: instantCommandId, target }).then((outcome) => {
+          showNotice({
+            text: outcome.text,
+            tone: outcome.didAct ? "done" : "hint",
+          });
+          if (outcome.didAct) {
+            markVoiceActionApplied();
+          }
+        });
+        return true;
+      }
       if (instantCommandId !== null) {
         if (latency.openTrace?.path === null || latency.openTrace?.path === undefined) {
-          latency.setPath({ path: instantCommandId === "discard" ? "dropped" : "instant", instantCommandId });
+          latency.setPath({
+            path: instantCommandId === "discard" ? "dropped" : "instant",
+            instantCommandId,
+          });
         }
         latency.mark("routed", performance.now());
         const outcome = runInstantCommand(instantCommandId);
-        showNotice({ text: outcome.text, tone: outcome.didAct ? "done" : "hint" });
+        showNotice({
+          text: outcome.text,
+          tone: outcome.didAct ? "done" : "hint",
+        });
         if (outcome.didAct) {
           markVoiceActionApplied();
         }
@@ -384,7 +576,10 @@ export function useVoiceCommands(): {
       /*
         Read what was pointed at before the session that tracks it ends.
       */
-      const spokenReferences = collectSpokenReferences({ text: transcript, fromIndex });
+      const spokenReferences = collectSpokenReferences({
+        text: transcript,
+        fromIndex,
+      });
       if (latency.openTrace?.path !== "agent") {
         latency.setPath({ path: "agent" });
       }
@@ -394,7 +589,7 @@ export function useVoiceCommands(): {
       }
       return true;
     },
-    [handToAgent, runInstantCommand, showNotice],
+    [handToAgent, runBlockCommand, runInstantCommand, showNotice],
   );
 
   /*
@@ -511,7 +706,13 @@ export function useVoiceCommands(): {
         The turn ended with nothing from the agent: it failed or was stopped.
         The chat thread has the reason.
       */
-      showNotice({ text: "Flock did not answer. Say “open chat” to see why", tone: "error" }, REPLY_LINGER_MS);
+      showNotice(
+        {
+          text: "Flock did not answer. Say “open chat” to see why",
+          tone: "error",
+        },
+        REPLY_LINGER_MS,
+      );
       return;
     }
     showNotice({ text: summarizeReply(voice.lastReply), tone: "done" }, REPLY_LINGER_MS);
@@ -579,7 +780,10 @@ export function useVoiceCommands(): {
     }
     const voice = useVoiceModeStore.getState();
     if (getSpeechRecognitionConstructor() === null) {
-      showNotice({ text: "This browser has no speech recognition. Try Chrome", tone: "error" });
+      showNotice({
+        text: "This browser has no speech recognition. Try Chrome",
+        tone: "error",
+      });
       return;
     }
     /*

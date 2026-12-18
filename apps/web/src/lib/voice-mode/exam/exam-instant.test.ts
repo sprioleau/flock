@@ -32,6 +32,16 @@ const INSTANT_EXAM_ROWS: Record<string, string> = {
     built yet, so this row is matched but not yet correct.
   */
   I03: "discard",
+  /*
+    "delete this": the pointer names the block, so no model is needed.
+  */
+  P03: "deleteTarget",
+  /*
+    "delete it" with nothing pointed at or selected: the exam wants a
+    question. The instant path answers "Point at what to delete" instead of
+    deleting, which is that question without a model.
+  */
+  Q06: "deleteTarget",
 };
 
 describe("voice exam, instant commands", () => {

@@ -27,6 +27,26 @@ describe("matchInstantCommand", () => {
     expect(matchInstantCommand("")).toBeNull();
   });
 
+  it("acts on the pointed-at or selected block for short edits", () => {
+    expect(matchInstantCommand("delete this")).toBe("deleteTarget");
+    expect(matchInstantCommand("Remove that image.")).toBe("deleteTarget");
+    expect(matchInstantCommand("delete")).toBe("deleteTarget");
+    expect(matchInstantCommand("duplicate this section")).toBe("duplicateTarget");
+    expect(matchInstantCommand("move this up")).toBe("moveUp");
+    expect(matchInstantCommand("move it down")).toBe("moveDown");
+    expect(matchInstantCommand("move up")).toBe("moveUp");
+    expect(matchInstantCommand("make this two columns")).toBe("twoColumns");
+    expect(matchInstantCommand("make it a 2-column grid")).toBe("twoColumns");
+    expect(matchInstantCommand("make 2 columns")).toBe("twoColumns");
+  });
+
+  it("leaves edits that name where or what to the agent", () => {
+    expect(matchInstantCommand("delete the story section")).toBeNull();
+    expect(matchInstantCommand("move this above the hero")).toBeNull();
+    expect(matchInstantCommand("duplicate the first draft")).toBeNull();
+    expect(matchInstantCommand("move the picture from the first draft to the second one")).toBeNull();
+  });
+
   it("leaves the email's theme to the agent", () => {
     expect(matchInstantCommand("use the dark theme for this email")).toBeNull();
     expect(matchInstantCommand("dark theme")).toBeNull();
