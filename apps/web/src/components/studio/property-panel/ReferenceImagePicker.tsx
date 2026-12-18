@@ -25,7 +25,33 @@ export interface ReferenceImagePickerProps {
   isDisabled: boolean;
   onToggle: (url: string) => void;
   onUploaded: (url: string) => void;
+  /*
+    The trigger's accessible name and tooltip. Defaults to the Generate
+    field's reference wording.
+  */
+  triggerLabel?: string;
+  triggerTitle?: string;
+  /*
+    "frame" words the picker for Animate (frames of a GIF) instead of the
+    Generate field's references.
+  */
+  purpose?: "reference" | "frame";
 }
+
+const PICKER_COPY = {
+  reference: {
+    hint: "Pick images the new one should follow.",
+    fullHint: "That's the most references one run can use.",
+    itemLabel: (name: string) => `Use ${name} as a reference`,
+    uploadLabel: "Choose a reference image to upload",
+  },
+  frame: {
+    hint: "Pick images to play in turn.",
+    fullHint: "That's the most frames one animation can hold.",
+    itemLabel: (name: string) => `Add ${name} as a frame`,
+    uploadLabel: "Choose an image to upload as a frame",
+  },
+} as const;
 
 /*
   The model fetches references over https, so inline or insecure pictures
@@ -41,7 +67,11 @@ export function ReferenceImagePicker({
   isDisabled,
   onToggle,
   onUploaded,
+  triggerLabel = "Add a reference image",
+  triggerTitle = "Add a reference image from your content studio",
+  purpose = "reference",
 }: ReferenceImagePickerProps) {
+  const copy = PICKER_COPY[purpose];
   const sessionId = useEditorStore((state) => state.authorId);
   const [isOpen, setIsOpen] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -68,8 +98,8 @@ export function ReferenceImagePicker({
         render={
           <button
             type="button"
-            aria-label="Add a reference image"
-            title="Add a reference image from your content studio"
+            aria-label={triggerLabel}
+            title={triggerTitle}
             disabled={isDisabled || !canAddMore}
             className="flex size-12 items-center justify-center rounded-md border border-dashed text-muted-foreground hover:border-foreground/40 hover:text-foreground disabled:opacity-50"
           >
@@ -81,7 +111,7 @@ export function ReferenceImagePicker({
         <div className="border-b px-3 py-2">
           <p className="text-xs font-medium">Content studio</p>
           <p className="text-[11px] text-muted-foreground">
-            {canAddMore ? "Pick images the new one should follow." : "That's the most references one run can use."}
+            {canAddMore ? copy.hint : copy.fullHint}
           </p>
         </div>
         {isLoading ? (
@@ -99,7 +129,7 @@ export function ReferenceImagePicker({
                   <li key={item.key}>
                     <button
                       type="button"
-                      aria-label={`Use ${item.name} as a reference`}
+                      aria-label={copy.itemLabel(item.name)}
                       aria-pressed={isSelected}
                       title={item.name}
                       disabled={!isSelected && !canAddMore}
@@ -126,7 +156,7 @@ export function ReferenceImagePicker({
             type="file"
             accept="image/*"
             hidden
-            aria-label="Choose a reference image to upload"
+            aria-label={copy.uploadLabel}
             onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = "";

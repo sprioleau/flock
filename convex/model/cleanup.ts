@@ -545,6 +545,24 @@ export async function deleteDocumentCascade({
   }
 
   /*
+    5d. The imported HTML source, when this draft came from the importer.
+  */
+  {
+    const rows = await ctx.db
+      .query("htmlImportSources")
+      .withIndex("by_documentId", (q) => q.eq("documentId", documentId))
+      .take(budget.remaining + 1);
+    const deletableRows = rows.slice(0, budget.remaining);
+    for (const row of deletableRows) {
+      await ctx.db.delete(row._id);
+    }
+    budget.remaining -= deletableRows.length;
+    if (rows.length > deletableRows.length) {
+      return { isComplete: false };
+    }
+  }
+
+  /*
     6. The document row, LAST — its presence is the resumption marker.
   */
   if (budget.remaining <= 0) {

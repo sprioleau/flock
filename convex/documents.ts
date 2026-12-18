@@ -13,7 +13,7 @@ import {
 } from "@flock/email-sdk";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { buildFlockStarterDrafts } from "../apps/web/src/lib/flock-starter/flock-starter-drafts";
 import { inheritCanvasOwners, recordCanvasOwnerFromCaller } from "./canvases";
@@ -395,13 +395,17 @@ export const createImportedDocument = mutation({
         importerVersion: "1",
         ...(args.sourceDocumentId === undefined ? {} : { sourceDocumentId: args.sourceDocumentId }),
         sourceChecksum: await checksumImportedSource(args.sanitizedHtml),
-        sanitizedHtml: args.sanitizedHtml,
         warnings: args.warnings,
         unsupportedFeatures: [...new Set(args.unsupportedFeatures)],
         createdAtMs: now,
       },
       createdAtMs: now,
       updatedAtMs: now,
+    });
+    await ctx.db.insert("htmlImportSources", {
+      documentId,
+      sanitizedHtml: args.sanitizedHtml,
+      createdAtMs: now,
     });
     for (const block of Object.values(parsed.data)) {
       await insertBlockRow(ctx, {
@@ -925,7 +929,6 @@ const documentPayloadValidator = v.object({
       importerVersion: v.literal("1"),
       sourceDocumentId: v.optional(v.id("documents")),
       sourceChecksum: v.string(),
-      sanitizedHtml: v.string(),
       warnings: v.array(v.object({ code: v.string(), detail: v.string() })),
       unsupportedFeatures: v.array(v.string()),
       createdAtMs: v.number(),
@@ -934,6 +937,26 @@ const documentPayloadValidator = v.object({
   createdAtMs: v.number(),
   updatedAtMs: v.number(),
 });
+
+/*
+  The import report as clients see it: never the sanitized source. Rows not
+  yet migrated still hold it inline; this keeps it off the wire, where a live
+  query would resend it on every edit.
+*/
+function withoutLegacySanitizedHtml(
+  htmlImport: NonNullable<Doc<"documents">["htmlImport"]>,
+) {
+  return {
+    importerVersion: htmlImport.importerVersion,
+    ...(htmlImport.sourceDocumentId === undefined
+      ? {}
+      : { sourceDocumentId: htmlImport.sourceDocumentId }),
+    sourceChecksum: htmlImport.sourceChecksum,
+    warnings: htmlImport.warnings,
+    unsupportedFeatures: htmlImport.unsupportedFeatures,
+    createdAtMs: htmlImport.createdAtMs,
+  };
+}
 
 /*
   Shared read for getDocument / getDocumentByKey: head doc + metadata, or null.
@@ -967,7 +990,9 @@ async function readDocumentPayload(ctx: QueryCtx, documentId: Id<"documents">) {
       that route needs no lookup of its own: it already fetches this payload.
     */
     ...(document.isDemo === true ? { isDemo: true } : {}),
-    ...(document.htmlImport === undefined ? {} : { htmlImport: document.htmlImport }),
+    ...(document.htmlImport === undefined
+      ? {}
+      : { htmlImport: withoutLegacySanitizedHtml(document.htmlImport) }),
     createdAtMs: document.createdAtMs,
     updatedAtMs: document.updatedAtMs,
   };
