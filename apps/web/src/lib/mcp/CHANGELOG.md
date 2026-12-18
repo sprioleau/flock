@@ -12,6 +12,14 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.28.1 (2026-12-17)
+
+Fixes, no change to any tool's inputs.
+
+- `import_email`: an empty fixed-width gutter cell between two columns becomes the row's gap, so a menu's links keep their spacing instead of running together.
+- `rebuild_slices`: a photo cut across a slice's whole width stays edge to edge; the section drops its side margins and the copy keeps them.
+- `scrape_brand`: the logo comes from a logo-labeled header element (even an unlabeled SVG wordmark after a long menu), falls back to that header logo when a declared logo is dead, and is never the social card photo.
+
 ## 1.28.0 (2026-12-17)
 
 Composable layout primitives replace layout-shaped props. 1.26.0 and 1.27.0 never shipped to production, so their removed props break no released client.

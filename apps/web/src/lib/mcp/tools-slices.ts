@@ -214,7 +214,8 @@ export async function rebuildSlices({
     context: { authorId: caller.userId, undoOwnerId: caller.sessionId, author: "agent", caller: "mcp", batchId: crypto.randomUUID() },
   });
   if (!result.isOk) {
-    throw new McpToolError(`The editor refused the rebuilt section on "${draft.name}".`, { code: "CONFLICT", next: "Call get_email_outline on the draft and try again." });
+    const reason = result.errors.map((error: { message: string }) => error.message).join(" ");
+    throw new McpToolError(`The editor refused the rebuilt section on "${draft.name}": ${reason}`, { code: "CONFLICT", next: "Call get_email_outline on the draft and try again." });
   }
   const after = await loadOwnedDraft(caller, documentId);
   return {

@@ -53,6 +53,29 @@ describe("buildModule", () => {
     expect(columns.map((column) => column.type === "column" && column.properties.widthPercent).reduce((sum, value) => Number(sum) + Number(value), 0)).toBeCloseTo(100);
   });
 
+  it("runs a photo cut across the whole slice edge to edge, while copy keeps its margins", () => {
+    const fullWidth = { sectionId: "s1", box: { x: 0, y: 0, width: 1, height: 1 }, alt: "Surfer on a wave" };
+    const spec = moduleSpecSchema.parse({
+      items: [{ photos: [fullWidth] }, { spacer: 32 }, { heading: "Give them what they want", level: 1 }, { button: { label: "Shop", fill: "#f2634b", textColor: "#ffffff" } }],
+    });
+    const wide = new Map([[cutKey(fullWidth), { url: "https://cdn.test/hero.jpg", widthPx: 600, heightPx: 400 }]]);
+    const { section, children } = buildModule({ spec, background: "#212428", cuts: wide });
+    expect(section.properties).toMatchObject({ paddingLeft: 0, paddingRight: 0, paddingTop: 0 });
+    const photo = children.find((block) => block.type === "image")!;
+    expect(photo.properties).toMatchObject({ width: 600, paddingLeft: 0, paddingRight: 0, paddingTop: 0 });
+    for (const block of children.filter((child) => child.type !== "image" && child.type !== "spacer")) {
+      expect(block.properties).toMatchObject({ paddingLeft: 24, paddingRight: 24 });
+    }
+    for (const block of [section, ...children]) {
+      expect(blockSchema.safeParse(block).success, JSON.stringify(block)).toBe(true);
+    }
+  });
+
+  it("leaves a module of inset photos on the section's own margins", () => {
+    const { section } = buildModule({ spec: SPEC, background: null, cuts: cuts() });
+    expect(section.properties.paddingLeft).toBeUndefined();
+  });
+
   it("gives a photo pair one shared proportion so later photos line up", () => {
     const tall = new Map(listCuts(SPEC).map((cut) => [cutKey(cut), { url: "https://cdn.test/a.jpg", widthPx: 250, heightPx: 310 }]));
     const { children } = buildModule({ spec: SPEC, background: null, cuts: tall });
