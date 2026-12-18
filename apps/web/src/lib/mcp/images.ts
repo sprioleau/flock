@@ -15,6 +15,10 @@ import {
   prepareReferenceImages,
 } from "@/app/api/generate-image/generation";
 import { guardUrl } from "@/lib/brand-kit-extraction/url-guard";
+import { derivationSource, withNewPicture } from "@/lib/image-derivation/derived-image-properties";
+import { loadHeadlineFont, type WebFontSource } from "@/lib/hero-type/headline-font";
+import { setHeadlineIntoArt } from "@/lib/hero-type/set-headline-into-art";
+import { fetchGuardedImageBytes } from "@/lib/image-traits/read-campaign-image-traits";
 import type { McpCaller } from "./caller";
 import type { EmailScreenshot } from "./email-screenshot";
 import { McpToolError } from "./errors";
@@ -329,6 +333,7 @@ async function setBlockImage({
   target,
   src,
   alt,
+  derivedFrom,
   progress,
 }: {
   progress: ToolProgress;
@@ -337,6 +342,11 @@ async function setBlockImage({
   target: ImageBlockTarget;
   src: string;
   alt: string;
+  /*
+    The headline set into this picture, kept so a later change re-renders
+    from the clean art. Any other new picture drops the old one's.
+  */
+  derivedFrom?: { src: string; tool: string; params: Record<string, string | number | boolean> };
 }): Promise<DraftPreview> {
   if (!src.startsWith("https://")) {
     /*
@@ -349,8 +359,17 @@ async function setBlockImage({
   const result = await runStoredContentAction({
     backend: createConvexBackend(caller),
     documentId: target.documentId,
-    name: "updateBlockProperties",
-    input: { name: "updateBlockProperties", blockId: target.blockId, properties: { src, alt } },
+    name: "replaceBlockProperties",
+    input: {
+      name: "replaceBlockProperties",
+      blockId: target.blockId,
+      properties: withNewPicture({
+        properties: (target.doc[target.blockId]?.properties ?? {}) as Record<string, unknown>,
+        src,
+        alt,
+        ...(derivedFrom === undefined ? {} : { derivedFrom }),
+      }),
+    },
     context: {
       authorId: caller.userId,
       undoOwnerId: caller.sessionId,
@@ -428,6 +447,98 @@ export async function applyImage({
   }
   const preview = await setBlockImage({ caller, origin, target, src: url, alt: finalAlt ?? "", progress });
   return { url, preview };
+}
+
+export interface ImageHeadlineResult {
+  url: string;
+  alt: string;
+  fontFamily: string | null;
+  isBrandFont: boolean;
+  preview: DraftPreview;
+}
+
+/*
+  Set a headline into the picture of an image block, the way brands bake a
+  hero's headline into its art. Always rendered from the clean art: a block
+  that already carries a set headline is re-rendered from its artSrc, so
+  changing the words never stacks type on type.
+*/
+export async function setImageHeadline({
+  caller,
+  origin,
+  documentId,
+  blockId,
+  headline,
+  eyebrow,
+  subline,
+  side,
+  vertical,
+  textColor,
+  fontFamily,
+  progress = silentProgress,
+}: {
+  caller: McpCaller;
+  origin: string;
+  documentId: string;
+  blockId: string;
+  headline: string;
+  eyebrow: string | null;
+  subline: string | null;
+  side: "left" | "center" | "right";
+  vertical: "top" | "middle" | "bottom";
+  textColor: string | null;
+  fontFamily: string | null;
+  progress?: ToolProgress;
+}): Promise<ImageHeadlineResult> {
+  const target = await loadImageBlock({ caller, documentId, blockId });
+  const properties = (target.doc[blockId]?.properties ?? {}) as { derivedFrom?: { src?: unknown; tool?: unknown } };
+  const artSrc = derivationSource({ src: target.currentSrc, derivedFrom: properties.derivedFrom, tool: "set_image_headline" });
+  if (artSrc === null) {
+    throw new McpToolError("This image block has no picture to set a headline into.", {
+      code: "INVALID_INPUT",
+      next: "Make the art with generate_images (leave the headline's half clean), apply_image it to this block, then call set_image_headline.",
+    });
+  }
+  progress.setTotal(5);
+  const art = await progress.during("headline.art", () => fetchGuardedImageBytes({ url: artSrc }));
+  if (art === null) {
+    throw new McpToolError("The block's picture could not be read.", { code: "UPSTREAM_FAILED", next: "Apply the art again with apply_image, then call set_image_headline." });
+  }
+  const webFonts = ((target.doc.root?.properties as { webFonts?: WebFontSource[] } | undefined)?.webFonts ?? []).filter(
+    (font) => typeof font.family === "string" && typeof font.url === "string",
+  );
+  const font = await progress.during("headline.font", () => loadHeadlineFont({ family: fontFamily, webFonts }));
+  const layout = {
+    headline,
+    side,
+    vertical,
+    ...(eyebrow === null ? {} : { eyebrow }),
+    ...(subline === null ? {} : { subline }),
+    ...(textColor === null ? {} : { textColor }),
+  };
+  const rendered = await progress.during("headline.setting", () => setHeadlineIntoArt({ art, layout, font }));
+  const alt = [eyebrow, headline, subline].filter((part) => part !== null && part.length > 0).join(" ");
+  const url = await storeInContentStudio({
+    caller,
+    bytes: new Uint8Array(rendered.bytes),
+    mimeType: rendered.mimeType,
+    kind: "generated",
+    name: `Headline: ${headline}`,
+    alt,
+    prompt: null,
+    sourceUrl: artSrc,
+    progress,
+  });
+  const preview = await setBlockImage({
+    caller,
+    origin,
+    target,
+    src: url,
+    alt,
+    derivedFrom: { src: artSrc, tool: "set_image_headline", params: { ...layout, ...(font === null ? {} : { fontFamily: font.family }) } },
+    progress,
+  });
+  return { url, alt, fontFamily: font?.family ?? null, isBrandFont: font !== null, preview };
 }
 
 async function readUploadBytes({

@@ -8,6 +8,10 @@
     "start": "next start",
     "lint": "eslint src",
     "test": "vitest run",
+    "bench:tokens": "node scripts/bench-tokens.mjs",
+    "bench:quality": "node scripts/bench-quality.mjs",
+    "bench:markup-model": "node scripts/bench-markup-model.mjs",
+    "bench:visual": "node scripts/bench-visual.mjs",
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
@@ -58,6 +62,7 @@
     "lucide-react": "^1.26.0",
     "next": "16.3.0-canary.96",
     "next-themes": "^0.4.6",
+    "parse5": "7.3.0",
     "posthog-js": "^1.458.0",
     "posthog-node": "^6.8.3",
     "puppeteer-core": "25.10.0",
@@ -87,6 +92,7 @@
     "convex-test": "^0.0.54",
     "eslint": "^9",
     "eslint-config-next": "16.3.0-canary.96",
+    "gpt-tokenizer": "^4.1.2",
     "tailwindcss": "^4",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "vitest": "^4.1.10"

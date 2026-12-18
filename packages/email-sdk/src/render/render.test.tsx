@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createSampleDocument, type EmailDocument } from "../store/document";
 import { checkDocumentIntegrity } from "../store/integrity";
 import { DocumentIntegrityError } from "./errors";
+import { emailDocumentSchema } from "../store/document";
 import { renderToHTML } from "./render-to-html";
 import { renderToJSON } from "./render-to-json";
 import { renderToPlainText } from "./render-to-plain-text";
@@ -27,6 +28,89 @@ describe("golden fixtures (plan §1.4: globals-only, overrides-only, mixed)", ()
   it.each(fixtures)("%s fixture HTML matches its snapshot", async (_name, createFixture) => {
     const html = await renderToHTML(createFixture(), { isPretty: true });
     expect(html).toMatchSnapshot();
+  });
+});
+
+describe("web fonts", () => {
+  it("loads a font file through @font-face and a stylesheet through a link, and nothing without web fonts", async () => {
+    const document = createBlockOverridesOnlyFixture();
+    const plain = await renderToHTML(document);
+    (document.root as { properties: Record<string, unknown> }).properties.webFonts = [
+      { family: "Inter", url: "https://cdn.example.com/fonts/inter-bold.otf", weight: "bold" },
+      { family: "Open Sans", url: "https://fonts.googleapis.com/css?family=Open+Sans:400,700" },
+    ];
+    const html = await renderToHTML(document);
+    expect(html).toContain("@font-face{font-family:'Inter';src:url('https://cdn.example.com/fonts/inter-bold.otf') format('opentype');font-weight:bold;font-style:normal;}");
+    expect(html).toContain('<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Open+Sans:400,700"');
+    expect(plain).not.toContain("@font-face");
+    expect(plain).not.toContain('rel="stylesheet"');
+  });
+
+  it("refuses a web font address that could break out of the CSS", () => {
+    expect(() =>
+      emailDocumentSchema.parse({
+        ...createBlockOverridesOnlyFixture(),
+        root: { id: "root", type: "root", parentId: null, childrenIds: [], properties: { webFonts: [{ family: "Evil", url: "https://x.example/a.woff2');}body{color:red" }] } },
+      }),
+    ).toThrow();
+  });
+});
+
+describe("full-width buttons", () => {
+  it("stretches a full-width button across its column and leaves others sized to the label", async () => {
+    const document = createBlockOverridesOnlyFixture();
+    const button = Object.values(document).find((block) => block.type === "button")!;
+    const plain = await renderToHTML(document);
+    button.properties = { ...button.properties, isFullWidth: true };
+    const html = await renderToHTML(document);
+    const anchor = (source: string) => source.match(/<a href="https:\/\/example.com\/shop"[^>]*>/)![0];
+    expect(anchor(html)).toContain("display:block");
+    expect(anchor(html)).toMatch(/;width:100%/);
+    expect(anchor(plain)).not.toMatch(/;width:100%/);
+  });
+});
+
+describe("column cards", () => {
+  it("draws a column's corner radius and solid border, and nothing when unset", async () => {
+    const document = createBlockOverridesOnlyFixture();
+    const columns = Object.values(document).filter((block) => block.type === "column");
+    const card = columns[0]!;
+    card.properties = { ...card.properties, backgroundColor: "#ffffff", borderRadius: 12, borderSize: 2, borderColor: "#027e6f" };
+    const html = await renderToHTML(document);
+    expect(html).toContain("border-radius:12px");
+    expect(html).toContain("border:2px solid #027e6f");
+    const plain = await renderToHTML(createBlockOverridesOnlyFixture());
+    expect(plain).not.toContain("border:2px solid #027e6f");
+  });
+});
+
+describe("row boxes", () => {
+  it("draws a row as an outlined box with a badge flush on its top edge", async () => {
+    const document = createBlockOverridesOnlyFixture();
+    const row = Object.values(document).find((block) => block.type === "row")!;
+    row.properties = {
+      ...row.properties,
+      borderRadius: 8,
+      borderSize: 2,
+      borderColor: "#027e6f",
+      badge: { text: "Most popular", position: "top-left" },
+      paddingTop: 16,
+    };
+    const html = await renderToHTML(document);
+    expect(html).toContain("border:2px solid #027e6f");
+    expect(html).toContain("border-radius:8px");
+    expect(html).toMatch(/background-color:#027e6f;color:#ffffff[^"]*border-top-left-radius:6px[^"]*">Most popular</);
+    /*
+      The badge comes before the row's padded cell, so the padding sits
+      under the badge instead of pushing it off the edge.
+    */
+    expect(html.indexOf("Most popular")).toBeLessThan(html.indexOf("padding-top:16px"));
+  });
+
+  it("draws no border and no badge on a row without them", async () => {
+    const html = await renderToHTML(createBlockOverridesOnlyFixture());
+    expect(html).not.toContain("border-top-left-radius");
+    expect(html).not.toContain("Most popular");
   });
 });
 

@@ -12,15 +12,29 @@ import { headerCenteredTemplate } from "./templates/header-centered";
 import { headlineProductTemplate } from "./templates/headline-product";
 import { heroTemplate } from "./templates/hero";
 import { heroOverlayTemplate } from "./templates/hero-overlay";
+import { heroArchTemplate } from "./templates/hero-arch";
+import { heroCollageTemplate } from "./templates/hero-collage";
+import { heroCornerTemplate } from "./templates/hero-corner";
+import { heroInsetTemplate } from "./templates/hero-inset";
+import { heroTypeTemplate } from "./templates/hero-type";
 import { heroSplitTemplate } from "./templates/hero-split";
 import { imageGalleryTemplate } from "./templates/image-gallery";
-import { imageMosaicTemplate } from "./templates/image-mosaic";
+import { imageMosaicFlipTemplate, imageMosaicTemplate } from "./templates/image-mosaic";
+import { numberedGridTemplate } from "./templates/numbered-grid";
+import { statsGridTemplate } from "./templates/stats-grid";
+import { deadlineCardsTemplate } from "./templates/deadline-cards";
+import { imageRowsTemplate } from "./templates/image-rows";
+import { imageTrioTemplate } from "./templates/image-trio";
+import { circleListTemplate } from "./templates/circle-list";
+import { linkIndexTemplate } from "./templates/link-index";
+import { stepsTemplate } from "./templates/steps";
 import { letterTemplate } from "./templates/letter";
 import { offerTemplate } from "./templates/offer";
 import { pricingTemplate } from "./templates/pricing";
 import { productTemplate } from "./templates/product";
 import { productGridTemplate } from "./templates/product-grid";
 import { quoteBandTemplate } from "./templates/quote-band";
+import { quotePortraitTemplate } from "./templates/quote-portrait";
 import { statsTemplate } from "./templates/stats";
 import { testimonialTemplate } from "./templates/testimonial";
 import { testimonialColumnsTemplate } from "./templates/testimonial-columns";
@@ -34,7 +48,15 @@ import type { SectionTemplate } from "./types";
   (hero-overlay, headline-product, letter, quote-band) adds the display type
   scale, type on photos and shaped imagery. The 2026-12-11 commerce set
   (offer, product-grid, comparison) adds a shoppable grid, a side-by-side
-  comparison and a coded offer.
+  comparison and a coded offer. The 2026-12-15 picture-led set (hero-arch,
+  hero-collage, hero-corner, image-trio, image-rows, quote-portrait) adds
+  shaped photos, color panels and corner-anchored type. The 2026-12-15
+  Email Love audit set (hero-inset, hero-type, circle-list, steps,
+  link-index) adds a matted photo lead, a type-only lead, round-photo
+  lists and the text structures that keep image-light emails full. Its
+  second batch (image-mosaic-flip, numbered-grid, stats-grid, deadline-cards)
+  adds image rhythm, a numbered photo grid, report-style numbers and
+  shipping cut-offs.
 
   Listed in typical email composition order (header → hero → content →
   social proof → footer), variations grouped beside their base template; the
@@ -47,14 +69,27 @@ export const SECTION_TEMPLATES: readonly SectionTemplate[] = [
   heroTemplate,
   heroSplitTemplate,
   heroOverlayTemplate,
+  heroCornerTemplate,
+  heroArchTemplate,
+  heroCollageTemplate,
+  heroInsetTemplate,
+  heroTypeTemplate,
   headlineProductTemplate,
   featureColumnsTemplate,
   featureListTemplate,
+  stepsTemplate,
+  deadlineCardsTemplate,
   articleTemplate,
   letterTemplate,
   imageGalleryTemplate,
   imageMosaicTemplate,
+  imageMosaicFlipTemplate,
+  imageTrioTemplate,
+  imageRowsTemplate,
+  circleListTemplate,
+  numberedGridTemplate,
   ctaTemplate,
+  linkIndexTemplate,
   offerTemplate,
   productTemplate,
   productGridTemplate,
@@ -64,7 +99,9 @@ export const SECTION_TEMPLATES: readonly SectionTemplate[] = [
   testimonialTemplate,
   testimonialColumnsTemplate,
   quoteBandTemplate,
+  quotePortraitTemplate,
   statsTemplate,
+  statsGridTemplate,
   footerTemplate,
   footerSocialTemplate,
   footerDetailedTemplate,

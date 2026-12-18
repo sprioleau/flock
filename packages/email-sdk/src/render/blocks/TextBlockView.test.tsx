@@ -4,6 +4,7 @@ import type { TextBlock } from "../../schema/blocks";
 import type { TextDoc } from "../../schema/text";
 import { resolveBlockStyles } from "../styles";
 import { TextBlockView } from "./TextBlockView";
+import { PARAGRAPH_FONT_SIZE_PX } from "./shared";
 
 function textBlockWithDoc(doc: TextDoc): TextBlock {
   return {
@@ -23,6 +24,25 @@ async function renderDoc(doc: TextDoc, globals?: Parameters<typeof resolveBlockS
 }
 
 describe("TextBlockView", () => {
+  /*
+    An empty paragraph is the blank line between two paragraphs. Paragraph
+    margins are zeroed, so an empty <p> would collapse and the two
+    paragraphs would run together: it has to hold one line.
+  */
+  it("keeps an empty paragraph one line tall so a blank line shows as a gap", async () => {
+    const html = await renderDoc({
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "First" }] },
+        { type: "paragraph" },
+        { type: "paragraph", content: [{ type: "text", text: "Second" }] },
+      ],
+    });
+    const paragraphs = [...html.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)].map((match) => match[1]);
+    expect(paragraphs).toHaveLength(3);
+    expect(paragraphs[1]).toMatch(/<br\s*\/?>|&nbsp;|\u00a0/);
+  });
+
   it("renders heading nodes as h1/h2/h3 with level-scoped global styles", async () => {
     const html = await renderDoc(
       {
@@ -39,6 +59,22 @@ describe("TextBlockView", () => {
     expect(html).toContain("<h2");
     expect(html).toContain("<h3");
     expect(html).toMatch(/<h2[^>]*color:#22aa22/);
+  });
+
+  /*
+    Owner, calibration round 2: "more heading vs body size contrast". The
+    level-1 heading stands at least two and a half times the 14px body.
+  */
+  it("sets a level-1 heading at least 2.5 times the paragraph size", async () => {
+    const html = await renderDoc({
+      type: "doc",
+      content: [
+        { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Head" }] },
+        { type: "paragraph", content: [{ type: "text", text: "Body" }] },
+      ],
+    });
+    const headingPx = Number(/<h1[^>]*font-size:(\d+)px/.exec(html)?.[1]);
+    expect(headingPx / PARAGRAPH_FONT_SIZE_PX).toBeGreaterThanOrEqual(2.5);
   });
 
   it("applies a node's textAlign attr as inline text-align, over the block default", async () => {

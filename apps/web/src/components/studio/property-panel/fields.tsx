@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { clampNumber as clampNumberValue, NumberInput } from "@/components/ui/number-input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ColorPickerPopover } from "./ColorPickerPopover";
 import { useEndCoalescing } from "./usePanelDispatch";
@@ -606,5 +607,35 @@ export function SelectField<T extends string>({
         ))}
       </ToggleGroup>
     </FieldShell>
+  );
+}
+
+/*
+  ---------------------------------------------------------------------------
+  Switch (an on/off setting, or turning an optional group of fields on)
+  ---------------------------------------------------------------------------
+*/
+
+export interface SwitchFieldProps {
+  label: string;
+  isChecked: boolean;
+  helpText?: string;
+  onCommit: (isChecked: boolean) => void;
+}
+
+/*
+  A label and a switch on one line, the label on the left. The whole row is
+  the hit area. The switch carries the label as its accessible name.
+*/
+export function SwitchField({ label, isChecked, helpText, onCommit }: SwitchFieldProps) {
+  return (
+    <label
+      title={helpText}
+      className="flex h-6 cursor-pointer items-center justify-between gap-3"
+      data-slot="panel-field"
+    >
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+      <Switch checked={isChecked} onCheckedChange={(checked) => onCommit(checked)} aria-label={label} />
+    </label>
   );
 }

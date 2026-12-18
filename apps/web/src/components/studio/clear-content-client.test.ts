@@ -52,11 +52,12 @@ function createStoreStub(
   let batchCallCount = 0;
   const store: ClearContentStore = {
     doc: document,
+    storedDoc: document,
     authorId: "session-abc",
     dispatchBatch: (operations, provenance) => {
       batchCallCount += 1;
       if (options.failAt !== undefined && options.failAt < operations.length) {
-        return { isOk: false, failedOperationIndex: options.failAt };
+        return { isOk: false as const, failedOperationIndex: options.failAt };
       }
       for (const operation of operations) {
         dispatched.push({ operation, provenance });
@@ -65,7 +66,7 @@ function createStoreStub(
           store.doc = result.doc;
         }
       }
-      return { isOk: true };
+      return { isOk: true, ops: operations };
     },
   };
   return {

@@ -63,9 +63,10 @@ import {
   type SemanticVariation,
 } from "./expand-variations";
 import { extractSiteIdentity, MAX_LOGO_VARIANTS } from "./extract-site-identity";
+import { addLogoVariantTones } from "./logo-variant-tone";
 import type { BrandSignals } from "./harvest";
 import { normalizeWebsiteUrl } from "./url-guard";
-import { keepRenderableLogoVariants, pickFirstRenderableImageUrl } from "./verify-image-url";
+import { keepRenderableLogoVariants, pickFirstRenderableImageUrl, rankLogoCandidateUrls } from "./verify-image-url";
 import {
   assembleEmailDesignMarkdown,
   type EmailDesignSections,
@@ -651,6 +652,7 @@ function buildPrompt({
     `- Aim for strong text contrast: dark text on light backgrounds, light text on dark backgrounds. Contrast is verified and repaired downstream, so favor faithful brand colors over timid ones.`,
     `- Each variation should feel distinct (e.g. a clean light theme, a tinted theme, a dark theme).`,
     `- Map the site's fonts to the CLOSEST email-safe option (web fonts don't ship in email): geometric/grotesque sans → Helvetica or Arial; humanist sans → Verdana, Tahoma or Trebuchet MS; serif → Georgia or Times New Roman; monospace → Courier New.`,
+    `- When the site's fonts are unknown, custom, or you cannot tell what they are, use "Avenir Next" for headingFont and "Helvetica" for bodyFont. Never pick a serif unless the site's own font is clearly a serif.`,
     `- For "colors": copy hex values VERBATIM from the harvested palette above (anything else is discarded). Name each one from its declared CSS variable when that name means something to a person — a yellow declared as "--banana" is "Banana" — and otherwise describe the color plainly ("Deep Navy"). Never invent brand mythology like "Sunrise Optimism".`,
     `- For "toneOfVoice": describe how the copy sample ACTUALLY reads. If the sample is thin, stay generic rather than inventing a personality. "descriptors" must come from this list: ${VOICE_DESCRIPTORS.join(", ")}.`,
     `- For "emailDesign": draft the standing email-design.md a designer reads before building an email FOR THIS`,
@@ -960,9 +962,9 @@ export async function generateBrandKit({
     ? modelOutput.logoUrl
     : null;
   const logoUrlPromise = pickFirstRenderableImageUrl({
-    candidateUrls: [identity.logoUrl, modelLogoUrl],
+    candidateUrls: rankLogoCandidateUrls([identity.logoUrl, ...identity.logoFallbackUrls, modelLogoUrl]),
   });
-  const [logoUrl, logoVariants, faviconUrl, socialImageUrl] = await Promise.all([
+  const [logoUrl, renderableLogoVariants, faviconUrl, socialImageUrl] = await Promise.all([
     logoUrlPromise,
     /*
       Every other logo variant on the site (inverse, mark, footer…) goes
@@ -972,6 +974,11 @@ export async function generateBrandKit({
     pickFirstRenderableImageUrl({ candidateUrls: [identity.faviconUrl] }),
     pickFirstRenderableImageUrl({ candidateUrls: [identity.socialImageUrl] }),
   ]);
+  /*
+    Read each SVG variant's fills so a draft can tell a cream logo (made for a
+    dark band) from an ink one before it lands on a white header.
+  */
+  const logoVariants = await addLogoVariantTones({ variants: renderableLogoVariants });
 
   /*
     The AUTHORED palette (§3): the model names and categorizes, the harvest
@@ -1068,9 +1075,12 @@ export async function generateBrandKit({
     fonts,
     ...(logoUrl === null ? {} : { logoUrl }),
     /*
-      Only worth storing when there is more than the primary alone.
+      Only worth storing when there is more than the primary alone, or the
+      primary carries a note on the background it was drawn for.
     */
-    ...(logoVariants.length > 1 ? { logoVariants } : {}),
+    ...(logoVariants.length > 1 || logoVariants.some((variant) => variant.background !== undefined)
+      ? { logoVariants }
+      : {}),
     ...(faviconUrl === null ? {} : { faviconUrl }),
     ...(socialImageUrl === null ? {} : { socialImageUrl }),
     ...(identity.socialLinks.length > 0

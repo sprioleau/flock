@@ -44,7 +44,20 @@ function toValueKind(schema: unknown): PropertyValueKind {
     case "pipe":
       return "string";
     case "union": {
-      const kinds = new Set((node.def.options ?? []).map(toValueKind));
+      const options = node.def.options ?? [];
+      const kinds = new Set(options.map(toValueKind));
+      /*
+        A number or a keyword (a column's width: 140 or "fit") reads as a
+        number: parseAttributeValue keeps any text that is not a number as
+        written, so the keyword survives.
+      */
+      const isNumberOrKeyword =
+        kinds.has("number") &&
+        options.every((option) => {
+          const type = unwrapOptional(option).def.type;
+          return type === "number" || type === "int" || type === "literal" || type === "enum";
+        });
+      if (isNumberOrKeyword) return "number";
       return kinds.size === 1 ? [...kinds][0]! : "string";
     }
     default:

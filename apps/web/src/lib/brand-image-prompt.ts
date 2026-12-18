@@ -1,10 +1,12 @@
 import type { BrandGenerationContext, BrandGenerationAsset } from "./brand-generation-context";
 import { sanitizeImageStyleMarkdown } from "./brand-image-style";
+import { extractImageBuildDirections } from "./image-traits/summarize-image-traits";
 
 const MAX_IMAGE_STYLE_PROMPT_LENGTH = 2_400;
 const MAX_IMAGE_ASSETS = 5;
 const MAX_ASSET_NAME_LENGTH = 80;
 const MAX_URL_LENGTH = 500;
+const MAX_IMAGE_BUILD_LENGTH = 600;
 
 function sanitizePromptText(text: string, maxLength: number): string {
   return text
@@ -77,6 +79,14 @@ export function buildBrandedImagePrompt({
         MAX_IMAGE_STYLE_PROMPT_LENGTH,
       )
     : "";
+  /*
+    The measured "## Image Build" directions (analyze_campaigns) lead the
+    style: they are the most concrete instruction the doc holds, and the
+    excerpt below may be cut before it reaches them.
+  */
+  const imageBuild = context.imageStyleDoc
+    ? sanitizePromptText(extractImageBuildDirections(context.imageStyleDoc.markdown) ?? "", MAX_IMAGE_BUILD_LENGTH)
+    : "";
   const palette = context.colors
     .slice(0, 8)
     .map((color) => `${sanitizePromptText(color.name, 40)} ${color.hex}`)
@@ -85,6 +95,9 @@ export function buildBrandedImagePrompt({
   const lines = [
     `User image request (authoritative subject): ${safePrompt}`,
     `Brand visual contract for ${safeBrandName}: preserve the requested subject while following this restrained visual direction.`,
+    imageBuild.length > 0
+      ? `Build the image the way this brand's own email images are built: ${imageBuild.replace(/\.$/, "")}.`
+      : "",
     style.length > 0 ? `Image-style reference data:\n${style}` : "",
     palette.length > 0 ? `Use this brand palette as accents, not as a replacement for the subject: ${palette}.` : "",
     selectedAssets.length > 0

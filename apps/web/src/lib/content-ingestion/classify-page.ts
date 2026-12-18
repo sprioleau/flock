@@ -5,6 +5,7 @@ import {
 } from "@flock/email-sdk";
 import { z } from "zod";
 import type { ImageCandidate, PageScrape } from "./page-scrape";
+import { isGraphicCandidate } from "./logo-guard";
 
 /*
   Read a scraped page and say what it is, how much that reading can be
@@ -1203,14 +1204,21 @@ const FLOOR_LEAD_ORIGINS = ["og-image", "structured-data", "inline"] as const;
 const NON_LEAD_HINTS = ["icon-ish", "small"];
 
 function selectFloorLeadImage(candidates: ImageCandidate[]): ImageAssignment[] {
-  for (const origin of FLOOR_LEAD_ORIGINS) {
-    const found = candidates.find(
-      (candidate) =>
-        candidate.origin === origin &&
-        !candidate.hints.some((hint) => NON_LEAD_HINTS.includes(hint)),
-    );
-    if (found !== undefined) {
-      return [{ candidateId: found.id, role: "lead" }];
+  /*
+    A photograph at any origin before a map, chart or screenshot at a
+    better one (see isGraphicCandidate); a graphic only when nothing else is.
+  */
+  for (const shouldAllowGraphics of [false, true]) {
+    for (const origin of FLOOR_LEAD_ORIGINS) {
+      const found = candidates.find(
+        (candidate) =>
+          candidate.origin === origin &&
+          !candidate.hints.some((hint) => NON_LEAD_HINTS.includes(hint)) &&
+          (shouldAllowGraphics || !isGraphicCandidate(candidate)),
+      );
+      if (found !== undefined) {
+        return [{ candidateId: found.id, role: "lead" }];
+      }
     }
   }
   return [];

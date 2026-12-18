@@ -57,6 +57,7 @@ import {
   planBrandKitSavePatch,
 } from "./model/brandKitAssets";
 import { commitVersions, loadDocumentState, type CommitEntry } from "./model/emailDocuments";
+import { imageAnalysisFields } from "./model/imageRegions";
 
 /*
   Brand kit persistence (brand kit panel): ONE active kit per anonymous
@@ -199,6 +200,17 @@ const sourceImageValidator = v.object({
   alt: v.optional(v.string()),
   width: v.optional(v.number()),
   height: v.optional(v.number()),
+  /*
+    The safe zone (convex/model/imageRegions.ts). Accepted here so a kit read
+    with its analysis can be saved back unchanged.
+  */
+  regions: imageAnalysisFields.regions,
+  focalPoint: imageAnalysisFields.focalPoint,
+  isPhoto: imageAnalysisFields.isPhoto,
+  palette: imageAnalysisFields.palette,
+  isAnimated: imageAnalysisFields.isAnimated,
+  description: imageAnalysisFields.description,
+  analysisVersion: imageAnalysisFields.analysisVersion,
 });
 
 /*
@@ -1227,6 +1239,71 @@ export const updateBrandKitNotes = mutation({
     }
     await ctx.db.patch(row._id, { notes: next.length === 0 ? undefined : next, updatedAtMs: Date.now() });
     return next;
+  },
+});
+
+/*
+  Write email-design.md and/or image-style.md on ONE of the caller's kits by
+  id (the kit-scoped sibling of updateBrandEmailDesignDoc and
+  updateBrandImageStyleDoc, which write the session's own kit). This is the
+  path a connected agent uses after learning a brand's style from campaigns
+  the person imported, so it is the person's direction given through their
+  own agent, like save_brand_notes: the docs are stamped origin "user" and a
+  later re-scrape keeps them. Omit a field to leave that doc alone; null
+  clears it. Both docs are validated before anything is written, so a bad
+  image-style.md never half-saves the email-design.md beside it. Prose the
+  model reads, so `revision` stays put.
+*/
+export const updateBrandKitStyleDocs = mutation({
+  args: {
+    sessionId: v.string(),
+    kitId: v.id("brandKits"),
+    emailDesignMarkdown: v.optional(v.union(v.null(), v.string())),
+    imageStyleMarkdown: v.optional(v.union(v.null(), v.string())),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const ownerId = await resolveOwnerId(ctx, { claimedSessionId: args.sessionId });
+    const row = await requireOwnedKitRow(ctx, ownerId, args.kitId);
+    if (args.emailDesignMarkdown === undefined && args.imageStyleMarkdown === undefined) {
+      throw new ConvexError("Pass email-design.md, image-style.md or both.");
+    }
+    const nowMs = Date.now();
+    const patch: Partial<Doc<"brandKits">> = { updatedAtMs: nowMs };
+    if (args.emailDesignMarkdown !== undefined) {
+      if (args.emailDesignMarkdown === null || args.emailDesignMarkdown.trim().length === 0) {
+        patch.emailDesignDoc = undefined;
+      } else {
+        const emailDesignDoc: BrandEmailDesignDoc = {
+          markdown: args.emailDesignMarkdown,
+          origin: "user",
+          userEditedAtMs: nowMs,
+        };
+        const errors = getEmailDesignDocValidationErrors(emailDesignDoc);
+        if (errors.length > 0) {
+          throw new ConvexError(errors.join(" "));
+        }
+        patch.emailDesignDoc = emailDesignDoc;
+      }
+    }
+    if (args.imageStyleMarkdown !== undefined) {
+      if (args.imageStyleMarkdown === null || args.imageStyleMarkdown.trim().length === 0) {
+        patch.imageStyleDoc = undefined;
+      } else {
+        const imageStyleDoc: BrandImageStyleDoc = {
+          markdown: args.imageStyleMarkdown,
+          origin: "user",
+          userEditedAtMs: nowMs,
+        };
+        const errors = getImageStyleDocValidationErrors(imageStyleDoc);
+        if (errors.length > 0) {
+          throw new ConvexError(errors.join(" "));
+        }
+        patch.imageStyleDoc = imageStyleDoc;
+      }
+    }
+    await ctx.db.patch(row._id, patch);
+    return null;
   },
 });
 

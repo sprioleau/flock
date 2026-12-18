@@ -37,6 +37,45 @@ describe("favicon identity evidence", () => {
   });
 });
 
+describe("masthead logo inside a logo-labeled wrapper", () => {
+  it("takes the SVG a logo-labeled heading wraps, not an icon that comes first", () => {
+    const identity = identityFor(
+      '</head><body><header><svg width="13" height="16" class="icon icon-pin"><path d="M1 1h11v14H1z"></path></svg>' +
+        `<h1 class="header__logo"><span class="header__logo-icon"><svg width="123" height="23" viewBox="0 0 123 23">${'<path d="M1 1h121v21H1z"></path>'.repeat(900)}</svg></span></h1></header></body>`,
+    );
+    expect(Buffer.from((identity.logoUrl ?? "").split(",")[1] ?? "", "base64").toString("utf-8")).toContain('width="123"');
+  });
+
+  it("finds the logo in a header drawn with a section after a long menu", () => {
+    const menu = '<a href="/men">Men</a>'.repeat(1700);
+    const identity = identityFor(
+      `</head><body><section class="header "><div class="header__menu">${menu}</div>` +
+        `<h1 class="header__logo"><svg width="123" height="23" viewBox="0 0 123 23">${'<path d="M1 1h121v21H1z"></path>'.repeat(900)}</svg></h1></section></body>`,
+    );
+    expect(identity.logoUrl?.startsWith("data:image/svg+xml")).toBe(true);
+  });
+
+  it("writes an inline SVG the page left loose as markup an image can render", () => {
+    const identity = identityFor(
+      '</head><body><header><h1 class="site-logo"><svg width="40" height="20" viewbox="0 0 40 20"><path fill-rule="evenodd" a d="M1 1h38v18H1z"><path d="M2 2h4v4H2z"></svg></h1></header></body>',
+    );
+    const markup = Buffer.from((identity.logoUrl ?? "").split(",")[1] ?? "", "base64").toString("utf-8");
+    expect(markup).toContain('viewBox="0 0 40 20"');
+    expect(markup).toContain('a=""');
+    expect(markup.match(/<path/g)).toHaveLength(2);
+    expect(markup.match(/<\/path>/g)).toHaveLength(2);
+  });
+
+  it("keeps the masthead logo as a fallback when the page also declares a logo", () => {
+    const identity = identityFor(
+      '<script type="application/ld+json">{"@type":"Organization","logo":"https://cdn.example/logo.png"}</script></head>' +
+        '<body><header><a href="/"><img src="/brand/wordmark.png" alt="Acme" /></a></header></body>',
+    );
+    expect(identity.logoUrl).toBe("https://cdn.example/logo.png");
+    expect(identity.logoFallbackUrls).toEqual(["https://acme.test/brand/wordmark.png"]);
+  });
+});
+
 describe("masthead logo without a logo label", () => {
   const CLOSE_ICON = '<svg viewBox="0 0 24 24"><path d="M8 7L17 16"></path></svg>';
   const WORDMARK = '<svg width="74" height="24" viewBox="0 0 74 24"><path d="M1 1h72v22H1z"></path></svg>';

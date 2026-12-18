@@ -263,3 +263,160 @@ export function resolveSurfaceGlobals({
 function definedEntries(globals: GlobalStyles | undefined): Partial<GlobalStyles> {
   return Object.fromEntries(Object.entries(globals ?? {}).filter(([, value]) => value !== undefined));
 }
+
+/*
+  ---------------------------------------------------------------------------
+  Accent bands: color from the brand palette or the lead photo
+  ---------------------------------------------------------------------------
+
+  A draft composed on a calm neutral ground gets one deliberate colored band
+  (actions/composition-color). Its color comes from an ACCENT: the lead
+  photo's dominant colors when the host measured them, otherwise the brand
+  palette the theme carries. Only a chromatic color is an accent: greys,
+  near-black and near-white carry no brand, and a band of them is the
+  "near-identical second grey" the surface roles exist to avoid.
+*/
+
+/*
+  Saturation (HSL) at or above which a color reads as a color, not a grey.
+*/
+const ACCENT_MIN_SATURATION = 0.28;
+/*
+  Lightness (HSL) bounds outside which even a saturated color reads as
+  black or white.
+*/
+const ACCENT_MIN_LIGHTNESS = 0.12;
+const ACCENT_MAX_LIGHTNESS = 0.92;
+
+/*
+  A tinted accent band stands this far from the ground: clearly a color,
+  further than the theme's quiet BAND_MIN_CONTRAST step.
+*/
+export const ACCENT_BAND_MIN_CONTRAST = 1.5;
+
+function toHsl(color: string): { saturation: number; lightness: number } | undefined {
+  const rgb = parseHex(color);
+  if (rgb === undefined) {
+    return undefined;
+  }
+  const [red, green, blue] = rgb.map((channel) => channel / 255) as Rgb;
+  const max = Math.max(red, green, blue);
+  const min = Math.min(red, green, blue);
+  const lightness = (max + min) / 2;
+  const delta = max - min;
+  const saturation = delta === 0 ? 0 : delta / (1 - Math.abs(2 * lightness - 1));
+  return { saturation, lightness };
+}
+
+/*
+  Whether a hex color is a real color (a brand accent), not a neutral.
+*/
+export function isChromaticColor(color: string): boolean {
+  const hsl = toHsl(color);
+  return (
+    hsl !== undefined &&
+    hsl.saturation >= ACCENT_MIN_SATURATION &&
+    hsl.lightness >= ACCENT_MIN_LIGHTNESS &&
+    hsl.lightness <= ACCENT_MAX_LIGHTNESS
+  );
+}
+
+/*
+  The accent a draft's color band is drawn from: the first chromatic color
+  among the lead photo's dominant colors, then the theme's brand colors
+  (button, link, headline). Undefined for a wholly neutral brand.
+*/
+export function pickAccentColor({
+  globals,
+  imageColors = [],
+}: {
+  globals: GlobalStyles | undefined;
+  imageColors?: readonly string[];
+}): string | undefined {
+  const brandColors = [globals?.buttonBackgroundColor, globals?.linkTextColor, globals?.heading1TextColor];
+  const candidates = [...imageColors, ...brandColors].filter((color): color is string => color !== undefined);
+  const accent = candidates.find((color) => isChromaticColor(color));
+  return accent === undefined ? undefined : normalizeHex(accent, accent);
+}
+
+/*
+  The two colors an accent can paint a band with, from the theme's ground:
+  a tint (the ground moved toward the accent until it clearly differs) and
+  a solid (the accent itself, only when the ground's own color reads on it
+  as text, so the band can carry the page turned inside out). An accent too
+  pale to stand apart from the ground gives no tint.
+*/
+export function resolveAccentBandColors({
+  globals,
+  accent,
+}: {
+  globals: GlobalStyles | undefined;
+  accent: string;
+}): { tint: string | undefined; solid: string | undefined } {
+  const { ground } = resolveSurfacePalette(globals);
+  const color = normalizeHex(accent, ground);
+  const isDistinct = getSurfaceContrast(color, ground) >= ACCENT_BAND_MIN_CONTRAST;
+  return {
+    tint: isDistinct ? tintUntilDistinct({ ground, targets: [color], minimum: ACCENT_BAND_MIN_CONTRAST }) : undefined,
+    solid: getSurfaceContrast(color, ground) >= INVERSE_MIN_CONTRAST ? color : undefined,
+  };
+}
+
+/*
+  Whether a color reads as white (or paper): lightness above the accent
+  bound, whatever its hue.
+*/
+export function isNearWhiteColor(color: string): boolean {
+  const hsl = toHsl(color);
+  return hsl !== undefined && hsl.lightness > ACCENT_MAX_LIGHTNESS;
+}
+
+/*
+  A panel color for a page that is itself a color (a band that must not be
+  white): the first candidate that is not white and stands apart from the
+  ground by ACCENT_BAND_MIN_CONTRAST and by PANEL_MIN_DISTANCE (so a shaped
+  divider can still mark its edge), real colors before neutrals; failing
+  that a shade of the ground itself, moved away from it until it stands
+  apart, as long as that shade is not white. Candidates come best first: the
+  photo's colors, then the brand palette, then the theme's brand colors.
+*/
+export const PANEL_MIN_DISTANCE = 48;
+
+function getColorDistance(first: string, second: string): number {
+  const [a, b] = [parseHex(first) ?? [0, 0, 0], parseHex(second) ?? [0, 0, 0]];
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+}
+
+export function pickPanelColor({
+  ground,
+  candidates,
+}: {
+  ground: string;
+  candidates: readonly string[];
+}): string | undefined {
+  const normalizedGround = normalizeHex(ground, WHITE);
+  const usable = candidates
+    .map((candidate) => parseHex(candidate) === undefined ? undefined : normalizeHex(candidate, candidate))
+    .filter((candidate): candidate is string => candidate !== undefined)
+    .filter(
+      (candidate) =>
+        !isNearWhiteColor(candidate) &&
+        getSurfaceContrast(candidate, normalizedGround) >= ACCENT_BAND_MIN_CONTRAST &&
+        getColorDistance(candidate, normalizedGround) >= PANEL_MIN_DISTANCE,
+    );
+  const picked = usable.find((candidate) => isChromaticColor(candidate)) ?? usable[0];
+  if (picked !== undefined) {
+    return picked;
+  }
+  const extreme = farthestExtreme(normalizedGround);
+  for (let step = 1; step <= MIX_STEPS; step += 1) {
+    const shade = mixHex({ from: normalizedGround, to: extreme, amount: step / MIX_STEPS });
+    if (
+      getSurfaceContrast(shade, normalizedGround) >= ACCENT_BAND_MIN_CONTRAST &&
+      getColorDistance(shade, normalizedGround) >= PANEL_MIN_DISTANCE
+    ) {
+      return isNearWhiteColor(shade) ? undefined : shade;
+    }
+  }
+  return undefined;
+}

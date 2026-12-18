@@ -547,7 +547,9 @@ function harvestLogoCandidates({
     }
   }
   /*
-    Icon links (favicon / apple-touch-icon) and og:image as weaker fallbacks.
+    Icon links (favicon / apple-touch-icon) as weaker fallbacks. The og:image
+    social card is a photo (a product, a scene), never offered as the logo
+    unless its own file is named as one.
   */
   for (const tag of findTags({ html, tagName: "link" })) {
     const rel = (getAttribute({ tag, name: "rel" }) ?? "").toLowerCase();
@@ -555,7 +557,10 @@ function harvestLogoCandidates({
       push({ raw: getAttribute({ tag, name: "href" }), hint: rel });
     }
   }
-  push({ raw: findMetaContent({ html, key: "og:image" }), hint: "og:image" });
+  const socialImage = findMetaContent({ html, key: "og:image" });
+  if (socialImage !== null && /logo/i.test(socialImage)) {
+    push({ raw: socialImage, hint: "og:image" });
+  }
 
   return candidates.slice(0, MAX_LOGO_CANDIDATES);
 }

@@ -46,6 +46,7 @@ import {
   acquireEditorStore,
   peekEditorStore,
   releaseEditorStore,
+  toStoredSelectionId,
   useEditorStore,
   type DispatchableOp,
   type EditorState,
@@ -666,7 +667,11 @@ function createFlockChatController({
         ? useEditorStore.getState()
         : (getTurnDocumentStore()?.getState() ?? useEditorStore.getState());
       return {
-        document: store.doc,
+        /*
+          The document as stored: the markup view shows component instances
+          as <component> and <use>, and the edit script compiles against it.
+        */
+        document: store.storedDoc,
         /*
           WHICH document, not a second copy of it. The route reads
           `documents.isDemo` off this row to decide whether the turn may spend
@@ -675,7 +680,7 @@ function createFlockChatController({
           switch cannot pair one draft's content with another's id.
         */
         ...(store.documentId === null ? {} : { documentId: store.documentId }),
-        selectedBlockId: store.selectedBlockId ?? undefined,
+        selectedBlockId: toStoredSelectionId({ storedDoc: store.storedDoc, blockId: store.selectedBlockId }) ?? undefined,
         /*
           What a dictated message pointed at (components/studio/voice):
           resolved ids, set by the composer when it sends. Continuation

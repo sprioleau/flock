@@ -1,5 +1,6 @@
 import type { ModelMessage, UIMessage } from "ai";
 import { MARKUP_SKILLS } from "@/app/api/chat/markup-variant";
+import { createTtlCache } from "@/app/api/chat/ttl-cache";
 import { logRecord, summarizeError } from "@/lib/observability/log";
 import { getPostHogServer } from "@/lib/observability/posthog-server";
 import { readClefConfig, type ClefConfig, type ClefModel } from "./clef-client";
@@ -99,6 +100,35 @@ export function getSkillsUsedSinceLastUserMessage(messages: readonly ModelMessag
 export interface PendingClefRoute {
   promise: Promise<ClefSkillRoute>;
   startedAtMs: number;
+  /*
+    Set when an earlier request of the same user turn already routed this
+    exact input: the turn reuses those skills and no call is made.
+  */
+  cachedSkillNames?: string[];
+}
+
+/*
+  One user turn is several POSTs (the client auto-continues after each batch of
+  tool results, up to 4 times) and every one of them used to re-run the router
+  on the SAME latest user message. The route is a pure function of the routing
+  input (latest request plus the assistant text it answers), which every
+  continuation resends unchanged, so it is memoized on that input: a Workers AI
+  call and up to ~800 ms of waiting saved per continuation. Only successful
+  Clef routes are kept (a timeout or error falls back to the regex and the next
+  request may try Clef again). In-memory and short-lived: a miss, from another
+  server instance or an expired entry, just routes again. Skills a turn's tools
+  already used are re-added by the caller on every request, so a reused route
+  never drops a tool mid-turn.
+*/
+export const CLEF_ROUTE_CACHE_TTL_MS = 10 * 60 * 1000;
+const clefRouteCache = createTtlCache<string[]>({ ttlMs: CLEF_ROUTE_CACHE_TTL_MS, maxEntries: 500 });
+
+export function clearClefRouteCache(): void {
+  clefRouteCache.clear();
+}
+
+function buildRouteCacheKey(input: { request: string; previousAssistantText?: string }): string {
+  return JSON.stringify([CLEF_ROUTING_MODEL, input.request, input.previousAssistantText ?? null]);
 }
 
 /*
@@ -124,6 +154,11 @@ export function startClefSkillRoute({
   const input = readRoutingInput(messages);
   if (input === null) return null;
   const startedAtMs = now();
+  const cacheKey = buildRouteCacheKey(input);
+  const cachedSkillNames = clefRouteCache.get(cacheKey);
+  if (cachedSkillNames !== undefined) {
+    return { promise: new Promise<ClefSkillRoute>(() => undefined), startedAtMs, cachedSkillNames };
+  }
   const promise = route({
     config,
     model: CLEF_ROUTING_MODEL,
@@ -134,11 +169,14 @@ export function startClefSkillRoute({
   /*
     A late rejection after the turn moved on must not surface as unhandled.
   */
-  promise.catch(() => undefined);
+  promise.then(
+    (clefRoute) => clefRouteCache.set(cacheKey, clefRoute.skillNames),
+    () => undefined,
+  );
   return { promise, startedAtMs };
 }
 
-export type SkillRouteSource = "clef" | "regex" | "regex-timeout" | "regex-error";
+export type SkillRouteSource = "clef" | "cache" | "regex" | "regex-timeout" | "regex-error";
 
 export interface ResolvedSkillRoute {
   skillNames: string[];
@@ -163,6 +201,17 @@ export async function resolveSkillRoute({
   telemetry: { traceId: string; distinctId: string | null; conversationId: string | null };
 }): Promise<ResolvedSkillRoute> {
   if (pending === null) return { skillNames: regexSkillNames, source: "regex", waitedMs: 0 };
+  if (pending.cachedSkillNames !== undefined) {
+    const resolved: ResolvedSkillRoute = { skillNames: pending.cachedSkillNames, source: "cache", waitedMs: 0 };
+    logRecord({
+      tag: "flock.chat.skillRoute",
+      flock_operation: "chat.skillRoute",
+      flock_trace_id: telemetry.traceId,
+      source: resolved.source,
+      skills: resolved.skillNames,
+    });
+    return resolved;
+  }
   const waitStartedAtMs = now();
   const remainingMs = Math.max(0, pending.startedAtMs + budgetMs - waitStartedAtMs);
   let timer: ReturnType<typeof setTimeout> | undefined;

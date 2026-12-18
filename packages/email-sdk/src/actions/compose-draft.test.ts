@@ -1691,8 +1691,12 @@ describe("brand composition treatment", () => {
         }),
       }),
     ]);
-    expect(blocks.filter((block) => block.type === "image")).toHaveLength(2);
-    expect(blocks.filter((block) => block.type === "image")).toEqual(
+    /*
+      Content images only: the color band adds a shaped divider image at its seam.
+    */
+    const contentImages = blocks.filter((block) => block.type === "image" && block.properties.alt !== "");
+    expect(contentImages).toHaveLength(2);
+    expect(contentImages).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           properties: expect.objectContaining({
@@ -1710,5 +1714,39 @@ describe("brand composition treatment", () => {
     );
     const result = applyOperations(createEmptyDocument(), composed!.ops);
     expect(result.isOk).toBe(true);
+  });
+
+  it("keeps an outlined button's label readable when the brand's button color is pale", () => {
+    const command = resolveCreateDraftCommand({
+      count: 1,
+      shouldInheritTheme: true,
+      drafts: [
+        {
+          sections: [
+            { templateId: "cta", params: { headline: "Refill cans are back", ctaLabel: "Crack a can", ctaHref: "https://example.com" } },
+          ],
+        },
+      ],
+    });
+    const [composed] = buildComposedDrafts({
+      sourceDoc: createEmptyDocument(),
+      command,
+      themeGlobals: {
+        contentBackgroundColor: "#f6e6d9",
+        buttonBackgroundColor: "#d1e030",
+        heading1TextColor: "#3c422e",
+      },
+      brandTreatment: { shouldOutlineButtons: true, shouldFrameImages: false, shouldSeparateSections: false },
+      random: createSeededRandom(7),
+    });
+    const buttons = composed!.ops
+      .filter((operation) => operation.name === "addSection")
+      .flatMap((operation) => operation.children)
+      .filter((block): block is Block => block !== undefined && block.type === "button");
+    expect(buttons).toEqual([
+      expect.objectContaining({
+        properties: expect.objectContaining({ backgroundColor: "#f6e6d9", textColor: "#3c422e", borderColor: "#3c422e" }),
+      }),
+    ]);
   });
 });

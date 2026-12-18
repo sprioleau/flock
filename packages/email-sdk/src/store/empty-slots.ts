@@ -12,8 +12,29 @@ import type { EmailDocument } from "./document";
   email content, so every export renderer strips them first.
 */
 
+/*
+  A column with no children that still draws something (a fill, a
+  gradient, a background image, a border, a label or a set height) is a box
+  in the design, not a drop zone, and is kept.
+*/
+function isDrawnBox(properties: Record<string, unknown>): boolean {
+  return (
+    properties.backgroundColor !== undefined ||
+    properties.backgroundGradient !== undefined ||
+    properties.backgroundImageUrl !== undefined ||
+    properties.badge !== undefined ||
+    (typeof properties.borderSize === "number" && properties.borderSize > 0) ||
+    (typeof properties.minHeight === "number" && properties.minHeight > 0)
+  );
+}
+
 function isEmptyColumn(block: Block | undefined): boolean {
-  return block !== undefined && block.type === "column" && block.childrenIds.length === 0;
+  return (
+    block !== undefined &&
+    block.type === "column" &&
+    block.childrenIds.length === 0 &&
+    !isDrawnBox(block.properties as Record<string, unknown>)
+  );
 }
 
 /*

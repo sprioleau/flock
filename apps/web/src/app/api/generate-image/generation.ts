@@ -1,6 +1,8 @@
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { fetchAuthMutation, fetchAuthQuery } from "@/lib/auth/auth-server";
+import { after } from "next/server";
+import { analyzeAndStoreImageRegions, createImageRegionsStore } from "@/lib/image-regions/store-image-regions";
 import { createTraceId, logFailure, logRecord, summarizeError } from "@/lib/observability/log";
 import { logModelCall, logModelFailure, type ModelTelemetryContext } from "@/lib/observability/model-telemetry";
 import {
@@ -397,6 +399,7 @@ export async function storeImageInConvex({
         ...(registration.sourceUrl === undefined ? {} : { sourceUrl: registration.sourceUrl }),
         ...(registration.name === undefined ? {} : { name: registration.name }),
       });
+      scheduleImageRegions({ sessionId: registration.sessionId, url });
       return { isStored: true, src: url };
     }
     /*
@@ -592,4 +595,25 @@ export async function generateAndStoreImages({
     return { isOk: false, message: "The image was made but couldn't be saved. Try again." };
   }
   return { isOk: true, images, failedCount: generation.failedCount + stored.length - images.length };
+}
+
+/*
+  The new image's safe zone (lib/image-regions), analysed after the
+  response so generation never waits on it. Outside a request (tests,
+  scripts) there is nothing to schedule on, and it is skipped.
+*/
+function scheduleImageRegions({ sessionId, url }: { sessionId: string; url: string }): void {
+  try {
+    after(async () => {
+      await analyzeAndStoreImageRegions({
+        urls: [url],
+        sessionId,
+        store: createImageRegionsStore({ sessionId, query: fetchAuthQuery, mutation: fetchAuthMutation }),
+      });
+    });
+  } catch {
+    /*
+      No request scope.
+    */
+  }
 }

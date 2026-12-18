@@ -89,6 +89,26 @@ describe("findEmptyColumnIds", () => {
 });
 
 describe("stripEmptyColumnSlots", () => {
+  it("keeps an empty column that draws a box (a photo background with a label) in the export", async () => {
+    const document = createDocumentWithEmptySlot();
+    const boxed = {
+      ...document,
+      col_m3n4: {
+        ...document.col_m3n4!,
+        properties: {
+          ...document.col_m3n4!.properties,
+          backgroundImageUrl: "https://cdn.test/photo.jpg",
+          minHeight: 200,
+          badge: { text: "New", position: "top-left", attach: "inside" },
+        },
+      },
+    } as EmailDocument;
+    expect(findEmptyColumnIds(boxed)).not.toContain("col_m3n4");
+    const html = await renderToHTML(boxed);
+    expect(html).toContain("https://cdn.test/photo.jpg");
+    expect(html).toContain(">New<");
+  });
+
   it("removes the empty column and rescales the survivor's explicit width to 100", () => {
     const stripped = stripEmptyColumnSlots(createDocumentWithEmptySlot());
     expect(stripped.col_m3n4).toBeUndefined();

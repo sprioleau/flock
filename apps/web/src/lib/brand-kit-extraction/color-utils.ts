@@ -51,6 +51,25 @@ export function getRelativeLuminance(color: string): number | null {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+/*
+  WCAG contrast ratio (1 to 21) between two hex colors, or null when either is
+  unparseable. Built on getRelativeLuminance so there is one formula.
+*/
+export function getWcagContrastRatio({
+  foreground,
+  background,
+}: {
+  foreground: string;
+  background: string;
+}): number | null {
+  const fg = getRelativeLuminance(foreground);
+  const bg = getRelativeLuminance(background);
+  if (fg === null || bg === null) {
+    return null;
+  }
+  return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+}
+
 function toHexByte(value: number): string {
   return Math.round(Math.min(255, Math.max(0, value)))
     .toString(16)

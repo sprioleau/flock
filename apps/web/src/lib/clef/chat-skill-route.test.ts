@@ -1,6 +1,7 @@
 import type { ModelMessage, UIMessage } from "ai";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  clearClefRouteCache,
   getSkillsUsedSinceLastUserMessage,
   readRoutingInput,
   resolveSkillRoute,
@@ -104,5 +105,49 @@ describe("resolveSkillRoute", () => {
     pending.promise.catch(() => undefined);
     const result = await resolveSkillRoute({ pending, regexSkillNames: ["images"], telemetry });
     expect(result).toMatchObject({ skillNames: ["images"], source: "regex-error" });
+  });
+});
+
+describe("Clef route memo across the continuation requests of one turn", () => {
+  beforeEach(() => clearClefRouteCache());
+
+  const turn = [ui("user", "swap the hero photo")];
+  const continuation = [...turn, ui("assistant", "")];
+
+  it("calls Clef once for a turn and reuses the result on its continuations", async () => {
+    const route = vi.fn(async () => clefRoute(["images"]));
+    const first = startClefSkillRoute({ messages: turn, isMockRun: false, env, route });
+    await resolveSkillRoute({ pending: first, regexSkillNames: [], telemetry });
+    await Promise.resolve();
+
+    const second = startClefSkillRoute({ messages: continuation, isMockRun: false, env, route });
+    const third = startClefSkillRoute({ messages: continuation, isMockRun: false, env, route });
+    expect(route).toHaveBeenCalledTimes(1);
+    await expect(resolveSkillRoute({ pending: second, regexSkillNames: ["layout"], telemetry })).resolves.toEqual({
+      skillNames: ["images"],
+      source: "cache",
+      waitedMs: 0,
+    });
+    expect(third?.cachedSkillNames).toEqual(["images"]);
+  });
+
+  it("routes again for a different request", async () => {
+    const route = vi.fn(async () => clefRoute(["images"]));
+    const first = startClefSkillRoute({ messages: turn, isMockRun: false, env, route });
+    await resolveSkillRoute({ pending: first, regexSkillNames: [], telemetry });
+    await Promise.resolve();
+    startClefSkillRoute({ messages: [ui("user", "add a footer")], isMockRun: false, env, route });
+    expect(route).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not memoize a failed route", async () => {
+    const route = vi.fn(async () => {
+      throw new Error("502");
+    });
+    const first = startClefSkillRoute({ messages: turn, isMockRun: false, env, route });
+    await resolveSkillRoute({ pending: first, regexSkillNames: ["images"], telemetry });
+    await Promise.resolve();
+    startClefSkillRoute({ messages: continuation, isMockRun: false, env, route });
+    expect(route).toHaveBeenCalledTimes(2);
   });
 });

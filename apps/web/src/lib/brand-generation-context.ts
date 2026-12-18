@@ -6,6 +6,11 @@ export interface BrandGenerationAsset {
   url: string;
   width?: number;
   height?: number;
+  /*
+    A few words on which masks keep the image whole and whether it has
+    words in it (email-sdk formatImageFitHint), when it was analysed.
+  */
+  fitHint?: string;
 }
 
 export interface BrandGenerationContext {

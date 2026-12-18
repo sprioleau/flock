@@ -1,0 +1,1071 @@
+{
+  "modelId": "gemini-3.5-flash-lite",
+  "startedAt": "2026-12-16T20:38:41.630Z",
+  "totalCalls": 41,
+  "maxCalls": 150,
+  "minIntervalMs": 6000,
+  "stoppedEarly": null,
+  "summaries": [
+    {
+      "level": 1,
+      "turnsRun": 26,
+      "turnsNotRun": 0,
+      "passed": 24,
+      "successRate": 0.9230769230769231,
+      "meanRepairRounds": 0.038461538461538464,
+      "meanRepairHookAttempts": 0,
+      "meanApplyFailures": 0.038461538461538464,
+      "meanRequestsPerTurn": 1.4615384615384615,
+      "meanInputTokens": 13428.884615384615,
+      "meanInputTokensPerCall": 8515.878048780487,
+      "cleanTurns": 25,
+      "meanInputTokensPerCleanTurn": 13135,
+      "meanInputTokensPerCallOnCleanTurns": 8641.447368421053,
+      "meanOutputTokens": 78.92307692307692,
+      "meanReasoningTokens": 0,
+      "thoughtSignatureErrors": 0,
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 11,
+      "templateIdsNamed": 3,
+      "unknownTemplateIds": 0,
+      "apiErrors": 0,
+      "meanCallsPerTurn": 1.5769230769230769,
+      "cachedShare": 0.44414307849612344,
+      "meanCachedTokensPerCall": 3782.268292682927,
+      "meanUncachedTokensPerCall": 4733.609756097561,
+      "meanUncachedTokensPerTurn": 7464.538461538462,
+      "callsWithCacheHitShare": 0.8292682926829268,
+      "toolSetChanges": 5,
+      "toolSetSteps": 41
+    }
+  ],
+  "turns": [
+    {
+      "conversation": "starbucks/Hero launch (fixture conversation)",
+      "level": 1,
+      "turnId": "sb-1-button-pill",
+      "user": "Make the hero button a dark green pill with white text.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 1,
+      "callCount": 1,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "set btn_8a7w backgroundColor=#006242 textColor=#ffffff"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 9404,
+      "outputTokens": 47,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 0,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 1,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 9404,
+          "cachedTokens": 0
+        }
+      ],
+      "finalReply": "I've updated the hero button to a dark green pill with white text."
+    },
+    {
+      "conversation": "starbucks/Hero launch (fixture conversation)",
+      "level": 1,
+      "turnId": "sb-2-hero-copy",
+      "user": "Rewrite the hero text so it sounds cozier. Headline: Your holiday cup is waiting. Body: Warm drinks, fresh bakes and a new Sugar Plum Cheese Danish, all in one stop.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 1,
+      "callCount": 1,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "text txt_e2at <h1><span fontSize=52px color=#ffffff>Your holiday cup is waiting.</span></h1>\ntext txt_fnw9 <p><span fontSize=17px color=#e0ece8>Warm drinks, fresh bakes and a new Sugar Plum Cheese Danish, all in one stop.</span></p>"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 9516,
+      "outputTokens": 101,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 6082,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 1,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 9516,
+          "cachedTokens": 6082
+        }
+      ],
+      "finalReply": "I've updated the hero text with your cozier headline and body."
+    },
+    {
+      "conversation": "starbucks/Hero launch (fixture conversation)",
+      "level": 1,
+      "turnId": "sb-3-quote-section",
+      "user": "Add a short quote section from a customer after the Fresh picks section.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 2,
+      "callCount": 2,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "scaffoldSection"
+      ],
+      "scriptsAsWritten": [],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 24396,
+      "outputTokens": 84,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 6055,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 2,
+      "templateIdsNamed": [
+        "testimonial"
+      ],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 14491,
+          "cachedTokens": 0
+        },
+        {
+          "inputTokens": 9905,
+          "cachedTokens": 6055
+        }
+      ],
+      "finalReply": "I've added a customer quote section right after the product picks section."
+    },
+    {
+      "conversation": "starbucks/Hero launch (fixture conversation)",
+      "level": 1,
+      "turnId": "sb-4-move-perks",
+      "user": "Move the free shipping strip up so it sits right under the hero.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 2,
+      "callCount": 3,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "move sec_3mjc after=sec_it2r"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 26729,
+      "outputTokens": 71,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 16121,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 3,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 9873,
+          "cachedTokens": 6059
+        },
+        {
+          "inputTokens": 10010,
+          "cachedTokens": 6054
+        },
+        {
+          "inputTokens": 6846,
+          "cachedTokens": 4008
+        }
+      ],
+      "finalReply": "I've moved the free shipping strip up so it sits right beneath the hero section."
+    },
+    {
+      "conversation": "starbucks/Hero launch (fixture conversation)",
+      "level": 1,
+      "turnId": "sb-5-warm-theme",
+      "user": "Warm up the theme colors: a cream email background and a deep red for buttons and links.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 3,
+      "callCount": 4,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "applyThemeToDraft",
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "theme emailBackgroundColor=#f5f1eb contentBackgroundColor=#ffffff buttonBackgroundColor=#bf0d3e linkTextColor=#bf0d3e"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 35399,
+      "outputTokens": 104,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 14042,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 4,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 9963,
+          "cachedTokens": 6046
+        },
+        {
+          "inputTokens": 10623,
+          "cachedTokens": 0
+        },
+        {
+          "inputTokens": 7373,
+          "cachedTokens": 4000
+        },
+        {
+          "inputTokens": 7440,
+          "cachedTokens": 3996
+        }
+      ],
+      "finalReply": "I've warmed up the theme by setting the email background to cream and changing the buttons and links to deep holiday red."
+    },
+    {
+      "conversation": "patagonia/Season sale",
+      "level": 1,
+      "turnId": "pa-1-banner-copy",
+      "user": "Change the top banner text to: Free shipping and free returns all week",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 1,
+      "callCount": 1,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "text txt_sz7a <h1></h1><p><b><span fontSize=12px color=#ffffff>Free shipping and free returns all week</span></b></p>"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 8358,
+      "outputTokens": 69,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 0,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 0,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 8358,
+          "cachedTokens": 0
+        }
+      ],
+      "finalReply": "I've updated the top banner text to say \"Free shipping and free returns all week\"."
+    },
+    {
+      "conversation": "patagonia/Season sale",
+      "level": 1,
+      "turnId": "pa-2-headline-size",
+      "user": "Make the sale headline smaller, about 48px.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 1,
+      "callCount": 1,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "text txt_7uvg textAlign=center textColor=#212428 lineHeight=1.05 letterSpacing=-1 paddingBottom=32><h1><span fontSize=48px color=#212428>The Season Sale</span></h1>"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 8468,
+      "outputTokens": 83,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 0,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 0,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 8468,
+          "cachedTokens": 0
+        }
+      ],
+      "finalReply": "I've updated the sale headline size to 48px."
+    },
+    {
+      "conversation": "patagonia/Season sale",
+      "level": 1,
+      "turnId": "pa-3-code",
+      "user": "Change the code to PATAGO15 and say extra 15% in the line above it.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 1,
+      "callCount": 1,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "text txt_qmxm textAlign=center textColor=#212428 letterSpacing=3 textTransform=uppercase paddingBottom=10><p><b><span fontSize=12px color=#212428>Members take an extra 15% with code</span></b></p></text>\ntext txt_ttqx textAlign=center textColor=#ae6300 lineHeight=1.05 letterSpacing=4 paddingBottom=10><h2 textAlign=center><span fontSize=48px color=#ae6300>PATAGO15</span></h2></text>"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 8631,
+      "outputTokens": 168,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 4050,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 0,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 8631,
+          "cachedTokens": 4050
+        }
+      ],
+      "finalReply": "I've updated the discount code section to say \"extra 15%\" and changed the code to PATAGO15."
+    },
+    {
+      "conversation": "patagonia/Season sale",
+      "level": 1,
+      "turnId": "pa-4-square-black-button",
+      "user": "Give the hero 'Shop the sale' button square corners and a black background.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 1,
+      "callCount": 1,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "set btn_vr8b backgroundColor=#212428 borderRadius=0"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 8909,
+      "outputTokens": 53,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 6065,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 0,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 8909,
+          "cachedTokens": 6065
+        }
+      ],
+      "finalReply": "I've given the \"Shop the sale\" button in the hero section a black background and square corners."
+    },
+    {
+      "conversation": "patagonia/Season sale",
+      "level": 1,
+      "turnId": "pa-5-sand-background",
+      "user": "Change the orange product section background to a light sand color.",
+      "status": "failed",
+      "failureReason": "background is #aea991",
+      "requestCount": 1,
+      "callCount": 1,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "set sec_pr3l innerBackgroundColor=#aea991"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 9004,
+      "outputTokens": 44,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 4035,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 0,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 9004,
+          "cachedTokens": 4035
+        }
+      ],
+      "finalReply": "I've updated the product section background to the brand's warm sand color."
+    },
+    {
+      "conversation": "patagonia/Season sale",
+      "level": 1,
+      "turnId": "pa-6-add-line",
+      "user": "Add a line under the hero button that says: Sale prices shown in AUD.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 1,
+      "callCount": 1,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "insert after=btn_vr8b <text textAlign=center textColor=#4a4a4a paddingTop=12 paddingBottom=0><p><span fontSize=13px color=#4a4a4a>Sale prices shown in AUD.</span></p></text>"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 9089,
+      "outputTokens": 92,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 6042,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 0,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 9089,
+          "cachedTokens": 6042
+        }
+      ],
+      "finalReply": "I've added a line below the hero button noting  that sale prices are shown in AUD."
+    },
+    {
+      "conversation": "patagonia/Season sale",
+      "level": 1,
+      "turnId": "pa-7-remove-banner",
+      "user": "Remove the free shipping banner at the very top.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 1,
+      "callCount": 1,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "remove sec_9lbb"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 9277,
+      "outputTokens": 36,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 6032,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 0,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 9277,
+          "cachedTokens": 6032
+        }
+      ],
+      "finalReply": "I've removed the free shipping banner section from the top of the email."
+    },
+    {
+      "conversation": "patagonia/Season sale",
+      "level": 1,
+      "turnId": "pa-8-footer-color",
+      "user": "Make the footer background dark green (#1f3d2b).",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 1,
+      "callCount": 1,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "set sec_0z9f innerBackgroundColor=#1f3d2b"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 9247,
+      "outputTokens": 42,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 6019,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 0,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 9247,
+          "cachedTokens": 6019
+        }
+      ],
+      "finalReply": "I've updated the footer background color to dark green."
+    },
+    {
+      "conversation": "allbirds/Field journal",
+      "level": 1,
+      "turnId": "ab-1-issue-line",
+      "user": "Change the issue line in the header to 'The Allbirds Journal · Issue 08'.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 1,
+      "callCount": 1,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "text txt_9c3w <h1></h1><p><b><span fontSize=12px color=#5b5854>The Allbirds Journal · Issue 08</span></b></p></text>"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 8912,
+      "outputTokens": 76,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 0,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 0,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 8912,
+          "cachedTokens": 0
+        }
+      ],
+      "finalReply": "I've updated the issue line in the header to Issue 08."
+    },
+    {
+      "conversation": "allbirds/Field journal",
+      "level": 1,
+      "turnId": "ab-2-link-label",
+      "user": "Change the 'Read the story →' link to say 'Read chapter one →'.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 3,
+      "callCount": 3,
+      "repairHookAttempts": 0,
+      "applyFailures": 1,
+      "toolNames": [
+        "edit",
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "text lnk_izq3 Read chapter one →",
+        "set lnk_izq3 text=\"Read chapter one →\""
+      ],
+      "applyErrors": [
+        "edit: Line 1 (text lnk_izq3 Read chapter one →): lnk_izq3 is a link, not a text block. Use set to change it. Nothing was applied; fix the script and call edit again."
+      ],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 20776,
+      "outputTokens": 82,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 4031,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 0,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 9034,
+          "cachedTokens": 0
+        },
+        {
+          "inputTokens": 5845,
+          "cachedTokens": 2017
+        },
+        {
+          "inputTokens": 5897,
+          "cachedTokens": 2014
+        }
+      ],
+      "finalReply": "I've updated the story link to say 'Read chapter one →'. I've updated the story link to say 'Read chapter one →'."
+    },
+    {
+      "conversation": "allbirds/Field journal",
+      "level": 1,
+      "turnId": "ab-3-quote-navy",
+      "user": "Make the quote section background deep navy #1b2a41.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 1,
+      "callCount": 1,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "set sec_d3e9 innerBackgroundColor=#1b2a41"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 9248,
+      "outputTokens": 50,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 4048,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 0,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 9248,
+          "cachedTokens": 4048
+        }
+      ],
+      "finalReply": "I've updated the quote section background to deep navy (#1b2a41)."
+    },
+    {
+      "conversation": "allbirds/Field journal",
+      "level": 1,
+      "turnId": "ab-4-solid-button",
+      "user": "Turn the 'Read the full journal' button into a solid black button with white text.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 1,
+      "callCount": 1,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "set btn_qge9 backgroundColor=#212121 textColor=#ffffff borderSize=0"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 9341,
+      "outputTokens": 56,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 4040,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 0,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 9341,
+          "cachedTokens": 4040
+        }
+      ],
+      "finalReply": "I've turned the 'Read the full journal' button into a solid black button with white text."
+    },
+    {
+      "conversation": "allbirds/Field journal",
+      "level": 1,
+      "turnId": "ab-5-chapter-three",
+      "user": "Add a third chapter after chapter two, in the same section: a heading 'Chapter three: Tree Runner' and one sentence about it.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 1,
+      "callCount": 1,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "insert after=row_k2co <spacer height=48 /><row><column widthPercent=48 verticalAlign=middle backgroundImageUrl=\"https://flockto.email/demo-brands/allbirds/product-tree-runner.jpg\" backgroundSize=cover backgroundPosition=center backgroundRepeat=no-repeat><spacer height=300 /></column><column widthPercent=6><spacer height=1 /></column><column widthPercent=46 verticalAlign=middle><text textColor=#5b5854 letterSpacing=3 textTransform=uppercase paddingBottom=10><p><b><span fontSize=12px color=#5b5854>Chapter three</span></b></p></text><text textColor=#212121 lineHeight=1.1 letterSpacing=-0.5 paddingBottom=12><h2><span fontSize=28px color=#212121>Tree Runner</span></h2></text><text textColor=#414141 lineHeight=1.6 paddingBottom=14><p><span fontSize=15px color=#414141>Crafted from lightweight eucalyptus fiber, the Tree Runner brings breezy, everyday comfort wherever your day leads.</span></p></text><link href=\"https://www.allbirds.com/products/tree-runner\" textColor=#212121 fontSize=14 isUnderlined=true paddingBottom=0>Read chapter three →</link></column></row>"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 9448,
+      "outputTokens": 345,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 6049,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 0,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 9448,
+          "cachedTokens": 6049
+        }
+      ],
+      "finalReply": "I've added chapter three for the Tree Runner to the chapters section."
+    },
+    {
+      "conversation": "allbirds/Field journal",
+      "level": 1,
+      "turnId": "ab-6-move-quote",
+      "user": "Move the quote section so it comes right after the opening intro (the 'The making of Canvas Cruiser' part).",
+      "status": "failed",
+      "failureReason": "section order is sec_nx7f, sec_o4ct, sec_05iu, sec_d3e9, sec_c2oe, sec_zqe7, sec_6dzk",
+      "requestCount": 1,
+      "callCount": 1,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "move sec_d3e9 after=sec_05iu"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 10022,
+      "outputTokens": 43,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 6043,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 0,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 10022,
+          "cachedTokens": 6043
+        }
+      ],
+      "finalReply": "I've moved the quote section to come right after the opening intro."
+    },
+    {
+      "conversation": "allbirds/Field journal",
+      "level": 1,
+      "turnId": "ab-7-remove-dividers",
+      "user": "Remove the two divider lines in the header.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 1,
+      "callCount": 1,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "remove div_ggum\nremove div_deqo"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 10100,
+      "outputTokens": 38,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 6033,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 0,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 10100,
+          "cachedTokens": 6033
+        }
+      ],
+      "finalReply": "I've removed the two divider lines from the header section."
+    },
+    {
+      "conversation": "allbirds/Field journal",
+      "level": 1,
+      "turnId": "ab-8-testimonials",
+      "user": "Add a testimonials section before the footer.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 2,
+      "callCount": 2,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "scaffoldSection"
+      ],
+      "scriptsAsWritten": [],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 24642,
+      "outputTokens": 75,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 14073,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 0,
+      "templateIdsNamed": [
+        "testimonial"
+      ],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 14965,
+          "cachedTokens": 8073
+        },
+        {
+          "inputTokens": 9677,
+          "cachedTokens": 6000
+        }
+      ],
+      "finalReply": "I've added a customer testimonial section right before the footer."
+    },
+    {
+      "conversation": "sdk-demo (Harborlight Coffee)",
+      "level": 1,
+      "turnId": "sd-1-tone-down",
+      "user": "Tone down the pushy paragraph: rewrite it to be friendly, with no all-caps.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 2,
+      "callCount": 2,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "text txt_push <p>If you'd like to try a bag from this batch, we'd love to save one for you. Take your time looking things over, and let us know if you'd like to reserve a bag.</p>"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 9597,
+      "outputTokens": 92,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 4040,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 0,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 5223,
+          "cachedTokens": 2025
+        },
+        {
+          "inputTokens": 4374,
+          "cachedTokens": 2015
+        }
+      ],
+      "finalReply": "I've updated that paragraph to be warmer and more relaxed, removing the all-caps and making the tone much friendlier."
+    },
+    {
+      "conversation": "sdk-demo (Harborlight Coffee)",
+      "level": 1,
+      "turnId": "sd-2-match-button",
+      "user": "Make the second button match the first: same green #1f6f5c and 6px corners.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 2,
+      "callCount": 2,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "set btn_scnd backgroundColor=#1f6f5c borderRadius=6 align=center"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 9841,
+      "outputTokens": 54,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 4023,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 0,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 5359,
+          "cachedTokens": 2017
+        },
+        {
+          "inputTokens": 4482,
+          "cachedTokens": 2006
+        }
+      ],
+      "finalReply": "I've updated the second button to match the first with the same green background and 6px corners."
+    },
+    {
+      "conversation": "sdk-demo (Harborlight Coffee)",
+      "level": 1,
+      "turnId": "sd-3-swap-columns",
+      "user": "Swap the two columns so 'How we'd brew it' is on the left.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 2,
+      "callCount": 2,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "move col_rght before=col_left"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 10029,
+      "outputTokens": 46,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 4007,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 0,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 5457,
+          "cachedTokens": 2010
+        },
+        {
+          "inputTokens": 4572,
+          "cachedTokens": 1997
+        }
+      ],
+      "finalReply": "I've swapped the columns so the \"How we'd brew it\" section is now on the left."
+    },
+    {
+      "conversation": "sdk-demo (Harborlight Coffee)",
+      "level": 1,
+      "turnId": "sd-4-center-logo",
+      "user": "Center the logo.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 2,
+      "callCount": 2,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "edit"
+      ],
+      "scriptsAsWritten": [
+        "set img_logo align=center"
+      ],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 10180,
+      "outputTokens": 27,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 3991,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 0,
+      "templateIdsNamed": [],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 5534,
+          "cachedTokens": 2002
+        },
+        {
+          "inputTokens": 4646,
+          "cachedTokens": 1989
+        }
+      ],
+      "finalReply": "I've centered the logo."
+    },
+    {
+      "conversation": "sdk-demo (Harborlight Coffee)",
+      "level": 1,
+      "turnId": "sd-5-catalog-hero",
+      "user": "Add a hero section from the section catalog at the very top of the email, with the headline 'Spring harvest is here'.",
+      "status": "passed",
+      "failureReason": null,
+      "requestCount": 2,
+      "callCount": 3,
+      "repairHookAttempts": 0,
+      "applyFailures": 0,
+      "toolNames": [
+        "scaffoldSection"
+      ],
+      "scriptsAsWritten": [],
+      "applyErrors": [],
+      "editCallsWithAsWritten": 0,
+      "inputTokens": 30588,
+      "outputTokens": 74,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 20152,
+      "thoughtSignatureErrors": [],
+      "missingSignatureWarningsOnModelCalls": 0,
+      "missingSignatureWarningsOnFixtureCalls": 0,
+      "templateIdsNamed": [
+        "hero"
+      ],
+      "unknownTemplateIds": [],
+      "apiErrors": [],
+      "callUsages": [
+        {
+          "inputTokens": 10457,
+          "cachedTokens": 6049
+        },
+        {
+          "inputTokens": 12201,
+          "cachedTokens": 10096
+        },
+        {
+          "inputTokens": 7930,
+          "cachedTokens": 4007
+        }
+      ],
+      "finalReply": "I've added the new hero section with the headline \"Spring harvest is here\" right at the top of your email."
+    }
+  ]
+}

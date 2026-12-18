@@ -1,3 +1,4 @@
+import { getComponentImageUrls } from "@flock/email-sdk";
 import { components } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -5,6 +6,7 @@ import { deleteCanvasChat } from "../chat";
 import { isUrlRegisteredAsset } from "./assets";
 import { collectRowStorageIds } from "./brandKitAssets";
 import { deleteBlockSyncDoc } from "./textBlockSync";
+import { deleteBlockRow } from "./blockRows";
 
 /*
   Phase 6.1 — shared (non-registered) helpers for the unclaimed-session
@@ -439,6 +441,7 @@ export async function deleteDocumentCascade({
     if (row.type === "image" && typeof row.properties.src === "string") {
       imageSrcUrls.add(row.properties.src);
     }
+    for (const url of getComponentImageUrls(row)) imageSrcUrls.add(url);
   }
   const storageResult = await deleteUnreferencedStorageFiles({
     ctx,
@@ -464,7 +467,7 @@ export async function deleteDocumentCascade({
       stats.deletedSyncDocs += 1;
       budget.remaining -= 1;
     }
-    await ctx.db.delete(row._id);
+    await deleteBlockRow(ctx, row);
     stats.deletedBlocks += 1;
     budget.remaining -= 1;
   }
@@ -537,6 +540,24 @@ export async function deleteDocumentCascade({
       budget,
     });
     if (!chatResult.isComplete) {
+      return { isComplete: false };
+    }
+  }
+
+  /*
+    5d. The imported HTML source, when this draft came from the importer.
+  */
+  {
+    const rows = await ctx.db
+      .query("htmlImportSources")
+      .withIndex("by_documentId", (q) => q.eq("documentId", documentId))
+      .take(budget.remaining + 1);
+    const deletableRows = rows.slice(0, budget.remaining);
+    for (const row of deletableRows) {
+      await ctx.db.delete(row._id);
+    }
+    budget.remaining -= deletableRows.length;
+    if (rows.length > deletableRows.length) {
       return { isComplete: false };
     }
   }
@@ -862,6 +883,12 @@ async function deleteUnreferencedStorageFiles({
       typeof row.properties.src === "string"
     ) {
       foreignSrcUrls.add(row.properties.src);
+    }
+    /*
+      Images another draft's component definitions or instance overrides use.
+    */
+    if (row.documentId !== excludeDocumentId) {
+      for (const url of getComponentImageUrls(row)) foreignSrcUrls.add(url);
     }
   }
   const unreferencedUrls = candidateUrls.filter((url) => !foreignSrcUrls.has(url));

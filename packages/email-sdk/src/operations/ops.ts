@@ -1,4 +1,13 @@
 import { z } from "zod";
+import {
+  createComponentOperationSchema,
+  defineComponentOperationSchema,
+  detachInstanceOperationSchema,
+  dissolveComponentOperationSchema,
+  placeInstanceOperationSchema,
+  replaceSectionOperationSchema,
+  setInstanceOverrideOperationSchema,
+} from "../components/ops";
 import { blockSchema, sectionBlockSchema } from "../schema/blocks";
 import { globalStylesSchema } from "../schema/globals";
 import {
@@ -173,7 +182,7 @@ export const addBlockOperationSchema = z
       "The complete new block, including a caller-generated id (see generateBlockId) that must not already exist in the document. Its parentId is overwritten with this operation's parentId on apply.",
     ),
     parentId: blockIdSchema.describe(
-      "Id of the container block to insert into. The parent's type must accept the new block's type (root > section > (row | leaf) · row > column > leaf).",
+      "Id of the container block to insert into. The parent's type must accept the new block's type (root > section > (row | leaf) · row > column > (row | leaf)).",
     ),
     index: insertionIndexSchema,
   })
@@ -513,6 +522,17 @@ export const operationSchema = z
     placeBlockBesideOperationSchema,
     unplaceBlockBesideOperationSchema,
     updateTextOperationSchema,
+    /*
+      Component instances. Not in
+      OPERATION_NAMES, so they never become agent tools; see components/ops.ts.
+    */
+    createComponentOperationSchema,
+    dissolveComponentOperationSchema,
+    defineComponentOperationSchema,
+    placeInstanceOperationSchema,
+    setInstanceOverrideOperationSchema,
+    detachInstanceOperationSchema,
+    replaceSectionOperationSchema,
   ])
   .describe("Any document operation, discriminated by its name field.");
 
@@ -536,6 +556,8 @@ export const OPERATION_NAMES = [
   "unplaceBlockBeside",
   "updateText",
 ] as const satisfies readonly Operation["name"][];
+
+export { COMPONENT_OPERATION_NAMES } from "../components/ops";
 
 export type OperationName = (typeof OPERATION_NAMES)[number];
 

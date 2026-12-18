@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { imageAnalysisFields } from "./model/imageRegions";
 
 /*
   Phase 4.1 — Convex as the document source of truth.
@@ -391,7 +392,14 @@ export default defineSchema({
         */
         sourceDocumentId: v.optional(v.id("documents")),
         sourceChecksum: v.string(),
-        sanitizedHtml: v.string(),
+        /*
+          Legacy: rows imported before 2026-12-17 carried the sanitized source
+          here, which made every read of a documents row (the dashboard list,
+          the draft list, the cleanup sweep) pull tens of KB it never used.
+          New imports keep it in htmlImportSources; migrations
+          moveHtmlImportSources moves the old ones. Never read this field.
+        */
+        sanitizedHtml: v.optional(v.string()),
         warnings: v.array(
           v.object({
             code: v.string(),
@@ -413,6 +421,22 @@ export default defineSchema({
       committed operation (all write paths funnel through it).
     */
     .index("by_updatedAtMs", ["updatedAtMs"]),
+
+  /*
+    Image addresses held inside component data (a definition on the root
+    row, an instance's overrides on its section row), one row per address
+    per block row. The per-row `imageSrc` column can hold one address and
+    sees only image blocks, so without this the asset delete check could
+    not see an image that only a component uses. Kept in step by
+    model/blockRows.ts on every block row write and delete.
+  */
+  componentImageRefs: defineTable({
+    documentId: v.id("documents"),
+    blockId: v.string(),
+    url: v.string(),
+  })
+    .index("by_url", ["url"])
+    .index("by_documentId_and_blockId", ["documentId", "blockId"]),
 
   blocks: defineTable({
     documentId: v.id("documents"),
@@ -624,6 +648,18 @@ export default defineSchema({
           alt: v.optional(v.string()),
           width: v.optional(v.number()),
           height: v.optional(v.number()),
+          /*
+            ADDITIVE + OPTIONAL safe zone (convex/model/imageRegions.ts):
+            text, face, logo and subject boxes, focal point and analysis
+            version. Absent means never analysed.
+          */
+          regions: imageAnalysisFields.regions,
+          focalPoint: imageAnalysisFields.focalPoint,
+          isPhoto: imageAnalysisFields.isPhoto,
+          palette: imageAnalysisFields.palette,
+          isAnimated: imageAnalysisFields.isAnimated,
+          description: imageAnalysisFields.description,
+          analysisVersion: imageAnalysisFields.analysisVersion,
         }),
       ),
     ),
@@ -999,6 +1035,14 @@ export default defineSchema({
       kind:"logo"/"social-card" — the scrape origin (brand-kit provenance).
     */
     sourceUrl: v.optional(v.string()),
+    /*
+      ADDITIVE + OPTIONAL safe zone (convex/model/imageRegions.ts): what one
+      analysis of this file found (text, face, logo and subject boxes), its
+      focal point, the image's size in px and the analysis version. Written
+      by imageRegions.saveImageAnalysis, never by register. Absent means
+      never analysed, and every crop then behaves as before.
+    */
+    ...imageAnalysisFields,
     createdAtMs: v.number(),
     updatedAtMs: v.number(),
   })
@@ -1161,9 +1205,23 @@ export default defineSchema({
     */
     useCount: v.optional(v.number()),
     lastUsedAtMs: v.optional(v.number()),
+    /*
+      ADDITIVE + OPTIONAL. Set when the section is a BRAND COMPONENT: a
+      module the agent lifted out of one of the brand's own past emails
+      (save_brand_component) to compose new drafts from. Absent on ordinary
+      saved sections; brand components still show in the session's saved
+      list, so a person can insert them by hand too.
+    */
+    brandKitId: v.optional(v.id("brandKits")),
+    /*
+      The imported draft the component was lifted from, for provenance.
+    */
+    sourceDocumentId: v.optional(v.id("documents")),
     createdAtMs: v.number(),
     updatedAtMs: v.number(),
-  }).index("by_sessionId", ["sessionId"]),
+  })
+    .index("by_sessionId", ["sessionId"])
+    .index("by_brandKitId", ["brandKitId"]),
 
   /*
     Comments mode — click-anywhere review threads on the editor canvas.
@@ -1571,6 +1629,18 @@ export default defineSchema({
     code that is only correct once a backfill has finished: the asset
     in-use check refuses every delete until "blockImageSrc" is done.
   */
+  /*
+    The sanitized HTML an imported draft was built from, kept as provenance
+    only. It lives in its own table, one row per imported draft, so the
+    documents row stays small: Convex reads whole rows, and every list of
+    drafts would otherwise pay for the full source on each read.
+  */
+  htmlImportSources: defineTable({
+    documentId: v.id("documents"),
+    sanitizedHtml: v.string(),
+    createdAtMs: v.number(),
+  }).index("by_documentId", ["documentId"]),
+
   migrationState: defineTable({
     name: v.string(),
     isDone: v.boolean(),

@@ -105,6 +105,14 @@ export {
   imageShapeRotationSchema,
   imageShapeCornersSchema,
   imageCropSchema,
+  imageDerivedFromSchema,
+  badgeSchema,
+  BADGE_POSITIONS,
+  BADGE_ATTACHMENTS,
+  BOX_BORDER_STYLES,
+  boxGradientSchema,
+  boxShadowSchema,
+  MAX_NESTED_ROW_DEPTH,
   imageFocalPointSchema,
   imageFillRowSchema,
   MIN_FILL_ROW_RATIO,
@@ -135,6 +143,13 @@ export type {
   ImageShapeCorners,
   ImageAspect,
   ImageCrop,
+  ImageDerivedFrom,
+  Badge,
+  BadgePosition,
+  BadgeAttachment,
+  BoxBorderStyle,
+  BoxGradient,
+  BoxShadow,
   ImageFocalPoint,
   ImageFillRow,
   RootBlock,
@@ -192,8 +207,12 @@ export {
   getImageWidthHint,
 } from "./render/styles";
 export {
+  ACCENT_BAND_MIN_CONTRAST,
   BAND_MIN_CONTRAST,
   INVERSE_MIN_CONTRAST,
+  isChromaticColor,
+  pickAccentColor,
+  resolveAccentBandColors,
   SURFACE_TEXT_MIN_CONTRAST,
   getSurfaceContrast,
   pickReadableOnSurface,
@@ -256,6 +275,49 @@ export {
   resolveFocalPoint,
 } from "./render/focal-crop";
 export type { FocalCropRect } from "./render/focal-crop";
+export {
+  assessImageFit,
+  findClippedRegion,
+  formatImageFitHint,
+  getHasKeepRegions,
+  getImageHasText,
+  getIsOverlaySafe,
+  getIsPointInsideMask,
+  getMaskCorners,
+  getMaskVerdicts,
+  KEEP_BOX_INSET,
+  KEEP_REGION_KINDS,
+  OVERLAY_TEXT_AREA,
+  SUITABILITY_MASKS,
+} from "./render/safe-zone";
+export type {
+  CornerRadius,
+  ImageFit,
+  ImageRegions,
+  MaskCorners,
+  ImageSafeZone,
+  KeepRegionKind,
+  MaskVerdict,
+  RegionBox,
+  SuitabilityMask,
+} from "./render/safe-zone";
+export {
+  FALLBACK_CORNER_RADIUS,
+  guardDocumentImageCrops,
+  guardImageCrop,
+  guardOperationImageCrops,
+} from "./actions/safe-zone-guard";
+export type { GuardedImage, ImageGuardOutcome } from "./actions/safe-zone-guard";
+export {
+  chooseOverlayLeads,
+  getIsMaskedImage,
+  getShouldLeadOnPanel,
+  settleImageMasks,
+  SHAPE_TEMPLATE_IDS,
+} from "./actions/image-masks";
+export { cropPlainBackdropsToSubject } from "./actions/subject-crop";
+export type { BrandImageTreatment } from "./actions/image-masks";
+export { balanceAlignment, countAlignmentZigzags } from "./actions/alignment-rhythm";
 export type { ShapeCropAspect, ShapeCropPreset, ShapeCropSrcResolver } from "./render/shape-crop";
 export type { RenderToHTMLOptions } from "./render/render-to-html";
 export { normalizePlainText, renderToPlainText } from "./render/render-to-plain-text";
@@ -265,7 +327,7 @@ export type { RenderedEmailNode } from "./render/render-to-json";
 // Per-block wrapper views — reused by the Phase 2 editing canvas.
 export { SectionBlockView } from "./render/blocks/SectionBlockView";
 export type { SectionBlockViewProps } from "./render/blocks/SectionBlockView";
-export { RowBlockView } from "./render/blocks/RowBlockView";
+export { RowBlockView, getShouldShrinkRowToContent } from "./render/blocks/RowBlockView";
 export type { RowBlockViewProps } from "./render/blocks/RowBlockView";
 export { ColumnBlockView } from "./render/blocks/ColumnBlockView";
 export type { ColumnBlockViewProps } from "./render/blocks/ColumnBlockView";
@@ -283,6 +345,77 @@ export { CodeBlockView } from "./render/blocks/CodeBlockView";
 export type { CodeBlockViewProps } from "./render/blocks/CodeBlockView";
 export { SpacerBlockView } from "./render/blocks/SpacerBlockView";
 export type { SpacerBlockViewProps } from "./render/blocks/SpacerBlockView";
+
+// --- Component instances (components/) ---------------------------------------------------
+export {
+  COMPONENT_OVERRIDABLE_PROPERTIES,
+  componentIdSchema,
+  componentDefinitionSchema,
+  componentInstanceSchema,
+  storedBlockSchema,
+  getComponentInstance,
+  getComponents,
+  getHasComponents,
+  getInstanceIds,
+  getComponentBlockIds,
+  getDefinitionBlocksInOrder,
+  isInstanceSection,
+  generateComponentId,
+} from "./components/schema";
+export type {
+  ComponentId,
+  ComponentDefinition,
+  ComponentDefinitions,
+  ComponentInstance,
+  InstanceOverrides,
+  InstanceSectionBlock,
+} from "./components/schema";
+export {
+  expandComponentInstances,
+  buildInstanceBlocks,
+  getExpandedBlockOrigins,
+  planInstanceIds,
+} from "./components/expand";
+export type { ExpandedBlockOrigin } from "./components/expand";
+export { toCommentAnchorBlockId } from "./components/expand";
+export {
+  COMPONENT_PAYLOAD_PREFIX,
+  MAX_COMPONENT_PAYLOAD_DEPTH,
+  decodeBlockProperties,
+  decodeStoredDocument,
+  decodeStoredOperation,
+  encodeBlockProperties,
+  encodeStoredDocument,
+  encodeStoredOperation,
+  getComponentDepthError,
+  getComponentImageUrls,
+  getNestingDepth,
+  isInstanceAnchor,
+  resolveCommentAnchorBlockId,
+} from "./components/storage";
+export {
+  dispatchStoredContentAction,
+  isComponentOperationName,
+  toStoredOperations,
+} from "./components/translate";
+export type { DispatchStoredContentActionResult, StoredOperationsResult } from "./components/translate";
+export {
+  MIN_REPEATED_SECTIONS,
+  MIN_REPEATED_STRUCTURE_BLOCKS,
+  getRepeatedSectionGroups,
+  getShouldTeachComponents,
+} from "./components/candidates";
+export { COMPONENT_OPERATION_NAMES } from "./components/ops";
+export type {
+  CreateComponentOperation,
+  DissolveComponentOperation,
+  DefineComponentOperation,
+  PlaceInstanceOperation,
+  SetInstanceOverrideOperation,
+  DetachInstanceOperation,
+  ReplaceSectionOperation,
+  ComponentOperationName,
+} from "./components/ops";
 
 // --- Operations (operations/ops) --------------------------------------------------------
 export {
@@ -545,8 +678,13 @@ export {
   getContentRequirements,
   getPreviewParams,
   getTemplateParamKeys,
+  getSlotTextLimits,
+  getTextFit,
+  readSlotTexts,
 } from "./sections/types";
 export type {
+  SlotTextLimit,
+  TextFit,
   SectionCategory,
   SectionTemplate,
   SectionBuildInput,
@@ -614,6 +752,11 @@ export {
 export type { DividerSpec, DividerShape, DividerDirection } from "./dividers/divider-spec";
 export { buildDividerSvg, buildDividerEdge } from "./dividers/divider-svg";
 export {
+  dropEdgeHairlinesFromOp,
+  dropStackedHairlinesFromOps,
+  suppressHairlinesAtShapedDividers,
+} from "./dividers/hairlines";
+export {
   buildDividerSection,
   buildDividerSpec,
   buildInsertDividerOperation,
@@ -680,6 +823,11 @@ export {
   resolveSectionsToAvailableContent,
   buildComposedDrafts,
 } from "./actions/compose-draft";
+export {
+  keepLeadImageProportion,
+  MAX_LEAD_IMAGE_ASPECT,
+  LEAD_IMAGE_ASPECT,
+} from "./actions/lead-image-proportion";
 export type {
   SectionContentResolution,
   DraftPlan,

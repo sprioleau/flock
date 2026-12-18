@@ -1,0 +1,358 @@
+{
+  "schemaVersion": 1,
+  "tokenizer": "o200k_base (stand-in for Gemini's tokenizer)",
+  "staticInstructionTokens": 3767,
+  "toolDeclarationTokens": {
+    "core": 616,
+    "bySkill": {
+      "web-reading": 306,
+      "brand-and-style": 427,
+      "layout": 3486,
+      "images": 773,
+      "review-and-send": 982,
+      "drafts-and-versions": 1558,
+      "workspace": 453
+    },
+    "worstCase": 8587
+  },
+  "repairRound": {
+    "beforeInputTokens": 93743,
+    "afterWorstCaseInputTokens": 5193,
+    "afterWorstCaseTool": "createDraft",
+    "afterEditToolInputTokens": 3867
+  },
+  "documentTokens": {
+    "perDocument": [
+      {
+        "name": "patagonia/Hero launch",
+        "json": 4644,
+        "markup": 2400,
+        "outline": 1016,
+        "html": 6893
+      },
+      {
+        "name": "patagonia/Field journal",
+        "json": 5064,
+        "markup": 2739,
+        "outline": 1118,
+        "html": 7771
+      },
+      {
+        "name": "patagonia/Season sale",
+        "json": 4744,
+        "markup": 2467,
+        "outline": 1059,
+        "html": 7184
+      },
+      {
+        "name": "starbucks/Hero launch",
+        "json": 4985,
+        "markup": 2594,
+        "outline": 994,
+        "html": 7322
+      },
+      {
+        "name": "starbucks/Field journal",
+        "json": 5178,
+        "markup": 2783,
+        "outline": 1053,
+        "html": 7816
+      },
+      {
+        "name": "starbucks/Season sale",
+        "json": 5014,
+        "markup": 2599,
+        "outline": 1012,
+        "html": 7444
+      },
+      {
+        "name": "allbirds/Hero launch",
+        "json": 6142,
+        "markup": 3109,
+        "outline": 1250,
+        "html": 8877
+      },
+      {
+        "name": "allbirds/Field journal",
+        "json": 5392,
+        "markup": 2863,
+        "outline": 1091,
+        "html": 8103
+      },
+      {
+        "name": "allbirds/Season sale",
+        "json": 5021,
+        "markup": 2581,
+        "outline": 1002,
+        "html": 7406
+      },
+      {
+        "name": "sdk-demo",
+        "json": 1546,
+        "markup": 800,
+        "outline": 316,
+        "html": 3966
+      }
+    ],
+    "mean": {
+      "json": 4773,
+      "markup": 2494,
+      "outline": 991,
+      "html": 7278
+    }
+  },
+  "markupBreakdown": {
+    "mean": {
+      "ids": 328,
+      "urls": 232,
+      "copy": 172,
+      "themeLine": 173,
+      "other": 1588
+    }
+  },
+  "brandBlockTokens": {
+    "perKit": {
+      "patagonia": 1125,
+      "starbucks": 1187,
+      "allbirds": 1170
+    },
+    "mean": 1161
+  },
+  "conversation": {
+    "requests": [
+      {
+        "request": 1,
+        "inputTokens": 13892,
+        "systemTokens": 3767,
+        "toolTokens": 2476,
+        "messageTokens": 7649,
+        "activeToolCount": 9,
+        "stablePrefixTokens": null,
+        "stablePrefixShare": null,
+        "stablePrefixTokensToolsFirst": null
+      },
+      {
+        "request": 2,
+        "inputTokens": 9224,
+        "systemTokens": 3767,
+        "toolTokens": 616,
+        "messageTokens": 4841,
+        "activeToolCount": 6,
+        "stablePrefixTokens": 4382,
+        "stablePrefixShare": 0.4751,
+        "stablePrefixTokensToolsFirst": 615
+      },
+      {
+        "request": 3,
+        "inputTokens": 9397,
+        "systemTokens": 3767,
+        "toolTokens": 616,
+        "messageTokens": 5014,
+        "activeToolCount": 6,
+        "stablePrefixTokens": 6458,
+        "stablePrefixShare": 0.6872,
+        "stablePrefixTokensToolsFirst": 6458
+      },
+      {
+        "request": 4,
+        "inputTokens": 14749,
+        "systemTokens": 3767,
+        "toolTokens": 4100,
+        "messageTokens": 6882,
+        "activeToolCount": 10,
+        "stablePrefixTokens": 4382,
+        "stablePrefixShare": 0.2971,
+        "stablePrefixTokensToolsFirst": 615
+      },
+      {
+        "request": 5,
+        "inputTokens": 9908,
+        "systemTokens": 3767,
+        "toolTokens": 616,
+        "messageTokens": 5525,
+        "activeToolCount": 6,
+        "stablePrefixTokens": 4382,
+        "stablePrefixShare": 0.4423,
+        "stablePrefixTokensToolsFirst": 615
+      },
+      {
+        "request": 6,
+        "inputTokens": 10043,
+        "systemTokens": 3767,
+        "toolTokens": 616,
+        "messageTokens": 5660,
+        "activeToolCount": 6,
+        "stablePrefixTokens": 7008,
+        "stablePrefixShare": 0.6978,
+        "stablePrefixTokensToolsFirst": 7008
+      }
+    ],
+    "cumulativeInputTokens": 67213,
+    "cumulativeUncachedInputTokens": 40601,
+    "cumulativeUncachedInputTokensToolsFirst": 51902,
+    "meanStablePrefixShare": 0.5199
+  },
+  "scriptedToolSetChanges": 6,
+  "level2": {
+    "staticInstructionTokens": 3742,
+    "documentTokens": {
+      "perDocument": [
+        {
+          "name": "patagonia/Hero launch",
+          "markup": 1424
+        },
+        {
+          "name": "patagonia/Field journal",
+          "markup": 1635
+        },
+        {
+          "name": "patagonia/Season sale",
+          "markup": 1435
+        },
+        {
+          "name": "starbucks/Hero launch",
+          "markup": 1519
+        },
+        {
+          "name": "starbucks/Field journal",
+          "markup": 1644
+        },
+        {
+          "name": "starbucks/Season sale",
+          "markup": 1494
+        },
+        {
+          "name": "allbirds/Hero launch",
+          "markup": 1804
+        },
+        {
+          "name": "allbirds/Field journal",
+          "markup": 1708
+        },
+        {
+          "name": "allbirds/Season sale",
+          "markup": 1491
+        },
+        {
+          "name": "sdk-demo",
+          "markup": 731
+        }
+      ],
+      "meanMarkup": 1489
+    },
+    "markupBreakdown": {
+      "mean": {
+        "ids": 149,
+        "urls": 184,
+        "copy": 172,
+        "themeLine": 185,
+        "other": 799
+      }
+    },
+    "conversation": {
+      "requests": [
+        {
+          "request": 1,
+          "inputTokens": 12787,
+          "systemTokens": 3742,
+          "toolTokens": 2476,
+          "messageTokens": 6569,
+          "activeToolCount": 9,
+          "stablePrefixTokens": null,
+          "stablePrefixShare": null,
+          "stablePrefixTokensToolsFirst": null
+        },
+        {
+          "request": 2,
+          "inputTokens": 8119,
+          "systemTokens": 3742,
+          "toolTokens": 616,
+          "messageTokens": 3761,
+          "activeToolCount": 6,
+          "stablePrefixTokens": 4357,
+          "stablePrefixShare": 0.5366,
+          "stablePrefixTokensToolsFirst": 615
+        },
+        {
+          "request": 3,
+          "inputTokens": 8280,
+          "systemTokens": 3742,
+          "toolTokens": 616,
+          "messageTokens": 3922,
+          "activeToolCount": 6,
+          "stablePrefixTokens": 6433,
+          "stablePrefixShare": 0.7769,
+          "stablePrefixTokensToolsFirst": 6433
+        },
+        {
+          "request": 4,
+          "inputTokens": 13601,
+          "systemTokens": 3742,
+          "toolTokens": 4100,
+          "messageTokens": 5759,
+          "activeToolCount": 10,
+          "stablePrefixTokens": 4357,
+          "stablePrefixShare": 0.3203,
+          "stablePrefixTokensToolsFirst": 615
+        },
+        {
+          "request": 5,
+          "inputTokens": 8719,
+          "systemTokens": 3742,
+          "toolTokens": 616,
+          "messageTokens": 4361,
+          "activeToolCount": 6,
+          "stablePrefixTokens": 4357,
+          "stablePrefixShare": 0.4997,
+          "stablePrefixTokensToolsFirst": 615
+        },
+        {
+          "request": 6,
+          "inputTokens": 8849,
+          "systemTokens": 3742,
+          "toolTokens": 616,
+          "messageTokens": 4491,
+          "activeToolCount": 6,
+          "stablePrefixTokens": 6947,
+          "stablePrefixShare": 0.7851,
+          "stablePrefixTokensToolsFirst": 6947
+        }
+      ],
+      "cumulativeInputTokens": 60355,
+      "cumulativeUncachedInputTokens": 33904,
+      "cumulativeUncachedInputTokensToolsFirst": 45130,
+      "meanStablePrefixShare": 0.5837
+    }
+  },
+  "componentInstances": {
+    "autoIncluded": {
+      "benchDocuments": 0,
+      "totalBenchDocuments": 10,
+      "repeatedFixture": true
+    },
+    "staticInstructionTokens": {
+      "level1": 4072,
+      "level2": 4040
+    },
+    "document": {
+      "level1": {
+        "repeated": 1734,
+        "instances": 1374
+      },
+      "level2": {
+        "repeated": 1369,
+        "instances": 1139
+      }
+    },
+    "relabelScript": {
+      "level1": {
+        "repeated": 95,
+        "instances": 37
+      },
+      "level2": {
+        "repeated": 89,
+        "instances": 33
+      }
+    }
+  }
+}

@@ -22,6 +22,11 @@ export interface TextBlockViewProps {
     see BLOCK_ANNOTATION_ATTRIBUTE in ./shared.
   */
   annotation?: BlockAnnotation;
+  /*
+    Set inside a column sized to fit its content: breaking words there would
+    let the cell shrink below its text, so words stay whole.
+  */
+  shouldKeepWordsWhole?: boolean;
 }
 
 /*
@@ -118,7 +123,7 @@ function renderInlineNodes(nodes: InlineNode[] | undefined, options: InlineRende
   vertical rhythm comes from block padding (text-block-model doctrine:
   spacing is block-level, the doc is content-only).
 */
-export function TextBlockView({ block, resolvedStyles, annotation = {} }: TextBlockViewProps) {
+export function TextBlockView({ block, resolvedStyles, annotation = {}, shouldKeepWordsWhole = false }: TextBlockViewProps) {
   /*
     Per-node alignment: a node's own attrs.textAlign (the only node-level
     style attribute) beats the resolved block/global alignment.
@@ -133,8 +138,7 @@ export function TextBlockView({ block, resolvedStyles, annotation = {} }: TextBl
       (browsers alias it to overflow-wrap, so the canvas is covered too);
       `wordBreak` widens coverage across email clients.
     */
-    wordWrap: "break-word" as const,
-    wordBreak: "break-word" as const,
+    ...(shouldKeepWordsWhole ? {} : { wordWrap: "break-word" as const, wordBreak: "break-word" as const }),
   });
   /*
     Block typography goes last so a set line height replaces the per-node
@@ -187,10 +191,16 @@ export function TextBlockView({ block, resolvedStyles, annotation = {} }: TextBl
                 ...typographyStyle,
               }}
             >
-              {renderInlineNodes(node.content, {
-                linkTextColor: resolvedStyles.linkTextColor,
-                isFixedLine: resolvedStyles.typography.lineHeight === undefined,
-              })}
+              {/*
+                An empty paragraph is a blank line. Margins are zeroed, so
+                without a break it would collapse to nothing.
+              */}
+              {(node.content ?? []).length === 0
+                ? <br />
+                : renderInlineNodes(node.content, {
+                    linkTextColor: resolvedStyles.linkTextColor,
+                    isFixedLine: resolvedStyles.typography.lineHeight === undefined,
+                  })}
             </Text>
           );
         })}

@@ -10,7 +10,7 @@ import "./presence-cursors.css";
 
 import { useTiptapSync } from "@convex-dev/prosemirror-sync/tiptap";
 import { BubbleMenu } from "@react-email/editor/ui";
-import type { AnyExtension, Content, Editor, JSONContent } from "@tiptap/core";
+import { Extension, type AnyExtension, type Content, type Editor, type JSONContent } from "@tiptap/core";
 import { EditorProvider } from "@tiptap/react";
 import { useConvex, useMutation } from "convex/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -86,6 +86,51 @@ export interface InlineTextEditorProps {
   unchanged.
 */
 export function InlineTextEditor({ block, resolvedStyles }: InlineTextEditorProps) {
+  /*
+    A text block inside a component instance exists only in the expanded
+    document: it has no block row, so it has no sync doc. It edits locally
+    and its one session commit becomes an override on the instance (see
+    dispatchStoredContentAction).
+  */
+  const isInstanceChild = useEditorStore(
+    (state) => state.storedDoc[block.id] === undefined && state.doc[block.id] !== undefined,
+  );
+  return isInstanceChild ? (
+    <InstanceChildTextEditor block={block} resolvedStyles={resolvedStyles} />
+  ) : (
+    <CollaborativeTextEditor block={block} resolvedStyles={resolvedStyles} />
+  );
+}
+
+/*
+  Stands in for the sync extension on an instance child: the editor is the
+  same, only nothing is synced while it is open.
+*/
+const INSTANCE_CHILD_SYNC_STAND_IN = Extension.create({ name: "componentInstanceTextSession" });
+
+function InstanceChildTextEditor({ block, resolvedStyles }: InlineTextEditorProps) {
+  const documentId = useEditorStore((state) => state.documentId);
+  const [editorOpenedAt] = useState<number | null>(() =>
+    typeof performance === "undefined" ? null : performance.now(),
+  );
+  /*
+    Captured once: the session edits from the words the block had when it
+    opened, like a synced session starts from its snapshot.
+  */
+  const [initialContent] = useState<Content>(() => block.properties.text as Content);
+  return (
+    <SyncedTextEditor
+      block={block}
+      resolvedStyles={resolvedStyles}
+      initialContent={initialContent}
+      syncExtension={INSTANCE_CHILD_SYNC_STAND_IN}
+      syncDocId={`${documentId ?? "detached"}:${block.id}`}
+      editorOpenedAt={editorOpenedAt}
+    />
+  );
+}
+
+function CollaborativeTextEditor({ block, resolvedStyles }: InlineTextEditorProps) {
   const stopTextEditing = useEditorStore((state) => state.stopTextEditing);
   const documentId = useEditorStore((state) => state.documentId);
   const ensureBlockDoc = useMutation(api.prosemirror.ensureBlockDoc);

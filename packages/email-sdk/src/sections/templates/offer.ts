@@ -72,8 +72,7 @@ export const offerTemplate = defineSectionTemplate({
   id: "offer",
   name: "Offer with code",
   category: "content",
-  useWhen:
-    "State one promotion as the email's moment, a big offer line with its discount code set large between two rules and the terms in small print, for sales, welcome discounts and win-back offers.",
+  useWhen: "State one promotion as the moment: a big offer line, its discount code set large and the terms in small print.",
   paramsSchema: offerParamsSchema,
   /*
     The offer is the claim: an invented "40% off" is a promise the sender

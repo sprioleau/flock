@@ -18,8 +18,12 @@ export function blockPaddingStyle(padding: ResolvedPadding): CSSProperties {
   heading nodes and the standalone heading block. The globals carry per-level
   font/color/alignment; sizes are fixed here for cross-client consistency
   (email clients disagree on default hN sizes).
+
+  Level 1 is 36px, over two and a half times the 14px paragraph (owner,
+  calibration round 2: "more heading vs body size contrast"; the quality
+  judge flags a largest heading under 2.5x the body).
 */
-export const HEADING_FONT_SIZES = { 1: "32px", 2: "24px", 3: "20px" } as const;
+export const HEADING_FONT_SIZES = { 1: "36px", 2: "24px", 3: "20px" } as const;
 
 /*
   Paragraphs render on React Email's <Text> defaults: 14px on a FIXED 24px

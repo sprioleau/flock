@@ -5,7 +5,7 @@ import { z } from "zod";
 import { IMAGE_ASPECT_RATIOS, IMAGE_GENERATION_CREDIT_COST } from "@/app/api/generate-image/constants";
 import type { McpCaller } from "./caller";
 import { McpToolError } from "./errors";
-import { applyImage, generateImages, uploadImage } from "./images";
+import { applyImage, generateImages, setImageHeadline, uploadImage } from "./images";
 import { MCP_SERVER_NAME, MCP_SERVER_VERSION } from "./config";
 import {
   createProgress,
@@ -37,12 +37,16 @@ import { registerReviewTools } from "./tools-review";
 import { registerStudioTools } from "./tools-studio";
 import { registerFlockPrompts } from "./prompts";
 import { registerSessionTools } from "./tools-session";
+import { registerComponentTools } from "./tools-components";
+import { registerSliceTools } from "./tools-slices";
+import { registerAnimateTools } from "./tools-animate";
+import { registerStyleTools } from "./tools-style";
 
 /*
   Tool areas that live in their own modules (./tools-<area>.ts). Each
   exports a RegisterTools function; add it here to serve its tools.
 */
-const TOOL_AREAS: RegisterTools[] = [registerLibraryTools, registerBrandTools, registerStudioTools, registerFlowTools, registerImportTools, registerCommentTools, registerVersionTools, registerReviewTools, registerSessionTools, registerFlockPrompts];
+const TOOL_AREAS: RegisterTools[] = [registerLibraryTools, registerBrandTools, registerStudioTools, registerFlowTools, registerImportTools, registerCommentTools, registerVersionTools, registerReviewTools, registerSessionTools, registerStyleTools, registerComponentTools, registerSliceTools, registerAnimateTools, registerFlockPrompts];
 
 /*
   The MCP face of Flock: one McpServer per request (the 2026-07-28 spec is
@@ -190,7 +194,7 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
     {
       title: "Read a web page",
       description:
-        "Read one public web page and return what is actually on it: title, prose in reading order, lists and lead image. Use its real copy when composing drafts; never invent facts the page does not state.",
+        "Read one public web page and return what is actually on it: title, prose in reading order, lists and lead image (never a logo; the page's logo comes separately as logos). Use its real copy when composing drafts; never invent facts the page does not state.",
       inputSchema: z.object({ url: z.string().min(1).describe("The page to read.") }),
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
@@ -211,7 +215,7 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
       description: [
         "Create a new Flock email with 1 to 5 drafts, each composed from section templates and your copy, styled with the brand kit. For options, make drafts genuinely different (layout, section order, angle). Returns a screenshot of every draft and a link to open each in the Flock editor.",
         "Call list_section_templates first for each template's exact params; params that do not match are refused with the reason.",
-        "Compose like a designer: lead with hero-overlay when you pass a real photo (imageSrc) and a headline under about 40 characters, otherwise headline-product or hero-split, with a short eyebrow; never put two sections of the same layout next to each other; use one call-to-action verb, with the same label wherever it goes to the same place; keep one ground or one or two bands (quote-band, stats); write in the brand notes' voice and never invent a fact. Flock applies these too: a plain hero is re-cut to suit its photo and copy, sibling drafts get different leads, a closing cta repeats the lead's action as a button, and a content section's button with another verb to another place becomes a text link.",
+        "Compose like a designer: vary the lead across drafts (hero, hero-arch, hero-collage, hero-inset, hero-split, headline-product; hero-type with no strong photo; hero-corner or hero-overlay only with a real photo (imageSrc) and a headline under about 40 characters), with a short eyebrow; prefer picture-led sections (image-trio, image-rows, circle-list, quote-portrait; steps or link-index when photos are few) and four or more body sections; never repeat a layout; use one call-to-action verb, with the same label wherever it goes to the same place; keep one ground or one or two bands (quote-band, stats); write in the brand notes' voice and never invent a fact. When the brand has style docs (get_brand_style_docs), follow its email-design.md for section choice, order and photo treatment. Flock applies these too: a plain hero is re-cut to suit its photo and copy, sibling drafts get different leads and bodies, a draft on a neutral ground gets one brand-color band, a closing cta repeats the lead's action as a button, and a content section's button with another verb to another place becomes a text link.",
         "Section templates:",
         describeSectionTemplates(),
       ].join("\n"),
@@ -423,6 +427,8 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
         `Generate 1 to 3 images with Flock's image model (the one the editor's image panel uses). Costs ${IMAGE_GENERATION_CREDIT_COST} credits per image.`,
         "Nothing is saved: you get candidates to show the person, and only the one they pick is kept, with apply_image. Candidates expire after 30 minutes.",
         "Name an image block (documentId and blockId) to preview each candidate inside the email; that block's current photo is used as a reference unless shouldUseBlockImage is false.",
+        "Without reference images the brand's image-style.md shapes the image, led by the Directions line of its \"## Image Build\" section (from analyze_campaigns).",
+        "The model draws no lettering: when the brand sets headlines into its hero art, ask for the area the headline will use to be left clean, then call set_image_headline.",
         "To use an image the person made with their own tools instead, call upload_image.",
       ].join(" "),
       inputSchema: z.object({
@@ -520,6 +526,58 @@ export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; ori
         return {
           content: [{ type: "text", text }, ...screenshotBlocks(applied.preview)],
           structuredContent: { summary: text, url: applied.url, editorUrl: applied.preview.editorUrl },
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "set_image_headline",
+    {
+      title: "Set a headline into an image",
+      description: [
+        "Set a headline into the picture of an image block, the way brands bake a hero's headline into its art (image-style.md's Image Build says when and where a brand does).",
+        "Make the art first with generate_images, asking for the area the type will use to be left clean, and apply_image it to the block. The type is set in the brand's web font when the email loads one (or the fontFamily named, read from Google Fonts), otherwise in a clean sans, sized to fit its area, dark or light against the art.",
+        "The alt text becomes the words set in the picture. Call again on the same block to change the words: it re-renders from the clean art, never on top of the old type. apply_image with another picture drops the headline.",
+      ].join(" "),
+      inputSchema: z.object({
+        documentId: z.string().min(1),
+        blockId: z.string().min(1).describe("An image block id from get_email_outline, holding the art."),
+        headline: z.string().min(1).max(80).describe("The headline, set large. Keep it short: two to six words."),
+        eyebrow: z.string().min(1).max(60).optional().describe("A short line above the headline, e.g. a product name."),
+        subline: z.string().min(1).max(80).optional().describe("A short line below the headline."),
+        side: z.enum(["left", "center", "right"]).optional().describe("Where the type sits across the picture; the art should leave that area clean. Default left."),
+        vertical: z.enum(["top", "middle", "bottom"]).optional().describe("Where the type sits up and down. Default middle."),
+        textColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().describe("Type color as #rrggbb. Default: dark or light, whichever reads on the art."),
+        fontFamily: z.string().min(1).max(60).optional().describe("Font family to set the type in. Default: the email's first brand web font."),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    },
+    async (args, ctx) => {
+      try {
+        const result = await setImageHeadline({
+          caller,
+          origin,
+          documentId: args.documentId,
+          blockId: args.blockId,
+          headline: args.headline,
+          eyebrow: args.eyebrow ?? null,
+          subline: args.subline ?? null,
+          side: args.side ?? "left",
+          vertical: args.vertical ?? "middle",
+          textColor: args.textColor ?? null,
+          fontFamily: args.fontFamily ?? null,
+          progress: createProgress(ctx),
+        });
+        const text = [
+          `Set "${result.alt}" into the picture on ${args.blockId} (${result.isBrandFont ? `in ${result.fontFamily}` : "in the fallback sans: no brand font could be read"}). Alt text is now the headline.`,
+          `Saved to the content studio: ${result.url}`,
+        ].join(" ");
+        return {
+          content: [{ type: "text", text }, ...screenshotBlocks(result.preview)],
+          structuredContent: { summary: text, url: result.url, alt: result.alt, fontFamily: result.fontFamily, editorUrl: result.preview.editorUrl },
         };
       } catch (error) {
         return errorResult(error);

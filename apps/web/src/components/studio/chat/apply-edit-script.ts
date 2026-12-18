@@ -22,7 +22,11 @@ interface DispatchBatchResultLike {
 
 export interface EditScriptStoreLike {
   getState: () => {
-    doc: EmailDocument;
+    /*
+      The document as stored (component instances unexpanded): what the
+      agent read and what the script compiles against.
+    */
+    storedDoc: EmailDocument;
     /*
       The whole script is one save (editor-store dispatchBatch), all or nothing.
     */
@@ -59,7 +63,11 @@ export function applyEditScript({
       },
     };
   }
-  const compiled = compileEditScript({ doc: store.getState().doc, script });
+  /*
+    The script is written against the document as stored (the agent reads
+    component instances as <component> and <use>), so it compiles there.
+  */
+  const compiled = compileEditScript({ doc: store.getState().storedDoc, script });
   if (!compiled.isOk) {
     return {
       isOk: false,

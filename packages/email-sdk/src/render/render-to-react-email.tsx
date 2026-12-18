@@ -1,19 +1,21 @@
 import type { ReactElement } from "react";
 import { Body, Head, Html, Preview } from "react-email";
+import { expandComponentInstances } from "../components/expand";
 import type { EmailDocument } from "../store/document";
+import { suppressHairlinesAtShapedDividers } from "../dividers/hairlines";
 import { stripEmptyColumnSlots } from "../store/empty-slots";
 import { checkDocumentIntegrity } from "../store/integrity";
 import { inflate, type EmailTreeNode } from "../store/tree";
 import type { GlobalStyles } from "../schema/globals";
-import type { SectionBlock } from "../schema/blocks";
+import { webFontSchema, type SectionBlock, type WebFont } from "../schema/blocks";
 import { DocumentIntegrityError } from "./errors";
 import { withEstimatedFillRowRatios } from "./estimate-fill-row";
 import { resolveBlockStyles, resolveColumnStylesInRow, resolveSectionStylesInFlow } from "./styles";
 import { resolveSurfaceGlobals } from "./surface";
 import { buildBlockAnnotation } from "./blocks/shared";
-import { buildMobileStyles, mobileColumnRoles, shouldStackRowOnMobile, type MobileColumnRole } from "./mobile";
+import { buildMobileStyles, mobileColumnRoles, phoneRowWidthPx, shouldStackRowOnMobile, type MobileColumnRole } from "./mobile";
 import { SectionBlockView } from "./blocks/SectionBlockView";
-import { RowBlockView } from "./blocks/RowBlockView";
+import { RowBlockView, getShouldShrinkRowToContent } from "./blocks/RowBlockView";
 import { ColumnBlockView } from "./blocks/ColumnBlockView";
 import { TextBlockView } from "./blocks/TextBlockView";
 import { ButtonBlockView } from "./blocks/ButtonBlockView";
@@ -30,6 +32,11 @@ import { SpacerBlockView } from "./blocks/SpacerBlockView";
 */
 interface RenderTreeNodeOptions {
   node: EmailTreeNode;
+  /*
+    Inside a column sized to fit its content: text there keeps its words
+    whole, since a fit cell takes its width from them.
+  */
+  isInFitColumn?: boolean;
   globals: GlobalStyles | undefined;
   /*
     The section directly above this one, so a band that continues the band
@@ -53,7 +60,8 @@ interface RenderTreeNodeOptions {
   mobileRole?: MobileColumnRole;
   /*
     For a column: the row it sits in, which decides its gutter (see
-    resolveColumnStylesInRow). Unset for every other block.
+    resolveColumnStylesInRow). Unset for every other block, a row nested in
+    a column included.
   */
   parentRow?: EmailTreeNode;
 }
@@ -106,8 +114,18 @@ export function resolveChildAvailableWidth({
         return undefined;
       }
       const columnCount = node.children.filter((sibling) => sibling.block.type === "column").length;
-      const rowWidth = innerWidth(availableWidth, resolveBlockStyles(globals, block));
-      const share = child.block.properties.widthPercent ?? 100 / Math.max(columnCount, 1);
+      const rowStyles = resolveBlockStyles(globals, block);
+      /*
+        A row's own gap is spacer cells between its columns, so it comes off
+        the width the columns share.
+      */
+      const gapWidth = (rowStyles.gap ?? 0) * Math.max(columnCount - 1, 0);
+      const rowWidth = innerWidth(availableWidth, rowStyles) - gapWidth;
+      const { width, widthPercent } = child.block.properties;
+      if (typeof width === "number") {
+        return Math.min(width, rowWidth);
+      }
+      const share = widthPercent ?? 100 / Math.max(columnCount, 1);
       return (rowWidth * share) / 100;
     }
     case "column": {
@@ -133,6 +151,7 @@ function renderTreeNode({
   availableWidth,
   mobileRole,
   parentRow,
+  isInFitColumn = false,
 }: RenderTreeNodeOptions): ReactElement {
   const { block } = node;
   /*
@@ -167,8 +186,8 @@ function renderTreeNode({
         : 0;
     return ownInset + lastInset;
   }
-  const mobileRoles =
-    block.type === "row" && shouldStackRowOnMobile(node) ? mobileColumnRoles(node, trailingInsetOf) : undefined;
+  const isStackingRow = block.type === "row" && shouldStackRowOnMobile(node, phoneRowWidthPx(availableWidth));
+  const mobileRoles = isStackingRow ? mobileColumnRoles(node, trailingInsetOf) : undefined;
   const children = node.children.map((child, index) =>
     renderTreeNode({
       node: child,
@@ -178,6 +197,7 @@ function renderTreeNode({
       availableWidth: resolveChildAvailableWidth({ node, child, globals, previousSection, availableWidth, parentRow }),
       mobileRole: mobileRoles?.get(child.block.id),
       parentRow: block.type === "row" ? node : undefined,
+      isInFitColumn: block.type === "column" ? block.properties.width === "fit" : isInFitColumn,
     }),
   );
   /*
@@ -207,6 +227,8 @@ function renderTreeNode({
           annotation={annotation}
           block={block}
           resolvedStyles={resolveBlockStyles(globals, block)}
+          shouldStackOnMobile={isStackingRow}
+          shouldShrinkToContent={getShouldShrinkRowToContent(node.children.map((child) => child.block))}
         >
           {children}
         </RowBlockView>
@@ -225,7 +247,13 @@ function renderTreeNode({
       );
     case "text":
       return (
-        <TextBlockView key={block.id} annotation={annotation} block={block} resolvedStyles={resolveBlockStyles(globals, block)} />
+        <TextBlockView
+          key={block.id}
+          annotation={annotation}
+          block={block}
+          resolvedStyles={resolveBlockStyles(globals, block)}
+          shouldKeepWordsWhole={isInFitColumn}
+        />
       );
     case "button":
       return (
@@ -316,14 +344,41 @@ export interface RenderToReactEmailOptions {
   previewText?: string;
 }
 
+/*
+  The head entries for the document's web fonts: a stylesheet link for a
+  stylesheet address, an @font-face rule for a font file. Nothing at all
+  for a document without web fonts, so its head is unchanged.
+*/
+export function buildWebFontHead(webFonts: readonly WebFont[] | undefined): { stylesheets: string[]; fontFaces: string | undefined } {
+  const fonts = (webFonts ?? []).filter((font) => webFontSchema.safeParse(font).success);
+  const isFontFile = (url: string) => /\.(?:woff2?|ttf|otf)(?:[?#]|$)/i.test(new URL(url).pathname);
+  const stylesheets = [...new Set(fonts.filter((font) => !isFontFile(font.url)).map((font) => font.url))];
+  const formatOf = (url: string) => {
+    const extension = /\.(woff2?|ttf|otf)(?:[?#]|$)/i.exec(new URL(url).pathname)?.[1]?.toLowerCase();
+    return extension === "ttf" ? "truetype" : extension === "otf" ? "opentype" : extension;
+  };
+  const faces = fonts
+    .filter((font) => isFontFile(font.url))
+    .map(
+      (font) =>
+        `@font-face{font-family:'${font.family}';src:url('${font.url}') format('${formatOf(font.url)}');font-weight:${font.weight ?? "normal"};font-style:${font.style ?? "normal"};}`,
+    );
+  return { stylesheets, fontFaces: faces.length === 0 ? undefined : faces.join("") };
+}
+
 export function renderToReactEmail(
-  document: EmailDocument,
+  storedDocument: EmailDocument,
   options: RenderToReactEmailOptions = {},
 ): ReactElement {
-  const integrity = checkDocumentIntegrity(document);
+  const integrity = checkDocumentIntegrity(storedDocument);
   if (!integrity.isValid) {
     throw new DocumentIntegrityError(integrity.errors);
   }
+  /*
+    Component instances render as the blocks they stand for (the same
+    object back for a document without components).
+  */
+  const document = expandComponentInstances(storedDocument);
 
   /*
     Empty columns are editor drop zones, never email content: strip them
@@ -334,7 +389,9 @@ export function renderToReactEmail(
     shown at the estimated one (./estimate-fill-row) until the editor
     measures the row.
   */
-  const tree = inflate(stripEmptyColumnSlots(withEstimatedFillRowRatios(document)));
+  const tree = inflate(
+    suppressHairlinesAtShapedDividers(stripEmptyColumnSlots(withEstimatedFillRowRatios(document))),
+  );
   const globals = tree.block.properties.globals;
   const rootStyles = resolveBlockStyles(globals, tree.block);
 
@@ -345,11 +402,16 @@ export function renderToReactEmail(
     document needs none, so the head is then exactly what it always was.
   */
   const mobileStyles = buildMobileStyles(tree);
+  const webFonts = buildWebFontHead(tree.block.properties.webFonts);
 
   return (
     <Html lang="en">
       <Head>
         {subject ? <title>{subject}</title> : null}
+        {webFonts.stylesheets.map((href) => (
+          <link key={href} rel="stylesheet" href={href} />
+        ))}
+        {webFonts.fontFaces === undefined ? null : <style dangerouslySetInnerHTML={{ __html: webFonts.fontFaces }} />}
         {mobileStyles === undefined ? null : <style dangerouslySetInnerHTML={{ __html: mobileStyles }} />}
       </Head>
       {previewText ? <Preview useTitleTag={false}>{previewText}</Preview> : null}

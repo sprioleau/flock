@@ -1,5 +1,5 @@
 import type { FunctionReturnType } from "convex/server";
-import type { Block, BlockId, BlockType, EmailDocument } from "@flock/email-sdk";
+import { resolveCommentAnchorBlockId, type Block, type BlockId, type BlockType, type EmailDocument } from "@flock/email-sdk";
 import type { api } from "@convex/_generated/api";
 import { getAncestorIds } from "@/lib/get-ancestor-ids";
 
@@ -146,7 +146,14 @@ export function getIsCommentOrphaned({
   comment: Pick<CommentThread, "anchor">;
   doc: EmailDocument;
 }): boolean {
-  return comment.anchor.blockId !== null && doc[comment.anchor.blockId as BlockId] === undefined;
+  /*
+    An anchor inside a component instance reads "<instance>/<child>" and is
+    resolved against the expanded document.
+  */
+  return (
+    comment.anchor.blockId !== null &&
+    resolveCommentAnchorBlockId({ document: doc, anchorBlockId: comment.anchor.blockId }) === null
+  );
 }
 
 /*

@@ -106,3 +106,33 @@ describe("rename_image", () => {
     expect(mutation).not.toHaveBeenCalled();
   });
 });
+
+describe("list_images by what an image shows and its colors", () => {
+  const rows = [
+    row("blue", { name: "Pool", description: "blue pool at noon", palette: [{ hex: "#1e66d0", share: 0.8 }] }),
+    row("unanalysed", { name: "Bottle upload" }),
+    row("yellow", { name: "Bottles", description: "green squeeze bottles on a yellow counter", palette: [{ hex: "#ffd60a", share: 0.6 }, { hex: "#1f3d2b", share: 0.3 }] }),
+    row("gif", { name: "Pour", description: "olive oil pouring", isAnimated: true, palette: [{ hex: "#d4e157", share: 0.5 }] }),
+  ];
+
+  it("ranks by how well an image goes with a color and says how well", async () => {
+    const { tools } = setup(null, rows);
+    const result = await tools.get("list_images")!({ color: "#FFD000" }, fakeCtx);
+    expect(listImagesOutputSchema.safeParse(result.structuredContent).success).toBe(true);
+    const images = result.structuredContent.images as Array<{ id: string; colorMatch?: number }>;
+    expect(images[0]).toMatchObject({ id: "yellow" });
+    expect(images[0]!.colorMatch).toBeGreaterThan(0.5);
+    expect(images.at(-1)!.id).toBe("unanalysed");
+    expect(result.content[0]!.text).toContain("shows: green squeeze bottles on a yellow counter");
+    expect(result.content[0]!.text).toContain("colors: #ffd60a 60%, #1f3d2b 30%");
+  });
+
+  it("searches what the image shows, every word, and filters animated images", async () => {
+    const { tools } = setup(null, rows);
+    const bySubject = await tools.get("list_images")!({ search: "squeeze yellow" }, fakeCtx);
+    expect((bySubject.structuredContent.images as Array<{ id: string }>).map((image) => image.id)).toEqual(["yellow"]);
+    const animated = await tools.get("list_images")!({ isAnimated: true }, fakeCtx);
+    expect((animated.structuredContent.images as Array<{ id: string }>).map((image) => image.id)).toEqual(["gif"]);
+    expect(animated.content[0]!.text).toContain("animated");
+  });
+});

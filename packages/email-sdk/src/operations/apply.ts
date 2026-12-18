@@ -1,5 +1,16 @@
 import { z } from "zod";
-import { blockSchema, type Block } from "../schema/blocks";
+import {
+  applyCreateComponent,
+  applyDefineComponent,
+  applyDetachInstance,
+  applyDissolveComponent,
+  applyPlaceInstance,
+  applyRemoveInstance,
+  applyReplaceSection,
+  applySetInstanceOverride,
+} from "../components/apply";
+import { isInstanceSection, storedBlockSchema } from "../components/schema";
+import type { Block } from "../schema/blocks";
 import { LEAF_BLOCK_TYPES, ROOT_BLOCK_ID, type BlockId, type BlockType } from "../schema/ids";
 import { emailDocumentSchema, type EmailDocument } from "../store/document";
 import { ALLOWED_CHILD_TYPES, checkDocumentIntegrity } from "../store/integrity";
@@ -211,7 +222,12 @@ function insertAt<T>({ items, index, item }: { items: readonly T[]; index: numbe
   Validate a candidate block against the block schema, mapping failure to an OperationError.
 */
 function parseBlock(candidate: unknown, blockId: BlockId): { block: Block } | Failure {
-  const parsed = blockSchema.safeParse(candidate);
+  /*
+    storedBlockSchema is blockSchema plus the two component shapes (an
+    instance section, a root holding definitions); an ordinary block is
+    validated and reported exactly as by blockSchema.
+  */
+  const parsed = storedBlockSchema.safeParse(candidate);
   if (!parsed.success) {
     return fail({
       code: "schema_validation_failed",
@@ -249,6 +265,18 @@ function applyUpdateBlockProperties(
     block.properties as Record<string, unknown>,
     op.properties,
   );
+  /*
+    A new picture has its own size: the old one's would hold the wrong
+    space, so it goes unless this same edit gives the new size.
+  */
+  if (
+    block.type === "image" &&
+    "src" in op.properties &&
+    op.properties.src !== (block.properties as Record<string, unknown>).src &&
+    !("naturalSize" in op.properties)
+  ) {
+    delete mergedProperties.naturalSize;
+  }
   const parsed = parseBlock({ ...block, properties: mergedProperties }, op.blockId);
   if ("isOk" in parsed) {
     return parsed;
@@ -1507,7 +1535,9 @@ function applyParsedOperation(document: EmailDocument, op: Operation): PerOpResu
     case "restoreBlocks":
       return applyRestoreBlocks(document, op);
     case "removeBlock":
-      return applyRemoveBlock(document, op);
+      return isInstanceSection(document[op.blockId])
+        ? applyRemoveInstance(document, op.blockId)
+        : applyRemoveBlock(document, op);
     case "moveBlock":
       return applyMoveBlock(document, op);
     case "reorderChildren":
@@ -1518,6 +1548,20 @@ function applyParsedOperation(document: EmailDocument, op: Operation): PerOpResu
       return applyUnplaceBlockBeside(document, op);
     case "updateText":
       return applyUpdateText(document, op);
+    case "createComponent":
+      return applyCreateComponent(document, op);
+    case "dissolveComponent":
+      return applyDissolveComponent(document, op);
+    case "defineComponent":
+      return applyDefineComponent(document, op);
+    case "placeInstance":
+      return applyPlaceInstance(document, op);
+    case "setInstanceOverride":
+      return applySetInstanceOverride(document, op);
+    case "detachInstance":
+      return applyDetachInstance(document, op);
+    case "replaceSection":
+      return applyReplaceSection(document, op);
   }
 }
 
@@ -1560,7 +1604,11 @@ export function applyOperation(document: EmailDocument, operation: Operation): A
     return fail(
       ...integrity.errors.map(
         (error): OperationError => ({
-          code: "integrity_check_failed",
+          /*
+            Too-deep rows are a nesting rule, so the operation reports them
+            as one, with the checker's message naming the limit.
+          */
+          code: error.code === "nesting_too_deep" ? "nesting_violation" : "integrity_check_failed",
           message: `Integrity violation (${error.code}): ${error.message}`,
           blockId: error.blockId,
           relatedBlockId: error.relatedBlockId,

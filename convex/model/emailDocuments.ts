@@ -1,5 +1,10 @@
 import {
   applyOperation,
+  decodeBlockProperties,
+  decodeStoredDocument,
+  decodeStoredOperation,
+  encodeStoredDocument,
+  encodeStoredOperation,
   type Block,
   type EmailDocument,
   type Operation,
@@ -16,7 +21,7 @@ import {
   HISTORY_CLIENT_ID,
   replaceSyncDocContent,
 } from "./textBlockSync";
-import { insertBlockRow, patchBlockRow } from "./blockRows";
+import { deleteBlockRow, insertBlockRow, patchBlockRow } from "./blockRows";
 
 /*
   Shared (non-registered) helpers for the Phase 4.1 document mutations and
@@ -135,7 +140,7 @@ export function assembleEmailDocument(blockRows: Doc<"blocks">[]): EmailDocument
       type: row.type,
       parentId: row.parentId,
       childrenIds: row.childrenIds,
-      properties: row.properties,
+      properties: decodeBlockProperties(row.properties),
     } as Block;
   }
   return doc as EmailDocument;
@@ -272,8 +277,12 @@ export async function commitVersions({
     await ctx.db.insert("operations", {
       documentId: document._id,
       version,
-      op: entry.op,
-      inverse: entry.inverse,
+      /*
+        Component payloads as JSON strings (see encodeStoredOperation): a
+        defineComponent op would otherwise nest near Convex's 16-level limit.
+      */
+      op: encodeStoredOperation(entry.op),
+      inverse: encodeStoredOperation(entry.inverse),
       authorId: context.authorId,
       /*
         Written only when it differs from the author, so the column stays
@@ -359,7 +368,7 @@ export async function commitVersions({
   }
   for (const [blockId, row] of state.blockRowsByBlockId) {
     if (!newBlockIdSet.has(blockId)) {
-      await ctx.db.delete(row._id);
+      await deleteBlockRow(ctx, row);
       /*
         Phase 5.2: text blocks may have a per-block ProseMirror sync doc
         (keyed by `${documentId}:${blockId}`, so exactly this row's). Undo
@@ -386,7 +395,7 @@ export async function commitVersions({
     await ctx.db.insert("snapshots", {
       documentId: document._id,
       version: newHeadVersion,
-      doc: newDoc as Record<string, unknown>,
+      doc: encodeStoredDocument(newDoc) as Record<string, unknown>,
       createdAtMs: now,
     });
   }
@@ -513,7 +522,7 @@ export async function reconstructDocumentAtVersion({
       `No snapshot at or below version ${version} for document ${document._id}; history is corrupt.`,
     );
   }
-  let doc = snapshot.doc as EmailDocument;
+  let doc = decodeStoredDocument(snapshot.doc as EmailDocument);
   if (snapshot.version === version) {
     return doc;
   }
@@ -525,7 +534,7 @@ export async function reconstructDocumentAtVersion({
     .order("asc")
     .collect();
   for (const opRow of opsToReplay) {
-    const result = applyOperation(doc, opRow.op as Operation);
+    const result = applyOperation(doc, decodeStoredOperation(opRow.op as Operation));
     if (!result.isOk) {
       /*
         Ops replay deterministically from the state they were applied to.

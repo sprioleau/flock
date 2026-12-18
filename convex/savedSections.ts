@@ -38,6 +38,8 @@ const savedSectionRowValidator = v.object({
   description: v.optional(v.string()),
   useCount: v.optional(v.number()),
   lastUsedAtMs: v.optional(v.number()),
+  brandKitId: v.optional(v.id("brandKits")),
+  sourceDocumentId: v.optional(v.id("documents")),
   createdAtMs: v.number(),
   updatedAtMs: v.number(),
 });
@@ -221,5 +223,92 @@ export const remove = mutation({
     }
     await ctx.db.delete(args.savedSectionId);
     return null;
+  },
+});
+
+/*
+  ---------------------------------------------------------------------------
+  Brand components
+  ---------------------------------------------------------------------------
+
+  A brand component is a saved section tied to one of the caller's brand
+  kits: a module lifted out of the brand's own past emails, which new drafts
+  for that brand are composed from (apps/web/src/lib/brand-components). The
+  kit must be the caller's; someone else's kit reads as missing.
+*/
+
+export const MAX_BRAND_COMPONENTS_PER_KIT = 40;
+
+async function requireOwnedKit(ctx: MutationCtx, ownerId: string, kitId: Id<"brandKits">) {
+  const kit = await ctx.db.get(kitId);
+  if (kit === null || kit.sessionId !== ownerId) {
+    throw new ConvexError("That brand kit isn't in your list any more.");
+  }
+  return kit;
+}
+
+export const saveBrandComponent = mutation({
+  args: {
+    sessionId: v.string(),
+    kitId: v.id("brandKits"),
+    name: v.string(),
+    useWhen: v.optional(v.string()),
+    blocks: v.array(v.any()),
+    sourceDocumentId: v.optional(v.id("documents")),
+  },
+  returns: v.object({ savedSectionId: v.id("savedSections") }),
+  handler: async (ctx, args) => {
+    const ownerId = await resolveOwnerId(ctx, { claimedSessionId: args.sessionId });
+    await requireOwnedKit(ctx, ownerId, args.kitId);
+    const validation = validateSavedSectionSubtree(args.blocks);
+    if (!validation.isValid) {
+      throw new ConvexError(validation.message);
+    }
+    const existing = await ctx.db
+      .query("savedSections")
+      .withIndex("by_brandKitId", (q) => q.eq("brandKitId", args.kitId))
+      .take(MAX_BRAND_COMPONENTS_PER_KIT + 1);
+    if (existing.length >= MAX_BRAND_COMPONENTS_PER_KIT) {
+      throw new ConvexError(`A brand can keep at most ${MAX_BRAND_COMPONENTS_PER_KIT} components. Remove one first.`);
+    }
+    const nowMs = Date.now();
+    const savedSectionId = await ctx.db.insert("savedSections", {
+      sessionId: ownerId,
+      name: seedSavedSectionName(args.name),
+      blocks: args.blocks,
+      blockCount: args.blocks.length,
+      brandKitId: args.kitId,
+      ...(args.sourceDocumentId === undefined ? {} : { sourceDocumentId: args.sourceDocumentId }),
+      ...(args.useWhen === undefined || args.useWhen.trim().length === 0
+        ? {}
+        : { useWhen: truncateEnrichmentText({ text: args.useWhen, cap: ENRICHMENT_TEXT_CAPS.useWhen }) }),
+      createdAtMs: nowMs,
+      updatedAtMs: nowMs,
+    });
+    return { savedSectionId };
+  },
+});
+
+/*
+  The kit's components, oldest first (the order the agent saved them, which
+  is usually reading order). Empty for a kit that isn't the caller's.
+*/
+export const listBrandComponents = query({
+  args: { sessionId: v.string(), kitId: v.id("brandKits") },
+  returns: v.array(savedSectionRowValidator),
+  handler: async (ctx, args) => {
+    const ownerId = await resolveOwnerIdOrNull(ctx, { claimedSessionId: args.sessionId });
+    if (ownerId === null) {
+      return [];
+    }
+    const kit = await ctx.db.get(args.kitId);
+    if (kit === null || kit.sessionId !== ownerId) {
+      return [];
+    }
+    const rows = await ctx.db
+      .query("savedSections")
+      .withIndex("by_brandKitId", (q) => q.eq("brandKitId", args.kitId))
+      .take(MAX_BRAND_COMPONENTS_PER_KIT);
+    return rows.filter((row) => row.sessionId === ownerId);
   },
 });

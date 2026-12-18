@@ -25,6 +25,7 @@
   a page can never plant a private-network URL on the brand-kit row.
 */
 
+import { parseFragment, serializeOuter } from "parse5";
 import type { BrandLogoVariant, BrandLogoVariantSource } from "@/lib/brand-kit";
 import {
   classifySocialUrl,
@@ -59,6 +60,12 @@ export interface SiteIdentity {
   */
   logoVariants: BrandLogoVariant[];
   /*
+    Logos to try, in order, when `logoUrl` turns out not to render: the
+    masthead logo when the page also declared one (a JSON-LD logo is often a
+    stale theme asset that 404s).
+  */
+  logoFallbackUrls: string[];
+  /*
     The best explicit link-rel icon, kept separately even when it is also the
     only usable logo fallback.
   */
@@ -83,7 +90,7 @@ const MAX_INLINE_SVG_CHARS = 20_000;
 /*
   Bound each masthead region so regex scans stay cheap on huge pages.
 */
-const MAX_MASTHEAD_REGION_CHARS = 60_000;
+const MAX_MASTHEAD_REGION_CHARS = 120_000;
 const MAX_JSON_LD_BLOCKS = 8;
 const MAX_TITLE_SEGMENT_CHARS = 60;
 
@@ -287,6 +294,11 @@ function findMastheadRegions(html: string): string[] {
     /<header\b[\s\S]*?<\/header>/gi,
     /<nav\b[\s\S]*?<\/nav>/gi,
     /<(?:div|section)\b[^>]*(?:class|id)\s*=\s*["'][^"']*(?:menu|masthead|navbar)[^"']*["'][^>]*>[\s\S]{0,4000}/gi,
+    /*
+      A header drawn with a div or section (class="header", "site-header"):
+      the logo can sit after a long mega-menu, so the region runs on.
+    */
+    /<(?:div|section)\b[^>]*\bclass\s*=\s*["'](?:[^"']*\s)?(?:site-|page-|main-)?header\s*(?:\s[^"']*)?["'][^>]*>[\s\S]{0,120000}/gi,
   ]) {
     for (const match of html.match(pattern)?.slice(0, 2) ?? []) {
       regions.push(match.slice(0, MAX_MASTHEAD_REGION_CHARS));
@@ -328,14 +340,27 @@ function isLogoLookingSvg(svgMarkup: string): boolean {
 /*
   Serialize an inline SVG to a renderable data: URI (xmlns injected if missing).
 */
-function serializeInlineSvg(svgMarkup: string): string | null {
-  if (svgMarkup.length > MAX_INLINE_SVG_CHARS) {
+/*
+  Inline SVG in a page is parsed as HTML, which forgives what an image
+  cannot: an attribute with no value, a path left open, a lowercase
+  viewbox. Parsing it the way the page did and writing it back out gives
+  markup that also renders as a standalone image.
+*/
+function asWellFormedSvg(svgMarkup: string): string {
+  const fragment = parseFragment(svgMarkup);
+  const svg = fragment.childNodes.find((node) => node.nodeName === "svg");
+  return svg === undefined ? svgMarkup : serializeOuter(svg);
+}
+
+function serializeInlineSvg(svgMarkup: string, maxChars: number = MAX_INLINE_SVG_CHARS): string | null {
+  if (svgMarkup.length > maxChars) {
     return null; /* giant SVGs are illustrations, not logos */
   }
-  const hasXmlns = /<svg\b[^>]*\bxmlns\s*=/i.test(svgMarkup);
+  const wellFormed = asWellFormedSvg(svgMarkup);
+  const hasXmlns = /<svg\b[^>]*\bxmlns\s*=/i.test(wellFormed);
   const standalone = hasXmlns
-    ? svgMarkup
-    : svgMarkup.replace(/^<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+    ? wellFormed
+    : wellFormed.replace(/^<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
   return `data:image/svg+xml;base64,${Buffer.from(standalone, "utf-8").toString("base64")}`;
 }
 
@@ -365,7 +390,15 @@ function isHomeHref({ href, baseUrl }: { href: string; baseUrl: string }): boole
   }
 }
 
-function readFirstImageOrSvg({ region, baseUrl }: { region: string; baseUrl: string }): string | null {
+function readFirstImageOrSvg({
+  region,
+  baseUrl,
+  maxSvgChars = MAX_INLINE_SVG_CHARS,
+}: {
+  region: string;
+  baseUrl: string;
+  maxSvgChars?: number;
+}): string | null {
   const firstImg = findTags({ html: region, tagName: "img" })[0];
   if (firstImg !== undefined) {
     const resolved = resolveGuardedUrl({ raw: getAttribute({ tag: firstImg, name: "src" }), baseUrl });
@@ -374,7 +407,21 @@ function readFirstImageOrSvg({ region, baseUrl }: { region: string; baseUrl: str
     }
   }
   const firstSvg = findInlineSvgs(region)[0];
-  return firstSvg === undefined ? null : serializeInlineSvg(firstSvg);
+  return firstSvg === undefined ? null : serializeInlineSvg(firstSvg, maxSvgChars);
+}
+
+/*
+  The markup after each opening tag whose class or id names the logo, up to
+  the next such tag, capped so a stray label never reaches the whole page.
+*/
+function findLogoWrappers(region: string): string[] {
+  const wrappers: string[] = [];
+  const pattern = /<(?!img\b|svg\b)[a-z][a-z0-9]*\b[^>]*\b(?:class|id)\s*=\s*["'][^"']*logo[^"']*["'][^>]*>/gi;
+  for (const match of region.matchAll(pattern)) {
+    const start = (match.index ?? 0) + match[0].length;
+    wrappers.push(region.slice(start, start + MAX_LOGO_WRAPPER_CHARS));
+  }
+  return wrappers;
 }
 
 function removeButtons(region: string): string {
@@ -386,6 +433,14 @@ function removeButtons(region: string): string {
   the region's first image/svg (the masthead's leading image is almost
   always the logo).
 */
+const MAX_LOGO_WRAPPER_CHARS = 80_000;
+/*
+  A detailed wordmark drawn as paths runs past the size that marks an
+  unlabeled SVG as an illustration; inside an element labeled as the logo
+  it is still the logo.
+*/
+const MAX_LABELED_LOGO_SVG_CHARS = 60_000;
+
 function extractMastheadLogo({ html, baseUrl }: { html: string; baseUrl: string }): string | null {
   const regions = findMastheadRegions(html);
   /*
@@ -406,6 +461,16 @@ function extractMastheadLogo({ html, baseUrl }: { html: string; baseUrl: string 
         if (serialized !== null) {
           return serialized;
         }
+      }
+    }
+    /*
+      An unlabeled image or SVG inside an element labeled as the logo
+      (<h1 class="header__logo"><svg …>), which often follows icon glyphs.
+    */
+    for (const wrapper of findLogoWrappers(region)) {
+      const logo = readFirstImageOrSvg({ region: wrapper, baseUrl, maxSvgChars: MAX_LABELED_LOGO_SVG_CHARS });
+      if (logo !== null) {
+        return logo;
       }
     }
   }
@@ -588,7 +653,7 @@ function hasDarkContext(openingTag: string): boolean {
   `currentColor` fills defer to the context (a dark band or a light text
   color on the svg/anchor); no explicit fills at all reveals nothing.
 */
-function readSvgBackground({ svgMarkup, contextTags }: { svgMarkup: string; contextTags: string[] }): LogoBackground | null {
+export function readSvgBackground({ svgMarkup, contextTags }: { svgMarkup: string; contextTags: string[] }): LogoBackground | null {
   const fills = [...svgMarkup.matchAll(/\bfill\s*(?:=\s*["']|:\s*)([^"';>]+)/gi)].map((match) =>
     match[1].trim().toLowerCase(),
   );
@@ -1097,8 +1162,7 @@ export function extractSiteIdentity({
   */
   const ogLogoUrl = resolveGuardedUrl({ raw: findMetaContent({ html, key: "og:logo" }), baseUrl });
   const jsonLdLogoUrl = resolveGuardedUrl({ raw: organization.logo, baseUrl });
-  const mastheadLogoUrl =
-    ogLogoUrl === null && jsonLdLogoUrl === null ? extractMastheadLogo({ html, baseUrl }) : null;
+  const mastheadLogoUrl = extractMastheadLogo({ html, baseUrl });
   const primaryLogo: { url: string; source: BrandLogoVariantSource } | null =
     ogLogoUrl !== null
       ? { url: ogLogoUrl, source: "og-logo" }
@@ -1110,6 +1174,7 @@ export function extractSiteIdentity({
             ? { url: faviconUrl, source: "icon" }
             : null;
   const logoUrl = primaryLogo?.url ?? null;
+  const logoFallbackUrls = mastheadLogoUrl !== null && mastheadLogoUrl !== logoUrl ? [mastheadLogoUrl] : [];
   const logoVariants = extractLogoVariants({ html, baseUrl, primary: primaryLogo, ogLogoUrl, jsonLdLogoUrl });
 
   const siteName =
@@ -1131,5 +1196,5 @@ export function extractSiteIdentity({
     sameAsUrls: organization.sameAsUrls,
   });
 
-  return { siteName, logoUrl, logoVariants, faviconUrl, socialImageUrl, socialLinks };
+  return { siteName, logoUrl, logoVariants, logoFallbackUrls, faviconUrl, socialImageUrl, socialLinks };
 }

@@ -12,6 +12,194 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.28.1 (2026-12-17)
+
+Fixes, no change to any tool's inputs.
+
+- `import_email`: an empty fixed-width gutter cell between two columns becomes the row's gap, so a menu's links keep their spacing instead of running together.
+- `rebuild_slices`: a photo cut across a slice's whole width stays edge to edge; the section drops its side margins and the copy keeps them.
+- `scrape_brand`: the logo comes from a logo-labeled header element (even an unlabeled SVG wordmark after a long menu), falls back to that header logo when a declared logo is dead, and is never the social card photo.
+
+## 1.28.0 (2026-12-17)
+
+Composable layout primitives replace layout-shaped props. 1.26.0 and 1.27.0 never shipped to production, so their removed props break no released client.
+
+- Rows can nest inside columns, at most 3 rows deep on any path from a section down. A card holding side-by-side cells is a column with a box style around a row.
+- Rows and columns share one box style: `backgroundGradient` (with a solid fallback), `borderStyle` (solid, dashed or dotted), `shadow`, `minHeight` and `badge`. Background, border, radius and padding are unchanged.
+- `badge`: a short label attached to any row or column, at a top or bottom corner or the middle of that edge, either flush on the edge or inset as a pill.
+- Column `width` (fixed px or `"fit"`) and `gap` (space between its children). Row `gap` (space between cells) and `align` (where a group of narrow cells sits).
+- Image `derivedFrom` records the source image, tool and settings an image was made with, so a tool can re-run from the source.
+- Removed: row `edgeLabel`, `edgeLabelColor` and `edgeLabelTextColor` (use `badge`), and image `headlineArt` (now `derivedFrom`).
+- `set_image_headline`: `side` accepts `center` and a new optional `vertical` (top, middle or bottom) places the type up and down.
+
+## 1.27.0 (2026-12-17)
+
+- New tool `set_image_headline`: sets a headline (with an optional eyebrow and subline) into the picture of an image block, the way brands bake hero headlines into their art. Type is set in the email's brand web font when it can be read (Google Fonts or a TTF, OTF or WOFF file), otherwise a clean sans; it is sized to fit the chosen half and colored dark or light against the art. Alt text becomes the words set in the picture.
+- Image blocks gain an optional `headlineArt` property (written only by `set_image_headline`) that keeps the clean art, the words and the layout, so changing the headline re-renders from the art instead of stacking type on type. `apply_image` with another picture drops it.
+- `generate_images`: the description says the model draws no lettering and points at `set_image_headline`.
+
+## 1.26.0 (2026-12-17)
+
+- Rows can be cards: new optional row properties `borderRadius`, `borderSize` and `borderColor`, for a card that holds side-by-side content (a plan with its price and a Select button).
+- New optional row properties `edgeLabel`, `edgeLabelColor` and `edgeLabelTextColor`: a short tab set flush on a card's top-left edge ("Most popular", "Best value").
+- `import_email`: a bordered or filled card whose content sits side by side becomes a row card; side-by-side cells keep their vertical alignment.
+- `save_brand_component`: a section holding only a spacer no longer pulls the component's side inset in.
+
+## 1.25.1 (2026-12-17)
+
+- `analyze_campaigns`: the Image Build section is calibrated on real campaign images. Logos, store badges and banner strips are left out; a photo is told by fine grain or a wide spread of colors, so small crisp graphics no longer read as photos. Heroes report large type set into the art and which half it sits on, and the Directions line says so.
+
+## 1.25.0 (2026-12-17)
+
+How a brand builds its images. One new optional input and new output fields; nothing existing breaks.
+
+- `analyze_campaigns` reads each campaign's images (up to 24, through the same address guard as the site scrape) and measures how they are built from their pixels, with no model call: flat color fills, smooth renders or photographs; a cut-out on a solid color, a transparent cut-out or full-bleed; how many subjects; whether the subject is in the background's own color (tonal, as in wardrobe matching the backdrop); and type set in the picture. It sums them up as an `## Image Build` section with a one-line `Directions:` for image-style.md. Type and 3D-vs-photo are heuristics and say so. New output fields `imageBuild` and `imageTraits`; new optional input `includeImageTraits` (default true) turns it off.
+- `generate_images` (without reference images) puts the brand's `## Image Build` Directions line at the head of the style it sends the model, so it survives a long image-style.md being cut.
+
+## Unreleased
+
+Component instances (repeated sections stored once with per-copy overrides). No tool inputs change.
+
+- Every draft tool reads a draft with its component instances expanded into ordinary blocks, so `get_email_outline`, `preview_email`, `export_email_html`, `preview_version` and the screenshots show and name every block as it renders. A draft without components reads exactly as before.
+- `get_email_outline` ends with one line per component naming the sections that are copies of it.
+- `edit_email` on a block inside a copy writes words, images, links, button labels and colors as overrides on that copy only. Any other edit there turns that copy into ordinary blocks and applies the edit in the same undo step.
+
+Batch 04 fixes. No tool inputs or outputs change.
+
+- `create_email_drafts` fills empty photo slots only from library images that belong to the active brand (one of the kit's own images, or taken from the brand's site). Another brand's uploads and generated images never fill a slot, and without a brand no library image does.
+- Feature tiles the caller wrote without photos stay text unless every tile gets a photo, so a row never shows photos over a lone text tile.
+- hero-arch, circle-list and quote-portrait keep their shape wherever it cuts no face, words or logo, and they take the one masked section per draft before any other section.
+- A product shot on a plain backdrop is cropped in to the product (the tightest aspect that keeps it whole) instead of showing a frame of empty backdrop.
+- Round 3 (owner labels on batch 04): in a set of two or more drafts the first draft's plain photo lead opens on the arch photo on a brand-color panel when its copy is short and a photo is available; the siblings still open on other leads. A single draft opens on the panel too unless its photo is calm enough to carry type (the overlay), is a strip (the banner crop) or is a product on a plain backdrop. With dividers left on "auto" the panel gets a wave on both edges.
+- Every draft of a set carries a color band (two at most, never two in a row). A sibling that lost the panel lead takes a brand color band lower down, and the panel lead no longer stops a quote from taking its band.
+- A wave borders one band per draft at most, and no shaped divider borders a white band. On a page that is itself a color, a panel that would paint white takes a brand palette color that stands apart from the page (or a shade of the page) instead.
+- Plain rules between sections sit as far under the copy above as over the heading below (36px each with the default spacing, was 32px and 72px), and a shaped divider sits as far from the copy above as from the heading below.
+
+Batch 03 fixes. No tool inputs or outputs change.
+
+- `create_email_drafts` no longer rejects a working logo whose server answers a HEAD request compressed (the compressed length is not the file size), so SVG logos on such hosts render again.
+- A header with no usable logo shows the brand name the caller gave the header (not the kit's full site title) at a size that keeps it on one line.
+- The photo pool leaves out the kit's logo and its variants, SVGs, icons, badges, social network images and anything smaller than 300 by 150. Each kit and caller photo is read once per call (cached) for its size and visual fingerprint.
+- A section of tiles that only some photos fit is re-cut to the photos it has: the tiles with photos form a photo row and the rest follow as text tiles, or a lone photo sits beside the other tiles' copy. A tile with no matching photo takes a neutral brand photo first (photos described only by a camera file name such as `IMG_1019.JPG` now count as neutral). Text tiles become photo tiles when the unused photos cover every tile.
+- The same picture stored twice (read_web_page's copy and the brand scan's) is recognised by its visual fingerprint and never shown twice in a draft.
+- A photo whose product name only shares a word with a caption (espresso glasses under "Espresso Series 1") is no longer taken for that product.
+- Drafts with no photo slot get one whenever any photo is available, including the caller's photos from sibling drafts, and a caller's banner-shaped lead photo is cropped to 16:9 once its size is measured.
+- `read_web_page` no longer falls back to a map, diagram, illustration or screenshot as the lead image when the page has a photo.
+
+Safe zones. No tool inputs or descriptions change.
+
+- `create_email_drafts` keeps masks and crops off text baked into a photo, faces and logos when the photo has been analysed: a circle or arch slides its crop to keep them, or falls back to a rounded rectangle when no crop can, and a banner-shaped lead photo is left whole instead of cut to 16:9 when the crop would cut its text. Photos not analysed yet are analysed after the call, once per file, for later drafts.
+
+Composition round 2. No tool inputs change; `list_section_templates` shows each list template's copy length range in its item descriptions.
+
+- `create_email_drafts` picks the layout the copy fills: photo rows whose copy runs under 140 characters become photo columns, columns with longer copy become rows, and a stacked list of one-line items becomes text columns.
+- Masks follow the pictures: the leaf is no longer a default anywhere, a mask stays only where the photo analysis says it suits (an arch over a tall centred bottle), at most one section per email keeps one, and a photo with no analysis shows as a rounded rectangle at the same proportion.
+- A plain one-column photo lead with short copy is set as type on its photo when the photo is clear under the text area (no face, no main subject, no words in it), in one draft of a set at most.
+- No three neighbouring bands start on three different sides: a picture beside text is mirrored, or a centred band set on the left, to remove the zigzag.
+- More room between and inside sections (half a spacing unit more above and below each) and level-1 headings at 36px, over 2.5 times the body text.
+
+## 1.24.0 (2026-12-17)
+
+Images that know what they are, and GIFs. Two new tools and new optional inputs; nothing existing breaks.
+
+- Every image Flock analyses now also stores its main colors (with how much of the picture each covers), whether it is animated and a short phrase saying what it shows. Images analysed before are analysed again the next time they are used.
+- `list_images` shows those, searches what an image shows (every word must match), filters animated or still images and, given a `color`, ranks images by how well they go with a band or background of that color.
+- `animate_images` makes a looping GIF from the person's own photos (a crossfading slideshow of 2 to 4, or a slow push-in on one), under 2.5 MB, and saves it to the content studio.
+- `analyze_campaigns` counts GIFs in the references and its guide asks for what moves in them in image-style.md.
+- `match_image_background` (new) recolors the plain background of lettering, a drawing or a cut-out to a band's exact color, so generated lettering sits in the band with no box. `create_brand_draft` asks for it after generating lettering, with a spelling check; `rebuild_slices` asks for type sizes read off the preview.
+
+## 1.23.0 (2026-12-17)
+
+Rebuild image-sliced emails as live sections. Two new tools; no existing input changes.
+
+- `inspect_slices` shows each image slice of an imported email at 600px with a measuring grid and the band color sampled from its edges. Read-only.
+- `rebuild_slices` replaces the slices of one module with one live section: the band color, photos cut out of the slices with their rounding and frame, lettering kept as cut-out art, the copy as live text in matching type and a real button. One undoable step. The cut-outs are stored in the person's image library. A photo pair shares one proportion (`aspect`, defaulting to the nearest to the first cut) so photos dropped in later line up.
+- `analyze_campaigns` guide: rebuild image-sliced modules before saving them as brand components.
+- `list_brand_components` gives each image slot's current picture; `create_brand_draft` says to make new lettering for a lettering slot with `generate_images`, using that picture as the reference.
+- `import_email` keeps a builder's icon row (Klaviyo's kl-table) as one row instead of a section per icon.
+
+## 1.22.0 (2026-12-17)
+
+Build new emails from a brand's own modules. Three new tools; no existing input changes.
+
+- `analyze_campaigns` now lists the modules the campaigns repeat (the same layout in two or more emails), with the draft and section ids of each copy, and its guide asks the agent to save them.
+- `save_brand_component` lifts one module (1 to 6 consecutive sections; thin imported sections on one background are merged) out of an imported email and keeps it on the brand kit, with a name and when to use it. It returns the module's slots: every text, button, link and photo a new email fills.
+- `list_brand_components` shows a brand's components with their slots, the reference's own content and its length.
+- `create_brand_draft` builds one draft from filled components (and catalog sections where the brand has none) on an existing email, such as the canvas holding the references, or a new one. Every slot must be filled, kept or removed, so a reference's old copy never ships by accident; nothing is created if any section is wrong.
+
+## 1.21.0 (2026-12-15)
+
+Learn a brand's style from its past campaigns. Three new tools; no existing input changes.
+
+- `analyze_campaigns` reads 2 to 12 imported campaigns (an `emailId` holding them, or `documentIds`) and returns a measured digest of what recurs across them: how they open, section kinds and order in Flock's own vocabulary, photo shapes and proportions, button shape and fill, headline case, fonts and length. It adds a mobile screenshot of each for what only the eye can judge, and a short guide to turning the digest into style docs. Read-only.
+- `get_brand_style_docs` reads a brand kit's email-design.md and image-style.md, with who wrote each.
+- `save_brand_style_docs` replaces either or both. They are saved as the person's own, so a later re-scrape keeps them, and they reach every later draft, review, generated image and the in-app agent.
+- `import_email` and `create_email_drafts` descriptions point at the loop: import past campaigns into one email, analyze them, save the docs, then draft.
+
+## 1.20.1 (2026-12-15)
+
+Batch 02 fixes. No tool inputs change; `read_web_page` gains an optional `logos` output.
+
+- `create_email_drafts` matches photos to their captions: a slot titled with a product takes the photo whose alt text, library name or file name names it, and never a photo of a different product (the photo is left out instead). No photo appears twice in a draft, so the hero is never repeated lower down. Shaped section dividers are no longer mistaken for the caller's photos, and a product tile left without a matching photo sits its copy level with its neighbours' names.
+
+Composition fixes for `create_email_drafts`. No tool or input changes.
+
+- A closing call to action keeps the caller's own label and link (a "Shop Men" closing button after a "Shop Women" lead is no longer rewritten). Only a vague label such as "Learn more" still takes the specific label written for the same link.
+- Two plain rules never stack: a section that ends on a rule above a footer that opens on one gives up its own.
+- A banner-shaped lead photo (height under 0.4 of its width) is cropped to 16:9 instead of showing as a thin strip.
+- When the brand has photos no draft is text alone: a short draft's type-only lead becomes a photo lead (inset, split or headline then product) without adding sections.
+
+Logo fixes in `create_email_drafts`. No tool inputs or descriptions change.
+
+- A kit logo that is an empty, non-image or stub-sized file (such as a 0-byte favicon) is skipped: the next logo variant is used, then the brand name as text.
+- A cream logo made for a dark band is swapped for the kit's dark variant on a light header, and a logo-only header takes a band color the logo reads on. With no variant that reads, the brand name shows as text in a readable color.
+
+`read_web_page` no longer returns a logo as the lead image or as a suggested hero `imageSrc`.
+
+- A logo (matched by filename, alt, SVG, header or nav placement, wide strips, the page's own schema.org logo or an og:image logo card) is now returned in a separate optional `logos` list, never in `images`.
+- When the reader's lead image was a logo, the largest content photo becomes the lead.
+
+## 1.20.0 (2026-12-15)
+
+Four more section templates from the Email Love audit. Additive: new `templateId` values only.
+
+- New templates: `image-mosaic-flip` (the mosaic with its large photo on the right), `numbered-grid` (2 to 4 staggered photos with numbers and a legend), `stats-grid` (2 to 4 numbers as a two-by-two grid) and `deadline-cards` (2 to 4 cut-off dates).
+- A second mosaic in an email becomes `image-mosaic-flip`, and a second stats band becomes `stats-grid`.
+
+## 1.19.0 (2026-12-15)
+
+Five more section templates from the Email Love audit of 55 real emails. Additive: new `templateId` values only.
+
+- New templates: `hero-inset` (headline first, then a photo matted on a tinted band), `hero-type` (a type-only lead for emails with no strong photo), `circle-list` (2 to 5 items with round photos), `steps` (2 to 4 numbered steps) and `link-index` (3 to 6 ruled rows with arrows).
+- Sibling drafts can lead with `hero-inset`, and feature lists can re-cut as `circle-list`.
+- Shorter `scaffoldSection`, `createDraft` and `proposeSectionVariations` descriptions, so the five new ids fit inside the existing token budgets.
+
+## 1.18.0 (2026-12-15)
+
+Six picture-led section templates, and drafts that differ and carry color. Additive: new `templateId` values only.
+
+- New templates: `hero-arch` (arch photo on a brand-color panel), `hero-collage` (two-photo offset collage), `hero-corner` (full-bleed photo, type anchored bottom-left), `image-trio` (2 to 4 arch-topped photos with captions), `image-rows` (alternating photo and copy rows) and `quote-portrait` (quote with a round photo on a brand band).
+- Sibling drafts walk a wider set of leads and re-cut their bodies to match, and one email no longer repeats a body layout further down.
+- A draft on a neutral ground from a brand with a real color gets one colored band, with readable text on it.
+- `create_email_drafts` guidance and the campaign prompt name the new templates.
+
+## 1.17.2 (2026-12-15)
+
+`create_email_drafts` fills photo slots from the brand kit. No tool inputs change.
+
+- Hero, product, feature, gallery and mosaic image slots now take the brand kit's scraped source images, then the caller's uploaded and generated library images, as the in-app agent does. Before, they kept the template's grey "600 x 600" sample. An `imageSrc` the caller passes is kept and is never replaced.
+- A slot that still has no real image is removed instead of shipped as a placeholder: a text-and-image hero becomes a full-width text hero, a product card keeps its name and price, and a section made only of images is left out.
+- A header-centered logo that became the brand name no longer leaves a stale child id on its section.
+- Preheader: drafts cannot carry one yet. The document model has no preheader field (the renderer only takes it as a send-time option), so no input was added.
+
+## 1.17.1 (2026-12-15)
+
+`create_email_drafts` fills the brand logo. No tool inputs change.
+
+- Header logo slots now take the brand kit's logo. Before, every header kept the template's grey 280 x 80 placeholder image.
+- A brand with no usable logo gets its name as bold text in the header instead of a placeholder image.
+- `scrape_brand` now copies the logo and social card into Flock's storage after saving the kit, as the in-app scan does, so an inline SVG logo is usable in drafts.
+
 ## 1.17.0 (2026-12-11)
 
 Three new section templates for commerce emails. Every 1.16 call still works.

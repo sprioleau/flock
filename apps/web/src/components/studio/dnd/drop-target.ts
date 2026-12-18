@@ -164,7 +164,14 @@ export function resolveContainerId(args: {
     if (block === undefined) {
       return null;
     }
-    if (ALLOWED_CHILD_TYPES[block.type].includes(draggedType)) {
+    /*
+      Rows may nest in columns (imported and agent-built layouts), but a
+      row dragged on the canvas keeps landing in its section: nesting by
+      drag is not offered yet, and a dropped row should not vanish into a
+      narrow cell.
+    */
+    const isNestingDraggedRow = draggedType === "row" && block.type === "column";
+    if (!isNestingDraggedRow && ALLOWED_CHILD_TYPES[block.type].includes(draggedType)) {
       return block.id;
     }
     id = block.parentId;

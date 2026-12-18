@@ -1,4 +1,6 @@
-import type { ActionContext, BlockId, EmailDocument } from "@flock/email-sdk";
+import { api } from "@convex/_generated/api";
+import { fetchAuthQuery } from "@/lib/auth/auth-server";
+import { expandComponentInstances, type ActionContext, type BlockId, type EmailDocument } from "@flock/email-sdk";
 import {
   buildSpokenReferencesContextLine,
   type SpokenReference,
@@ -39,6 +41,8 @@ import { expandGenerationBriefPart, resolveGenerationBrief } from "./generation-
 import { buildSavedSectionsContext } from "./saved-sections-context";
 import { sanitizeModelToolCallInputs, sanitizeReplayedToolInputs } from "./replayed-tool-inputs";
 import { resolveVerifiedCaller } from "./verified-caller";
+import { assembleMarkupPrompt } from "./assemble-prompt";
+import { compactHistory } from "./compact-history";
 import { buildSystemContext } from "./system-context";
 import {
   buildLoadedSkillsContext,
@@ -56,18 +60,18 @@ import {
 } from "@/lib/clef/chat-skill-route";
 import type { ChargeImageCredits } from "./generate-image-command";
 import { buildChatTools } from "./tools";
-import { EDIT_TOOL_NAME, READ_BLOCK_TOOL_NAME } from "@flock/markup";
+import { EDIT_TOOL_NAME, parseMarkupLevel, READ_BLOCK_TOOL_NAME } from "@flock/markup";
 import {
-  buildMarkupLoadedSkillsContext,
   createEditTool,
+  createLevel2EditTool,
   createMarkupLoadSkillTool,
   createReadBlockTool,
   getMarkupActiveToolNames,
   getMarkupSkillsLoadedByToolCalls,
-  MARKUP_STATIC_INSTRUCTIONS,
+  orderMarkupTools,
   routeMarkupSkills,
   TOOLS_REPLACED_BY_EDIT,
-  withMarkupDocumentView,
+  withLevel2BlockIdInputs,
 } from "./markup-variant";
 import { wrapModelWithTransientOverloadRetry } from "./transient-overload-retry";
 import { wrapModelWithBudget } from "@/lib/model-budget";
@@ -134,6 +138,8 @@ interface CreateToolCallRepairerInput {
   model: LanguageModel;
   /*
     Tools WITHOUT execute() — a repair round must not re-run side effects.
+    Only the failed call's own entry is ever sent to the model (see
+    pickRepairTools), so this may hold every tool the turn can call.
   */
   schemaOnlyTools: ToolSet;
   staticInstructions: string;
@@ -172,6 +178,34 @@ function toReplayableToolInput(rawInput: unknown): {
   }
   const rawText = typeof rawInput === "string" ? rawInput : JSON.stringify(rawInput);
   return { input: {}, unparseableRawText: rawText ?? "" };
+}
+
+/*
+  A repair only needs the schema of the tool that failed: the model is asked
+  to call THAT tool again. Sending the whole toolset made every repair round
+  cost the full declaration set (about 79k tokens worst case) on a free-tier
+  quota. Returns null when the tool is not declared (nothing to repair).
+*/
+export function pickRepairTools(schemaOnlyTools: ToolSet, toolName: string): ToolSet | null {
+  const failedTool = schemaOnlyTools[toolName];
+  return failedTool === undefined ? null : { [toolName]: failedTool };
+}
+
+/*
+  Schema-only copies of every tool the turn can call, for repair rounds. The
+  registry's own schema-only set (buildChatTools) is the base; tools the
+  markup variant adds on top (edit, getBlock, loadSkill) are added with their
+  execute stripped, so a failed `edit` call is repairable too.
+*/
+export function buildRepairToolSet(registrySchemaOnlyTools: ToolSet, tools: ToolSet): ToolSet {
+  const extras = Object.entries(tools)
+    .filter(([name]) => registrySchemaOnlyTools[name] === undefined)
+    .map(([name, definition]) => [name, { ...definition, execute: undefined }] as const);
+  return { ...registrySchemaOnlyTools, ...Object.fromEntries(extras) };
+}
+
+function readDocumentRow(documentId: string | undefined) {
+  return fetchAuthQuery(api.documents.getDocumentByKey, { documentKey: documentId ?? "" });
 }
 
 /*
@@ -244,6 +278,11 @@ export function createToolCallRepairer({
       logUnrepaired("repair_budget_exhausted");
       return null;
     }
+    const repairTools = pickRepairTools(schemaOnlyTools, toolCall.toolName);
+    if (repairTools === null) {
+      logUnrepaired("no_such_tool");
+      return null;
+    }
     repairAttemptCountsByToolCallId.set(toolCall.toolCallId, previousAttemptCount + 1);
     onRepairAttempt();
 
@@ -269,6 +308,11 @@ export function createToolCallRepairer({
             toolCallId: toolCall.toolCallId,
             toolName: toolCall.toolName,
             input: replayableInput,
+            /*
+              The failed call's thought signature rides along, so the
+              re-ask replays the model's own call as it was.
+            */
+            ...(toolCall.providerMetadata === undefined ? {} : { providerOptions: toolCall.providerMetadata }),
           },
         ],
       },
@@ -293,7 +337,7 @@ export function createToolCallRepairer({
         model,
         system: staticInstructions,
         messages: repairMessages,
-        tools: schemaOnlyTools,
+        tools: repairTools,
         maxRetries: MAX_MODEL_CALL_RETRIES,
         telemetry: {
           functionId: repairTelemetryContext.operation,
@@ -311,11 +355,19 @@ export function createToolCallRepairer({
         logUnrepaired("repair_produced_no_call");
         return null;
       }
+      /*
+        The repaired call takes the failed call's place in the step, and so
+        in history: it keeps that call's providerMetadata (Gemini's thought
+        signature). Without it every later request replayed a signature-less
+        call (the provider's skip sentinel and a warning each time).
+      */
+      const providerMetadata = toolCall.providerMetadata ?? repairedToolCall.providerMetadata;
       return {
         type: "tool-call",
         toolCallId: toolCall.toolCallId,
         toolName: toolCall.toolName,
         input: JSON.stringify(repairedToolCall.input),
+        ...(providerMetadata === undefined ? {} : { providerMetadata }),
       };
     } catch {
       /*
@@ -365,7 +417,7 @@ async function runStreamingPipeline(
     modelId,
     isUsingMockModel,
     messages,
-    doc,
+    doc: requestDoc,
     selectedBlockId,
     spokenReferences,
     threadId,
@@ -374,6 +426,14 @@ async function runStreamingPipeline(
     traceId,
     writer,
   } = input;
+  /*
+    The browser sends the document as stored. The markup variant reads
+    component instances as <component> and <use>; the other variants only
+    know ordinary blocks, so they get every instance expanded (the browser
+    store writes their edits back as overrides). The same object when the
+    document has no components.
+  */
+  const doc = isUsingMarkup ? requestDoc : expandComponentInstances(requestDoc);
 
   const requestStartMs = performance.now();
   let firstChunkMs: number | undefined;
@@ -413,6 +473,14 @@ async function runStreamingPipeline(
     it is one more Convex read against the same deployment, and the tools are
     not built until every member of this batch has landed anyway.
   */
+  /*
+    ONE read of the document row for the whole POST: brand context (canvas id
+    for the kit) and the HTML import report both come off it. Lazy, so a turn
+    that names no document never reads, and shared, so two consumers cost one
+    Convex round trip. A failure rejects for both and each fails soft itself.
+  */
+  let documentRowRead: ReturnType<typeof readDocumentRow> | undefined;
+  const readSharedDocumentRow = () => (documentRowRead ??= readDocumentRow(documentId));
   const [
     resolvedBrandContext,
     savedSectionsContext,
@@ -421,11 +489,11 @@ async function runStreamingPipeline(
     htmlImportContextLine,
   ] =
     await Promise.all([
-      resolveBrandContext({ sessionId, documentId }),
+      resolveBrandContext({ sessionId, documentId, readDocument: readSharedDocumentRow }),
       buildSavedSectionsContext({ sessionId }),
       resolveGenerationBrief({ messages: sanitizedMessages, targetDoc: doc }),
       resolveVerifiedCaller(),
-      resolveHtmlImportContext({ documentId }),
+      resolveHtmlImportContext({ documentId, readDocument: readSharedDocumentRow }),
     ]);
 
   /*
@@ -473,31 +541,40 @@ async function runStreamingPipeline(
     calls during the turn; prepareStep reads it before every step.
   */
   const loadedSkillNames = new Set<string>();
+  /*
+    The markup spelling, read ONCE per request: the document view, the
+    getBlock tool and the edit tool's translator all take this one value,
+    so what the model reads and how its edits are read always agree.
+    Level 1 unless FLOCK_MARKUP_LEVEL=2.
+  */
+  const markupLevel = parseMarkupLevel(process.env.FLOCK_MARKUP_LEVEL);
+  /*
+    Level 2 shows only short ids, so every registry tool that takes a block
+    id reads short ids too (withLevel2BlockIdInputs), in the turn's tools and
+    in the schema-only copies repair rounds declare.
+  */
+  const isUsingLevel2Ids = isUsingMarkup && markupLevel === 2;
+  const markupRegistryTools = Object.fromEntries(
+    Object.entries(registryTools).filter(([name]) => !TOOLS_REPLACED_BY_EDIT.has(name)),
+  );
   const tools: ToolSet = isUsingMarkup
-    ? {
-        ...Object.fromEntries(
-          Object.entries(registryTools).filter(([name]) => !TOOLS_REPLACED_BY_EDIT.has(name)),
-        ),
-        [EDIT_TOOL_NAME]: createEditTool(),
-        [READ_BLOCK_TOOL_NAME]: createReadBlockTool(doc),
+    ? orderMarkupTools({
+        ...(isUsingLevel2Ids ? withLevel2BlockIdInputs({ tools: markupRegistryTools, doc }) : markupRegistryTools),
+        [EDIT_TOOL_NAME]: markupLevel === 2 ? createLevel2EditTool(doc) : createEditTool(),
+        [READ_BLOCK_TOOL_NAME]: createReadBlockTool(doc, markupLevel),
         [LOAD_SKILL_TOOL_NAME]: createMarkupLoadSkillTool(loadedSkillNames),
-      }
+      })
     : isUsingSkills
       ? { ...registryTools, [LOAD_SKILL_TOOL_NAME]: createLoadSkillTool(loadedSkillNames) }
       : registryTools;
-  const { staticInstructions: singlePassStaticInstructions, documentContext: baseDocumentContext } =
-    buildSystemContext({
-    doc,
-    selectedBlockId,
-    brandContextLine: resolvedBrandContext?.block ?? null,
-    savedSectionsContext,
-    htmlImportContextLine,
-    spokenReferencesContextLine: buildSpokenReferencesContextLine({
-      references: spokenReferences,
-      activeDocumentId: documentId,
-    }),
+  /*
+    What a dictated message pointed at, as one fresh-layer context line.
+    Both prompt assemblies below take it.
+  */
+  const spokenReferencesContextLine = buildSpokenReferencesContextLine({
+    references: spokenReferences,
+    activeDocumentId: documentId,
   });
-
   /*
     Message order for Gemini implicit context caching: static system text
     FIRST (stable prefix), conversation next, per-request document context as
@@ -578,21 +655,54 @@ async function runStreamingPipeline(
       ? routeSkills(convertedMessages)
       : [];
   for (const name of [...toolLoadedSkillNames, ...routedSkillNames]) loadedSkillNames.add(name);
-  const staticInstructions = isUsingMarkup
-    ? MARKUP_STATIC_INSTRUCTIONS
-    : isUsingSkills
+  /*
+    Markup assembles through the pure seam (assemble-prompt.ts) so the
+    token scoreboard measures exactly what is sent. The other variants keep
+    their inline composition.
+  */
+  let staticInstructions: string;
+  let modelMessages: ModelMessage[];
+  if (isUsingMarkup) {
+    /*
+      Skills were detected above from the FULL history, so the turn cap in
+      compactHistory can never switch a loaded skill's tools off.
+    */
+    const assembledPrompt = assembleMarkupPrompt({
+      convertedMessages: compactHistory(convertedMessages),
+      doc,
+      selectedBlockId,
+      brandContextBlock: resolvedBrandContext?.block ?? null,
+      brandImageStyleBlock: resolvedBrandContext?.imageStyleBlock ?? null,
+      savedSectionsContext,
+      htmlImportContextLine,
+      spokenReferencesContextLine,
+      routedSkillNames,
+      toolLoadedSkillNames,
+      markupLevel,
+    });
+    staticInstructions = assembledPrompt.system;
+    modelMessages = assembledPrompt.messages;
+  } else {
+    const { staticInstructions: singlePassStaticInstructions, documentContext: baseDocumentContext } =
+      buildSystemContext({
+        doc,
+        selectedBlockId,
+        brandContextLine: resolvedBrandContext?.block ?? null,
+        savedSectionsContext,
+        htmlImportContextLine,
+        spokenReferencesContextLine,
+      });
+    staticInstructions = isUsingSkills
       ? buildSkillsStaticInstructions(singlePassStaticInstructions)
       : singlePassStaticInstructions;
-  const documentContext = isUsingMarkup
-    ? `${withMarkupDocumentView({ documentContext: baseDocumentContext, doc })}\n\n${buildMarkupLoadedSkillsContext({ routedSkillNames, toolLoadedSkillNames })}`
-    : isUsingSkills
+    const documentContext = isUsingSkills
       ? `${baseDocumentContext}\n\n${buildLoadedSkillsContext({ routedSkillNames, toolLoadedSkillNames })}`
       : baseDocumentContext;
-
-  const hasTrailingToolMessage = convertedMessages.at(-1)?.role === "tool";
-  const modelMessages: ModelMessage[] = hasTrailingToolMessage
-    ? convertedMessages
-    : [...convertedMessages, { role: "user", content: documentContext }];
+    const hasTrailingToolMessage = convertedMessages.at(-1)?.role === "tool";
+    modelMessages = hasTrailingToolMessage
+      ? convertedMessages
+      : [...convertedMessages, { role: "user", content: documentContext }];
+  }
 
   /*
     Real models go through the shared model budget (lib/model-budget.ts) on
@@ -639,7 +749,10 @@ async function runStreamingPipeline(
     },
     repairToolCall: createToolCallRepairer({
       model: modelWithTransientOverloadRetry,
-      schemaOnlyTools,
+      schemaOnlyTools: buildRepairToolSet(
+        isUsingLevel2Ids ? withLevel2BlockIdInputs({ tools: schemaOnlyTools, doc }) : schemaOnlyTools,
+        tools,
+      ),
       staticInstructions,
       telemetryContext,
       onRepairAttempt: () => {
