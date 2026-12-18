@@ -1,5 +1,5 @@
 {
-  "version": "1.22.0",
+  "version": "1.23.0",
   "tools": {
     "add_comment": "72eb798fd62d5dc1",
     "analyze_campaigns": "4996bdaf5e6d1feb",
@@ -24,6 +24,7 @@
     "get_flow": "5807569d2cd3d657",
     "get_flow_run": "9555213e90aac4ed",
     "import_email": "9cbc5a6de7819fd6",
+    "inspect_slices": "b0827c854095250c",
     "list_brand_components": "d403617166dfc42f",
     "list_brands": "80324e1a71ee324a",
     "list_comments": "c0993c0ab139cebc",
@@ -39,6 +40,7 @@
     "preview_email": "7c82465f07f8ae9d",
     "preview_version": "44820079c83ab6e5",
     "read_web_page": "3227d83b80ba9439",
+    "rebuild_slices": "3d005b9f3089f6aa",
     "rename_draft": "fada9c182553b75c",
     "rename_email": "2be3b7fc5b774d57",
     "rename_image": "529efc392d206188",

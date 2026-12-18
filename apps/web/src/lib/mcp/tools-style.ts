@@ -121,6 +121,7 @@ export const LEARNING_GUIDE = [
   "4. In image-style.md, describe the photography the campaigns use: subjects, framing, crops and shapes, light, colour, and what never appears.",
   "5. Only write what at least two campaigns show, and say how many. Then save_brand_style_docs and show the person what changed.",
   "6. For each recurring module above, call save_brand_component with its documentId and sectionIds and a name and useWhen in the brand's terms (\"Product spotlight\", \"Recipe band\"). New emails for this brand are then built with create_brand_draft from these components, so they look like the brand's own sends.",
+  "7. If the campaigns are image-sliced, their modules are pictures with the copy baked in, so components lifted from them cannot take new words. First rebuild each module worth reusing on one reference: inspect_slices on its slices, then rebuild_slices with the band color, the photos and art cut out, the copy retyped and the button rebuilt. Save the rebuilt section with save_brand_component.",
 ].join("\n");
 
 /*

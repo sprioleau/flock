@@ -1079,6 +1079,18 @@ function backgroundPropertiesInSubtree(
   return null;
 }
 
+function hasSideBySideRow(element: Element): boolean {
+  for (const child of element.children) {
+    if (child.type !== "tag") continue;
+    if (child.name.toLowerCase() === "tr") {
+      const cellCount = child.children.filter((cell) => cell.type === "tag" && ["td", "th"].includes(cell.name.toLowerCase())).length;
+      if (cellCount > 1) return true;
+    }
+    if (hasSideBySideRow(child)) return true;
+  }
+  return false;
+}
+
 function convertTable(element: Element, context: ConversionContext): string | null {
   const root = context.document.root as { childrenIds: string[] };
   const nestedSectionStart = root.childrenIds.length;
@@ -1137,11 +1149,19 @@ function convertTable(element: Element, context: ConversionContext): string | nu
           continue;
         }
       }
+      /*
+        A cell of a side-by-side row keeps its content in its column. Builders
+        (Klaviyo's kl-table among them) wrap each cell's image or text in
+        layout tables of their own; turned into sections, those would stack a
+        row of icons as one tall section per icon. Only a cell that holds a
+        side-by-side layout of its own still gets its nested sections.
+      */
+      const isSideBySideCell = cells.length > 1 && !hasSideBySideRow(cell);
       convertSimpleChildren(
         cell.children,
         columnId,
         context,
-        typeof columnBackgroundProperties.backgroundImageUrl === "string",
+        typeof columnBackgroundProperties.backgroundImageUrl === "string" || isSideBySideCell,
       );
     }
   }

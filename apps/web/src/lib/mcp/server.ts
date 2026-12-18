@@ -38,13 +38,14 @@ import { registerStudioTools } from "./tools-studio";
 import { registerFlockPrompts } from "./prompts";
 import { registerSessionTools } from "./tools-session";
 import { registerComponentTools } from "./tools-components";
+import { registerSliceTools } from "./tools-slices";
 import { registerStyleTools } from "./tools-style";
 
 /*
   Tool areas that live in their own modules (./tools-<area>.ts). Each
   exports a RegisterTools function; add it here to serve its tools.
 */
-const TOOL_AREAS: RegisterTools[] = [registerLibraryTools, registerBrandTools, registerStudioTools, registerFlowTools, registerImportTools, registerCommentTools, registerVersionTools, registerReviewTools, registerSessionTools, registerStyleTools, registerComponentTools, registerFlockPrompts];
+const TOOL_AREAS: RegisterTools[] = [registerLibraryTools, registerBrandTools, registerStudioTools, registerFlowTools, registerImportTools, registerCommentTools, registerVersionTools, registerReviewTools, registerSessionTools, registerStyleTools, registerComponentTools, registerSliceTools, registerFlockPrompts];
 
 /*
   The MCP face of Flock: one McpServer per request (the 2026-07-28 spec is
