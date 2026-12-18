@@ -142,6 +142,32 @@ describe("rewriteFallbackFontsInBlocks", () => {
     expect(runFont(second!)).toBe(FONTS.body);
   });
 
+  /*
+    Most kits use one email-safe stack for headings and body. A heading-only
+    web font must then reach headings alone: body copy and buttons set in
+    the same stack stay on it.
+  */
+  it("keeps body copy and buttons off a heading-only web font when both roles share one fallback stack", () => {
+    const shared = "Helvetica, Arial, sans-serif";
+    const fonts = { heading: shared, body: shared };
+    const oswald = { family: "Oswald", url: "https://fonts.googleapis.com/css2?family=Oswald", roles: ["heading" as const] };
+    const button = {
+      id: "btn_aaaaaaaa",
+      type: "button",
+      parentId: "sec_aaaaaaaa",
+      childrenIds: [],
+      properties: { label: "Shop", href: "https://x.test", fontFamily: shared },
+    } as unknown as Block;
+    const [heading, paragraph, rewrittenButton] = rewriteFallbackFontsInBlocks({
+      blocks: [textBlock("heading", shared), textBlock("paragraph", shared), button],
+      fonts,
+      webFonts: [oswald],
+    });
+    expect(runFont(heading!)).toBe("Oswald, Helvetica, Arial, sans-serif");
+    expect(runFont(paragraph!)).toBe(shared);
+    expect((rewrittenButton!.properties as { fontFamily?: string }).fontFamily).toBe(shared);
+  });
+
   it("moves a button set in the body fallback onto the body web stack", () => {
     const button = {
       id: "btn_aaaaaaaa",

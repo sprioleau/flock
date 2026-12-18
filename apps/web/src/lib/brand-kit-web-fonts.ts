@@ -57,6 +57,11 @@ export interface BrandWebFontPlan {
     Per role: the email-safe backup stack and the web stack that replaces it.
   */
   stacks: Partial<Record<BrandWebFontRole, { fallback: string; web: string }>>;
+  /*
+    Every role's email-safe stack, with or without a web font, so a run can
+    be matched to its own role before any other.
+  */
+  fallbacks: Record<BrandWebFontRole, string>;
 }
 
 const GENERIC_FAMILY_NAMES = new Set([
@@ -195,7 +200,7 @@ export function applyBrandWebFonts({
     globals.buttonFontFamily = stacks.body.web;
   }
   const rootWebFonts = dedupeWebFonts(usedFonts.map((font) => ({ family: font.family, url: font.url })));
-  return { rootWebFonts, globals, stacks };
+  return { rootWebFonts, globals, stacks, fallbacks: { heading: fonts.heading, body: fonts.body } };
 }
 
 /*
@@ -222,9 +227,11 @@ export function applyBrandWebFontsToVariations<Variation extends { globals: Reco
 
 /*
   The web stack for a run or button whose font is one of the kit's backup
-  stacks, or null to leave it alone. The role the text sits in is tried
-  first; a stack equal to the other role's backup is still the brand's own
-  font, so it takes that role's web stack.
+  stacks, or null to leave it alone. A stack equal to the backup of the
+  role the text sits in belongs to that role, even when the other role's
+  backup is the same stack (most kits use one stack for both), so a
+  heading-only web font never reaches body copy. Only a stack that is just
+  the other role's backup takes that role's web stack.
 */
 function pickWebStack({
   stack,
@@ -237,9 +244,8 @@ function pickWebStack({
 }): string | null {
   const otherRole: BrandWebFontRole = preferredRole === "heading" ? "body" : "heading";
   for (const role of [preferredRole, otherRole]) {
-    const entry = plan.stacks[role];
-    if (entry !== undefined && isSameFontStack(stack, entry.fallback)) {
-      return entry.web;
+    if (isSameFontStack(stack, plan.fallbacks[role])) {
+      return plan.stacks[role]?.web ?? null;
     }
   }
   return null;
