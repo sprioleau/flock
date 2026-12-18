@@ -1,6 +1,8 @@
 "use client";
 
 import { useSpokenReferencesStore } from "../voice/spoken-references-store";
+import { useVoiceModeStore } from "../voice-mode/voice-mode-store";
+import { markVoiceActionApplied } from "@/lib/voice-mode/voice-latency";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chat, useChat } from "@ai-sdk/react";
 import posthog from "posthog-js";
@@ -663,6 +665,7 @@ function createFlockChatController({
     */
     body: () => {
       const spokenReferences = useSpokenReferencesStore.getState().sentReferences;
+      const inputMode = useVoiceModeStore.getState().sentInputMode;
       const store = getIsTurnDocumentActive()
         ? useEditorStore.getState()
         : (getTurnDocumentStore()?.getState() ?? useEditorStore.getState());
@@ -688,6 +691,11 @@ function createFlockChatController({
           system context needs.
         */
         ...(spokenReferences.length === 0 ? {} : { spokenReferences }),
+        /*
+          "voice" when voice mode sent the message, so the agent reads it as
+          speech. Typed messages leave the field out.
+        */
+        ...(inputMode === "voice" ? { inputMode } : {}),
       };
     },
   });
@@ -770,6 +778,11 @@ function createFlockChatController({
         return;
       }
       appliedToolCallIds.add(toolCallId);
+      /*
+        Voice latency: the first change of a spoken command is landing.
+        A no-op unless a voice command is in flight (lib/voice-mode).
+      */
+      markVoiceActionApplied();
 
       /*
         The markup variant's edit script: compiled here against the document

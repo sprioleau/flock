@@ -86,6 +86,7 @@ export async function POST(request: Request) {
     documentId,
     selectedBlockId,
     spokenReferences,
+    inputMode,
     providerId,
   } = parsedBody.data;
   /*
@@ -221,6 +222,7 @@ export async function POST(request: Request) {
         doc: document,
         selectedBlockId,
         spokenReferences,
+        inputMode,
         threadId,
         sessionId,
         documentId,

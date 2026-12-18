@@ -28,6 +28,7 @@ import { updatePanelPreferences, usePanelPreferences } from "../panel-preference
 import { RightRailTabButton } from "../PropertyPanelSlot";
 import { ShortcutKbd } from "../shortcuts/ShortcutKbd";
 import { publishAgentBusyState } from "./agent-status";
+import { getChatMessageText } from "./durable-chat";
 import { ChatMessageList } from "./ChatMessageList";
 import { LayersPanel } from "./LayersPanel";
 import { getPromptDispatchAction } from "./chat-submit";
@@ -41,6 +42,7 @@ import { SpokenReferenceChips, SpokenTranscript } from "../voice/SpokenTranscrip
 import { SpokenReferenceHighlights } from "../voice/SpokenReferenceHighlights";
 import { collectSpokenReferences, useSpokenReferencesStore } from "../voice/spoken-references-store";
 import { useSpokenReferences } from "../voice/use-spoken-references";
+import { useVoiceModeStore } from "../voice-mode/voice-mode-store";
 import type { SpokenReference } from "@/lib/voice-references/spoken-references-context";
 import { useFlockChat } from "./use-flock-chat";
 import { BrandKitChatArtifact } from "./widgets/BrandKitChatArtifact";
@@ -67,6 +69,15 @@ const COLLAPSED_WIDTH_PX = 48;
   - "Busy" includes a pending sendTestEmail approval — queued messages hold
     until the user approves/denies, and hold again if a turn errors.
 */
+/*
+  What rides along with a sent message besides its text: what the person
+  pointed at while dictating it, and whether it was spoken in voice mode.
+*/
+interface SendOptions {
+  spokenReferences?: SpokenReference[];
+  inputMode?: "typed" | "voice";
+}
+
 export function ChatPanel() {
   /*
     Persisted per-browser expand state — collapsed on a fresh profile, the
@@ -95,7 +106,9 @@ export function ChatPanel() {
     Live submit path for the SEND handoff (registered once below; the ref is
     refreshed every render so a queued-vs-direct decision never goes stale).
   */
-  const submitPromptTextRef = useRef<(text: string) => void>(() => {});
+  const submitPromptTextRef = useRef<
+    (text: string, options?: SendOptions) => void
+  >(() => {});
 
   /*
     SEND + SETTLEMENT bookkeeping (comments-mode fix dispatch): callbacks
@@ -146,6 +159,14 @@ export function ChatPanel() {
         setActiveView("chat");
         settlementCallbacksRef.current.push(onTurnSettled);
         submitPromptTextRef.current(prompt);
+      },
+      /*
+        Voice mode: the same send path, no expand. The person is talking to
+        the agent from the canvas, and the thread keeps the record.
+      */
+      sendVoicePrompt: ({ prompt, spokenReferences }) => {
+        setActiveView("chat");
+        submitPromptTextRef.current(prompt, { spokenReferences, inputMode: "voice" });
       },
     });
   }, [setIsExpanded]);
@@ -220,7 +241,7 @@ export function ChatPanel() {
     Every send funnels through here — direct sends AND queue auto-dispatches
     record prompt history with the FINAL text (queued edits included).
   */
-  const sendUserMessage = (text: string, spokenReferences: SpokenReference[] = []): void => {
+  const sendUserMessage = (text: string, { spokenReferences = [], inputMode = "typed" }: SendOptions = {}): void => {
     promptHistory.recordPrompt(text);
     promptHistory.resetNavigation();
     /*
@@ -229,6 +250,11 @@ export function ChatPanel() {
       references never ride along with a later message.
     */
     useSpokenReferencesStore.getState().setSentReferences(spokenReferences);
+    /*
+      Same contract for how the message was entered: set on every send, so a
+      typed follow-up never inherits "voice" from the command before it.
+    */
+    useVoiceModeStore.getState().setSentInputMode(inputMode);
     sendChatMessage(text);
   };
 
@@ -240,8 +266,18 @@ export function ChatPanel() {
     see agent-status.ts.
   */
   useEffect(() => {
+    /*
+      Voice mode shows the agent's answer in its bar. Hand it over BEFORE
+      the busy signal drops, since that drop is what the bar waits for.
+    */
+    if (!isAgentBusy && useVoiceModeStore.getState().sentInputMode === "voice") {
+      const lastMessage = messages.at(-1);
+      if (lastMessage?.role === "assistant") {
+        useVoiceModeStore.getState().setLastReply(getChatMessageText(lastMessage));
+      }
+    }
     publishAgentBusyState(isAgentBusy);
-  }, [isAgentBusy]);
+  }, [isAgentBusy, messages]);
   /*
     Queues are scoped per document: the panel survives drafts-bar switches,
     so an unscoped queue would fire into whichever draft is active when the
@@ -264,7 +300,7 @@ export function ChatPanel() {
     error), matching how native chats let you just try again. Shared by the
     composer submit and the slash-summon SEND handoff.
   */
-  const submitPromptText = (text: string, spokenReferences: SpokenReference[] = []): void => {
+  const submitPromptText = (text: string, { spokenReferences = [], inputMode = "typed" }: SendOptions = {}): void => {
     const trimmedText = text.trim();
     if (trimmedText.length === 0) {
       return;
@@ -274,9 +310,9 @@ export function ChatPanel() {
         A queued message is sent later against whatever the canvas is by
         then, so its spoken references are not carried (the words still are).
       */
-      queue.enqueueMessage(trimmedText);
+      queue.enqueueMessage(trimmedText, { inputMode });
     } else {
-      sendUserMessage(trimmedText, spokenReferences);
+      sendUserMessage(trimmedText, { spokenReferences, inputMode });
     }
   };
   useEffect(() => {
@@ -332,9 +368,15 @@ export function ChatPanel() {
     agent as resolved ids with the message.
   */
   const spokenReferences = useSpokenReferences({ text: draftText, isListening });
-  const hasSpokenPills = useSpokenReferencesStore(
-    (state) => state.fromIndex !== null && state.matches.length > 0,
-  );
+  /*
+    Voice mode's hold-to-talk opens a session on the same store with its own
+    transcript (voice-mode/VoiceModeLayer.tsx). Those pills belong to the
+    voice bar, so the composer shows pills only for its own dictation.
+  */
+  const isVoiceModeCapturing = useVoiceModeStore((state) => state.phase === "listening");
+  const hasSpokenPills =
+    useSpokenReferencesStore((state) => state.fromIndex !== null && state.matches.length > 0) &&
+    !isVoiceModeCapturing;
   const [isEditingTranscript, setIsEditingTranscript] = useState(false);
   const isShowingSpokenTranscript = hasSpokenPills && !isEditingTranscript;
   const { endSession: endSpokenSession } = spokenReferences;
@@ -377,7 +419,7 @@ export function ChatPanel() {
     if (isListening) {
       stopListening();
     }
-    submitPromptText(draftText, collectSpokenReferences({ text: draftText }));
+    submitPromptText(draftText, { spokenReferences: collectSpokenReferences({ text: draftText }) });
     setDraftText("");
     endSpokenSession();
   };
@@ -420,6 +462,8 @@ export function ChatPanel() {
     <aside
       className="relative shrink-0 overflow-hidden border-r bg-background transition-[width] duration-300 ease-in-out"
       style={{ width: isExpanded ? EXPANDED_WIDTH_PX : COLLAPSED_WIDTH_PX }}
+      data-expanded={isExpanded}
+      data-testid="chat-panel"
     >
       {/*
         Collapsed rail

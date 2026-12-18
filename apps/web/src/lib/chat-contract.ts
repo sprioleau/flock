@@ -170,6 +170,12 @@ export const chatRequestBodySchema = z.object({
   */
   spokenReferences: spokenReferencesSchema.optional(),
   /*
+    How the message was entered. "voice" means it came from voice mode's
+    hold-to-talk, transcribed by the browser, so the agent is told to read
+    it as speech (lib/voice-mode/voice-glossary.ts). Absent means typed.
+  */
+  inputMode: z.enum(["typed", "voice"]).optional(),
+  /*
     Which inference provider to run this turn on. A REQUEST, not a decision:
     the route honours it only for a caller holding a valid owner override
     (lib/auth/owner-override.ts) and otherwise falls back to the deployment

@@ -126,6 +126,7 @@ export function createSpeechInputController({
   onTranscriptChange,
   onListeningChange,
   onError,
+  configureRecognition,
 }: {
   /*
     Factory for a fresh recognition object; null when unsupported.
@@ -140,6 +141,13 @@ export function createSpeechInputController({
     Receives user-facing copy (never raw error codes).
   */
   onError: (message: string) => void;
+  /*
+    Runs after the dictation defaults are set and before the session starts,
+    so a caller can change them. Voice mode's hold-to-talk uses it to keep
+    listening through pauses (`continuous`) and to bias recognition toward
+    Flock's vocabulary. The composer mic passes nothing and is unchanged.
+  */
+  configureRecognition?: (recognition: SpeechRecognitionLike) => void;
 }): SpeechInputController {
   let activeRecognition: SpeechRecognitionLike | null = null;
   let baseText = "";
@@ -173,6 +181,7 @@ export function createSpeechInputController({
         Recognize in the UI language the user is already working in.
       */
       recognition.lang = typeof navigator === "undefined" ? "en-US" : navigator.language;
+      configureRecognition?.(recognition);
 
       recognition.onresult = (event) => {
         /*

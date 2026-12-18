@@ -1,5 +1,7 @@
 "use client";
 
+import type { SpokenReference } from "@/lib/voice-references/spoken-references-context";
+
 /**
  * The composer handoff seam: lets far-away surfaces reach the chat composer
  * without a second chat pipeline. Four modes, one registry:
@@ -48,9 +50,31 @@ export interface ComposerHandoffHandlers {
     downstream records a response that never happened.
   */
   sendPromptWithSettlement: (input: { prompt: string; onTurnSettled: () => void }) => void;
+  /*
+    VOICE (voice mode's hold-to-talk): submit a spoken prompt through the
+    same send path, carrying what the person pointed at, WITHOUT expanding
+    the panel. In voice mode the agent is addressed from the canvas; the
+    thread still records the exchange for when the panel is opened.
+  */
+  sendVoicePrompt: (input: { prompt: string; spokenReferences: SpokenReference[] }) => void;
 }
 
 let activeHandlers: ComposerHandoffHandlers | null = null;
+
+/*
+  Send a spoken `prompt` as a normal chat message, marked as voice input,
+  leaving the panel as it is. Returns whether a composer was mounted.
+*/
+export function sendVoicePromptThroughComposer(input: {
+  prompt: string;
+  spokenReferences: SpokenReference[];
+}): boolean {
+  if (activeHandlers === null) {
+    return false;
+  }
+  activeHandlers.sendVoicePrompt(input);
+  return true;
+}
 
 /*
   ChatPanel's registration (one composer per studio — last registration

@@ -30,6 +30,8 @@ import { PropertyPanelSlot } from "./PropertyPanelSlot";
 import { StudioShortcuts } from "./shortcuts/StudioShortcuts";
 import { StudioToolbar } from "./StudioToolbar";
 import { StudioTour } from "./tour/StudioTour";
+import { useIsVoiceModeEnabled } from "./voice-mode/use-is-voice-mode-enabled";
+import { VoiceModeLayer } from "./voice-mode/VoiceModeLayer";
 
 /*
   The /studio product surface: AI chat panel | toolbar + canvas | property
@@ -70,6 +72,7 @@ import { StudioTour } from "./tour/StudioTour";
 export function StudioShell() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const isVoiceModeEnabled = useIsVoiceModeEnabled();
   const requestedDocumentKey = searchParams.get("doc");
   /*
     Set by the studio page when a `?canvas=` link points at a canvas the
@@ -322,6 +325,11 @@ export function StudioShell() {
               document that is not the demo's own scratch draft.
             */}
             <DemoRunPanel />
+            {/*
+              Voice mode's bar. Behind its flag: with the flag off nothing
+              of voice mode mounts, listens or renders.
+            */}
+            {isVoiceModeEnabled ? <VoiceModeLayer /> : null}
             {/*
               The pill dock (demo brand, save your work, zoom, settings and
               the agents' review offer) is mounted by DraftFramesCanvas,

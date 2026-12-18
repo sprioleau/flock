@@ -1,3 +1,4 @@
+import { joinVoiceContextLines } from "@/lib/voice-mode/voice-glossary";
 import { api } from "@convex/_generated/api";
 import { fetchAuthQuery } from "@/lib/auth/auth-server";
 import { expandComponentInstances, type ActionContext, type BlockId, type EmailDocument } from "@flock/email-sdk";
@@ -102,6 +103,10 @@ export interface ChatPipelineInput {
     What the person pointed at while dictating, resolved in the browser.
   */
   spokenReferences?: SpokenReference[];
+  /*
+    "voice" when the message was dictated in voice mode.
+  */
+  inputMode?: "typed" | "voice";
   /*
     Chat/thread id from the client transport, used for op provenance.
   */
@@ -420,6 +425,7 @@ async function runStreamingPipeline(
     doc: requestDoc,
     selectedBlockId,
     spokenReferences,
+    inputMode,
     threadId,
     sessionId,
     documentId,
@@ -568,12 +574,16 @@ async function runStreamingPipeline(
       ? { ...registryTools, [LOAD_SKILL_TOOL_NAME]: createLoadSkillTool(loadedSkillNames) }
       : registryTools;
   /*
-    What a dictated message pointed at, as one fresh-layer context line.
+    What a dictated message pointed at, as one fresh-layer context line,
+    led by the note on reading speech when the message came from voice mode.
     Both prompt assemblies below take it.
   */
-  const spokenReferencesContextLine = buildSpokenReferencesContextLine({
-    references: spokenReferences,
-    activeDocumentId: documentId,
+  const spokenReferencesContextLine = joinVoiceContextLines({
+    inputMode,
+    spokenReferencesContextLine: buildSpokenReferencesContextLine({
+      references: spokenReferences,
+      activeDocumentId: documentId,
+    }),
   });
   /*
     Message order for Gemini implicit context caching: static system text

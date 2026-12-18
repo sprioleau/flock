@@ -38,6 +38,11 @@ import { useEffect, useRef, useState } from "react";
 export interface QueuedMessage {
   id: string;
   text: string;
+  /*
+    Set when the message was spoken in voice mode, so a command that had to
+    wait its turn still reaches the agent marked as speech.
+  */
+  inputMode?: "typed" | "voice";
 }
 
 export interface UseMessageQueueInput {
@@ -64,12 +69,12 @@ export interface UseMessageQueueInput {
   /*
     Sends one message into the thread (also records prompt history).
   */
-  sendUserMessage: (text: string) => void;
+  sendUserMessage: (text: string, options?: { inputMode?: "typed" | "voice" }) => void;
 }
 
 export interface MessageQueue {
   queuedMessages: QueuedMessage[];
-  enqueueMessage: (text: string) => void;
+  enqueueMessage: (text: string, options?: { inputMode?: "typed" | "voice" }) => void;
   updateQueuedMessage: (input: { id: string; text: string }) => void;
   removeQueuedMessage: (id: string) => void;
   clearQueue: () => void;
@@ -136,7 +141,7 @@ export function useMessageQueue({
       return;
     }
     setQueueForThisDocument(rest);
-    sendUserMessage(head.text);
+    sendUserMessage(head.text, head.inputMode === undefined ? undefined : { inputMode: head.inputMode });
   };
 
   useEffect(() => {
@@ -159,8 +164,15 @@ export function useMessageQueue({
 
   return {
     queuedMessages,
-    enqueueMessage: (text: string): void => {
-      setQueueForThisDocument([...getQueueForThisDocument(), { id: crypto.randomUUID(), text }]);
+    enqueueMessage: (text: string, options?: { inputMode?: "typed" | "voice" }): void => {
+      setQueueForThisDocument([
+        ...getQueueForThisDocument(),
+        {
+          id: crypto.randomUUID(),
+          text,
+          ...(options?.inputMode === "voice" ? { inputMode: options.inputMode } : {}),
+        },
+      ]);
     },
     updateQueuedMessage: ({ id, text }: { id: string; text: string }): void => {
       setQueueForThisDocument(
