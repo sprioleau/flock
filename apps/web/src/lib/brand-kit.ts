@@ -2,6 +2,7 @@ import { DEFAULT_GLOBAL_STYLES, type GlobalStyles, type ImageFocalPoint, type Im
 import { MAX_IMAGE_STYLE_DOC_LENGTH } from "./brand-kit-extraction/assemble-image-style-doc";
 import { getWcagContrastRatio, parseHexColor } from "./brand-kit-extraction/color-utils";
 import { validateBrandAssetUrl } from "./brand-asset-url";
+import { getBrandWebFontsValidationErrors, type BrandWebFont } from "./brand-kit-web-fonts";
 import { getLogoFormatRank, isFaviconClassUrl, type LogoCandidate } from "./brand-logo-selection";
 import type { BrandSocialLink } from "./social-links";
 
@@ -432,9 +433,18 @@ export interface BrandKit {
   */
   name: string;
   /*
-    Font stacks extracted for the brand.
+    Font stacks extracted for the brand: always email-safe. With webFonts
+    they are the backup every client without web fonts shows.
   */
   fonts: BrandKitFonts;
+  /*
+    The brand's own web fonts (Inter, Poppins), at most MAX_BRAND_WEB_FONTS,
+    each loaded from an https stylesheet or font file and setting the
+    heading or body role. Drafts put them first in the role's stack, ahead
+    of the email-safe `fonts` (lib/brand-kit-web-fonts.ts). Absent on every
+    kit that has none, which behaves exactly as kits always did.
+  */
+  webFonts?: BrandWebFont[];
   /*
     Brand logo. As scanned: the site's address for it (absolute URL from the
     head metadata / masthead, or a `data:image/svg+xml` URI). Once rehosted
@@ -540,6 +550,7 @@ export type SaveBrandKitPayload = Pick<BrandKit, "name" | "fonts" | "variations"
       BrandKit,
       | "sourceUrl"
       | "sourceImages"
+      | "webFonts"
       | "logoUrl"
       | "logoVariants"
       | "faviconUrl"
@@ -584,6 +595,7 @@ export function buildSaveBrandKitPayload(kit: BrandKit): SaveBrandKitPayload {
     ...(kit.sourceUrl !== undefined ? { sourceUrl: kit.sourceUrl } : {}),
     ...(kit.sourceImages !== undefined ? { sourceImages: kit.sourceImages } : {}),
     fonts: kit.fonts,
+    ...(kit.webFonts !== undefined ? { webFonts: kit.webFonts } : {}),
     ...(kit.logoUrl !== undefined ? { logoUrl: kit.logoUrl } : {}),
     ...(kit.logoVariants !== undefined ? { logoVariants: kit.logoVariants } : {}),
     ...(kit.faviconUrl !== undefined ? { faviconUrl: kit.faviconUrl } : {}),
@@ -696,6 +708,7 @@ export function getBrandKitValidationErrors(brandKit: BrandKit): string[] {
   if (brandKit.fonts.body.trim().length === 0) {
     errors.push("The body font stack must not be empty.");
   }
+  errors.push(...getBrandWebFontsValidationErrors(brandKit.webFonts));
   errors.push(
     ...getBrandSourceEvidenceValidationErrors({
       sourceImages: brandKit.sourceImages,

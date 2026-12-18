@@ -13,6 +13,7 @@ import {
   type Operation,
 } from "@flock/email-sdk";
 import type { BrandKit } from "@/lib/brand-kit";
+import { applyBrandWebFontsToOps } from "@/lib/brand-kit-web-fonts";
 import { deriveBrandCompositionTreatment } from "@/components/studio/drafts/brand-composition-treatment";
 import { readDefaultBrandThemeGlobals } from "@/components/studio/drafts/theme-candidates";
 import { buildMcpImagePool, fillBrandImagesInOps, type DescribedLibraryImage } from "./brand-images";
@@ -52,6 +53,7 @@ import {
      (hero-arch, circle-list, quote-portrait: sdk actions/image-masks).
   7. Show a product shot on a plain backdrop cropped in to the product
      (sdk actions/subject-crop), then guard every crop.
+  8. Load the kit's web fonts and put them first in the stacks.
 */
 export interface McpDraftPlan {
   plan: ComposedDraft;
@@ -155,6 +157,18 @@ export async function composeMcpDrafts({
       ops: proportioned,
     });
     const cropped = cropPlainBackdropsToSubject({ ops: masked, safeZones: zones, plainBackdropSrcs });
-    return { plan, ops: guardOperationImageCrops({ safeZones: zones, ops: cropped }) };
+    const guarded = guardOperationImageCrops({ safeZones: zones, ops: cropped });
+    /*
+      8. The kit's web fonts: root web fonts loaded, the brand font first in
+         the theme's stacks (lib/brand-kit-web-fonts.ts). Unchanged for a kit
+         without them.
+    */
+    return {
+      plan,
+      ops:
+        brandKit === null
+          ? guarded
+          : applyBrandWebFontsToOps({ ops: guarded, fonts: brandKit.fonts, webFonts: brandKit.webFonts }),
+    };
   });
 }

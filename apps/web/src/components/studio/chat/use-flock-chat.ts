@@ -1942,6 +1942,10 @@ export function useFlockChat(): FlockChat {
           ? deriveBrandCompositionTreatment(brandKit)
           : null,
         /*
+          Loaded on the new draft's root when its kit theme leads with one.
+        */
+        ...(hasSavedKit && brandKit.webFonts !== undefined ? { brandWebFonts: brandKit.webFonts } : {}),
+        /*
           Read HERE, at composition time, not at send time: the ingestion tool
           result and this createDraft call arrive in the same assistant
           message, so the answer only becomes true partway through the turn.

@@ -685,6 +685,24 @@ export default defineSchema({
     */
     fonts: v.object({ heading: v.string(), body: v.string() }),
     /*
+      ADDITIVE + OPTIONAL. The brand's own web fonts (at most 4), each an
+      https stylesheet or font file setting the heading and/or body role.
+      Drafts made from the kit put the family first in the role's stack and
+      `fonts` after it, so Apple Mail shows the brand font and Gmail the
+      email-safe backup (apps/web/src/lib/brand-kit-web-fonts.ts). Absent on
+      every older row, which behaves exactly as before. Replaced wholesale
+      by each scrape.
+    */
+    webFonts: v.optional(
+      v.array(
+        v.object({
+          family: v.string(),
+          url: v.string(),
+          roles: v.array(v.union(v.literal("heading"), v.literal("body"))),
+        }),
+      ),
+    ),
+    /*
       Monotonic save counter (brand-kit architecture §3.2): bumped by every
       patch-in-place save and by asset confirm/remove (meaningful diffs);
       NOT by name-only renames. `(kitId, revision)` is what Stage M draft

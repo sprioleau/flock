@@ -317,3 +317,38 @@ describe("composeMcpDrafts (round 3: the panel lead for a single draft)", () => 
     expect(Object.values(doc!).some((block) => block.type === "section" && block.properties.backgroundImageUrl === PHOTO)).toBe(true);
   });
 });
+
+describe("composeMcpDrafts with a brand web font", () => {
+  it("loads a heading-only web font and sets headings in it, while paragraphs keep the email-safe stack", async () => {
+    const plans = await composeMcpDrafts({
+      seedDoc: createEmptyDocument(),
+      brandKit: kitWith({
+        name: "Acme",
+        webFonts: [{ family: "Poppins", url: "https://fonts.googleapis.com/css2?family=Poppins:wght@400;700&display=swap", roles: ["heading"] }],
+      }),
+      libraryImages: [],
+      measure: measureFrom({}),
+      drafts: [{ sections: [header, cta, footer] }],
+    });
+    const [doc] = docs(plans);
+    const root = doc!.root;
+    if (root?.type !== "root") throw new Error("no root");
+    expect(root.properties.webFonts).toEqual([
+      { family: "Poppins", url: "https://fonts.googleapis.com/css2?family=Poppins:wght@400;700&display=swap" },
+    ]);
+    expect(root.properties.globals?.heading1FontFamily).toBe(`Poppins, ${MOCK_BRAND_KIT.fonts.heading}`);
+    expect(root.properties.globals?.paragraphFontFamily).toBe(MOCK_BRAND_KIT.variations[0]!.globals.paragraphFontFamily);
+  });
+
+  it("leaves a kit without web fonts with no root web fonts", async () => {
+    const plans = await composeMcpDrafts({
+      seedDoc: createEmptyDocument(),
+      brandKit: kitWith({ name: "Acme" }),
+      libraryImages: [],
+      measure: measureFrom({}),
+      drafts: [{ sections: [header, cta, footer] }],
+    });
+    const root = docs(plans)[0]!.root;
+    expect(root?.type === "root" ? root.properties.webFonts : "no root").toBeUndefined();
+  });
+});

@@ -4,6 +4,7 @@ import { emailDocumentSchema, ROOT_BLOCK_ID, type EmailDocument, type GlobalStyl
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { areGlobalsEqual, getLiveThemeVariations, type BrandKit } from "@/lib/brand-kit";
+import { buildBrandWebFontOpsForGlobals } from "@/lib/brand-kit-web-fonts";
 import type { McpCaller } from "./caller";
 import { McpToolError } from "./errors";
 import { silentProgress, type ToolProgress } from "./progress";
@@ -399,7 +400,13 @@ export async function applyTheme({
     if (!isAlreadyApplied) {
       const result = await caller.convex.mutation(api.documents.applyOperations, {
         documentId: target.documentId,
-        ops: [{ name: "applyTheme", globals: variation.globals }],
+        ops: [
+          { name: "applyTheme", globals: variation.globals },
+          /*
+            The kit web fonts the theme leads with, loaded on the draft.
+          */
+          ...buildBrandWebFontOpsForGlobals({ globals: variation.globals, webFonts: brand.kit.webFonts }),
+        ],
         context: {
           authorId: caller.userId,
           undoOwnerId: caller.sessionId,

@@ -33,6 +33,9 @@ import {
   generateBrandKit,
 } from "./generate-brand-kit";
 import { MAX_EMAIL_DESIGN_DOC_LENGTH } from "@/lib/brand-kit";
+import { EMAIL_SAFE_FONT_OPTIONS } from "@/components/studio/text-editor/email-safe-fonts";
+
+const EMAIL_SAFE_STACKS: string[] = EMAIL_SAFE_FONT_OPTIONS.map((option) => option.value);
 
 const FINAL_URL = "https://acme.test/";
 const LOGO_URL = "https://acme.test/apple-touch.png";
@@ -839,5 +842,35 @@ describe("generateBrandKit email-design.md authoring", () => {
       And the assembled doc still passes the wire contract's own length check.
     */
     expect(brandKitSchema.safeParse(result.brandKit).success).toBe(true);
+  });
+});
+
+describe("generateBrandKit web fonts", () => {
+  const WEB_FONT_HTML = FIXTURE_HTML.replace(
+    "<style>",
+    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@700&family=Inter&display=swap" /><style>h1 { font-family: Poppins, sans-serif; } ',
+  );
+
+  it("records the Google Fonts family the site sets its headings in, with the email-safe fonts kept as the backup", async () => {
+    fetchPageMock.mockResolvedValue({ isOk: true, html: WEB_FONT_HTML, finalUrl: FINAL_URL });
+    stubProbes([]);
+    const result = await generateBrandKit({ url: "acme.test" });
+    expect(result.isOk).toBe(true);
+    if (!result.isOk) return;
+    expect(result.brandKit.webFonts).toEqual([
+      { family: "Poppins", url: "https://fonts.googleapis.com/css2?family=Poppins:wght@700&display=swap", roles: ["heading"] },
+    ]);
+    expect(EMAIL_SAFE_STACKS).toContain(result.brandKit.fonts.heading);
+  });
+
+  it("records no web fonts for a site whose font comes from Typekit", async () => {
+    fetchPageMock.mockResolvedValue({
+      isOk: true,
+      html: FIXTURE_HTML.replace("<style>", '<link rel="stylesheet" href="https://use.typekit.net/abc1234.css" /><style>h1 { font-family: proxima-nova, sans-serif; } '),
+      finalUrl: FINAL_URL,
+    });
+    stubProbes([]);
+    const result = await generateBrandKit({ url: "acme.test" });
+    expect(result.isOk && result.brandKit.webFonts).toBeUndefined();
   });
 });

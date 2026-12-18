@@ -12,12 +12,14 @@ import {
   type EmailDocument,
   type GlobalStyles,
   type NamedTheme,
+  type Operation,
   type PageTheme,
   type ThemeResolution,
 } from "@flock/email-sdk";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
+import { buildBrandWebFontOpsForGlobals, type BrandWebFont } from "@/lib/brand-kit-web-fonts";
 import type { CreateDraftOutcome, CreatedDraftSummary } from "@/lib/create-draft-report";
 import { computeNextDraftName } from "./draft-naming";
 import { fillOperationImages, type AgentImagePool } from "../chat/agent-image-fill";
@@ -155,6 +157,11 @@ export interface CreateAgentDraftsInput {
     Renderer-native layout treatment derived from the bound brand documents.
   */
   brandCompositionTreatment?: BrandCompositionTreatment | null;
+  /*
+    The bound kit's web fonts. A draft whose theme names one (a saved kit's
+    themes lead with them) gets it loaded on its root.
+  */
+  brandWebFonts?: readonly BrandWebFont[];
 }
 
 export interface CreateAgentDraftsResult extends CreateDraftOutcome {
@@ -252,6 +259,7 @@ export async function createAgentDrafts({
   sourceGlobals,
   defaultBrandThemeGlobals = null,
   brandCompositionTreatment = null,
+  brandWebFonts,
   imagePool,
 }: CreateAgentDraftsInput): Promise<CreateAgentDraftsResult> {
   /*
@@ -324,6 +332,11 @@ export async function createAgentDrafts({
           safeZones,
         });
   });
+  /*
+    The kit web fonts this draft's theme leads with, loaded on its root in
+    the same batch. None for a page style or a draft with no theme.
+  */
+  const webFontOps: Operation[] = buildBrandWebFontOpsForGlobals({ globals: effectiveThemeGlobals, webFonts: brandWebFonts });
   const isComposed = composedDrafts.length > 0;
   const requestedCount = isComposed ? composedDrafts.length : command.count;
   const createdDocumentIds: Id<"documents">[] = [];
@@ -390,7 +403,7 @@ export async function createAgentDrafts({
         */
         const result = await convexClient.mutation(api.documents.applyOperations, {
           documentId,
-          ops: finishedDraftOps[index] ?? composed.ops,
+          ops: [...(finishedDraftOps[index] ?? composed.ops), ...webFontOps],
           context: {
             authorId,
             /*
@@ -423,7 +436,7 @@ export async function createAgentDrafts({
       if (composed === undefined && effectiveThemeGlobals !== undefined) {
         const result = await convexClient.mutation(api.documents.applyOperations, {
           documentId,
-          ops: [{ name: "applyTheme", globals: effectiveThemeGlobals }],
+          ops: [{ name: "applyTheme", globals: effectiveThemeGlobals }, ...webFontOps],
           context: {
             authorId,
             undoOwnerId: sessionId,

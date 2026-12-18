@@ -12,6 +12,14 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.28.2 (2026-12-17)
+
+Brand kits carry web fonts. No change to any tool's inputs.
+
+- `scrape_brand`: when the site's heading or body font loads from Google Fonts or Bunny Fonts, the kit keeps it as a web font (narrowed to that one family) beside the email-safe font, and the summary names it. Typekit and self-hosted fonts are never kept.
+- `create_email_drafts`, `create_brand_draft` and `apply_theme`: a draft from a kit with a web font loads it and puts it first in the heading or body stacks, with the email-safe font after it. Apple Mail shows the brand font; Gmail and Outlook show the email-safe one.
+- `create_brand_draft`: text runs and buttons a saved component set in the kit's email-safe font move to the web font stack; any other font stays.
+
 ## 1.28.1 (2026-12-17)
 
 Fixes, no change to any tool's inputs.

@@ -70,6 +70,7 @@ import {
   pickVariationTheme,
   readSourceThemeGlobals,
 } from "./draft-generation";
+import { buildBrandWebFontOpsForGlobals } from "@/lib/brand-kit-web-fonts";
 import { createNextDraft } from "./create-next-draft";
 import { computeNextDraftName, computeVariationDraftName } from "./draft-naming";
 import { useCanvasDrafts, type DraftListEntry } from "./use-canvas-drafts";
@@ -544,7 +545,14 @@ export function DraftSelector({
         if (seededGlobals !== null) {
           const themeResult = await convexClient.mutation(api.documents.applyOperations, {
             documentId,
-            ops: [{ name: "applyTheme", globals: seededGlobals }],
+            ops: [
+              { name: "applyTheme", globals: seededGlobals },
+              /*
+                The kit web fonts the seeded theme leads with, loaded on the
+                new draft's root (lib/brand-kit-web-fonts.ts).
+              */
+              ...buildBrandWebFontOpsForGlobals({ globals: seededGlobals, webFonts: brandKit.webFonts }),
+            ],
             context: {
               authorId: sessionId,
               author: "user",

@@ -5,6 +5,7 @@ import {
   type CssFetcher,
   type RenderedColorSignal,
 } from "./harvest";
+import type { RenderedFontEvidence } from "./extract-web-fonts";
 import {
   selectRepresentativeSourceImages,
 } from "./source-image-evidence";
@@ -19,6 +20,7 @@ interface CollectBrandEvidenceInput {
   html: string;
   finalUrl: string;
   renderedColors?: RenderedColorSignal[];
+  renderedFonts?: RenderedFontEvidence;
 }
 
 interface CollectBrandEvidenceDependencies {
@@ -28,7 +30,7 @@ interface CollectBrandEvidenceDependencies {
 }
 
 export async function collectBrandEvidence(
-  { html, finalUrl, renderedColors = [] }: CollectBrandEvidenceInput,
+  { html, finalUrl, renderedColors = [], renderedFonts }: CollectBrandEvidenceInput,
   options: { dependencies?: Partial<CollectBrandEvidenceDependencies> } = {},
 ): Promise<BrandEvidence> {
   const dependencies: CollectBrandEvidenceDependencies = {
@@ -39,7 +41,13 @@ export async function collectBrandEvidence(
   };
 
   const [signals, sourceImages] = await Promise.all([
-    dependencies.harvestSignals({ html, finalUrl, fetchCss: dependencies.fetchCss, renderedColors }),
+    dependencies.harvestSignals({
+      html,
+      finalUrl,
+      fetchCss: dependencies.fetchCss,
+      renderedColors,
+      ...(renderedFonts === undefined ? {} : { renderedFonts }),
+    }),
     dependencies.selectImages({
       html,
       finalUrl,

@@ -34,7 +34,13 @@ vi.mock("./tool-kit", () => ({
 const { createBrandDraft, saveComponent } = await import("./tools-components");
 const { describeSlots, liftComponent } = await import("@/lib/brand-components/brand-component");
 const { importHtmlEmail } = await import("@/lib/html-email-import");
-const { createEmptyDocument } = await import("@flock/email-sdk");
+const { createEmptyDocument, applyOperations: applyOpsResult } = await import("@flock/email-sdk");
+
+function applyOps(doc: ReturnType<typeof createEmptyDocument>, ops: Operation[]) {
+  const result = applyOpsResult(doc, ops);
+  if (!result.isOk) throw new Error(JSON.stringify(result).slice(0, 400));
+  return result.doc;
+}
 
 const REFERENCE = importHtmlEmail({
   html: `<html><body>
@@ -46,12 +52,12 @@ const REFERENCE = importHtmlEmail({
 const REFERENCE_SECTIONS = REFERENCE.root?.type === "root" ? [...REFERENCE.root.childrenIds] : [];
 const SPOTLIGHT = liftComponent({ doc: REFERENCE, sectionIds: REFERENCE_SECTIONS });
 
-function createCaller() {
+function createCaller({ kit = { kitId: "kit1", name: "Graza", variations: [] }, blocks = SPOTLIGHT }: { kit?: Record<string, unknown>; blocks?: unknown[] } = {}) {
   const mutations: Array<{ name: string; args: Record<string, unknown> }> = [];
   const convex = {
     query: vi.fn(async (ref: { name: string }, args: Record<string, string>) => {
-      if (ref.name === "brandKits:getBrandKitById") return args.kitId === "kit1" ? { kitId: "kit1", name: "Graza", variations: [] } : null;
-      if (ref.name === "savedSections:listBrandComponents") return [{ _id: "comp1", name: "Product spotlight", useWhen: "One product", blocks: SPOTLIGHT }];
+      if (ref.name === "brandKits:getBrandKitById") return args.kitId === "kit1" ? kit : null;
+      if (ref.name === "savedSections:listBrandComponents") return [{ _id: "comp1", name: "Product spotlight", useWhen: "One product", blocks }];
       if (ref.name === "canvases:listMyCanvases") return [{ canvasId: "canvas1", title: "Graza references", updatedAtMs: 1 }];
       if (ref.name === "documents:listDocumentsByCanvas") return [{ _id: "d1", name: "Holiday" }];
       if (ref.name === "documents:getDocument") return { doc: createEmptyDocument() };
@@ -143,3 +149,48 @@ describe("createBrandDraft", () => {
     ).rejects.toThrow(/No email with id nope/);
   });
 });
+
+describe("createBrandDraft with a brand web font", () => {
+  const FALLBACK = "Helvetica, Arial, sans-serif";
+  const SET_IN_FALLBACK = importHtmlEmail({
+    html: `<html><body><table width="600" style="background-color:#f4efe6"><tr><td>
+      <h2 style="font-family:helvetica,arial,sans-serif">Meet Sizzle</h2>
+      <p style="font-family:'Courier New', Courier, monospace">Hot oil, slow fried</p>
+      <a href="https://x.test" style="font-family:${FALLBACK};background-color:#1f3d2b;color:#ffffff;padding:12px 24px;display:inline-block">Shop Sizzle</a>
+    </td></tr></table></body></html>`,
+  }).document;
+  const COMPONENT = liftComponent({ doc: SET_IN_FALLBACK, sectionIds: SET_IN_FALLBACK.root?.type === "root" ? [...SET_IN_FALLBACK.root.childrenIds] : [] });
+  const KIT = {
+    kitId: "kit1",
+    name: "Graza",
+    fonts: { heading: FALLBACK, body: FALLBACK },
+    webFonts: [{ family: "Poppins", url: "https://fonts.googleapis.com/css2?family=Poppins:wght@600&display=swap", roles: ["heading", "body"] }],
+    variations: [],
+  };
+
+  it("moves runs and buttons set in the kit's fallback stack onto the web stack and loads the font, leaving a deliberate font alone", async () => {
+    applyOperations.mockClear();
+    const { caller } = createCaller({ kit: KIT, blocks: COMPONENT });
+    const componentSlots = describeSlots(COMPONENT);
+    await createBrandDraft({
+      caller,
+      origin: "https://flock.test",
+      brandKitId: "kit1",
+      emailId: "canvas1",
+      emailName: undefined,
+      draftName: "New: Drizzle",
+      sections: [{ componentId: "comp1", fills: Object.fromEntries(componentSlots.map((slot) => [slot.slotId, { keep: true as const }])) }],
+    });
+    const ops = applyOperations.mock.calls[0]![0].ops;
+    const doc = applyOps(createEmptyDocument(), ops);
+    const fontsInRuns = Object.values(doc).flatMap((block) =>
+      block.type === "text" ? JSON.stringify(block.properties.text).match(/"fontFamily":"[^"]*"/g) ?? [] : [],
+    );
+    expect(fontsInRuns).toEqual([`"fontFamily":"Poppins, ${FALLBACK}"`, `"fontFamily":"'Courier New', Courier, monospace"`]);
+    const button = Object.values(doc).find((block) => block.type === "button");
+    expect(button?.type === "button" ? button.properties.fontFamily : null).toBe(`Poppins, ${FALLBACK}`);
+    const root = doc.root;
+    expect(root?.type === "root" ? root.properties.webFonts : null).toEqual([{ family: "Poppins", url: KIT.webFonts[0]!.url }]);
+  });
+});
+
