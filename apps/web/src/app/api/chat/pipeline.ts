@@ -523,6 +523,7 @@ async function runStreamingPipeline(
     actionContext,
     doc,
     sessionId,
+    ...(documentId === undefined ? {} : { documentId }),
     isUsingMockModel,
     brandGenerationContext: resolvedBrandContext?.generation ?? null,
     ...(input.chargeImageCredits === undefined ? {} : { chargeImageCredits: input.chargeImageCredits }),

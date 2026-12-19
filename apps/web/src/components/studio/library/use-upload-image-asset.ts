@@ -26,11 +26,14 @@ import { requestImageRegions } from "@/lib/image-regions/request-image-regions";
   inline message vs toast). `isUploading` counts in-flight uploads, so it
   stays true across a multi-file batch without flickering between files.
 */
-export function useUploadImageAsset() {
+export function useUploadImageAsset({ sessionId: pageSessionId }: { sessionId?: string | null } = {}) {
   /*
     The anonymous session id — the library owner every upload registers under.
+    Pages outside the editor pass their own, because the editor's store is
+    empty there.
   */
-  const sessionId = useEditorStore((state) => state.authorId);
+  const editorSessionId = useEditorStore((state) => state.authorId);
+  const sessionId = pageSessionId ?? editorSessionId;
   const generateUploadUrl = useMutation(api.files.generateUploadUrl);
   const registerAsset = useMutation(api.assets.register);
   const [pendingUploadCount, setPendingUploadCount] = useState(0);

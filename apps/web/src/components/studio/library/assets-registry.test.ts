@@ -297,3 +297,30 @@ describe("document-cascade retain rule (model/cleanup.ts)", () => {
     expect(listed.map((asset) => asset.name)).toEqual(["keep-me.png"]);
   });
 });
+
+describe("graphics in the library", () => {
+  const recipe = JSON.stringify({ version: 1, headline: "Fresh today" });
+
+  it("keeps a graphic's recipe and finds it by the picture an email shows", async () => {
+    const t = createBackend();
+    const storageId = await storePngFile(t, [1, 2, 3]);
+    const { url } = await t.mutation(api.assets.register, { sessionId: SESSION_ID, storageId, kind: "generated", name: "Fresh today", graphicRecipe: recipe });
+    expect(await t.query(api.assets.getGraphicRecipeByUrl, { sessionId: SESSION_ID, url })).toBe(recipe);
+    expect((await t.query(api.assets.listForSession, { sessionId: SESSION_ID }))[0]?.graphicRecipe).toBe(recipe);
+  });
+
+  it("never hands a recipe to someone else", async () => {
+    const t = createBackend();
+    const storageId = await storePngFile(t, [4, 5, 6]);
+    const { url } = await t.mutation(api.assets.register, { sessionId: SESSION_ID, storageId, kind: "generated", graphicRecipe: recipe });
+    expect(await t.query(api.assets.getGraphicRecipeByUrl, { sessionId: "someone-else", url })).toBeNull();
+  });
+
+  it("refuses a recipe big enough to slow the library down", async () => {
+    const t = createBackend();
+    const storageId = await storePngFile(t, [7, 8, 9]);
+    await expect(
+      t.mutation(api.assets.register, { sessionId: SESSION_ID, storageId, kind: "generated", graphicRecipe: "x".repeat(24_001) }),
+    ).rejects.toThrow(/too much in it/);
+  });
+});

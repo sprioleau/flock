@@ -1,7 +1,8 @@
 import { ImageIcon } from "lucide-react";
-import type { BlockId, EmailDocument } from "@flock/email-sdk";
+import { ROOT_BLOCK_ID, type BlockId, type EmailDocument } from "@flock/email-sdk";
 import type { DispatchableOp } from "@/lib/editor-store";
 import { buildClickToAddPlan } from "../add-blocks/click-to-add-placement";
+import { findFooterStartIndex } from "../add-blocks/section-insert-position";
 import type { PaletteItem } from "../add-blocks/palette-items";
 
 /*
@@ -96,6 +97,40 @@ export function buildLibraryInsertPlan(args: {
     op: overrideNewImageProperties({ op: plan.op, imageBlockId: plan.newBlockId, src: asset.url, alt }),
     mode: "add-image-block",
     targetBlockId: plan.newBlockId,
+  };
+}
+
+/*
+  An image brought in from the Content Studio gets a section of its own at
+  the end of the message, above the footer: nobody pointed at a spot, and
+  the last section of an email is usually its unsubscribe line.
+*/
+export function buildImageSectionPlan({ doc, asset }: { doc: EmailDocument; asset: LibraryInsertAsset }): LibraryInsertPlan | null {
+  const root = doc[ROOT_BLOCK_ID];
+  if (root === undefined) {
+    return null;
+  }
+  /*
+    Planned against an email with no sections, which is what makes the
+    placement rules compose a new one around the image.
+  */
+  const plan = buildLibraryInsertPlan({
+    doc: { ...doc, [ROOT_BLOCK_ID]: { ...root, childrenIds: [] } } as EmailDocument,
+    selectedBlockId: null,
+    asset,
+  });
+  if (plan === null || plan.op.name !== "addSection") {
+    return plan;
+  }
+  /*
+    No set width: a graphic made for an email fills its section.
+  */
+  const children = plan.op.children?.map((child) =>
+    child.type === "image" ? { ...child, properties: { ...child.properties, width: undefined } } : child,
+  );
+  return {
+    ...plan,
+    op: { ...plan.op, index: findFooterStartIndex(doc) ?? root.childrenIds.length, ...(children === undefined ? {} : { children }) },
   };
 }
 

@@ -525,6 +525,25 @@ export {
 } from "./actions/taxonomy";
 export type { ActionFailureKind, ActionDispatchErrorCode } from "./actions/taxonomy";
 
+// --- Graphics: the recipe vocabulary people and agents share (actions/graphic-recipe) ---------
+export {
+  GRAPHIC_GROUND_IDS,
+  GRAPHIC_LAYOUT_IDS,
+  GRAPHIC_LOGO_TONES,
+  GRAPHIC_SIZE_IDS,
+  MAX_GRAPHIC_HEADLINE_LENGTH,
+  MAX_GRAPHIC_LABEL_LENGTH,
+  MAX_GRAPHIC_SUB_LENGTH,
+  graphicPatchSchema,
+} from "./actions/graphic-recipe";
+export type {
+  GraphicGroundId,
+  GraphicLayoutId,
+  GraphicLogoTone,
+  GraphicPatch,
+  GraphicSizeId,
+} from "./actions/graphic-recipe";
+
 // --- Actions: editor-command channel (actions/editor-commands) ---------------------------------
 export {
   PREVIEW_MODES,

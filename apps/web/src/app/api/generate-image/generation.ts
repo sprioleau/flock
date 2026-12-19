@@ -343,6 +343,11 @@ export interface StoreImageRegistrationInput {
     prompt or the kind.
   */
   name?: string;
+  /*
+    The recipe a graphic was baked from (lib/graphics), as JSON, so the
+    library can reopen it.
+  */
+  graphicRecipe?: string;
 }
 
 export interface StoreImageInConvexInput {
@@ -398,6 +403,7 @@ export async function storeImageInConvex({
         ...(registration.alt === undefined ? {} : { alt: registration.alt }),
         ...(registration.sourceUrl === undefined ? {} : { sourceUrl: registration.sourceUrl }),
         ...(registration.name === undefined ? {} : { name: registration.name }),
+        ...(registration.graphicRecipe === undefined ? {} : { graphicRecipe: registration.graphicRecipe }),
       });
       scheduleImageRegions({ sessionId: registration.sessionId, url });
       return { isStored: true, src: url };

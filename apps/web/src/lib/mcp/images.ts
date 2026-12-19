@@ -57,7 +57,7 @@ const candidateStore = createImageCandidateStore();
 const MAX_UPLOAD_BYTES = 8_000_000;
 const ALLOWED_UPLOAD_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 
-interface ImageBlockTarget {
+export interface ImageBlockTarget {
   documentId: Id<"documents">;
   canvasId: Id<"canvases">;
   name: string;
@@ -74,7 +74,7 @@ function isRealImageUrl(src: unknown): src is string {
   return typeof src === "string" && src.startsWith("https://") && !src.includes("placehold.co");
 }
 
-async function loadImageBlock({
+export async function loadImageBlock({
   caller,
   documentId,
   blockId,
@@ -283,7 +283,7 @@ export async function generateImages({
 /*
   Bytes to Convex storage, registered in the caller's content studio.
 */
-async function storeInContentStudio({
+export async function storeInContentStudio({
   caller,
   bytes,
   mimeType,
@@ -292,10 +292,15 @@ async function storeInContentStudio({
   alt,
   prompt,
   sourceUrl,
+  graphicRecipe,
   progress,
 }: {
   progress: ToolProgress;
   caller: McpCaller;
+  /*
+    Only for a graphic: what it was baked from, so it can be edited.
+  */
+  graphicRecipe?: string;
   bytes: Uint8Array;
   mimeType: string;
   kind: "generated" | "uploaded";
@@ -323,11 +328,12 @@ async function storeInContentStudio({
     ...(alt === null ? {} : { alt }),
     ...(prompt === null ? {} : { prompt }),
     ...(sourceUrl === null ? {} : { sourceUrl }),
+    ...(graphicRecipe === undefined ? {} : { graphicRecipe }),
   });
   return registered.url;
 }
 
-async function setBlockImage({
+export async function setBlockImage({
   caller,
   origin,
   target,
