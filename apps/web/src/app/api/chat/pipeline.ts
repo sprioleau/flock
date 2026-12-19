@@ -2,6 +2,10 @@ import { api } from "@convex/_generated/api";
 import { fetchAuthQuery } from "@/lib/auth/auth-server";
 import { expandComponentInstances, type ActionContext, type BlockId, type EmailDocument } from "@flock/email-sdk";
 import {
+  buildSpokenReferencesContextLine,
+  type SpokenReference,
+} from "@/lib/voice-references/spoken-references-context";
+import {
   convertToModelMessages,
   generateText,
   NoSuchToolError,
@@ -94,6 +98,10 @@ export interface ChatPipelineInput {
   messages: FlockChatMessage[];
   doc: EmailDocument;
   selectedBlockId?: BlockId;
+  /*
+    What the person pointed at while dictating, resolved in the browser.
+  */
+  spokenReferences?: SpokenReference[];
   /*
     Chat/thread id from the client transport, used for op provenance.
   */
@@ -411,6 +419,7 @@ async function runStreamingPipeline(
     messages,
     doc: requestDoc,
     selectedBlockId,
+    spokenReferences,
     threadId,
     sessionId,
     documentId,
