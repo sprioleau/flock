@@ -58,6 +58,7 @@
     "clsx": "^2.1.1",
     "convex": "^1.42.3",
     "gifenc": "1.0.3",
+    "html-to-image": "1.11.13",
     "htmlparser2": "10.1.0",
     "lucide-react": "^1.26.0",
     "next": "16.3.0-canary.96",

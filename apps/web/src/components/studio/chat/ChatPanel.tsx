@@ -9,6 +9,7 @@ import {
   MousePointerClickIcon,
   PanelLeftCloseIcon,
   ArrowUpIcon,
+  BoxSelectIcon,
   XIcon,
   LayersIcon,
 } from "lucide-react";
@@ -41,7 +42,9 @@ import { SpokenReferenceChips, SpokenTranscript } from "../voice/SpokenTranscrip
 import { SpokenReferenceHighlights } from "../voice/SpokenReferenceHighlights";
 import { collectSpokenReferences, useSpokenReferencesStore } from "../voice/spoken-references-store";
 import { useSpokenReferences } from "../voice/use-spoken-references";
-import type { SpokenReference } from "@/lib/voice-references/spoken-references-context";
+import { AreaPickLayer } from "../pointing/AreaPickLayer";
+import { PickedChips } from "../pointing/PickedChips";
+import { EMPTY_ATTACHMENT, takePicked, usePointingStore, type MessageAttachment } from "../pointing/pointing-store";
 import { useFlockChat } from "./use-flock-chat";
 import { BrandKitChatArtifact } from "./widgets/BrandKitChatArtifact";
 import { buildTurnArtifactNodes, getPersistedBrandKitJobIds } from "./persisted-turn-artifacts";
@@ -95,7 +98,7 @@ export function ChatPanel() {
     Live submit path for the SEND handoff (registered once below; the ref is
     refreshed every render so a queued-vs-direct decision never goes stale).
   */
-  const submitPromptTextRef = useRef<(text: string) => void>(() => {});
+  const submitPromptTextRef = useRef<(text: string, attachment?: MessageAttachment) => void>(() => {});
 
   /*
     SEND + SETTLEMENT bookkeeping (comments-mode fix dispatch): callbacks
@@ -131,10 +134,10 @@ export function ChatPanel() {
           }
         });
       },
-      sendPrompt: (prompt) => {
+      sendPrompt: (prompt, { shouldIncludePicked = false } = {}) => {
         setIsExpanded(true);
         setActiveView("chat");
-        submitPromptTextRef.current(prompt);
+        submitPromptTextRef.current(prompt, shouldIncludePicked ? { ...EMPTY_ATTACHMENT, ...takePicked() } : undefined);
       },
       focusComposer: () => {
         setIsExpanded(true);
@@ -215,21 +218,16 @@ export function ChatPanel() {
     state.selectedBlockId !== null ? state.doc[state.selectedBlockId]?.type : undefined,
   );
   const selectBlock = useEditorStore((state) => state.selectBlock);
+  const pointingMode = usePointingStore((state) => state.mode);
 
   /*
     Every send funnels through here — direct sends AND queue auto-dispatches
     record prompt history with the FINAL text (queued edits included).
   */
-  const sendUserMessage = (text: string, spokenReferences: SpokenReference[] = []): void => {
+  const sendUserMessage = (text: string, attachment?: MessageAttachment): void => {
     promptHistory.recordPrompt(text);
     promptHistory.resetNavigation();
-    /*
-      The transport reads these at request time (use-flock-chat.ts). Set on
-      EVERY send, empty for typed and queued messages, so one dictation's
-      references never ride along with a later message.
-    */
-    useSpokenReferencesStore.getState().setSentReferences(spokenReferences);
-    sendChatMessage(text);
+    sendChatMessage(text, attachment);
   };
 
   const isAgentBusy =
@@ -264,19 +262,15 @@ export function ChatPanel() {
     error), matching how native chats let you just try again. Shared by the
     composer submit and the slash-summon SEND handoff.
   */
-  const submitPromptText = (text: string, spokenReferences: SpokenReference[] = []): void => {
+  const submitPromptText = (text: string, attachment?: MessageAttachment): void => {
     const trimmedText = text.trim();
     if (trimmedText.length === 0) {
       return;
     }
     if (getPromptDispatchAction({ isAgentBusy, hasQueuedMessages }) === "queue") {
-      /*
-        A queued message is sent later against whatever the canvas is by
-        then, so its spoken references are not carried (the words still are).
-      */
-      queue.enqueueMessage(trimmedText);
+      queue.enqueueMessage(trimmedText, attachment);
     } else {
-      sendUserMessage(trimmedText, spokenReferences);
+      sendUserMessage(trimmedText, attachment);
     }
   };
   useEffect(() => {
@@ -377,7 +371,7 @@ export function ChatPanel() {
     if (isListening) {
       stopListening();
     }
-    submitPromptText(draftText, collectSpokenReferences({ text: draftText }));
+    submitPromptText(draftText, { ...takePicked(), spokenReferences: collectSpokenReferences({ text: draftText }) });
     setDraftText("");
     endSpokenSession();
   };
@@ -484,6 +478,19 @@ export function ChatPanel() {
             }}
           >
             <LayersIcon />
+          </Button>
+        </IconButtonTooltip>
+        <IconButtonTooltip label="Point at an area" side="right">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Point at an area"
+            aria-pressed={pointingMode === "area"}
+            tabIndex={isExpanded ? -1 : 0}
+            className={cn("mt-1", pointingMode === "area" && "text-primary hover:text-primary")}
+            onClick={() => usePointingStore.getState().setMode(pointingMode === "area" ? "off" : "area")}
+          >
+            <BoxSelectIcon />
           </Button>
         </IconButtonTooltip>
       </div>
@@ -681,6 +688,7 @@ export function ChatPanel() {
                     {hasSpokenPills && isEditingTranscript && <SpokenReferenceChips text={draftText} />}
                   </div>
                 )}
+                <PickedChips isReachable={isExpanded} />
                 {isShowingSpokenTranscript && (
                   /*
                     The dictated message with its references as pills. A
@@ -742,6 +750,20 @@ export function ChatPanel() {
                   tabIndex={isExpanded ? 0 : -1}
                 />
               </div>
+              <IconButtonTooltip label="Point at an area">
+                <Button
+                  variant="ghost"
+                  size="icon-lg"
+                  aria-label="Point at an area"
+                  aria-pressed={pointingMode === "area"}
+                  data-testid="composer-point-button"
+                  tabIndex={isExpanded ? 0 : -1}
+                  onClick={() => usePointingStore.getState().setMode(pointingMode === "area" ? "off" : "area")}
+                  className={cn(pointingMode === "area" && "text-primary hover:text-primary")}
+                >
+                  <BoxSelectIcon />
+                </Button>
+              </IconButtonTooltip>
               {isSpeechSupported && (
                 <IconButtonTooltip label={isListening ? "Stop voice input" : "Start voice input"}>
                   <Button
@@ -777,6 +799,7 @@ export function ChatPanel() {
         </div>
       </div>
       <SpokenReferenceHighlights />
+      <AreaPickLayer />
     </aside>
   );
 }

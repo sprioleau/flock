@@ -44,10 +44,6 @@ interface SpokenReferencesState {
   */
   choosingKey: string | null;
   highlightUntil: number;
-  /*
-    What the last sent message carried, read by the chat transport.
-  */
-  sentReferences: SpokenReference[];
 
   beginSession: (fromIndex: number) => void;
   setListening: (isListening: boolean) => void;
@@ -59,7 +55,6 @@ interface SpokenReferencesState {
   chooseCandidate: (input: { key: string; target: ReferenceTarget }) => void;
   setHoveredKey: (key: string | null) => void;
   setChoosingKey: (key: string | null) => void;
-  setSentReferences: (references: SpokenReference[]) => void;
   endSession: () => void;
 }
 
@@ -72,7 +67,6 @@ export const useSpokenReferencesStore = create<SpokenReferencesState>()((set) =>
   hoveredKey: null,
   choosingKey: null,
   highlightUntil: 0,
-  sentReferences: [],
 
   beginSession: (fromIndex) =>
     set({
@@ -110,7 +104,6 @@ export const useSpokenReferencesStore = create<SpokenReferencesState>()((set) =>
     }),
   setHoveredKey: (hoveredKey) => set({ hoveredKey }),
   setChoosingKey: (choosingKey) => set({ choosingKey }),
-  setSentReferences: (sentReferences) => set({ sentReferences }),
   endSession: () =>
     set({
       fromIndex: null,

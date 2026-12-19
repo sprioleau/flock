@@ -1,7 +1,5 @@
-import { createEmptyDocument } from "@flock/email-sdk";
 import { describe, expect, it } from "vitest";
 import { chatRequestBodySchema } from "@/lib/chat-contract";
-import { buildSystemContext } from "@/app/api/chat/system-context";
 import { buildSpokenReferencesContextLine, type SpokenReference } from "./spoken-references-context";
 
 const SECTION: SpokenReference = {
@@ -46,13 +44,6 @@ describe("buildSpokenReferencesContextLine", () => {
     expect(line?.split("\n")).toHaveLength(2);
   });
 
-  it("rides in the fresh document context, after the outline", () => {
-    const { documentContext } = buildSystemContext({
-      doc: createEmptyDocument(),
-      spokenReferencesContextLine: "[SPOKEN REFERENCES — test]",
-    });
-    expect(documentContext.endsWith("[SPOKEN REFERENCES — test]")).toBe(true);
-  });
 });
 
 describe("chat request body", () => {

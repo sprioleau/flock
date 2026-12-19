@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { parseChatErrorText, type FlockChatMessage } from "@/lib/chat-contract";
 import { getChatErrorCopy } from "@/lib/chat-error-copy";
 import { useEditorStore } from "@/lib/editor-store";
+import { SentAttachment } from "../pointing/PickedChips";
 import { cn } from "@/lib/utils";
 import { EditorCommandChip } from "./EditorCommandChip";
 import { PromptStarters } from "./PromptStarters";
@@ -551,6 +552,8 @@ export function ChatMessageList({
           <div key={message.id} className="contents">
             {renderBrandKitArtifact(messageIndex)}
             {message.role === "user" ? (
+            <>
+            <SentAttachment messageId={message.id} />
             <div
               className={cn(
                 "ml-8 self-end whitespace-pre-wrap wrap-anywhere rounded-lg bg-primary px-3 py-2",
@@ -562,6 +565,7 @@ export function ChatMessageList({
                 .map((part) => part.text)
                 .join("")}
             </div>
+            </>
           ) : (
             <AssistantMessageParts
               message={message}

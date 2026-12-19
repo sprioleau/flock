@@ -43,6 +43,27 @@ function listBlocks(frame: HTMLElement): HTMLElement[] {
   );
 }
 
+export interface CanvasFrame {
+  documentId: string;
+  draftName: string;
+  element: HTMLElement;
+  blocks: { id: string; type: string; element: HTMLElement }[];
+}
+
+/*
+  Every draft on the canvas with its blocks, for picking by area.
+*/
+export function readCanvasFrames(): CanvasFrame[] {
+  return listFrames().flatMap((element) => {
+    const documentId = element.getAttribute("data-document-id");
+    if (documentId === null) {
+      return [];
+    }
+    const blocks = listBlocks(element).map((block) => ({ id: readBlockId(block) ?? "", type: readBlockType(block) ?? "", element: block }));
+    return [{ documentId, draftName: readFrameName(element), element, blocks }];
+  });
+}
+
 export function readFrameName(frame: HTMLElement): string {
   return frame.getAttribute("data-draft-name") ?? "Draft";
 }
@@ -98,7 +119,7 @@ export function findTargetElement(target: ReferenceTarget): HTMLElement | null {
   The part of the screen that shows the canvas: the frames scroller, which
   stops at the chat panel, falling back to the window.
 */
-function readCanvasViewport(): { left: number; top: number; right: number; bottom: number } {
+export function readCanvasViewport(): { left: number; top: number; right: number; bottom: number } {
   const scroller = document.querySelector<HTMLElement>("[data-frames-scroller]");
   if (scroller === null) {
     return { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };

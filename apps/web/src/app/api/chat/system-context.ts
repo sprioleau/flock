@@ -36,11 +36,6 @@ export interface BuildSystemContextInput {
     source snapshot never enters this context.
   */
   htmlImportContextLine?: string | null;
-  /*
-    Spoken references (lib/voice-references/spoken-references-context.ts),
-    already formatted. Fresh layer, like the brand line.
-  */
-  spokenReferencesContextLine?: string | null;
 }
 
 export interface SystemContext {
@@ -157,7 +152,6 @@ export function buildSystemContext({
   brandContextLine,
   savedSectionsContext,
   htmlImportContextLine,
-  spokenReferencesContextLine,
 }: BuildSystemContextInput): SystemContext {
   const documentContext = [
     "[DOCUMENT CONTEXT — auto-attached, not written by the user]",
@@ -176,9 +170,6 @@ export function buildSystemContext({
     ...(htmlImportContextLine === undefined || htmlImportContextLine === null
       ? []
       : [htmlImportContextLine]),
-    ...(spokenReferencesContextLine === undefined || spokenReferencesContextLine === null
-      ? []
-      : [spokenReferencesContextLine]),
   ].join("\n");
 
   return { staticInstructions: STATIC_INSTRUCTIONS, documentContext };

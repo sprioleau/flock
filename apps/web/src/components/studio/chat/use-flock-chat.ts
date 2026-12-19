@@ -1,6 +1,6 @@
 "use client";
 
-import { useSpokenReferencesStore } from "../voice/spoken-references-store";
+import { readSentAttachment, toPointedContext, usePointingStore, type MessageAttachment } from "../pointing/pointing-store";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chat, useChat } from "@ai-sdk/react";
 import posthog from "posthog-js";
@@ -661,12 +661,11 @@ function createFlockChatController({
       the turn document via its RETAINED store instance (the chat's registry
       hold keeps it alive across the switch).
     */
-    body: () => {
-      const spokenReferences = useSpokenReferencesStore.getState().sentReferences;
+    body: async () => {
       const store = getIsTurnDocumentActive()
         ? useEditorStore.getState()
         : (getTurnDocumentStore()?.getState() ?? useEditorStore.getState());
-      return {
+      const body = {
         /*
           The document as stored: the markup view shows component instances
           as <component> and <use>, and the edit script compiles against it.
@@ -681,13 +680,17 @@ function createFlockChatController({
         */
         ...(store.documentId === null ? {} : { documentId: store.documentId }),
         selectedBlockId: toStoredSelectionId({ storedDoc: store.storedDoc, blockId: store.selectedBlockId }) ?? undefined,
-        /*
-          What a dictated message pointed at (components/studio/voice):
-          resolved ids, set by the composer when it sends. Continuation
-          rounds of the same turn carry them too, which is what the turn's
-          system context needs.
-        */
-        ...(spokenReferences.length === 0 ? {} : { spokenReferences }),
+      };
+      /*
+        What the turn's message points at, found by its id: a retry and
+        every continuation round carry the same, the next message its own.
+      */
+      const attachment = await readSentAttachment(chat.messages.findLast((message) => message.role === "user")?.id);
+      const pointedContext = toPointedContext(attachment);
+      return {
+        ...body,
+        ...(attachment.spokenReferences.length === 0 ? {} : { spokenReferences: attachment.spokenReferences }),
+        ...(pointedContext === undefined ? {} : { pointedContext }),
       };
     },
   });
@@ -1560,7 +1563,7 @@ export interface FlockChat {
   /*
     Send one user text message (starts a fresh agent batch).
   */
-  sendUserMessage: (text: string) => void;
+  sendUserMessage: (text: string, attachment?: MessageAttachment) => void;
   /*
     Respond to a tool approval request (sendTestEmail).
   */
@@ -2039,7 +2042,7 @@ export function useFlockChat(): FlockChat {
     });
   }, [controller, convexClient, kitThemes]);
 
-  const sendUserMessage = (text: string): void => {
+  const sendUserMessage = (text: string, attachment?: MessageAttachment): void => {
     const trimmedText = text.trim();
     if (trimmedText.length === 0 || controller === null || !isReady) {
       return;
@@ -2047,6 +2050,9 @@ export function useFlockChat(): FlockChat {
     const brandKitIntent = readBrandKitGenerationIntent(trimmedText);
     const logicalTurnId = crypto.randomUUID();
     const userMessageId = `user:${logicalTurnId}`;
+    if (attachment !== undefined) {
+      usePointingStore.getState().rememberSent({ messageId: userMessageId, attachment });
+    }
     const turn = { logicalTurnId, userMessageId, text: trimmedText };
     retryTurnRef.current = null;
     setRetryState(null);
