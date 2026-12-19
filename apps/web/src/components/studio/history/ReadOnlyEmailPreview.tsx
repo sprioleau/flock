@@ -95,6 +95,15 @@ export function ReadOnlyNode({
   parentRow?: EmailTreeNode;
 }) {
   const { block } = node;
+  /*
+    Stamps each block with its id and type, so spoken references ("this
+    section" with the pointer over a sibling draft) can find it by geometry:
+    the preview has pointer-events off, so elementFromPoint never reaches it.
+  */
+  const annotation = {
+    "data-flock-block-id": block.id,
+    "data-flock-block-type": block.type,
+  } as { "data-flock-block-id": string };
   const children = node.children.map((child) => (
     <ReadOnlyNode
       key={child.block.id}
@@ -107,19 +116,20 @@ export function ReadOnlyNode({
   switch (block.type) {
     case "section":
       return (
-        <SectionBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)}>
+        <SectionBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} annotation={annotation}>
           {children}
         </SectionBlockView>
       );
     case "row":
       return (
-        <RowBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)}>
+        <RowBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} annotation={annotation}>
           {children}
         </RowBlockView>
       );
     case "column":
       return (
         <ColumnBlockView
+          annotation={annotation}
           block={block}
           resolvedStyles={
             parentRow === undefined
@@ -131,19 +141,19 @@ export function ReadOnlyNode({
         </ColumnBlockView>
       );
     case "text":
-      return <TextBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} />;
+      return <TextBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} annotation={annotation} />;
     case "button":
-      return <ButtonBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} />;
+      return <ButtonBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} annotation={annotation} />;
     case "image":
-      return <ImageBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} />;
+      return <ImageBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} annotation={annotation} />;
     case "divider":
-      return <DividerBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} />;
+      return <DividerBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} annotation={annotation} />;
     case "link":
-      return <LinkBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} />;
+      return <LinkBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} annotation={annotation} />;
     case "code":
-      return <CodeBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} />;
+      return <CodeBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} annotation={annotation} />;
     case "spacer":
-      return <SpacerBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} />;
+      return <SpacerBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} annotation={annotation} />;
     case "root":
       /*
         The root surface is rendered by ReadOnlyEmailPreview itself.
@@ -152,7 +162,21 @@ export function ReadOnlyNode({
   }
 }
 
-export function ReadOnlyEmailPreview({ doc }: { doc: EmailDocument }) {
+export function ReadOnlyEmailPreview({
+  doc,
+  sectionIds,
+  markedSectionIds,
+}: {
+  doc: EmailDocument;
+  /*
+    Draw only these sections, for a close look at part of an email.
+  */
+  sectionIds?: readonly string[];
+  /*
+    Sections to outline as the ones that changed.
+  */
+  markedSectionIds?: readonly string[];
+}) {
   const tree = useMemo(() => inflate(doc), [doc]);
   const rootStyles = resolveRootBlockStyles(tree.block);
   const globals = tree.block.properties.globals;
@@ -183,9 +207,17 @@ export function ReadOnlyEmailPreview({ doc }: { doc: EmailDocument }) {
           backgroundColor: rootStyles.emailBackgroundColor,
         }}
       >
-        {tree.children.map((child) => (
-          <ReadOnlyNode key={child.block.id} node={child} globals={globals} />
-        ))}
+        {tree.children
+          .filter((child) => sectionIds === undefined || sectionIds.includes(child.block.id))
+          .map((child) =>
+            markedSectionIds?.includes(child.block.id) === true ? (
+              <div key={child.block.id} className="outline-3 -outline-offset-3 outline-primary" data-marked-section>
+                <ReadOnlyNode node={child} globals={globals} />
+              </div>
+            ) : (
+              <ReadOnlyNode key={child.block.id} node={child} globals={globals} />
+            ),
+          )}
       </div>
     </div>
   );

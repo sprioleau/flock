@@ -11,6 +11,8 @@ import type { DataUIPart, UIMessage } from "ai";
 import { z } from "zod";
 import type { DesignReview } from "@/app/api/design-judge/contract";
 import { chatProviderIdSchema } from "./chat-provider";
+import { pointedContextSchema } from "./pointing/pointed-context";
+import { spokenReferencesSchema } from "./voice-references/spoken-references-context";
 import {
   blockIdSchema,
   classifyActionErrors,
@@ -162,6 +164,16 @@ export const chatRequestBodySchema = z.object({
     The block currently selected in the editor, if any.
   */
   selectedBlockId: blockIdSchema.optional(),
+  /*
+    What the person pointed at or described while dictating this message
+    ("this section", "the third one"), already resolved to ids in the
+    browser. Absent when the message was typed or named nothing.
+  */
+  spokenReferences: spokenReferencesSchema.optional(),
+  /*
+    Areas the person dragged on the canvas and anything they recorded.
+  */
+  pointedContext: pointedContextSchema.optional(),
   /*
     Which inference provider to run this turn on. A REQUEST, not a decision:
     the route honours it only for a caller holding a valid owner override
@@ -719,6 +731,10 @@ export type FlockChatTools = {
 export interface EditScriptToolOutput {
   status: "applied";
   changeCount: number;
+  /*
+    The turn's batch, absent when the script changed nothing.
+  */
+  batchId?: string;
 }
 
 /*
