@@ -1422,7 +1422,15 @@ function createFlockChatController({
     void chat.addToolOutput({
       tool: EDIT_TOOL_NAME,
       toolCallId,
-      output: { status: "applied", changeCount: result.operations.length },
+      /*
+        The batch id is what the before and after and the revert button hang
+        off, the same as for every other tool that changes the email.
+      */
+      output: {
+        status: "applied",
+        changeCount: result.operations.length,
+        ...(result.operations.length === 0 ? {} : { batchId: turnState.batchId }),
+      },
     });
   }
 

@@ -115,7 +115,7 @@ function CanvasRecorder() {
       }
     }, SAMPLE_MS);
     return () => clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [phase]);
 
   useEffect(() => {
@@ -139,7 +139,7 @@ function CanvasRecorder() {
     }
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [phase]);
 
   function click(point: { x: number; y: number }) {

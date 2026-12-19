@@ -18,6 +18,8 @@ import { parseChatErrorText, type FlockChatMessage } from "@/lib/chat-contract";
 import { getChatErrorCopy } from "@/lib/chat-error-copy";
 import { useEditorStore } from "@/lib/editor-store";
 import { SentAttachment } from "../pointing/PickedChips";
+import { TurnChanges } from "./TurnChanges";
+import type { ChangedTurn } from "./use-turn-change";
 import { cn } from "@/lib/utils";
 import { EditorCommandChip } from "./EditorCommandChip";
 import { PromptStarters } from "./PromptStarters";
@@ -251,18 +253,18 @@ function getSupersededFailureKeys(message: FlockChatMessage): Set<string> {
 }
 
 /*
-  batchIds of successfully-applied agent ops in one assistant message,
+  The batches of successfully-applied agent ops in one assistant message,
   counting only parts that are this toolCallId's LATEST occurrence (matching
   the chip-rendering dedupe, so the affordance lands on the visible turn).
 */
-function getAppliedBatchIds({
+function getChangedTurns({
   message,
   latestToolPartKeys,
 }: {
   message: FlockChatMessage;
   latestToolPartKeys: Map<string, string>;
-}): string[] {
-  const batchIds: string[] = [];
+}): ChangedTurn[] {
+  const turns: ChangedTurn[] = [];
   message.parts.forEach((part, partIndex) => {
     if (!isStaticToolUIPart(part) || part.state !== "output-available") {
       return;
@@ -272,12 +274,16 @@ function getAppliedBatchIds({
     }
     const output = part.output as { status?: string; batchId?: string } | undefined;
     if (output?.status === "applied" && typeof output.batchId === "string") {
-      if (!batchIds.includes(output.batchId)) {
-        batchIds.push(output.batchId);
+      const { batchId } = output;
+      const turn = turns.find((candidate) => candidate.batchId === batchId);
+      if (turn === undefined) {
+        turns.push({ batchId, editCount: 1 });
+      } else {
+        turn.editCount += 1;
       }
     }
   });
-  return batchIds;
+  return turns;
 }
 
 type RevertPhase =
@@ -341,12 +347,17 @@ function RevertBatchAction({ batchId }: { batchId: string }) {
 function AssistantMessageParts({
   message,
   latestToolPartKeys,
+  allTurns,
   isRetryPending,
   hasLaterUserMessage,
   onApprovalResponse,
 }: {
   message: FlockChatMessage;
   latestToolPartKeys: Map<string, string>;
+  /*
+    Every turn of the conversation that changed the email, oldest first.
+  */
+  allTurns: readonly ChangedTurn[];
   /*
     True while this message's turn is still in flight (a retry may follow).
   */
@@ -357,7 +368,7 @@ function AssistantMessageParts({
   hasLaterUserMessage: boolean;
   onApprovalResponse: (input: { approvalId: string; isApproved: boolean }) => void;
 }) {
-  const appliedBatchIds = getAppliedBatchIds({ message, latestToolPartKeys });
+  const changedTurns = getChangedTurns({ message, latestToolPartKeys });
   const supersededFailureKeys = getSupersededFailureKeys(message);
   return (
     <div className="flex flex-col gap-1.5">
@@ -431,8 +442,16 @@ function AssistantMessageParts({
         }
         return null;
       })}
-      {appliedBatchIds.map((batchId) => (
-        <RevertBatchAction key={batchId} batchId={batchId} />
+      {changedTurns.map((turn) => (
+        <div key={turn.batchId} className="flex flex-col gap-1.5">
+          <TurnChanges
+            turn={turn}
+            allTurns={allTurns}
+            isLatest={turn.batchId === allTurns.at(-1)?.batchId}
+            isInProgress={isRetryPending}
+          />
+          <RevertBatchAction batchId={turn.batchId} />
+        </div>
       ))}
     </div>
   );
@@ -512,6 +531,7 @@ export function ChatMessageList({
   }
 
   const latestToolPartKeys = buildLatestToolPartKeys(messages);
+  const allTurns = messages.flatMap((message) => (message.role === "assistant" ? getChangedTurns({ message, latestToolPartKeys }) : []));
   /*
     The in-flight turn's parts, empty until the agent opens its message —
     which is exactly the "nothing has come back yet" case the indicator
@@ -570,6 +590,7 @@ export function ChatMessageList({
             <AssistantMessageParts
               message={message}
               latestToolPartKeys={latestToolPartKeys}
+              allTurns={allTurns}
               isRetryPending={isTurnInProgress && message.id === messages.at(-1)?.id}
               hasLaterUserMessage={messages.some(
                 (laterMessage, laterIndex) =>

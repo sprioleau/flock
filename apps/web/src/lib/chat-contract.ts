@@ -731,6 +731,10 @@ export type FlockChatTools = {
 export interface EditScriptToolOutput {
   status: "applied";
   changeCount: number;
+  /*
+    The turn's batch, absent when the script changed nothing.
+  */
+  batchId?: string;
 }
 
 /*

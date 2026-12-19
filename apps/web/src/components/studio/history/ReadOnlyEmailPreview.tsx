@@ -162,7 +162,21 @@ export function ReadOnlyNode({
   }
 }
 
-export function ReadOnlyEmailPreview({ doc }: { doc: EmailDocument }) {
+export function ReadOnlyEmailPreview({
+  doc,
+  sectionIds,
+  markedSectionIds,
+}: {
+  doc: EmailDocument;
+  /*
+    Draw only these sections, for a close look at part of an email.
+  */
+  sectionIds?: readonly string[];
+  /*
+    Sections to outline as the ones that changed.
+  */
+  markedSectionIds?: readonly string[];
+}) {
   const tree = useMemo(() => inflate(doc), [doc]);
   const rootStyles = resolveRootBlockStyles(tree.block);
   const globals = tree.block.properties.globals;
@@ -193,9 +207,17 @@ export function ReadOnlyEmailPreview({ doc }: { doc: EmailDocument }) {
           backgroundColor: rootStyles.emailBackgroundColor,
         }}
       >
-        {tree.children.map((child) => (
-          <ReadOnlyNode key={child.block.id} node={child} globals={globals} />
-        ))}
+        {tree.children
+          .filter((child) => sectionIds === undefined || sectionIds.includes(child.block.id))
+          .map((child) =>
+            markedSectionIds?.includes(child.block.id) === true ? (
+              <div key={child.block.id} className="outline-3 -outline-offset-3 outline-primary" data-marked-section>
+                <ReadOnlyNode node={child} globals={globals} />
+              </div>
+            ) : (
+              <ReadOnlyNode key={child.block.id} node={child} globals={globals} />
+            ),
+          )}
       </div>
     </div>
   );

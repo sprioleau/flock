@@ -2,16 +2,19 @@ import {
   applyOperation,
   applyOperations as applyOperationsToDocument,
   decodeStoredOperation,
+  encodeStoredDocument,
   type Operation,
 } from "@flock/email-sdk";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
+import { emailDocumentValidator } from "./schema";
 import {
   commitVersions,
   loadDocumentState,
   MAX_OPERATIONS_PER_CALL,
   operationErrorValidator,
+  reconstructDocumentAtVersion,
   toTransportErrors,
   type CommitEntry,
 } from "./model/emailDocuments";
@@ -348,6 +351,63 @@ export const redo = mutation({
   revertBatch — one-click AI-batch revert
   ---------------------------------------------------------------------------
 */
+
+/*
+  The email on either side of one AI turn, for the before and after in chat.
+  Both are past versions and never change, so callers read this once instead
+  of subscribing. Null when the turn changed nothing in this document.
+*/
+export const getBatchChange = query({
+  args: {
+    documentId: v.id("documents"),
+    batchId: v.string(),
+  },
+  returns: v.union(
+    v.null(),
+    v.object({
+      before: emailDocumentValidator,
+      after: emailDocumentValidator,
+      beforeVersion: v.number(),
+      afterVersion: v.number(),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const document = await ctx.db.get(args.documentId);
+    /*
+      Rows come back in the order they were written, which is version order,
+      so the ends of the turn are its first and last edit.
+    */
+    function readEnd(order: "asc" | "desc") {
+      return ctx.db
+        .query("operations")
+        .withIndex("by_documentId_and_batchId", (q) =>
+          q.eq("documentId", args.documentId).eq("batchId", args.batchId),
+        )
+        .order(order)
+        .filter((q) => q.eq(q.field("kind"), "edit"))
+        .first();
+    }
+    const [first, last] = await Promise.all([readEnd("asc"), readEnd("desc")]);
+    if (document === null || first === null || last === null) {
+      return null;
+    }
+    const beforeVersion = first.version - 1;
+    const afterVersion = last.version;
+    const [before, after] = await Promise.all([
+      reconstructDocumentAtVersion({ ctx, document, version: beforeVersion }),
+      reconstructDocumentAtVersion({ ctx, document, version: afterVersion }),
+    ]);
+    if (before === null || after === null) {
+      return null;
+    }
+    return {
+      before: encodeStoredDocument(before) as Record<string, unknown>,
+      after: encodeStoredDocument(after) as Record<string, unknown>,
+      beforeVersion,
+      afterVersion,
+    };
+  },
+});
 
 export const revertBatch = mutation({
   args: {
