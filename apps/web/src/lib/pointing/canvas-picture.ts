@@ -25,10 +25,24 @@ export function encodePicture(canvas: HTMLCanvasElement): string | null {
   return null;
 }
 
+function drawSpot({ context, x, y }: { context: CanvasRenderingContext2D; x: number; y: number }) {
+  context.beginPath();
+  context.arc(x, y, 14, 0, Math.PI * 2);
+  context.fillStyle = "rgba(239, 68, 68, 0.25)";
+  context.fill();
+  context.lineWidth = 6;
+  context.strokeStyle = "#ffffff";
+  context.stroke();
+  context.lineWidth = 3;
+  context.strokeStyle = "#ef4444";
+  context.stroke();
+}
+
 /*
-  `area` is in screen pixels, read before anything moves.
+  `area` is in screen pixels, read before anything moves. `spot` marks
+  where the pointer was.
 */
-export async function drawCanvasArea({ documentId, area }: { documentId: string; area: Rect }): Promise<string | null> {
+export async function drawCanvasArea({ documentId, area, spot }: { documentId: string; area: Rect; spot?: { x: number; y: number } }): Promise<string | null> {
   const frame = readCanvasFrames().find((candidate) => candidate.documentId === documentId);
   const sections = (frame?.blocks ?? [])
     .filter((block) => block.type === "section")
@@ -63,6 +77,9 @@ export async function drawCanvasArea({ documentId, area }: { documentId: string;
     if (picture !== null) {
       context.drawImage(picture, (rect.left - area.left) * scale, (rect.top - area.top) * scale, rect.width * scale, rect.height * scale);
     }
+  }
+  if (spot !== undefined) {
+    drawSpot({ context, x: (spot.x - area.left) * scale, y: (spot.y - area.top) * scale });
   }
   return drawn.every(({ picture }) => picture === null) ? null : encodePicture(canvas);
 }

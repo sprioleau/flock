@@ -132,6 +132,14 @@ export function StudioShortcuts() {
     },
     { preventDefault: true },
   );
+  useHotkeys(
+    STUDIO_SHORTCUTS.recordMessage.combo,
+    () => {
+      useCommentsModeStore.getState().setIsCommentsModeActive(false);
+      usePointingStore.getState().setMode("record");
+    },
+    { preventDefault: true },
+  );
 
   return (
     <>

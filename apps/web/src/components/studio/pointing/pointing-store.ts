@@ -28,8 +28,14 @@ export interface PickedArea {
 }
 
 export interface MadeRecording {
+  id: string;
   recording: PointedRecording;
-  videoUrl: string | null;
+  /*
+    The person's own copy, to play back. Null when there was neither a
+    screen nor a microphone to record.
+  */
+  media: { url: string; hasVideo: boolean } | null;
+  isDrawing: boolean;
 }
 
 /*
@@ -53,7 +59,12 @@ interface PointingState {
   addArea: (area: PickedArea) => void;
   setAreaPicture: (input: { id: string; picture: string | null }) => void;
   removeArea: (id: string) => void;
-  setRecording: (recording: MadeRecording | null) => void;
+  setRecording: (recording: MadeRecording) => void;
+  removeRecording: () => void;
+  /*
+    The recording again with its pictures drawn, wherever it is by now.
+  */
+  finishRecording: (input: { id: string; recording: PointedRecording }) => void;
   clearPicked: () => void;
   rememberSent: (input: { messageId: string; attachment: MessageAttachment }) => void;
 }
@@ -62,7 +73,7 @@ function withPicture({ picked, picture }: { picked: PickedArea; picture: string 
   return { ...picked, isDrawing: false, area: picture === null ? picked.area : { ...picked.area, picture } };
 }
 
-export const usePointingStore = create<PointingState>()((set) => ({
+export const usePointingStore = create<PointingState>()((set, get) => ({
   mode: "off",
   areas: [],
   recording: null,
@@ -86,7 +97,31 @@ export const usePointingStore = create<PointingState>()((set) => ({
       ),
     })),
   removeArea: (id) => set((state) => ({ areas: state.areas.filter((picked) => picked.id !== id) })),
-  setRecording: (recording) => set({ recording }),
+  setRecording: (recording) => {
+    get().removeRecording();
+    set({ recording });
+  },
+  /*
+    Frees the video. A sent one keeps its own, since sending moves it out of
+    here first.
+  */
+  removeRecording: () => {
+    const media = get().recording?.media;
+    if (media !== undefined && media !== null) {
+      URL.revokeObjectURL(media.url);
+    }
+    set({ recording: null });
+  },
+  finishRecording: ({ id, recording }) =>
+    set((state) => {
+      function finish(made: MadeRecording | null): MadeRecording | null {
+        return made?.id === id ? { ...made, recording, isDrawing: false } : made;
+      }
+      return {
+        recording: finish(state.recording),
+        sent: Object.fromEntries(Object.entries(state.sent).map(([messageId, attachment]) => [messageId, { ...attachment, recording: finish(attachment.recording) }])),
+      };
+    }),
   clearPicked: () => set({ areas: [], recording: null }),
   rememberSent: ({ messageId, attachment }) => set((state) => ({ sent: { ...state.sent, [messageId]: attachment } })),
 }));
@@ -117,14 +152,15 @@ export function toPointedContext(attachment: MessageAttachment): PointedContext 
   Sending never waits long: the block ids carry the meaning, the picture
   helps.
 */
-const MAX_PICTURE_WAIT_MS = 2500;
+const MAX_PICTURE_WAIT_MS = 4000;
 
 export async function readSentAttachment(messageId: string | undefined): Promise<MessageAttachment> {
   function read(): MessageAttachment {
     return (messageId === undefined ? undefined : usePointingStore.getState().sent[messageId]) ?? EMPTY_ATTACHMENT;
   }
   function hasPictures(): boolean {
-    return read().areas.every((picked) => !picked.isDrawing);
+    const { areas, recording } = read();
+    return areas.every((picked) => !picked.isDrawing) && recording?.isDrawing !== true;
   }
   if (!hasPictures()) {
     await new Promise<void>((resolve) => {

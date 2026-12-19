@@ -1,0 +1,325 @@
+"use client";
+
+import { CheckIcon, XIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Button } from "@/components/ui/button";
+import { drawCanvasArea } from "@/lib/pointing/canvas-picture";
+import { formatClock } from "@/lib/pointing/format-clock";
+import { MAX_RECORDING_FRAMES, MAX_RECORDING_MS, type PointedRecording, type RecordingStep } from "@/lib/pointing/pointed-context";
+import { addWords, pickPictured, readTranscript, trimMoments, type RecordedMoment, type SpokenWord } from "@/lib/pointing/recording";
+import { describeTarget, findTargetElement, hitTestCanvas } from "@/lib/voice-references/canvas-targets";
+import { useEditorStore } from "@/lib/editor-store";
+import { handOffPromptToComposer } from "../chat/composer-handoff";
+import { CanvasPointerLayer } from "./CanvasPointerLayer";
+import { placeMoment, readMoment } from "./read-moment";
+import { startRecorder, type Recorder } from "./recorder";
+import { usePointingStore } from "./pointing-store";
+
+/*
+  Record a message: talk while pointing and clicking on the canvas. Clicks
+  are for showing, so nothing on the canvas changes while this is open.
+
+  Finishing puts the words in the composer to check before sending, with
+  the recording beside them.
+*/
+
+const REST_MS = 900;
+const SAMPLE_MS = 150;
+const RIPPLE_MS = 600;
+
+export function RecordLayer() {
+  const isRecording = usePointingStore((state) => state.mode === "record");
+  return isRecording ? <CanvasRecorder /> : null;
+}
+
+type Phase = "asking" | "recording" | "finishing";
+
+function CanvasRecorder() {
+  const [phase, setPhase] = useState<Phase>("asking");
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [transcript, setTranscript] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const [ripples, setRipples] = useState<{ id: number; x: number; y: number }[]>([]);
+  const recorderRef = useRef<Recorder | null>(null);
+  const momentsRef = useRef<RecordedMoment[]>([]);
+  const pointerRef = useRef<{ x: number; y: number } | null>(null);
+  const isFinishingRef = useRef(false);
+
+  useEffect(() => {
+    let isWanted = true;
+    useEditorStore.getState().selectBlock(null);
+    /*
+      After this effect has settled, so a double mount in development asks
+      once.
+    */
+    const timer = setTimeout(() => {
+      void startRecorder({ onTranscript: setTranscript, onProblem: setProblem, getIsStillWanted: () => isWanted }).then((recorder) => {
+        if (recorder === null) {
+          return;
+        }
+        recorderRef.current = recorder;
+        if (!recorder.hasMicrophone) {
+          setProblem("No microphone, so only your clicks are recorded. You can type the rest after.");
+        } else if (!recorder.canWriteDownSpeech) {
+          setProblem("This browser can't write down what you say. You can type it after.");
+        }
+        setPhase("recording");
+      });
+    }, 0);
+    return () => {
+      isWanted = false;
+      clearTimeout(timer);
+      if (!isFinishingRef.current) {
+        recorderRef.current?.cancel();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (phase !== "recording") {
+      return;
+    }
+    let restingOn: { key: string; since: number; isNoted: boolean } | null = null;
+    const interval = setInterval(() => {
+      const recorder = recorderRef.current;
+      if (recorder === null) {
+        return;
+      }
+      const atMs = performance.now() - recorder.startedAt;
+      setElapsedMs(atMs);
+      if (atMs >= MAX_RECORDING_MS) {
+        void finish();
+        return;
+      }
+      const point = pointerRef.current;
+      const target = point === null ? null : hitTestCanvas(point);
+      const key = target === null ? "" : `${target.documentId}/${target.blockId ?? ""}`;
+      if (point === null || target === null || target.blockId === undefined) {
+        restingOn = null;
+        return;
+      }
+      if (restingOn?.key !== key) {
+        restingOn = { key, since: atMs, isNoted: false };
+        return;
+      }
+      if (!restingOn.isNoted && atMs - restingOn.since >= REST_MS) {
+        restingOn.isNoted = true;
+        const last = momentsRef.current.at(-1);
+        if (last?.step.block?.id !== target.blockId || last.step.documentId !== target.documentId) {
+          const moment = readMoment({ point, atMs: restingOn.since, action: "point" });
+          if (moment !== null) {
+            momentsRef.current.push(moment);
+          }
+        }
+      }
+    }, SAMPLE_MS);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      /*
+        Escape keeps what was said, the same as it does for dictation.
+      */
+      if (event.key === "Escape" && phase === "asking") {
+        event.preventDefault();
+        cancel();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        void finish();
+      }
+      if (event.key === "Escape" || event.key.length === 1) {
+        event.stopPropagation();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+
+  function click(point: { x: number; y: number }) {
+    const recorder = recorderRef.current;
+    if (recorder === null || phase !== "recording") {
+      return;
+    }
+    const moment = readMoment({ point, atMs: performance.now() - recorder.startedAt, action: "click" });
+    if (moment !== null) {
+      /*
+        The rest that led up to a click is the click.
+      */
+      const last = momentsRef.current.at(-1);
+      if (last?.step.action === "point" && last.step.block?.id === moment.step.block?.id && last.step.documentId === moment.step.documentId) {
+        momentsRef.current.pop();
+      }
+      momentsRef.current.push(moment);
+    }
+    const id = performance.now();
+    setRipples((current) => [...current, { id, ...point }]);
+    setTimeout(() => setRipples((current) => current.filter((ripple) => ripple.id !== id)), RIPPLE_MS);
+  }
+
+  function cancel() {
+    recorderRef.current?.cancel();
+    usePointingStore.getState().setMode("off");
+  }
+
+  async function finish() {
+    const recorder = recorderRef.current;
+    if (recorder === null || isFinishingRef.current) {
+      return;
+    }
+    isFinishingRef.current = true;
+    const durationMs = Math.round(performance.now() - recorder.startedAt);
+    setPhase("finishing");
+    const { words, media } = await recorder.finish();
+    keepRecording({ durationMs, words, media, moments: trimMoments(momentsRef.current) });
+    usePointingStore.getState().setMode("off");
+    handOffPromptToComposer(readTranscript(words), { shouldAppend: true });
+  }
+
+  return (
+    <>
+      <CanvasPointerLayer
+        label="Recording. Talk and click on what you mean."
+        testId="record-layer"
+        onPointerMove={(event) => {
+          pointerRef.current = { x: event.clientX, y: event.clientY };
+        }}
+        onPointerDown={(event) => {
+          if (event.button === 0) {
+            click({ x: event.clientX, y: event.clientY });
+          }
+        }}
+      >
+        {phase === "recording" ? <PointedOutline pointerRef={pointerRef} /> : null}
+        {ripples.map((ripple) => (
+          <span
+            key={ripple.id}
+            className="pointer-events-none fixed size-10 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full border-2 border-destructive bg-destructive/20"
+            style={{ left: ripple.x, top: ripple.y }}
+          />
+        ))}
+      </CanvasPointerLayer>
+      <RecordBar phase={phase} elapsedMs={elapsedMs} transcript={transcript} problem={problem} onFinish={() => void finish()} onCancel={cancel} />
+    </>
+  );
+}
+
+/*
+  Puts the recording in the composer at once and draws its pictures after,
+  so stopping never feels slow.
+*/
+function keepRecording({ durationMs, words, media, moments }: { durationMs: number; words: SpokenWord[]; media: { url: string; hasVideo: boolean } | null; moments: RecordedMoment[] }) {
+  const said = addWords({ moments, words });
+  const steps: RecordingStep[] = said.map(({ moment, said: spoken }) => ({ ...moment.step, ...(spoken === undefined ? {} : { said: spoken }) }));
+  const id = crypto.randomUUID();
+  const recording: PointedRecording = { durationMs, steps, frames: [] };
+  usePointingStore.getState().setRecording({ id, recording, media, isDrawing: true });
+  void drawFrames({ recording, moments, indexes: pickPictured({ said, limit: MAX_RECORDING_FRAMES }) })
+    .catch(() => recording)
+    .then((drawn) => usePointingStore.getState().finishRecording({ id, recording: drawn }));
+}
+
+async function drawFrames({ recording, moments, indexes }: { recording: PointedRecording; moments: RecordedMoment[]; indexes: number[] }): Promise<PointedRecording> {
+  const frames: string[] = [];
+  const steps = [...recording.steps];
+  for (const index of indexes) {
+    const moment = moments[index]!;
+    const placed = placeMoment(moment);
+    const picture = placed === null ? null : await drawCanvasArea({ documentId: moment.step.documentId, ...placed }).catch(() => null);
+    if (picture !== null) {
+      steps[index] = { ...steps[index]!, frameIndex: frames.length };
+      frames.push(picture);
+    }
+  }
+  return { ...recording, steps, frames };
+}
+
+/*
+  Shows what a click would mean, so the person knows the agent will get it.
+*/
+function PointedOutline({ pointerRef }: { pointerRef: React.RefObject<{ x: number; y: number } | null> }) {
+  const [outline, setOutline] = useState<{ left: number; top: number; width: number; height: number; label: string } | null>(null);
+  useEffect(() => {
+    let frame = 0;
+    let previous = "";
+    function tick() {
+      const point = pointerRef.current;
+      const hit = point === null ? null : hitTestCanvas(point);
+      const target = hit === null ? null : { ...hit, level: hit.blockType === "section" ? "section" as const : "block" as const };
+      const element = target?.blockId === undefined ? null : findTargetElement(target);
+      if (target === null || element === null) {
+        if (previous !== "") {
+          previous = "";
+          setOutline(null);
+        }
+      } else {
+        const { left, top, width, height } = element.getBoundingClientRect();
+        const signature = [target.documentId, target.blockId, left, top, width, height].join();
+        if (signature !== previous) {
+          previous = signature;
+          const label = describeTarget(target)?.label ?? "";
+          setOutline({ left, top, width, height, label });
+        }
+      }
+      frame = requestAnimationFrame(tick);
+    }
+    tick();
+    return () => cancelAnimationFrame(frame);
+  }, [pointerRef]);
+  if (outline === null) {
+    return null;
+  }
+  return (
+    <div className="pointer-events-none fixed rounded-md border-2 border-destructive" style={{ left: outline.left, top: outline.top, width: outline.width, height: outline.height }} data-testid="record-outline">
+      <span className="absolute -top-6.5 -left-0.5 rounded-md bg-destructive px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-white">{outline.label}</span>
+    </div>
+  );
+}
+
+function RecordBar({ phase, elapsedMs, transcript, problem, onFinish, onCancel }: { phase: Phase; elapsedMs: number; transcript: string; problem: string | null; onFinish: () => void; onCancel: () => void }) {
+  const hint = phase === "asking" ? "Choose what to share, or skip it to record your voice and clicks only" : "Talk and click on what you mean";
+  return createPortal(
+    <div role="dialog" aria-label="Recording a message" className="fixed inset-x-3 bottom-30 z-50 mx-auto flex w-fit max-w-lg flex-col rounded-xl border bg-popover text-popover-foreground shadow-2xl" data-testid="record-bar">
+      <p className="line-clamp-2 max-w-full px-4 pt-3 text-sm text-pretty" aria-live="polite">
+        {transcript === "" ? <span className="text-muted-foreground">{problem ?? hint}</span> : readTail(transcript)}
+      </p>
+      <div className="flex items-center gap-3 p-2 pl-4">
+        <span className="flex items-center gap-2 text-sm tabular-nums">
+          <span className={phase === "recording" ? "size-2 animate-pulse rounded-full bg-destructive" : "size-2 rounded-full bg-muted-foreground"} aria-hidden />
+          {formatClock(elapsedMs)}
+          <span className="text-muted-foreground">of {formatClock(MAX_RECORDING_MS)}</span>
+        </span>
+        <div className="ml-auto flex items-center gap-1.5 pl-6">
+          <Button variant="ghost" size="sm" onClick={onCancel} disabled={phase === "finishing"}>
+            <XIcon />
+            Discard
+          </Button>
+          <Button size="sm" onClick={onFinish} disabled={phase !== "recording"}>
+            <CheckIcon />
+            Done
+          </Button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+const TAIL_LENGTH = 110;
+
+/*
+  The newest words, from the start of one.
+*/
+function readTail(transcript: string): string {
+  if (transcript.length <= TAIL_LENGTH) {
+    return transcript;
+  }
+  const tail = transcript.slice(-TAIL_LENGTH);
+  return `…${tail.slice(tail.indexOf(" "))}`;
+}

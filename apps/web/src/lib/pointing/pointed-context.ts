@@ -1,5 +1,6 @@
 import type { ModelMessage } from "ai";
 import { z } from "zod";
+import { formatClock } from "./format-clock";
 import {
   buildSpokenReferencesContextLine,
   spokenReferencesSchema,
@@ -81,11 +82,6 @@ function nameBlock(block: PointedBlock): string {
 
 function nameDraft({ documentId, draftName, activeDocumentId }: { documentId: string; draftName: string; activeDocumentId: string | undefined }): string {
   return documentId === activeDocumentId ? "the draft you are editing" : `another draft, "${clean(draftName)}"`;
-}
-
-function formatClock(atMs: number): string {
-  const seconds = Math.floor(atMs / 1000);
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 /*

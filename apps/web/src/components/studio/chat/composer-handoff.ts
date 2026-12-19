@@ -36,11 +36,19 @@ export interface SendPromptOptions {
   shouldIncludePicked?: boolean;
 }
 
+export interface InsertPromptOptions {
+  /*
+    Keep what is already typed and add to it. Pointing uses this: the words
+    are the person's own, so they never cost them the ones they had.
+  */
+  shouldAppend?: boolean;
+}
+
 export interface ComposerHandoffHandlers {
   /*
     Replace the draft with `prompt`, expand, and focus — never auto-send.
   */
-  insertPrompt: (prompt: string) => void;
+  insertPrompt: (prompt: string, options?: InsertPromptOptions) => void;
   /*
     Submit `prompt` through the composer's send path (queues while busy).
   */
@@ -78,11 +86,11 @@ export function registerComposerHandoffHandlers(handlers: ComposerHandoffHandler
   Insert `prompt` into the chat composer (expanding/focusing it), replacing
   the current draft. Returns whether a composer was mounted to receive it.
 */
-export function handOffPromptToComposer(prompt: string): boolean {
+export function handOffPromptToComposer(prompt: string, options: InsertPromptOptions = {}): boolean {
   if (activeHandlers === null) {
     return false;
   }
-  activeHandlers.insertPrompt(prompt);
+  activeHandlers.insertPrompt(prompt, options);
   return true;
 }
 

@@ -3,6 +3,7 @@
 import { ImageIcon, XIcon } from "lucide-react";
 import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
 import { cn } from "@/lib/utils";
+import { RecordingChip } from "./RecordingChip";
 import { summarizeArea } from "./read-area";
 import { usePointingStore, type MessageAttachment, type PickedArea } from "./pointing-store";
 
@@ -14,11 +15,18 @@ import { usePointingStore, type MessageAttachment, type PickedArea } from "./poi
 export function PickedChips({ isReachable }: { isReachable: boolean }) {
   const areas = usePointingStore((state) => state.areas);
   const removeArea = usePointingStore((state) => state.removeArea);
-  if (areas.length === 0) {
+  const recording = usePointingStore((state) => state.recording);
+  const removeRecording = usePointingStore((state) => state.removeRecording);
+  if (areas.length === 0 && recording === null) {
     return null;
   }
   return (
-    <ul className="flex flex-wrap gap-1.5 px-1.5 pt-1.5" aria-label="Picked areas">
+    <ul className="flex flex-wrap gap-1.5 px-1.5 pt-1.5" aria-label="What this message points at">
+      {recording === null ? null : (
+        <li className="max-w-full">
+          <RecordingChip made={recording} isReachable={isReachable} onRemove={removeRecording} />
+        </li>
+      )}
       {areas.map((picked) => {
         const summary = summarizeArea(picked.area);
         return (
@@ -61,11 +69,16 @@ function AreaThumbnail({ picked, className }: { picked: PickedArea; className: s
 
 export function SentAttachment({ messageId }: { messageId: string }) {
   const attachment: MessageAttachment | undefined = usePointingStore((state) => state.sent[messageId]);
-  if (attachment === undefined || attachment.areas.length === 0) {
+  if (attachment === undefined || (attachment.areas.length === 0 && attachment.recording === null)) {
     return null;
   }
   return (
     <ul className="ml-8 flex flex-wrap justify-end gap-1.5 self-end" aria-label="What you pointed at">
+      {attachment.recording === null ? null : (
+        <li>
+          <RecordingChip made={attachment.recording} isReachable />
+        </li>
+      )}
       {attachment.areas.map((picked) => (
         <li key={picked.id} title={summarizeArea(picked.area)}>
           <AreaThumbnail picked={picked} className={picked.area.picture === undefined ? "size-16" : "h-auto max-h-24 w-auto max-w-44"} />

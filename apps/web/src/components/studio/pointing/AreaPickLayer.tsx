@@ -51,6 +51,18 @@ function AreaPicker() {
   const isFull = areas.length >= MAX_POINTED_AREAS;
 
   /*
+    Areas already on the message stay: giving up here undoes what was
+    picked here.
+  */
+  const [earlierIds] = useState(() => areas.map((picked) => picked.id));
+
+  function cancel() {
+    const { areas: current, removeArea, setMode } = usePointingStore.getState();
+    current.filter((picked) => !earlierIds.includes(picked.id)).forEach((picked) => removeArea(picked.id));
+    setMode("off");
+  }
+
+  /*
     What is selected would compete with the box for the word "this", and its
     toolbar would be in the picture.
   */
@@ -78,6 +90,7 @@ function AreaPicker() {
     }
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function pick(rect: Rect) {
@@ -132,7 +145,7 @@ function AreaPicker() {
   }
 
   function moveToChat() {
-    handOffPromptToComposer(words);
+    handOffPromptToComposer(words, { shouldAppend: true });
     usePointingStore.getState().setMode("off");
   }
 
@@ -183,12 +196,6 @@ function AreaPicker() {
       ) : null}
     </CanvasPointerLayer>
   );
-}
-
-function cancel() {
-  const { clearPicked, setMode } = usePointingStore.getState();
-  clearPicked();
-  setMode("off");
 }
 
 /*

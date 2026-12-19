@@ -20,7 +20,7 @@ describe("what a message points at", () => {
     vi.useFakeTimers();
     usePointingStore.getState().rememberSent({ messageId: "m1", attachment: { ...EMPTY_ATTACHMENT, areas: [AREA] } });
     const reading = readSentAttachment("m1");
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(4500);
     expect((await reading).areas[0]?.area.picture).toBeUndefined();
     vi.useRealTimers();
   });

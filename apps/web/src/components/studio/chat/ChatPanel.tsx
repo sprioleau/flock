@@ -12,6 +12,7 @@ import {
   BoxSelectIcon,
   XIcon,
   LayersIcon,
+  VideoIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@convex/_generated/api";
@@ -43,6 +44,7 @@ import { SpokenReferenceHighlights } from "../voice/SpokenReferenceHighlights";
 import { collectSpokenReferences, useSpokenReferencesStore } from "../voice/spoken-references-store";
 import { useSpokenReferences } from "../voice/use-spoken-references";
 import { AreaPickLayer } from "../pointing/AreaPickLayer";
+import { RecordLayer } from "../pointing/RecordLayer";
 import { PickedChips } from "../pointing/PickedChips";
 import { EMPTY_ATTACHMENT, takePicked, usePointingStore, type MessageAttachment } from "../pointing/pointing-store";
 import { useFlockChat } from "./use-flock-chat";
@@ -119,10 +121,10 @@ export function ChatPanel() {
   */
   useEffect(() => {
     return registerComposerHandoffHandlers({
-      insertPrompt: (prompt) => {
+      insertPrompt: (prompt, { shouldAppend = false } = {}) => {
         setIsExpanded(true);
         setActiveView("chat");
-        setDraftText(prompt);
+        setDraftText((current) => (shouldAppend ? [current.trim(), prompt.trim()].filter((part) => part !== "").join(" ") : prompt));
         /*
           Focus after React commits the value (and the panel un-hides).
         */
@@ -130,7 +132,7 @@ export function ChatPanel() {
           const textarea = composerTextareaRef.current;
           if (textarea !== null) {
             textarea.focus();
-            textarea.setSelectionRange(prompt.length, prompt.length);
+            textarea.setSelectionRange(textarea.value.length, textarea.value.length);
           }
         });
       },
@@ -320,6 +322,16 @@ export function ChatPanel() {
     useSpeechInput({ onTranscriptChange: setDraftText });
 
   /*
+    One thing listens at a time.
+  */
+  function startRecording(): void {
+    if (isListening) {
+      stopListening();
+    }
+    usePointingStore.getState().setMode("record");
+  }
+
+  /*
     Spoken references (components/studio/voice): while the mic is on, "this",
     "the third one" or "the blue section" bind to what the pointer was over
     or what is in view, show as pills in the composer and are sent to the
@@ -491,6 +503,19 @@ export function ChatPanel() {
             onClick={() => usePointingStore.getState().setMode(pointingMode === "area" ? "off" : "area")}
           >
             <BoxSelectIcon />
+          </Button>
+        </IconButtonTooltip>
+        <IconButtonTooltip label="Record a message" side="right">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Record a message"
+            disabled={pointingMode === "record"}
+            tabIndex={isExpanded ? -1 : 0}
+            className="mt-1"
+            onClick={startRecording}
+          >
+            <VideoIcon />
           </Button>
         </IconButtonTooltip>
       </div>
@@ -749,57 +774,76 @@ export function ChatPanel() {
                   aria-label="Chat message"
                   tabIndex={isExpanded ? 0 : -1}
                 />
-              </div>
-              <IconButtonTooltip label="Point at an area">
-                <Button
-                  variant="ghost"
-                  size="icon-lg"
-                  aria-label="Point at an area"
-                  aria-pressed={pointingMode === "area"}
-                  data-testid="composer-point-button"
-                  tabIndex={isExpanded ? 0 : -1}
-                  onClick={() => usePointingStore.getState().setMode(pointingMode === "area" ? "off" : "area")}
-                  className={cn(pointingMode === "area" && "text-primary hover:text-primary")}
-                >
-                  <BoxSelectIcon />
-                </Button>
-              </IconButtonTooltip>
-              {isSpeechSupported && (
-                <IconButtonTooltip label={isListening ? "Stop voice input" : "Start voice input"}>
-                  <Button
-                    variant="ghost"
-                    size="icon-lg"
-                    aria-label={isListening ? "Stop voice input" : "Start voice input"}
-                    aria-pressed={isListening}
-                    data-testid="composer-mic-button"
-                    tabIndex={isExpanded ? 0 : -1}
-                    onClick={toggleVoiceInput}
-                    className={cn(isListening && "text-destructive hover:text-destructive")}
+                <div className="flex items-center justify-between p-1">
+                  <div className="flex items-center gap-0.5">
+                      <IconButtonTooltip label="Point at an area">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Point at an area"
+                          aria-pressed={pointingMode === "area"}
+                          data-testid="composer-point-button"
+                          tabIndex={isExpanded ? 0 : -1}
+                          onClick={() => usePointingStore.getState().setMode(pointingMode === "area" ? "off" : "area")}
+                          className={cn(pointingMode === "area" && "text-primary hover:text-primary")}
+                        >
+                          <BoxSelectIcon />
+                        </Button>
+                      </IconButtonTooltip>
+                      <IconButtonTooltip label="Record a message">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Record a message"
+                          aria-pressed={pointingMode === "record"}
+                          disabled={pointingMode === "record"}
+                          data-testid="composer-record-button"
+                          tabIndex={isExpanded ? 0 : -1}
+                          onClick={startRecording}
+                        >
+                          <VideoIcon />
+                        </Button>
+                      </IconButtonTooltip>
+                      {isSpeechSupported && (
+                        <IconButtonTooltip label={isListening ? "Stop voice input" : "Start voice input"}>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={isListening ? "Stop voice input" : "Start voice input"}
+                            aria-pressed={isListening}
+                            data-testid="composer-mic-button"
+                            tabIndex={isExpanded ? 0 : -1}
+                            onClick={toggleVoiceInput}
+                            className={cn(isListening && "text-destructive hover:text-destructive")}
+                          >
+                            <MicIcon className={cn(isListening && "animate-pulse")} />
+                          </Button>
+                        </IconButtonTooltip>
+                      )}
+                  </div>
+                  <IconButtonTooltip
+                    label={isAgentBusy || hasQueuedMessages ? "Add message to queue" : "Send message"}
                   >
-                    <MicIcon className={cn(isListening && "animate-pulse")} />
-                  </Button>
-                </IconButtonTooltip>
-              )}
-              <IconButtonTooltip
-                label={isAgentBusy || hasQueuedMessages ? "Add message to queue" : "Send message"}
-              >
-                <Button
-                  disabled={!isChatReady || draftText.trim().length === 0}
-                  size="icon-lg"
-                  aria-label={isAgentBusy || hasQueuedMessages ? "Queue message" : "Send message"}
-                  tabIndex={isExpanded ? 0 : -1}
-                  data-testid="chat-composer-send"
-                  onClick={submitDraft}
-                >
-                  <ArrowUpIcon />
-                </Button>
-              </IconButtonTooltip>
+                    <Button
+                      disabled={!isChatReady || draftText.trim().length === 0}
+                      size="icon-sm"
+                      aria-label={isAgentBusy || hasQueuedMessages ? "Queue message" : "Send message"}
+                      tabIndex={isExpanded ? 0 : -1}
+                      data-testid="chat-composer-send"
+                      onClick={submitDraft}
+                    >
+                      <ArrowUpIcon />
+                    </Button>
+                  </IconButtonTooltip>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </div>
       <SpokenReferenceHighlights />
       <AreaPickLayer />
+      <RecordLayer />
     </aside>
   );
 }
