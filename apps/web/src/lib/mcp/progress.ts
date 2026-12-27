@@ -38,6 +38,7 @@ export const PROGRESS_STEPS = {
   "headline.art": "Reading the art",
   "headline.font": "Loading the brand font",
   "headline.setting": "Setting the headline into the art",
+  "graphic.making": "Laying out the graphic",
   "image.downloading": "Downloading the image",
   "image.setting": "Putting the image in the email",
   /* Library: your emails and drafts */

@@ -44,6 +44,7 @@ import { RemoveBackgroundField } from "./RemoveBackgroundField";
 import { AnimateImagesField } from "./AnimateImagesField";
 import { FontSizeField } from "./FontSizeField";
 import { HeadingFitField } from "./HeadingFitField";
+import { GraphicField } from "./GraphicField";
 import { ImageSourceField } from "./ImageSourceField";
 import { ImageFillRowField } from "./ImageFillRowField";
 import { ImageFocalPointField } from "./ImageFocalPointField";
@@ -344,6 +345,7 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
                 <CheckerboardIcon />
                 Remove background
               </Button>
+              {properties.role === "logo" ? null : <GraphicField key={block.id} src={properties.src} onCommit={commit} />}
             </>
           }
         />

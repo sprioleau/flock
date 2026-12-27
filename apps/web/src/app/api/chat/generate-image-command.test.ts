@@ -186,4 +186,35 @@ describe("fulfillGenerateImageCommand", () => {
       }),
     ).rejects.toThrow(`The product shot for ${imageId} wasn't made: We couldn't reach that address.`);
   });
+
+  it("makes a free graphic, starting from what the block shows now", async () => {
+    const { doc, imageId } = documentWithImage();
+    const chargeImageCredits = vi.fn<(amount: number) => Promise<{ isAllowed: boolean; message: string }>>();
+    const generate = stubGenerate();
+    const makeGraphic = vi.fn(async () => ({ isOk: true as const, src: "https://files.example/graphic.png", alt: "Fresh today.", recipe: {} as never, findings: [] }));
+
+    const fulfilled = await fulfillGenerateImageCommand({
+      command: { type: "generateImage", blockId: imageId, prompt: "Announcement", graphic: { headline: "Fresh *today*" } },
+      doc,
+      sessionId: "session_me",
+      documentId: "doc_1",
+      isUsingMockModel: false,
+      brandGenerationContext: null,
+      chargeImageCredits,
+      generate,
+      makeGraphic,
+      env: CLOUDFLARE_ENV,
+    });
+
+    expect(fulfilled).toMatchObject({ src: "https://files.example/graphic.png", alt: "Fresh today." });
+    const block = doc[imageId]!;
+    expect(makeGraphic).toHaveBeenCalledWith({
+      patch: { headline: "Fresh *today*" },
+      currentSrc: block.type === "image" ? block.properties.src : null,
+      sessionId: "session_me",
+      documentId: "doc_1",
+    });
+    expect(chargeImageCredits).not.toHaveBeenCalled();
+    expect(generate).not.toHaveBeenCalled();
+  });
 });

@@ -85,6 +85,8 @@ export async function POST(request: Request) {
     document,
     documentId,
     selectedBlockId,
+    spokenReferences,
+    pointedContext,
     providerId,
   } = parsedBody.data;
   /*
@@ -219,6 +221,8 @@ export async function POST(request: Request) {
         messages,
         doc: document,
         selectedBlockId,
+        spokenReferences,
+        pointedContext,
         threadId,
         sessionId,
         documentId,

@@ -12,6 +12,10 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.29.0 (2026-12-18)
+
+- New tool `make_graphic`: makes a designed picture from a short headline, the brand's logo, font and colors and a real product image, in one of eight layouts. Free, because nothing is drawn by a model. On an image that is already a graphic it changes only the fields passed and keeps the rest. Common mistakes (a logo that fades into the background, a headline too small for a phone, a product that stops short of the edge) are corrected before the picture is saved. People edit the same graphic in the Content Studio.
+
 ## 1.28.2 (2026-12-17)
 
 Brand kits carry web fonts. No change to any tool's inputs.

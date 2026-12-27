@@ -27,15 +27,32 @@
  * custom events.
  */
 
+export interface SendPromptOptions {
+  /*
+    Send the areas picked on the canvas with it. Only the surface that
+    picked them asks for this, so a fix sent from elsewhere never carries
+    someone's half-made message.
+  */
+  shouldIncludePicked?: boolean;
+}
+
+export interface InsertPromptOptions {
+  /*
+    Keep what is already typed and add to it. Pointing uses this: the words
+    are the person's own, so they never cost them the ones they had.
+  */
+  shouldAppend?: boolean;
+}
+
 export interface ComposerHandoffHandlers {
   /*
     Replace the draft with `prompt`, expand, and focus — never auto-send.
   */
-  insertPrompt: (prompt: string) => void;
+  insertPrompt: (prompt: string, options?: InsertPromptOptions) => void;
   /*
     Submit `prompt` through the composer's send path (queues while busy).
   */
-  sendPrompt: (prompt: string) => void;
+  sendPrompt: (prompt: string, options?: SendPromptOptions) => void;
   /*
     Expand the panel and focus the composer, keeping the current draft.
   */
@@ -69,11 +86,11 @@ export function registerComposerHandoffHandlers(handlers: ComposerHandoffHandler
   Insert `prompt` into the chat composer (expanding/focusing it), replacing
   the current draft. Returns whether a composer was mounted to receive it.
 */
-export function handOffPromptToComposer(prompt: string): boolean {
+export function handOffPromptToComposer(prompt: string, options: InsertPromptOptions = {}): boolean {
   if (activeHandlers === null) {
     return false;
   }
-  activeHandlers.insertPrompt(prompt);
+  activeHandlers.insertPrompt(prompt, options);
   return true;
 }
 
@@ -82,11 +99,11 @@ export function handOffPromptToComposer(prompt: string): boolean {
   (the panel expands so the message is seen landing in the thread). Returns
   whether a composer was mounted to receive it.
 */
-export function sendPromptThroughComposer(prompt: string): boolean {
+export function sendPromptThroughComposer(prompt: string, options: SendPromptOptions = {}): boolean {
   if (activeHandlers === null) {
     return false;
   }
-  activeHandlers.sendPrompt(prompt);
+  activeHandlers.sendPrompt(prompt, options);
   return true;
 }
 

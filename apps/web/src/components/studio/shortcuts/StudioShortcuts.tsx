@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTheme } from "next-themes";
 import { useHotkeys } from "react-hotkeys-hook";
 import { focusChatComposer } from "../chat/composer-handoff";
+import { usePointingStore } from "../pointing/pointing-store";
 import { useCommentsModeStore } from "../comments/comments-mode-store";
 import { getPanelPreferences, updatePanelPreferences } from "../panel-preferences";
 import { QuickAddLayer } from "./QuickAddLayer";
@@ -119,6 +120,23 @@ export function StudioShortcuts() {
       const { isCommentsModeActive, setIsCommentsModeActive } =
         useCommentsModeStore.getState();
       setIsCommentsModeActive(!isCommentsModeActive);
+    },
+    { preventDefault: true },
+  );
+
+  useHotkeys(
+    STUDIO_SHORTCUTS.pointAtArea.combo,
+    () => {
+      useCommentsModeStore.getState().setIsCommentsModeActive(false);
+      usePointingStore.getState().setMode("area");
+    },
+    { preventDefault: true },
+  );
+  useHotkeys(
+    STUDIO_SHORTCUTS.recordMessage.combo,
+    () => {
+      useCommentsModeStore.getState().setIsCommentsModeActive(false);
+      usePointingStore.getState().setMode("record");
     },
     { preventDefault: true },
   );

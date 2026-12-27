@@ -111,6 +111,15 @@ function getAlternateProviderId(providerId: ChatProviderId): ChatProviderId {
 */
 
 /*
+  Whether a model can look at the pictures sent with a message. The default
+  OpenRouter model reads text only and refuses a request with an image in
+  it, so anything not known to see gets the words alone.
+*/
+export function getCanModelReadPictures({ modelId }: { modelId: string }): boolean {
+  return /gemini/i.test(modelId);
+}
+
+/*
   "mock" is a real outcome of selection, not a provider the owner can pick.
 */
 export type ResolvedChatProviderId = ChatProviderId | "mock";

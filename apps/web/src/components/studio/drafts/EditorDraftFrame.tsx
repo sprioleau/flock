@@ -403,6 +403,7 @@ function FrameShell({
       data-active={isActive}
       data-frame-editor="true"
       data-document-id={draft._id}
+      data-draft-name={draft.name}
       data-generation-target={isGenerationTarget || undefined}
     >
       <DraftFrameSelectionRegion isActive={isActive}>

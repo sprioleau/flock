@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { MessageAttachment } from "../pointing/pointing-store";
 
 /**
  * The composer's FIFO message queue (Phase: chat-UX upgrade).
@@ -38,6 +39,11 @@ import { useEffect, useRef, useState } from "react";
 export interface QueuedMessage {
   id: string;
   text: string;
+  /*
+    What it points at. Ids and pictures are settled when it is written, so
+    they stay right however long it waits.
+  */
+  attachment?: MessageAttachment;
 }
 
 export interface UseMessageQueueInput {
@@ -64,12 +70,12 @@ export interface UseMessageQueueInput {
   /*
     Sends one message into the thread (also records prompt history).
   */
-  sendUserMessage: (text: string) => void;
+  sendUserMessage: (text: string, attachment?: MessageAttachment) => void;
 }
 
 export interface MessageQueue {
   queuedMessages: QueuedMessage[];
-  enqueueMessage: (text: string) => void;
+  enqueueMessage: (text: string, attachment?: MessageAttachment) => void;
   updateQueuedMessage: (input: { id: string; text: string }) => void;
   removeQueuedMessage: (id: string) => void;
   clearQueue: () => void;
@@ -136,7 +142,7 @@ export function useMessageQueue({
       return;
     }
     setQueueForThisDocument(rest);
-    sendUserMessage(head.text);
+    sendUserMessage(head.text, head.attachment);
   };
 
   useEffect(() => {
@@ -159,8 +165,8 @@ export function useMessageQueue({
 
   return {
     queuedMessages,
-    enqueueMessage: (text: string): void => {
-      setQueueForThisDocument([...getQueueForThisDocument(), { id: crypto.randomUUID(), text }]);
+    enqueueMessage: (text: string, attachment?: MessageAttachment): void => {
+      setQueueForThisDocument([...getQueueForThisDocument(), { id: crypto.randomUUID(), text, ...(attachment === undefined ? {} : { attachment }) }]);
     },
     updateQueuedMessage: ({ id, text }: { id: string; text: string }): void => {
       setQueueForThisDocument(

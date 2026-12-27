@@ -2,6 +2,7 @@ import type { EmailDocument, GenerateImageCommand } from "@flock/email-sdk";
 import type { BrandGenerationContext } from "@/lib/brand-generation-context";
 import { IMAGE_GENERATION_CREDIT_COST } from "../generate-image/constants";
 import { deriveImageAltFromPrompt, generateAndStoreImages, isImageGenerationMocked } from "../generate-image/generation";
+import { makeGraphicForSession } from "@/lib/graphics/agent-graphic";
 import { createProductShot } from "@/lib/product-shot/create-product-shot";
 import { DEFAULT_PRODUCT_SHOT_SIZE_ID } from "@/lib/product-shot/presets";
 
@@ -23,6 +24,7 @@ export interface FulfillGenerateImageInput {
   command: GenerateImageCommand;
   doc: EmailDocument;
   sessionId: string | null;
+  documentId?: string;
   /*
     A mock chat turn makes a mock image, so scripted demos and tests never
     reach the paid model.
@@ -35,6 +37,7 @@ export interface FulfillGenerateImageInput {
   chargeImageCredits?: ChargeImageCredits;
   generate?: typeof generateAndStoreImages;
   makeProductShot?: typeof createProductShot;
+  makeGraphic?: typeof makeGraphicForSession;
   env?: Record<string, string | undefined>;
 }
 
@@ -42,11 +45,13 @@ export async function fulfillGenerateImageCommand({
   command,
   doc,
   sessionId,
+  documentId,
   isUsingMockModel,
   brandGenerationContext,
   chargeImageCredits,
   generate = generateAndStoreImages,
   makeProductShot = createProductShot,
+  makeGraphic = makeGraphicForSession,
   env = process.env,
 }: FulfillGenerateImageInput): Promise<GenerateImageCommand> {
   const targetBlock = doc[command.blockId];
@@ -77,6 +82,22 @@ export async function fulfillGenerateImageCommand({
       throw new Error(`The product shot for ${command.blockId} wasn't made: ${shot.message}`);
     }
     return { ...command, src: shot.src, alt: shot.alt };
+  }
+  /*
+    A graphic is free too: the brand, the words and a real product image are
+    laid out, not drawn by a model.
+  */
+  if (command.graphic !== undefined) {
+    const graphic = await makeGraphic({
+      patch: command.graphic,
+      currentSrc: targetBlock.properties.src ?? null,
+      sessionId,
+      documentId: documentId ?? null,
+    });
+    if (!graphic.isOk) {
+      throw new Error(`The graphic for ${command.blockId} wasn't made: ${graphic.message}`);
+    }
+    return { ...command, src: graphic.src, alt: graphic.alt };
   }
   const isImageMocked = isImageGenerationMocked({ isMockForced: isUsingMockModel, env });
   if (!isImageMocked && chargeImageCredits !== undefined) {

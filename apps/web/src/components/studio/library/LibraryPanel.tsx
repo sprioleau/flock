@@ -41,11 +41,12 @@ import { toast } from "@/components/ui/toast";
 import { UnderlineTab } from "@/components/ui/underline-tab";
 import { importImageFromUrl as importImageFromUrlRequest } from "@/lib/import-image-from-url";
 import { cn } from "@/lib/utils";
+import { takePendingImage } from "@/components/content/pending-image-insert";
 import { useEditorStore } from "@/lib/editor-store";
 import { requestToolbarSurfaceOpen, useUiSurfaceOpenRequest } from "@/lib/ui-surfaces";
-import { scrollBlockIntoView } from "../add-blocks/scroll-block-into-view";
+import { scrollBlockIntoView, keepBlockInViewWhileLoading } from "../add-blocks/scroll-block-into-view";
 import { formatRelativeTime } from "../history/history-grouping";
-import { buildLibraryInsertPlan } from "./library-insert";
+import { buildImageSectionPlan, buildLibraryInsertPlan } from "./library-insert";
 import {
   buildAssetDeleteRefusalMessage,
   findAssetIdByUrl,
@@ -266,6 +267,32 @@ export function LibraryPanel({
     through the same reset-on-open path as a human click.
   */
   useUiSurfaceOpenRequest("library", () => handleOpenChange(true));
+
+  const isDocumentReady = useEditorStore((state) => state.isDocumentReady);
+  /*
+    "Use in email" in the Content Studio leaves an image for the draft it
+    opens. It goes in once that draft is live, as one undoable step.
+  */
+  useEffect(() => {
+    if (documentId === null || !isDocumentReady) {
+      return;
+    }
+    const pending = takePendingImage();
+    if (pending === null) {
+      return;
+    }
+    const editorStore = useEditorStore.getState();
+    const plan = buildImageSectionPlan({ doc: editorStore.doc, asset: pending });
+    if (plan === null || !editorStore.dispatch(plan.op).isOk) {
+      toast.error("Couldn't add that image", { description: "It's still in your library." });
+      return;
+    }
+    if (plan.targetBlockId !== null) {
+      editorStore.selectBlock(plan.targetBlockId);
+      keepBlockInViewWhileLoading({ blockId: plan.targetBlockId, documentId });
+    }
+    toast.success("Image added to your email");
+  }, [documentId, isDocumentReady]);
 
   const insertAsset = (asset: LibraryAsset): void => {
     const editorStore = useEditorStore.getState();
