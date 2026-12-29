@@ -1,4 +1,4 @@
-import { getSpeechErrorMessage, getSpeechRecognitionConstructor, type SpeechRecognitionLike } from "../chat/speech-input-controller";
+import { createSpeechInputController, getSpeechRecognitionConstructor } from "../chat/speech-input-controller";
 import { createWordClock, readTranscript, type SpokenWord } from "@/lib/pointing/recording";
 
 /*
@@ -78,8 +78,10 @@ function startMedia({ tab, microphone }: { tab: MediaStream | null; microphone: 
 }
 
 /*
-  Browsers stop listening after a pause, so this keeps starting again until
-  it is told to stop or the microphone is refused.
+  Writes down what is said while recording, with the time of each word, on
+  the same speech controller dictation and hold-to-talk use. It keeps
+  starting again after pauses until it is told to stop or the microphone is
+  refused.
 */
 function listen({ startedAt, onTranscript, onProblem }: { startedAt: number; onTranscript: (transcript: string) => void; onProblem: (message: string) => void }) {
   const Recognition = getSpeechRecognitionConstructor();
@@ -87,70 +89,47 @@ function listen({ startedAt, onTranscript, onProblem }: { startedAt: number; onT
     return null;
   }
   const clock = createWordClock();
-  let isStopping = false;
-  let active: SpeechRecognitionLike | null = null;
   let finishListening: (() => void) | null = null;
-
-  function begin(Constructor: new () => SpeechRecognitionLike) {
-    const recognition = new Constructor();
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recognition.maxAlternatives = 1;
-    recognition.lang = navigator.language;
-    recognition.onresult = (event) => {
-      clock.hear({ phrases: Array.from(event.results, (result) => result[0].transcript), atMs: performance.now() - startedAt });
+  const controller = createSpeechInputController({
+    createRecognition: () => new Recognition(),
+    configureRecognition: (recognition) => {
+      recognition.continuous = true;
+    },
+    shouldKeepListening: true,
+    onPhrases: (phrases) => {
+      clock.hear({ phrases, atMs: performance.now() - startedAt });
       onTranscript(readTranscript(clock.read()));
-    };
-    recognition.onerror = (event) => {
-      if (event.error !== "no-speech" && event.error !== "aborted") {
-        isStopping = true;
-        const message = getSpeechErrorMessage(event.error);
-        if (message !== null) {
-          onProblem(message);
-        }
-      }
-    };
-    recognition.onend = () => {
-      clock.endSession();
-      active = null;
-      if (isStopping) {
+    },
+    onSessionEnd: () => clock.endSession(),
+    onTranscriptChange: () => {},
+    onListeningChange: (isListening) => {
+      if (!isListening) {
         finishListening?.();
-        return;
       }
-      begin(Constructor);
-    };
-    active = recognition;
-    try {
-      recognition.start();
-    } catch {
-      active = null;
-      isStopping = true;
-    }
-  }
-  begin(Recognition);
+    },
+    onError: onProblem,
+  });
+  controller.start("");
 
   return {
     /*
       The last words are still on their way when the person stops.
     */
     async finish(): Promise<SpokenWord[]> {
-      isStopping = true;
-      if (active !== null) {
-        const recognition = active;
+      if (controller.getIsListening()) {
         await new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, 1500);
           finishListening = () => {
             clearTimeout(timer);
             resolve();
           };
-          recognition.stop();
+          controller.stop();
         });
       }
       return clock.read();
     },
     cancel() {
-      isStopping = true;
-      active?.abort();
+      controller.abort();
     },
   };
 }
