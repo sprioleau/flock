@@ -175,9 +175,11 @@ const SAFE_CSS_PROPERTIES = new Set([
   "background-position",
   "background-repeat",
   "background-size",
+  "border-collapse",
 ]);
 
 const INHERITED_CSS_PROPERTIES = new Set([
+  "border-collapse",
   "color",
   "font-family",
   "font-size",
@@ -187,8 +189,13 @@ const INHERITED_CSS_PROPERTIES = new Set([
   "text-transform",
 ]);
 
-const MAX_STYLESHEET_RULES = 256;
-const MAX_STYLESHEET_DECLARATIONS = 2048;
+/*
+  Bounds on the work a stylesheet can cause. Email frameworks ship several
+  hundred selectors, and the brand's own rules come after them, so a low cap
+  silently dropped exactly the rules that style the email.
+*/
+const MAX_STYLESHEET_RULES = 2048;
+const MAX_STYLESHEET_DECLARATIONS = 8192;
 const UNREPRESENTED_CSS_PROPERTIES = new Set([
   "margin",
   "margin-bottom",
@@ -249,6 +256,7 @@ interface StyleMap {
 
 interface StyleRule {
   selector: string;
+  tokens: string[];
   declarations: StyleMap;
   specificity: number;
   order: number;
@@ -385,9 +393,10 @@ function safeCssValue(property: string, value: string): string | undefined {
       : undefined;
   }
   if (property === "font-weight") return /^(normal|bold|bolder|lighter|[1-9]00)$/i.test(normalized) ? normalized.toLowerCase() : undefined;
-  if (property === "line-height") return /^(?:\d+(?:\.\d+)?|\d+(?:\.\d+)?px)$/i.test(normalized) ? normalized : undefined;
+  if (property === "line-height") return /^(?:\d+(?:\.\d+)?|\d+(?:\.\d+)?(?:px|%))$/i.test(normalized) ? normalized : undefined;
   if (property === "text-transform") return /^(none|uppercase|lowercase|capitalize)$/i.test(normalized) ? normalized.toLowerCase() : undefined;
   if (property === "text-align") return /^(left|center|right)$/i.test(normalized) ? normalized.toLowerCase() : undefined;
+  if (property === "border-collapse") return /^(collapse|separate)$/i.test(normalized.replace(/\s*!important\s*$/i, "")) ? normalized.replace(/\s*!important\s*$/i, "").toLowerCase() : undefined;
   if (property.startsWith("padding") || property.startsWith("margin")) {
     if (property === "padding" || property === "margin") {
       const values = normalized.split(/\s+/);
@@ -451,19 +460,85 @@ function safeInlineDeclarations(rawStyle: string, report: MutableReport): StyleM
   return declarations;
 }
 
-function selectorSpecificity(selector: string): number | null {
-  if (!/^(?:[a-z][a-z\d_-]*)?(?:#[a-z\d_-]+)?(?:\.[a-z\d_-]+)*$/i.test(selector)) return null;
-  return (selector.match(/#/g)?.length ?? 0) * 100 + (selector.match(/\./g)?.length ?? 0) * 10 + (/^[a-z]/i.test(selector) ? 1 : 0);
+const COMPOUND_SELECTOR = /^(?:[a-z][a-z\d_-]*)?(?:#[a-z\d_-]+)?(?:\.[a-z\d_-]+)*$/i;
+const MAX_SELECTOR_COMPOUNDS = 6;
+
+/*
+  A selector split into compound selectors and the combinators between them,
+  read right to left: tokens[0] is the compound that must match the element.
+  Only descendant (space) and child (>) combinators are understood; anything
+  else (attributes, pseudo-classes, siblings) returns null so the rule is
+  reported and left out.
+*/
+function selectorTokens(selector: string): string[] | null {
+  const tokens = selector.trim().replace(/\s*>\s*/g, " > ").split(/\s+/).filter(Boolean);
+  if (tokens.length === 0 || tokens[0] === ">" || tokens[tokens.length - 1] === ">") return null;
+  let compounds = 0;
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    if (token === ">") {
+      if (tokens[index + 1] === ">") return null;
+      continue;
+    }
+    if (token.length === 0 || !COMPOUND_SELECTOR.test(token)) return null;
+    compounds += 1;
+  }
+  return compounds <= MAX_SELECTOR_COMPOUNDS ? tokens.reverse() : null;
 }
 
-function selectorMatches(selector: string, element: Element): boolean {
-  const tagMatch = /^([a-z][a-z\d_-]*)/i.exec(selector);
+function selectorSpecificity(tokens: string[]): number {
+  return tokens
+    .filter((token) => token !== ">")
+    .reduce((total, compound) => total + (compound.match(/#/g)?.length ?? 0) * 100 + (compound.match(/\./g)?.length ?? 0) * 10 + (/^[a-z]/i.test(compound) ? 1 : 0), 0);
+}
+
+function compoundMatches(compound: string, element: Element): boolean {
+  const tagMatch = /^([a-z][a-z\d_-]*)/i.exec(compound);
   if (tagMatch !== null && tagMatch[1].toLowerCase() !== element.name.toLowerCase()) return false;
-  const idMatch = /#([a-z\d_-]+)/i.exec(selector);
+  const idMatch = /#([a-z\d_-]+)/i.exec(compound);
   if (idMatch !== null && idMatch[1] !== (element.attribs.id ?? "")) return false;
-  const expectedClasses = [...selector.matchAll(/\.([a-z\d_-]+)/gi)].map((match) => match[1]);
+  const expectedClasses = [...compound.matchAll(/\.([a-z\d_-]+)/gi)].map((match) => match[1]);
   const classes = new Set((element.attribs.class ?? "").split(/\s+/).filter(Boolean));
   return expectedClasses.every((className) => classes.has(className));
+}
+
+/*
+  Whether the element satisfies tokens[index..], walking up the tree. A
+  descendant combinator tries every ancestor in turn, so ".a .b p" still
+  matches when the nearest .b has no .a above it but a farther one does.
+*/
+function tokensMatchFrom(tokens: string[], index: number, element: Element): boolean {
+  if (!compoundMatches(tokens[index], element)) return false;
+  if (index === tokens.length - 1) return true;
+  if (tokens[index + 1] === ">") {
+    const parent = parentElement(element);
+    return parent !== null && tokensMatchFrom(tokens, index + 2, parent);
+  }
+  for (let ancestor = parentElement(element); ancestor !== null; ancestor = parentElement(ancestor)) {
+    if (tokensMatchFrom(tokens, index + 1, ancestor)) return true;
+  }
+  return false;
+}
+
+/*
+  The bucket a rule is filed under: the most selective part of the compound
+  that must match the element itself, so each element only tests rules that
+  could apply to it.
+*/
+function ruleIndexKey(tokens: string[]): string {
+  const compound = tokens[0];
+  const id = /#([a-z\d_-]+)/i.exec(compound)?.[1];
+  if (id !== undefined) return `#${id}`;
+  const className = /\.([a-z\d_-]+)/i.exec(compound)?.[1];
+  if (className !== undefined) return `.${className}`;
+  return /^([a-z][a-z\d_-]*)/i.exec(compound)?.[1]?.toLowerCase() ?? "*";
+}
+
+function candidateRules(index: Map<string, StyleRule[]>, element: Element): StyleRule[] {
+  const keys = [element.name.toLowerCase(), "*"];
+  if (element.attribs.id) keys.push(`#${element.attribs.id}`);
+  for (const className of new Set((element.attribs.class ?? "").split(/\s+/).filter(Boolean))) keys.push(`.${className}`);
+  return keys.flatMap((key) => index.get(key) ?? []);
 }
 
 function parseStylesheetRules(nodes: ChildNode[], report: MutableReport): StyleRule[] {
@@ -532,13 +607,13 @@ function parseStylesheetRules(nodes: ChildNode[], report: MutableReport): StyleR
           }
           order += Object.keys(declarations).length;
           for (const selector of selectors) {
-            const specificity = selectorSpecificity(selector);
-            if (specificity === null) {
+            const tokens = selectorTokens(selector);
+            if (tokens === null) {
               report.unsupportedFeatures.add("stylesheet");
               warn(report, "unsupported-feature", `The stylesheet selector ${selector} was omitted.`);
               continue;
             }
-            rules.push({ selector, declarations, specificity, order });
+            rules.push({ selector, tokens, declarations, specificity: selectorSpecificity(tokens), order });
           }
         }
       }
@@ -588,17 +663,44 @@ function safeColor(value: string | undefined): string | undefined {
 
 function buildComputedStyles(nodes: ChildNode[], rules: StyleRule[], report: MutableReport): WeakMap<Element, StyleMap> {
   const computedStyles = new WeakMap<Element, StyleMap>();
+  const ruleIndex = new Map<string, StyleRule[]>();
+  for (const rule of rules) {
+    const key = ruleIndexKey(rule.tokens);
+    const bucket = ruleIndex.get(key);
+    if (bucket === undefined) ruleIndex.set(key, [rule]);
+    else bucket.push(rule);
+  }
   function visit(children: ChildNode[], inherited: StyleMap): void {
     for (const node of children) {
       if (node.type !== "tag") continue;
-      const matchedRules = rules
-        .filter((rule) => selectorMatches(rule.selector, node))
+      const matchedRules = candidateRules(ruleIndex, node)
+        .filter((rule) => tokensMatchFrom(rule.tokens, 0, node))
         .sort((left, right) => left.specificity - right.specificity || left.order - right.order);
       const declarations: StyleMap = { ...inherited };
       for (const rule of matchedRules) Object.assign(declarations, rule.declarations);
       const inlineDeclarations = safeInlineDeclarations(node.attribs.style ?? "", report);
       Object.assign(declarations, inlineDeclarations);
-      const computed = { ...declarations, ...expandSpacing(declarations, "padding") };
+      const computed: StyleMap = { ...declarations, ...expandSpacing(declarations, "padding") };
+      /*
+        A percentage line height computes to a length on the element that
+        declares it, and children inherit that length (not the percentage).
+        An inherited value is already in px, so only an own declaration can
+        still end in %.
+      */
+      const lineHeight = computed["line-height"];
+      if (lineHeight?.endsWith("%")) {
+        const fontSize = Number.parseFloat(computed["font-size"] ?? "16px");
+        computed["line-height"] = `${Math.round(fontSize * Number.parseFloat(lineHeight)) / 100}px`;
+      }
+      /*
+        A table in the collapsing border model has no padding (CSS 2.1
+        17.6.2), so browsers ignore it. Email resets set collapse on every
+        table, which made stylesheet padding on wrapper tables add space the
+        source never shows.
+      */
+      if (node.name.toLowerCase() === "table" && computed["border-collapse"] === "collapse") {
+        for (const property of ["padding", "padding-top", "padding-right", "padding-bottom", "padding-left"]) delete computed[property];
+      }
       computedStyles.set(node, computed);
       const nextInherited: StyleMap = {};
       for (const property of INHERITED_CSS_PROPERTIES) {
@@ -1923,10 +2025,18 @@ function readCellSpacing(table: Element, context: ConversionContext): number {
   their pixels and the open cells share the rest of the row's measured
   width.
 */
-function cellWidthShares(cells: Element[], available: number): number[] {
+/*
+  The width a cell declares: any CSS width (inline or from the stylesheet)
+  wins over the width attribute, as in browsers.
+*/
+function declaredCellWidth(cell: Element, context: ConversionContext): string {
+  return (context.computedStyles.get(cell)?.width ?? cell.attribs.width ?? /(?:^|;)\s*width\s*:\s*([^;]+)/i.exec(cell.attribs.style ?? "")?.[1] ?? "").trim();
+}
+
+function cellWidthShares(cells: Element[], available: number, context: ConversionContext): number[] {
   const equal = cells.map(() => Math.round((1000 / Math.max(cells.length, 1))) / 10);
   if (cells.length < 2) return cells.map(() => 100);
-  const declared = cells.map((cell) => (cell.attribs.width ?? /(?:^|;)\s*width\s*:\s*([^;]+)/i.exec(cell.attribs.style ?? "")?.[1] ?? "").trim());
+  const declared = cells.map((cell) => declaredCellWidth(cell, context));
   const percents = declared.map((value) => /^(\d+(?:\.\d+)?)%$/.exec(value)?.[1]);
   const pixels = declared.map((value) => /^(\d+(?:\.\d+)?)(?:px)?$/.exec(value)?.[1]);
   const isPixelLayout = declared.every((value, index) => value === "" || value === "auto" || pixels[index] !== undefined);
@@ -2172,12 +2282,12 @@ function convertRowInto(
     context,
   );
   const rowWidth = (placement.width ?? available) - (isSurfaceOnColumn ? 0 : borderWidth(surface)) - gap * (cells.length - 1);
-  const shares = cellWidthShares(cells, rowWidth);
+  const shares = cellWidthShares(cells, rowWidth, context);
   cells.forEach((cell, index) => {
     const cellBox = cellBoxes[index]!;
     const share = shares[index]!;
     const pixels = Math.round((share * rowWidth) / 100);
-    const declaredPixels = pixelValue(cell.attribs.width) ?? pixelValue(styleDeclarations(cell.attribs.style ?? "").width);
+    const declaredPixels = pixelValue(declaredCellWidth(cell, context));
     const width: number | "fit" | undefined = !isPlaced ? undefined : placement.width !== undefined ? pixels : declaredPixels ?? "fit";
     const verticalAlign = cellBox.verticalAlign ?? (cells.length > 1 || cellBox.minHeight !== undefined ? "middle" : undefined);
     const columnId = createColumn(

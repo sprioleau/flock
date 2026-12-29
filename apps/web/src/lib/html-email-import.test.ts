@@ -238,6 +238,93 @@ describe("importHtmlEmail", () => {
     expect(textBlocks.some((block) => block.properties.textAlign === "center")).toBe(true);
   });
 
+  it("applies stylesheet rules written with descendant and child combinators", () => {
+    const result = importHtmlEmail({
+      html: `<html><head><style>
+        .header h1 { color: #ff8800; }
+        h1 { color: #111111; }
+        table.callout td > p { color: #00aa55; }
+        .missing p { color: #ff0000; }
+        .footer > p { color: #0000ff; }
+      </style></head><body><table class="header"><tr><td><h1>Coupon</h1></td></tr></table>
+      <table class="callout"><tr><td><p>Code ready</p></td></tr></table>
+      <table class="footer"><tr><td><p>Footer copy</p></td></tr></table></body></html>`,
+    });
+
+    function colorOf(phrase: string): string {
+      return JSON.stringify(textWith(result.document, phrase).properties.text);
+    }
+    expect(colorOf("Coupon")).toContain("#ff8800");
+    expect(colorOf("Code ready")).toContain("#00aa55");
+    expect(colorOf("Code ready")).not.toContain("#ff0000");
+    /*
+      .footer > p needs the paragraph to be a direct child of .footer, and here
+      a row and a cell sit between them.
+    */
+    expect(colorOf("Footer copy")).not.toContain("#0000ff");
+  });
+
+  it("sizes table cells from widths the stylesheet gives them", () => {
+    const result = importHtmlEmail({
+      html: `<html><head><style>
+        .progress .line { width: 8px; background-color: #cdcdcd; }
+        .progress .pad { width: 8px; }
+      </style></head><body><table width="600"><tr><td>
+        <table class="progress" width="100%"><tr><td class="pad"></td><td class="line"></td><td class="pad"></td><td class="copy">Thanks for your order, it ships soon.</td></tr></table>
+      </td></tr></table></body></html>`,
+    });
+
+    const copy = textWith(result.document, "Thanks for your order");
+    const copyColumn = ancestorsOf(result.document, copy.id).find((block) => block.type === "column")!;
+    const row = blockOf(result.document, copyColumn.parentId!);
+    const shares = row.childrenIds.map((id) => blockOf(result.document, id).properties.widthPercent as number);
+    /*
+      The three 8px cells take about 24 of 600px; the copy cell takes the rest.
+    */
+    expect(copyColumn.properties.widthPercent).toBeGreaterThan(90);
+    expect(shares.reduce((sum, share) => sum + share, 0)).toBeCloseTo(100, 0);
+  });
+
+  it("keeps late rules in a framework-sized stylesheet", () => {
+    /*
+      Email frameworks ship several hundred selectors (grid classes for every
+      column count, utility classes); the brand's own rules come last.
+    */
+    const frameworkRules = Array.from({ length: 600 }, (_, index) => `.large-${index}, th.large-${index} { padding-left: 8px; }`).join("\n");
+    const result = importHtmlEmail({
+      html: `<html><head><style>${frameworkRules}
+        .masthead h1 { color: #f7931d; }
+      </style></head><body><table class="masthead"><tr><td><h1>Shipped</h1></td></tr></table></body></html>`,
+    });
+
+    expect(JSON.stringify(textWith(result.document, "Shipped").properties.text)).toContain("#f7931d");
+  });
+
+  it("reads percentage line heights against the font size where they are declared", () => {
+    const result = importHtmlEmail({
+      html: `<html><head><style>
+        .preheader div { font-size: 10px; line-height: 100%; }
+        .body div { font-size: 14px; line-height: 150%; }
+      </style></head><body><table><tr><td class="preheader"><div>Teaser copy</div></td></tr>
+      <tr><td class="body"><div>Body copy</div></td></tr></table></body></html>`,
+    });
+
+    expect(textWith(result.document, "Teaser copy").properties.lineHeight).toBe(1);
+    expect(textWith(result.document, "Body copy").properties.lineHeight).toBe(1.5);
+  });
+
+  it("ignores padding on a table that collapses its borders, as browsers do", () => {
+    function sectionPadding(css: string): unknown {
+      const { document } = importHtmlEmail({
+        html: `<html><head><style>${css}</style></head><body><table class="wrap"><tr><td><p>Copy</p></td></tr></table></body></html>`,
+      });
+      return blocksOf(document).find((block) => block.type === "section")?.properties.paddingTop;
+    }
+
+    expect(sectionPadding("table { border-collapse: collapse; } table.wrap { padding: 30px; }")).not.toBe(30);
+    expect(sectionPadding("table.wrap { padding: 30px; }")).toBe(30);
+  });
+
   it("rejects unsafe and unsupported stylesheet constructs while keeping inline content", () => {
     const result = importHtmlEmail({
       html: `<html><head><style>
