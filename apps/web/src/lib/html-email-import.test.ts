@@ -199,7 +199,12 @@ describe("importHtmlEmail", () => {
 
   it("keeps relative URLs out of the editable document unless a source URL is provided", () => {
     const withoutBase = importHtmlEmail({ html: `<body><img src="/hero.png"><a href="/read">Read</a></body>` });
-    expect(Object.values(withoutBase.document).some((block) => block.type === "image" || block.type === "link")).toBe(false);
+    expect(Object.values(withoutBase.document).some((block) => block.type === "image")).toBe(false);
+    /*
+      The link's words stay, on a "#" placeholder; the relative URL does not.
+    */
+    expect(JSON.stringify(withoutBase.document)).not.toContain("/read");
+    expect(blocksOf(withoutBase.document).find((block) => block.type === "link")?.properties).toMatchObject({ text: "Read", href: "#" });
     expect(withoutBase.report.warnings.some((warning) => warning.code === "relative-url-removed")).toBe(true);
 
     const withBase = importHtmlEmail({
@@ -1152,6 +1157,36 @@ describe("generic layout mapping", () => {
     expect(texts[1]).toContain("Getting started:");
     expect(texts[1]).toContain("After you enter your content");
     expect(texts[2]).toContain("Heading 2");
+  });
+
+  it("keeps a button whose link cannot be used, with a placeholder link to set", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td><a href="http://" style="background-color:#ff6f6f;color:#ffffff;display:inline-block;line-height:45px;text-align:center;width:155px">My Account</a></td></tr>
+      <tr><td><a href="javascript:alert(1)" style="background-color:#f5774e;color:#ffffff;display:inline-block;padding:12px 24px">Review settings</a></td></tr></table></body></html>`,
+    });
+
+    const buttons = blocksOf(result.document).filter((block) => block.type === "button");
+    expect(buttons.map((button) => button.properties)).toEqual([
+      expect.objectContaining({ label: "My Account", href: "#", backgroundColor: "#ff6f6f" }),
+      expect.objectContaining({ label: "Review settings", href: "#", backgroundColor: "#f5774e" }),
+    ]);
+    expect(JSON.stringify(result.document)).not.toContain("javascript");
+    expect(result.report.warnings.some((warning) => warning.code === "unsafe-url-removed")).toBe(true);
+  });
+
+  it("sizes a button drawn with width and line height instead of padding", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td><a href="https://example.com/rate/1" style="background-color:#ffffff;border:1px solid #e3e3e3;color:#89898d;display:inline-block;font-size:16px;line-height:30px;text-align:center;width:30px">1</a></td></tr>
+      <tr><td><a href="https://example.com/account" style="background-color:#ff6f6f;color:#ffffff;display:inline-block;font-size:14px;line-height:45px;text-align:center;width:155px">My Account</a></td></tr></table></body></html>`,
+    });
+
+    const [rating, account] = blocksOf(result.document).filter((block) => block.type === "button").map((button) => button.properties);
+    /*
+      A 30px box around one digit leaves about 11px a side, not the 24px
+      default that made ten of them overflow their row.
+    */
+    expect(rating).toMatchObject({ label: "1", horizontalPadding: 11, verticalPadding: 5 });
+    expect(account).toMatchObject({ label: "My Account", horizontalPadding: 39, verticalPadding: 14 });
   });
 
   it("keeps a lone link with a placeholder href so its text is not lost", () => {

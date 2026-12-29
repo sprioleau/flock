@@ -916,6 +916,27 @@ function readButtonAlign(element: Element, context: ConversionContext): { align?
   return align === undefined ? {} : { align };
 }
 
+/*
+  The "bulletproof" button draws its box with a fixed width and a line
+  height instead of padding. The editor's button is sized by padding, so
+  the padding that gives the same box is estimated from the label: about
+  0.55em per character across and 1.2em of line inside the line height.
+  Without it the 24px default made narrow buttons (a row of 1-10 ratings)
+  far wider than the source.
+*/
+function boxSizedButtonPadding(link: Element, context: ConversionContext): Record<string, number> {
+  const styles = context.computedStyles.get(link) ?? {};
+  const width = pixelValue(styles.width);
+  const lineHeight = styles["line-height"]?.endsWith("px") ? pixelValue(styles["line-height"]) : undefined;
+  if (width === undefined && lineHeight === undefined) return {};
+  const fontSize = pixelValue(styles["font-size"]) ?? 14;
+  const label = textContent(link.children).trim();
+  return {
+    ...(width === undefined ? {} : { horizontalPadding: Math.max(0, Math.round((width - label.length * fontSize * 0.55) / 2)) }),
+    ...(lineHeight === undefined ? {} : { verticalPadding: Math.max(0, Math.round((lineHeight - fontSize * 1.2) / 2)) }),
+  };
+}
+
 function readButtonPadding(element: Element, context: ConversionContext): Record<string, number> {
   const values = readPaddingValues(element, context);
   const top = values.top;
@@ -1452,13 +1473,14 @@ function addLeaf(element: Element, parentId: string, context: ConversionContext,
     const button = readButtonBox(element, context);
     const isButton = button !== null;
     /*
-      Templates and archived sends often blank their links to "#". The
-      button or link keeps the placeholder so the person can set the real
-      link.
+      Templates and archived sends often blank their links to "#" or leave
+      a stub such as "http://". The button or link keeps a "#" placeholder
+      so the person can set the real link; an unusable URL (malformed,
+      relative with no source URL, or not a web link) is dropped and
+      reported, never kept.
     */
     const isPlaceholderHref = /^#?$/.test((element.attribs.href ?? "").trim());
-    const href = isPlaceholderHref ? "#" : safeUrl(element.attribs.href, context);
-    if (href === null) return null;
+    const href = isPlaceholderHref ? "#" : safeUrl(element.attribs.href, context) ?? "#";
     const blockId = context.ids.next(isButton ? "button" : "link");
     context.document[blockId] = isButton
       ? {
@@ -1792,7 +1814,7 @@ function readButtonBox(link: Element, context: ConversionContext): Record<string
   const border = surfaces.find((surface) => typeof surface.borderSize === "number");
   if (backgroundColor === undefined && border === undefined) return null;
   const radius = surfaces.find((surface) => typeof surface.borderRadius === "number")?.borderRadius;
-  const padding = chain.map((node) => readButtonPadding(node, context)).find((values) => Object.keys(values).length > 0) ?? {};
+  const padding = chain.map((node) => readButtonPadding(node, context)).find((values) => Object.keys(values).length > 0) ?? boxSizedButtonPadding(link, context);
   return {
     ...(backgroundColor === undefined ? {} : { backgroundColor }),
     ...(border === undefined ? {} : { borderSize: border.borderSize, borderColor: border.borderColor, ...(border.borderStyle === undefined ? {} : { borderStyle: border.borderStyle }) }),
