@@ -1946,7 +1946,14 @@ function createRow(parentId: string, properties: Record<string, unknown>, contex
 
 function createColumn(rowId: string, properties: Record<string, unknown>, context: ConversionContext, source?: Element): string {
   const columnId = context.ids.next("column");
-  context.document[columnId] = { id: columnId, type: "column", parentId: rowId, childrenIds: [], properties } as never;
+  /*
+    Columns keep whole pixels from 1 to 800. Design tools export widths such
+    as max-width:316.2px, and every path that measures one ends here, so the
+    width is settled once rather than at each measurement.
+  */
+  const width = properties.width;
+  const settled = typeof width === "number" ? { ...properties, width: Math.max(1, Math.min(800, Math.round(width))) } : properties;
+  context.document[columnId] = { id: columnId, type: "column", parentId: rowId, childrenIds: [], properties: settled } as never;
   appendChild(rowId, columnId, context);
   if (source !== undefined) context.columnSources.set(columnId, source);
   return columnId;

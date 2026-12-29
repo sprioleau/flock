@@ -1075,3 +1075,27 @@ describe("generic layout mapping", () => {
     expect(link?.properties).toMatchObject({ text: "Redeem your offer", href: "#", align: "right" });
   });
 });
+
+describe("fractional widths", () => {
+  /*
+    Design tools export widths such as max-width:316.2px on the div around
+    an image. Columns keep whole pixels, so a fractional width once failed
+    the whole import as an invalid document instead of being rounded.
+  */
+  const imageBlock = (width: string) =>
+    `<table width="100%" role="presentation"><tr><td style="width:100%;padding-left:20px;padding-right:20px" align="center"><div style="max-width:${width}px"><a href="https://example.com"><img src="https://example.com/a.png" style="display:block;height:auto;border:0;width:100%" width="${width}" alt="Shop"></a></div></td></tr></table>`;
+  const layouts = {
+    "a narrow image block above copy": `<table width="600" align="center"><tr><td>${imageBlock("316.2")}<p>Shop the sale</p></td></tr></table>`,
+    "image blocks in thirds": `<table width="600" align="center"><tr>${["171.667", "171.667", "171.667"].map((width) => `<td width="33.333333333333336%" style="vertical-align:top;width:33.333333333333336%">${imageBlock(width)}<p>Caption</p></td>`).join("")}</tr></table>`,
+  };
+  for (const [name, html] of Object.entries(layouts)) {
+    it(`imports ${name} with whole-pixel widths`, () => {
+      const { document } = importHtmlEmail({ html: `<body>${html}</body>` });
+      const widths = Object.values(document)
+        .filter((block) => block.type === "column")
+        .map((block) => (block.properties as { width?: unknown }).width)
+        .filter((width) => typeof width === "number");
+      expect(widths.every((width) => Number.isInteger(width))).toBe(true);
+    });
+  }
+});
