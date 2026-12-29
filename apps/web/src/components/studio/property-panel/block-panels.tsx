@@ -399,7 +399,7 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
                 <CheckerboardIcon />
                 Remove background
               </Button>
-              {properties.role === "logo" ? null : <GraphicField key={block.id} src={properties.src} onCommit={commit} />}
+              {properties.role === "logo" ? null : <GraphicField key={block.id} src={properties.src} alt={properties.alt} onCommit={commit} />}
             </>
           }
         />

@@ -5,14 +5,16 @@ import { useQuery } from "convex/react";
 import { ChevronLeftIcon, MailIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useSessionId } from "@/components/flows/use-session-id";
 import { EmptyState, LoadingState } from "@/components/ui/async-state";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CONTENT_PATH } from "@/lib/auth/config";
+import { parseLayeredArt } from "@/lib/graphics/layers/recipe";
 import { parseGraphicRecipe } from "@/lib/graphics/recipe";
 import { GraphicEditor, type SavedGraphic } from "./GraphicEditor";
+import { LayerEditor } from "./layers/LayerEditor";
 import { UseInEmailMenu } from "./UseInEmailMenu";
 
 /*
@@ -20,7 +22,7 @@ import { UseInEmailMenu } from "./UseInEmailMenu";
   makes a new image, so emails that show the old one are untouched) and
   `from` starts a new one around an image from the library.
 */
-export function GraphicWorkspace({ editAssetId, fromAssetId }: { editAssetId: string | null; fromAssetId: string | null }) {
+export function GraphicWorkspace({ editAssetId, fromAssetId, isLayers = false }: { editAssetId: string | null; fromAssetId: string | null; isLayers?: boolean }) {
   const router = useRouter();
   const sessionId = useSessionId();
   const wantedId = editAssetId ?? fromAssetId;
@@ -29,7 +31,9 @@ export function GraphicWorkspace({ editAssetId, fromAssetId }: { editAssetId: st
   const isLoading = sessionId === null || (wantedId !== null && assets === undefined);
   const asset = assets?.find(({ _id }) => _id === wantedId);
   const recipe = editAssetId === null ? null : parseGraphicRecipe(asset?.graphicRecipe);
-  const isMissing = !isLoading && wantedId !== null && (asset === undefined || (editAssetId !== null && recipe === null));
+  const art = useMemo(() => (editAssetId === null ? null : parseLayeredArt(asset?.graphicRecipe)), [asset?.graphicRecipe, editAssetId]);
+  const isNew = recipe === null && art === null;
+  const isMissing = !isLoading && wantedId !== null && (asset === undefined || (editAssetId !== null && isNew));
 
   return (
     <div className="flex h-full min-h-0 flex-col max-lg:h-auto">
@@ -41,12 +45,22 @@ export function GraphicWorkspace({ editAssetId, fromAssetId }: { editAssetId: st
         <span aria-hidden className="text-muted-foreground/50">
           /
         </span>
-        <h1 className="truncate px-1 text-sm font-medium">{recipe === null ? "New graphic" : (asset?.name ?? "Graphic")}</h1>
+        <h1 className="truncate px-1 text-sm font-medium">{!isNew ? (asset?.name ?? "Graphic") : isLayers ? "New layered picture" : "New graphic"}</h1>
       </header>
       {isLoading ? (
         <LoadingState label="Opening…" className="flex-1 justify-center py-24" />
       ) : isMissing ? (
         <EmptyState title="That graphic isn't in your library" description="It may have been deleted, or it belongs to another account." className="m-10" />
+      ) : art !== null || (isNew && isLayers) ? (
+        <LayerEditor
+          key={wantedId ?? "new"}
+          sessionId={sessionId}
+          initialArt={art}
+          initialPhotoUrl={fromAssetId === null ? null : (asset?.url ?? null)}
+          {...(asset?.alt === undefined || art === null ? {} : { initialAlt: asset.alt })}
+          saveLabel={art === null ? "Save picture" : "Save as new version"}
+          onSaved={setSaved}
+        />
       ) : (
         <GraphicEditor
           /*

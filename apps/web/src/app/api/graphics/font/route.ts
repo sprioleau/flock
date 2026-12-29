@@ -12,8 +12,8 @@ export async function GET(request: Request) {
   if (!parsed.success) {
     return Response.json({ isOk: false, message: "That request isn't valid." }, { status: 400 });
   }
-  const { family, role, url } = parsed.data;
-  const data = await loadGraphicFontFile({ font: { family, ...(url === undefined ? {} : { url }) }, role });
+  const { family, weight, url } = parsed.data;
+  const data = await loadGraphicFontFile({ font: { family, ...(url === undefined ? {} : { url }) }, weight });
   if (data === null) {
     return Response.json({ isOk: false, message: "That font couldn't be loaded." }, { status: 502 });
   }

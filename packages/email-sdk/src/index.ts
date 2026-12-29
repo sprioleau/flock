@@ -546,6 +546,22 @@ export type {
   GraphicSizeId,
 } from "./actions/graphic-recipe";
 
+// --- Layered art: shapes, photos and words that tilt and overlap (actions/layered-art) --------
+export {
+  LAYER_ALIGNMENTS,
+  LAYER_SHADOWS,
+  LAYER_SHAPES,
+  LAYER_TYPES,
+  layeredArtPatchSchema,
+  layerPatchSchema,
+  MAX_ART_HEIGHT,
+  MAX_ART_WIDTH,
+  MAX_LAYER_TEXT_LENGTH,
+  MAX_LAYERS,
+  MIN_ART_SIDE,
+} from "./actions/layered-art";
+export type { LayerAlignment, LayeredArtPatch, LayerPatch, LayerShadow, LayerShape, LayerType } from "./actions/layered-art";
+
 // --- Actions: editor-command channel (actions/editor-commands) ---------------------------------
 export {
   PREVIEW_MODES,

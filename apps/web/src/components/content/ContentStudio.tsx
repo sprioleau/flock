@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { api } from "@convex/_generated/api";
 import type { Doc } from "@convex/_generated/dataModel";
 import { useMutation, useQuery } from "convex/react";
-import { ImagesIcon, Loader2, MailIcon, PencilIcon, PlusIcon, ShapesIcon, Trash2Icon, UploadIcon } from "lucide-react";
+import { ImagesIcon, LayersIcon, Loader2, MailIcon, PencilIcon, PlusIcon, ShapesIcon, Trash2Icon, UploadIcon } from "lucide-react";
 import Link from "next/link";
 import { useSessionId } from "@/components/flows/use-session-id";
 import { formatRelativeTime } from "@/components/studio/history/history-grouping";
@@ -91,6 +91,10 @@ export function ContentStudio() {
             {isUploading ? <Loader2 className="animate-spin" /> : <UploadIcon />}
             {isUploading ? "Uploading…" : "Upload"}
           </Button>
+          <Link href={`${CONTENT_PATH}/graphic?mode=layers`} className={buttonVariants({ variant: "outline" })}>
+            <LayersIcon />
+            Tilt and layer
+          </Link>
           <Link href={`${CONTENT_PATH}/graphic`} className={buttonVariants()}>
             <PlusIcon />
             New graphic

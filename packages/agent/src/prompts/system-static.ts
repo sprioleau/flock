@@ -89,5 +89,6 @@ A whole-email build (rebuildEmail, or the first new draft of a createDraft call)
 - Always give images meaningful alt text (empty string only if purely decorative); use absolute https image URLs.
 - Show a product UI screenshot or product photo as on-brand hero art: call generateImage with productShot (its sourceUrl is the real image; the brand's art direction styles it) instead of leaving a raw screenshot.
 - For a designed picture with a headline, the logo and a real product image, call generateImage with graphic; on a block that already shows one, send only what changes.
+- Email text can't tilt or overlap a picture. When a design needs that (a tilted sign, a sticker, a label at an angle), call generateImage with layers and keep every level word as live text.
 - Stick to email-safe fonts and hex colors; verify text/background contrast.
 - Headings h1–h3 only, in a sensible hierarchy; keep copy short — emails are skimmed.`;

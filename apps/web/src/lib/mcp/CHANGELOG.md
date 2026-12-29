@@ -12,6 +12,10 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.31.0 (2026-12-29)
+
+- New tool `layer_picture`: stacks shapes, photos and words at any angle and bakes them into one picture, for the tilted signs, stickers and labels email HTML can't show as live text. Free, because nothing is drawn by a model. The layers are kept, so a later call changes one word or one layer by id and a person can reopen the picture in the studio's layer editor.
+
 ## 1.30.0 (2026-12-29)
 
 - `import_email`: new optional input `imageUrl`, a PNG or JPEG of a whole email. It comes back as an editable draft with live text, buttons and dividers, and lists each part that stayed a picture with the reason. Costs 1 credit. If nothing can be read, every band is imported as an image section, ready for `inspect_slices` and `rebuild_slices`.
