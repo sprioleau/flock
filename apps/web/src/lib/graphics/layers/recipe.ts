@@ -53,6 +53,10 @@ const imageLayerSchema = z.object({
   type: z.literal("image"),
   src: urlSchema,
   /*
+    What the photo shows, kept from the image it came from.
+  */
+  alt: z.string().max(300).optional(),
+  /*
     The outline the photo is cut to. A box is the photo itself.
   */
   shape: z.enum(LAYER_SHAPES),
@@ -229,6 +233,9 @@ export function applyLayeredArtPatch({
       missing = { width: layerPatch.width === undefined, height: layerPatch.height === undefined };
     } else {
       merged = mergeLayer({ layer: existing, patch: layerPatch });
+      if (merged.type === "image" && layerPatch.src !== undefined) {
+        merged = { ...merged, alt: undefined };
+      }
       /*
         A photo made wider keeps its proportions. A swapped photo is read
         again for its own.
@@ -276,16 +283,19 @@ export function keepTopEdge<Layer extends ArtLayer>({ before, after }: { before:
 }
 
 /*
-  The words in the picture from top to bottom, which the alt text must carry.
+  What the alt text must carry: what each photo shows, then the words from top
+  to bottom.
 */
 export function describeLayeredArt(art: LayeredArt): string {
-  return art.layers
+  const photos = art.layers.flatMap((layer) => (layer.type === "image" && !layer.isHidden && layer.opacity > 0 && layer.alt?.trim() ? [layer.alt.trim()] : []));
+  const words = art.layers
     .filter((layer): layer is TextLayer => layer.type === "text" && !layer.isHidden && layer.opacity > 0)
     .map((layer) => ({ words: layer.text.replace(/\s+/g, " ").trim(), middle: layer.y + layer.height / 2, left: layer.x, half: layer.size / 2 }))
     .filter(({ words }) => words !== "")
     .sort((a, b) => (Math.abs(a.middle - b.middle) < Math.min(a.half, b.half) ? a.left - b.left : a.middle - b.middle))
     .map(({ words }) => words)
     .join(" ");
+  return [...photos, words].filter((part) => part !== "").join(", ");
 }
 
 export function nameLayeredArt(art: LayeredArt): string {

@@ -57,7 +57,7 @@ export function GraphicWorkspace({ editAssetId, fromAssetId, isLayers = false }:
           sessionId={sessionId}
           initialArt={art}
           initialPhotoUrl={fromAssetId === null ? null : (asset?.url ?? null)}
-          {...(asset?.alt === undefined || art === null ? {} : { initialAlt: asset.alt })}
+          {...(asset?.alt === undefined ? {} : art === null ? { initialPhotoAlt: asset.alt } : { initialAlt: asset.alt })}
           saveLabel={art === null ? "Save picture" : "Save as new version"}
           onSaved={setSaved}
         />

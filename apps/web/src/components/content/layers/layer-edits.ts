@@ -148,7 +148,7 @@ export function createStarterArt({
   color,
   onColor,
 }: {
-  photo: { src: string; width: number; height: number } | null;
+  photo: { src: string; width: number; height: number; alt?: string } | null;
   font: LayerFont;
   color: string;
   onColor: string;
@@ -157,7 +157,7 @@ export function createStarterArt({
     const width = Math.max(16, Math.min(600, Math.round(photo.width)));
     const art: LayeredArt = { kind: "layers", version: 1, width, height: Math.min(2400, Math.max(16, Math.round((width * photo.height) / photo.width))), background: "transparent", layers: [] };
     const layer = createImageLayer({ art, src: photo.src, natural: photo });
-    return { ...art, layers: [{ ...layer, x: 0, y: 0, width: art.width, height: art.height, name: "Photo", isLocked: true }] };
+    return { ...art, layers: [{ ...layer, x: 0, y: 0, width: art.width, height: art.height, name: "Photo", isLocked: true, ...(photo.alt ? { alt: photo.alt.slice(0, 300) } : {}) }] };
   }
   const art: LayeredArt = { kind: "layers", version: 1, width: 560, height: 170, background: "transparent", layers: [] };
   const sign: ArtLayer = { ...createShapeLayer({ art, shape: "box", fill: color }), id: "sign", name: "Sign", group: "sign-group", x: 40, y: 30, width: 480, height: 110, radius: 16 };

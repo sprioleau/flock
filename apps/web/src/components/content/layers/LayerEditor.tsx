@@ -73,6 +73,7 @@ export interface LayerEditorProps {
   */
   initialArt: LayeredArt | null;
   initialPhotoUrl?: string | null;
+  initialPhotoAlt?: string;
   initialAlt?: string;
   saveLabel: string;
   onSaved: (graphic: SavedGraphic) => void;
@@ -93,7 +94,7 @@ function getReadableOn(color: string): string {
 }
 
 export function LayerEditor(props: LayerEditorProps) {
-  const { sessionId, documentId = null, initialArt, initialPhotoUrl = null } = props;
+  const { sessionId, documentId = null, initialArt, initialPhotoUrl = null, initialPhotoAlt } = props;
   const [start, setStart] = useState<LayerStart | null>(null);
 
   useEffect(() => {
@@ -111,7 +112,7 @@ export function LayerEditor(props: LayerEditorProps) {
       const font = brand?.font ?? FALLBACK_BRAND.font;
       const color = brand?.colors.brand ?? FALLBACK_BRAND.color;
       const starter = createStarterArt({
-        photo: photo !== null && photo.isOk && initialPhotoUrl !== null ? { src: initialPhotoUrl, width: photo.product.width, height: photo.product.height } : null,
+        photo: photo !== null && photo.isOk && initialPhotoUrl !== null ? { src: initialPhotoUrl, width: photo.product.width, height: photo.product.height, alt: initialPhotoAlt } : null,
         font,
         color,
         onColor: getReadableOn(color),
@@ -121,7 +122,7 @@ export function LayerEditor(props: LayerEditorProps) {
     return () => {
       isCancelled = true;
     };
-  }, [documentId, initialArt, initialPhotoUrl, sessionId]);
+  }, [documentId, initialArt, initialPhotoAlt, initialPhotoUrl, sessionId]);
 
   return start === null ? <LoadingState label="Opening the layers…" className="flex-1 justify-center py-24" /> : <LoadedLayerEditor {...props} start={start} />;
 }

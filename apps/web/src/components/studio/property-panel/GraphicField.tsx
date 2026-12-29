@@ -93,7 +93,7 @@ export function GraphicField({ src, alt, onCommit }: { src: string | undefined; 
           {sessionId === null ? null : (
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:overflow-hidden">
               {openEditor === "layers" ? (
-                <LayerEditor sessionId={sessionId} initialArt={art} initialPhotoUrl={isRealImage(src) ? src : null} {...(alt === undefined || art === null ? {} : { initialAlt: alt })} {...editorProps} />
+                <LayerEditor sessionId={sessionId} initialArt={art} initialPhotoUrl={isRealImage(src) ? src : null} {...(alt === undefined ? {} : art === null ? { initialPhotoAlt: alt } : { initialAlt: alt })} {...editorProps} />
               ) : (
                 <GraphicEditor sessionId={sessionId} initialRecipe={recipe} initialProductUrl={isRealImage(src) ? src : null} {...editorProps} />
               )}

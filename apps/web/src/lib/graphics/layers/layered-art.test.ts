@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { layeredArtPatchSchema, type LayeredArtPatch } from "@flock/email-sdk";
 import { loadTestFonts } from "../test-support/graphic-fixtures";
 import { getCenter } from "./geometry";
+import { createStarterArt } from "@/components/content/layers/layer-edits";
 import { describeLayeredArt, parseLayeredArt, type LayeredArt } from "./recipe";
 
 vi.mock("server-only", () => ({}));
@@ -98,6 +99,14 @@ describe("layered art", () => {
       ],
     });
     expect(describeLayeredArt(art)).toBe("first second last");
+  });
+
+  it("keeps what the photo showed when words are added on top", async () => {
+    const art = createStarterArt({ photo: { src: "https://files.test/a.png", width: 400, height: 200, alt: "20% OFF" }, font: { family: "Geist" }, color: "#111111", onColor: "#ffffff" });
+    const result = await startAgentLayers({ patch: { layers: [{ id: "badge", type: "text", text: "today only", x: 0, y: 0, size: 20 }] }, savedRecipe: JSON.stringify(art), loadFont });
+    expect(result.isOk && describeLayeredArt(result.art)).toBe("20% OFF, today only");
+    const swapped = await startAgentLayers({ patch: { layers: [{ id: art.layers[0]!.id, src: "https://files.test/b.png" }] }, savedRecipe: JSON.stringify(art), loadFont });
+    expect(swapped.isOk && describeLayeredArt(swapped.art)).toBe("");
   });
 
   it("says when words run off the picture", async () => {
