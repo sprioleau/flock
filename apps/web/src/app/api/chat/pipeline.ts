@@ -73,6 +73,7 @@ import {
   withLevel2BlockIdInputs,
 } from "./markup-variant";
 import { wrapModelWithTransientOverloadRetry } from "./transient-overload-retry";
+import { buildRetryMessages, getHasActedSinceUserMessage, getIsFalseClaimGuardOn, guardFalseClaims, toReadableStream } from "./false-claim-guard";
 import { wrapModelWithBudget } from "@/lib/model-budget";
 
 /**
@@ -720,10 +721,9 @@ async function runStreamingPipeline(
     ? model
     : wrapModelWithTransientOverloadRetry(wrapModelWithBudget(model, { priority: "chat" }));
 
-  const result = streamText({
+  const streamOptions = {
     model: modelWithTransientOverloadRetry,
     system: staticInstructions,
-    messages: modelMessages,
     tools,
     toolApproval,
     maxRetries: MAX_MODEL_CALL_RETRIES,
@@ -800,11 +800,26 @@ async function runStreamingPipeline(
         usage,
       });
     },
-  });
+  } satisfies Omit<Parameters<typeof streamText<ToolSet>>[0], "messages" | "prompt">;
+  const result = streamText({ ...streamOptions, messages: modelMessages });
+  /*
+    A fresh request that has changed nothing yet is guarded against a
+    reply that reports a change without making one (false-claim-guard.ts).
+  */
+  const isGuarded = getIsFalseClaimGuardOn() && convertedMessages.at(-1)?.role === "user" && !getHasActedSinceUserMessage(convertedMessages);
+  const stream = isGuarded
+    ? toReadableStream(
+        guardFalseClaims({
+          stream: result.stream,
+          retry: (heldText) => streamText({ ...streamOptions, messages: buildRetryMessages({ messages: modelMessages, heldText }) }).stream,
+          report: ({ outcome, heldText }) => logRecord({ tag: "flock.chat.falseClaim", traceId, model: modelId, outcome, heldText: heldText.slice(0, 200) }),
+        }),
+      )
+    : result.stream;
 
   writer.merge(
     toUIMessageStream<ToolSet, FlockChatMessage>({
-      stream: result.stream,
+      stream,
       tools,
       /*
         Model-stream errors funnel through here (createUIMessageStream's

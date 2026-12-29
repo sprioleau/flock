@@ -78,6 +78,7 @@ import { getOrCreateSessionId } from "@/lib/session";
 import { EDIT_TOOL_NAME } from "@flock/markup";
 import {
   applyEditScript,
+  describeAppliedOperations,
   getIsTurnCompleteAfterEdits,
   type EditScriptStoreLike,
 } from "./apply-edit-script";
@@ -1429,6 +1430,12 @@ function createFlockChatController({
       output: {
         status: "applied",
         changeCount: result.operations.length,
+        /*
+          Exactly what changed, so the reply after this can only describe
+          what really happened. Anything the person asked for that is not
+          listed was not done.
+        */
+        changed: describeAppliedOperations(result.operations),
         ...(result.operations.length === 0 ? {} : { batchId: turnState.batchId }),
       },
     });

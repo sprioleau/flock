@@ -732,6 +732,11 @@ export interface EditScriptToolOutput {
   status: "applied";
   changeCount: number;
   /*
+    One line per change, so the model's reply describes what really changed.
+    Optional because older messages in a thread were saved without it.
+  */
+  changed?: string[];
+  /*
     The turn's batch, absent when the script changed nothing.
   */
   batchId?: string;

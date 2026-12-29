@@ -104,6 +104,27 @@ export function applyEditScript({
 }
 
 /*
+  What an edit really changed, one line per operation, for the model to read
+  before it tells the person what it did. Without it the model only knew
+  "applied" and could report a change it had left out of the script.
+*/
+export function describeAppliedOperations(operations: readonly Operation[]): string[] {
+  return operations.map((operation) => {
+    const fields = operation as unknown as { blockId?: string; properties?: Record<string, unknown>; text?: unknown };
+    if (fields.properties !== undefined) {
+      const values = Object.entries(fields.properties)
+        .map(([key, value]) => `${key}=${typeof value === "string" ? value : JSON.stringify(value)}`)
+        .join(" ");
+      return `${operation.name} ${fields.blockId ?? ""}: ${values}`.slice(0, 300);
+    }
+    if (fields.text !== undefined) {
+      return `${operation.name} ${fields.blockId ?? ""}: ${JSON.stringify(fields.text)}`.slice(0, 300);
+    }
+    return [operation.name, fields.blockId].filter(Boolean).join(" ");
+  });
+}
+
+/*
   THE CALL AFTER "DONE." THAT ISN'T NEEDED.
 
   A content tool's result goes back to the model, and the model's only use
