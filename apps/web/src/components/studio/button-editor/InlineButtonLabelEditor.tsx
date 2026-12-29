@@ -4,7 +4,7 @@ import { StarterKit } from "@tiptap/starter-kit";
 import type { Editor } from "@tiptap/core";
 import { EditorProvider } from "@tiptap/react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import type { ButtonBlock, ResolvedButtonStyles } from "@flock/email-sdk";
+import { buttonAccentStyle, type ButtonBlock, type ResolvedButtonStyles } from "@flock/email-sdk";
 import { useEditorStore, useEditorStoreApi } from "@/lib/editor-store";
 import { normalizeButtonLabel } from "./normalize-button-label";
 
@@ -164,6 +164,7 @@ export function InlineButtonLabelEditor({ block, resolvedStyles }: InlineButtonL
             : {}),
           padding: `${resolvedStyles.verticalPadding}px ${resolvedStyles.horizontalPadding}px`,
           fontFamily: resolvedStyles.fontFamily,
+          ...buttonAccentStyle(resolvedStyles),
         }}
       >
         <style>{`

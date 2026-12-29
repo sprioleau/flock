@@ -60,6 +60,7 @@ const PIXEL_PROPERTY_KEYS = new Set([
   "width",
   "thickness",
   "fontSize",
+  "letterSpacing",
   "contentWidth",
   "baseSpacing",
   "buttonBorderRadius",

@@ -6,6 +6,7 @@ import {
   DividerBlockView,
   LinkBlockView,
   previousSectionOf,
+  resolveJoinedDividerStyles,
   resolveBlockStyles,
   resolveChildAvailableWidth,
   resolveColumnStylesInRow,
@@ -17,6 +18,7 @@ import {
   SpacerBlockView,
   type EmailTreeNode,
   type GlobalStyles,
+  type PhotoSectionEdges,
   type SectionBlock,
 } from "@flock/email-sdk";
 import { BlockShell } from "./BlockShell";
@@ -33,6 +35,12 @@ export interface CanvasNodeProps {
     the HTML renderer draws it.
   */
   previousSection?: SectionBlock;
+  /*
+    Dividers that cut into this section's photo: drawn inside it, exactly
+    as the HTML renderer does, each still a selectable section of its own.
+  */
+  photoEdges?: PhotoSectionEdges;
+  isJoinedDivider?: boolean;
   /*
     For a column: the row it sits in, which decides its gutter exactly as
     the HTML renderer does.
@@ -54,7 +62,15 @@ export interface CanvasNodeProps {
   the cell around the column's content (or around its drop zone when the
   column is empty).
 */
-export function CanvasNode({ node, globals, previousSection, parentRow, availableWidth }: CanvasNodeProps) {
+export function CanvasNode({
+  node,
+  globals,
+  previousSection,
+  photoEdges,
+  isJoinedDivider = false,
+  parentRow,
+  availableWidth,
+}: CanvasNodeProps) {
   const { block } = node;
   /*
     A band or inverse section recolors its subtree for its surface, exactly
@@ -73,7 +89,10 @@ export function CanvasNode({ node, globals, previousSection, parentRow, availabl
   ));
 
   switch (block.type) {
-    case "section":
+    case "section": {
+      const sectionStyles = resolveSectionStylesInFlow({ globals, section: block, previousSection });
+      const renderEdge = (edge: EmailTreeNode | undefined) =>
+        edge === undefined ? undefined : <CanvasNode node={edge} globals={globals} isJoinedDivider />;
       return (
         <BlockShell block={block}>
           {/*
@@ -81,11 +100,17 @@ export function CanvasNode({ node, globals, previousSection, parentRow, availabl
             (drag in or click-to-add) — the old per-section ghost
             "+ Add block" menu is gone (owner decision 2026-07-30).
           */}
-          <SectionBlockView block={block} resolvedStyles={resolveSectionStylesInFlow({ globals, section: block, previousSection })}>
+          <SectionBlockView
+            block={block}
+            resolvedStyles={isJoinedDivider ? resolveJoinedDividerStyles(sectionStyles) : sectionStyles}
+            topEdge={renderEdge(photoEdges?.top)}
+            bottomEdge={renderEdge(photoEdges?.bottom)}
+          >
             {children}
           </SectionBlockView>
         </BlockShell>
       );
+    }
     case "row":
       return (
         <BlockShell block={block}>

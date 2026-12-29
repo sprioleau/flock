@@ -37,6 +37,8 @@ export const PROPERTY_PHRASES: Record<string, string> = {
   textAlign: "text alignment",
   verticalAlign: "vertical alignment",
   fontFamily: "font",
+  fontWeight: "text weight",
+  backgroundGradient: "gradient",
   width: "width",
   widthPercent: "width",
   contentWidth: "content width",

@@ -1,6 +1,6 @@
 import type { AddSectionOperation, UpdateBlockPropertiesOperation } from "../operations/ops";
 import { resolveBlockStyles } from "../render/styles";
-import type { Block, ImageBlock, SectionBlock } from "../schema/blocks";
+import { isSafeBackgroundImageUrl, type Block, type ImageBlock, type SectionBlock } from "../schema/blocks";
 import { DEFAULT_GLOBAL_STYLES, type GlobalStyles } from "../schema/globals";
 import { generateBlockId, ROOT_BLOCK_ID, type RandomFn } from "../schema/ids";
 import type { EmailDocument } from "../store/document";
@@ -8,7 +8,9 @@ import {
   buildDividerImageUrl,
   DEFAULT_DIVIDER_COUNT_BY_SHAPE,
   DEFAULT_DIVIDER_DEPTH_BY_SHAPE,
+  getDividerFallbackColor,
   normalizeHexColor,
+  type DividerCutsInto,
   type DividerDirection,
   type DividerShape,
   type DividerSpec,
@@ -33,6 +35,16 @@ export interface SeamColors {
     the divider's band matches them on wide screens.
   */
   outerBackgroundColor?: string;
+  /*
+    The neighbor with a background photo, which the edge can cut into. The
+    one above wins when both are photos.
+  */
+  photoSide?: DividerCutsInto;
+}
+
+export function getHasBackgroundPhoto(section: SectionBlock | undefined): boolean {
+  const url = section?.properties.backgroundImageUrl;
+  return url !== undefined && isSafeBackgroundImageUrl(url);
 }
 
 /*
@@ -90,6 +102,7 @@ export function getSeamColors({
     topColor: topColor ?? bottomColor ?? fallback,
     bottomColor: bottomColor ?? topColor ?? fallback,
     ...(sharedOuter === undefined ? {} : { outerBackgroundColor: sharedOuter }),
+    ...(getHasBackgroundPhoto(above) ? { photoSide: "above" } : getHasBackgroundPhoto(below) ? { photoSide: "below" } : {}),
   };
 }
 
@@ -132,6 +145,12 @@ export interface DividerStyle {
   count?: number;
   lineColor?: string;
   lineWidth?: number;
+  roundness?: number;
+  /*
+    false keeps a flat color beside a photo neighbor. Unset or true cuts the
+    edge into the photo when the seam has one.
+  */
+  shouldCutIntoPhoto?: boolean;
 }
 
 /*
@@ -149,13 +168,15 @@ export function buildDividerSpec({ style, colors }: { style: DividerStyle; color
     topColor: colors.topColor,
     bottomColor: colors.bottomColor,
     ...(lineColor === null || lineWidth === undefined || lineWidth === 0 ? {} : { lineColor, lineWidth }),
+    ...(style.roundness === undefined || style.shape !== "curve" ? {} : { roundness: style.roundness }),
+    ...(colors.photoSide === undefined || style.shouldCutIntoPhoto === false ? {} : { cutsInto: colors.photoSide }),
   };
 }
 
 /*
   The divider section: no padding anywhere, so the picture meets the
   sections above and below edge to edge, and a content background of the
-  bottom color, so nothing shows if the image loads late or is blocked.
+  bottom color (or the cut side's color, which the clear part shows), so nothing shows if the image loads late or is blocked.
 */
 export function buildDividerSection({
   spec,
@@ -192,7 +213,7 @@ export function buildDividerSection({
     parentId: ROOT_BLOCK_ID,
     childrenIds: [imageId as SectionBlock["childrenIds"][number]],
     properties: {
-      innerBackgroundColor: spec.bottomColor,
+      innerBackgroundColor: getDividerFallbackColor(spec),
       ...(outerBackgroundColor === undefined ? {} : { outerBackgroundColor }),
       paddingTop: 0,
       paddingBottom: 0,
@@ -448,6 +469,9 @@ export function buildSetDividerOperation({
     ...style,
     ...(style.depth === undefined && isSameShape ? { depth: current.depth } : {}),
     ...(style.count === undefined && isSameShape ? { count: current.count } : {}),
+    ...(style.roundness === undefined && isSameShape && current.roundness !== undefined
+      ? { roundness: current.roundness }
+      : {}),
     ...(style.lineColor === undefined && current.lineColor !== undefined
       ? { lineColor: current.lineColor, lineWidth: style.lineWidth ?? current.lineWidth ?? 2 }
       : {}),

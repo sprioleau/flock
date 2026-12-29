@@ -6,11 +6,13 @@ import {
   CodeBlockView,
   ColumnBlockView,
   DividerBlockView,
+  findPhotoSeams,
   ImageBlockView,
   inflate,
   LinkBlockView,
   resolveBlockStyles,
   resolveColumnStylesInRow,
+  resolveJoinedDividerStyles,
   resolveRootBlockStyles,
   RowBlockView,
   SectionBlockView,
@@ -19,6 +21,7 @@ import {
   type EmailDocument,
   type EmailTreeNode,
   type GlobalStyles,
+  type PhotoSectionEdges,
 } from "@flock/email-sdk";
 
 /*
@@ -86,6 +89,8 @@ export function ReadOnlyNode({
   node,
   globals,
   parentRow,
+  photoEdges,
+  isJoinedDivider = false,
 }: {
   node: EmailTreeNode;
   globals: GlobalStyles | undefined;
@@ -93,6 +98,11 @@ export function ReadOnlyNode({
     For a column: the row it sits in, which decides its gutter.
   */
   parentRow?: EmailTreeNode;
+  /*
+    For a section with a photo: the dividers that cut into it.
+  */
+  photoEdges?: PhotoSectionEdges;
+  isJoinedDivider?: boolean;
 }) {
   const { block } = node;
   /*
@@ -114,12 +124,22 @@ export function ReadOnlyNode({
   ));
 
   switch (block.type) {
-    case "section":
+    case "section": {
+      const sectionStyles = resolveBlockStyles(globals, block);
+      const renderEdge = (edge: EmailTreeNode | undefined) =>
+        edge === undefined ? undefined : <ReadOnlyNode node={edge} globals={globals} isJoinedDivider />;
       return (
-        <SectionBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} annotation={annotation}>
+        <SectionBlockView
+          block={block}
+          resolvedStyles={isJoinedDivider ? resolveJoinedDividerStyles(sectionStyles) : sectionStyles}
+          annotation={annotation}
+          topEdge={renderEdge(photoEdges?.top)}
+          bottomEdge={renderEdge(photoEdges?.bottom)}
+        >
           {children}
         </SectionBlockView>
       );
+    }
     case "row":
       return (
         <RowBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} annotation={annotation}>
@@ -179,6 +199,12 @@ export function ReadOnlyEmailPreview({
 }) {
   const tree = useMemo(() => inflate(doc), [doc]);
   const rootStyles = resolveRootBlockStyles(tree.block);
+  /*
+    Worked out over the sections shown, so a divider previewed without its
+    photo still draws on its own.
+  */
+  const visibleSections = tree.children.filter((child) => sectionIds === undefined || sectionIds.includes(child.block.id));
+  const photoSeams = findPhotoSeams(visibleSections);
   const globals = tree.block.properties.globals;
   const { containerRef, zoom } = useFitZoom();
 
@@ -207,15 +233,24 @@ export function ReadOnlyEmailPreview({
           backgroundColor: rootStyles.emailBackgroundColor,
         }}
       >
-        {tree.children
-          .filter((child) => sectionIds === undefined || sectionIds.includes(child.block.id))
+        {visibleSections
+          .filter((child) => !photoSeams.joinedDividerIds.has(child.block.id))
           .map((child) =>
             markedSectionIds?.includes(child.block.id) === true ? (
               <div key={child.block.id} className="outline-3 -outline-offset-3 outline-primary" data-marked-section>
-                <ReadOnlyNode node={child} globals={globals} />
+                <ReadOnlyNode
+                  node={child}
+                  globals={globals}
+                  photoEdges={photoSeams.edgesBySectionId.get(child.block.id)}
+                />
               </div>
             ) : (
-              <ReadOnlyNode key={child.block.id} node={child} globals={globals} />
+              <ReadOnlyNode
+                key={child.block.id}
+                node={child}
+                globals={globals}
+                photoEdges={photoSeams.edgesBySectionId.get(child.block.id)}
+              />
             ),
           )}
       </div>
