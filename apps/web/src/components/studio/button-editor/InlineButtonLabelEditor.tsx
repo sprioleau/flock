@@ -168,7 +168,7 @@ export function InlineButtonLabelEditor({ block, resolvedStyles }: InlineButtonL
         }}
       >
         <style>{`
-          [data-inline-button-label-editor] .ProseMirror { outline: none; }
+          [data-inline-button-label-editor] .ProseMirror { outline: none; color: inherit; }
           [data-inline-button-label-editor] .ProseMirror p { margin: 0; }
         `}</style>
         <EditorProvider
