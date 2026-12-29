@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { McpCaller } from "./caller";
 
@@ -13,6 +14,7 @@ vi.mock("@convex/_generated/api", () => {
         renameDocument: ref("documents:renameDocument"),
         deleteDocument: ref("documents:deleteDocument"),
       },
+      files: { generateUploadUrl: ref("files:generateUploadUrl"), getFileUrl: ref("files:getFileUrl") },
       brandKits: { listBrandKits: ref("brandKits:listBrandKits"), bindKitToCanvas: ref("brandKits:bindKitToCanvas") },
     },
   };
@@ -35,6 +37,11 @@ vi.mock("@/lib/brand-kit-extraction/fetch-page", async () => {
   };
 });
 
+const remoteImage = vi.hoisted(() => ({ bytes: null as Uint8Array | null }));
+vi.mock("@/lib/remote-image-fetch", () => ({
+  fetchRemoteImage: vi.fn(async () => (remoteImage.bytes === null ? { isOk: false, message: "That link isn't an image." } : { isOk: true, bytes: remoteImage.bytes })),
+}));
+
 const { registerImportTools } = await import("./tools-import");
 
 const EMAIL_HTML = `<html><body><table width="600"><tr><td><h1>Spring sale</h1><p>Save 20% this week.</p></td></tr></table><script>alert(1)</script></body></html>`;
@@ -52,10 +59,12 @@ function setup() {
     query: vi.fn(async (ref: { name: string }) => {
       if (ref.name.endsWith("listMyCanvases")) return [{ canvasId: "c_mine", title: "Mine", updatedAtMs: 1 }];
       if (ref.name.endsWith("listBrandKits")) return [];
+      if (ref.name.endsWith("getFileUrl")) return "https://cdn.test/cut.jpg";
       throw new Error(`unexpected query ${ref.name}`);
     }),
     mutation: vi.fn(async (ref: { name: string }, args: Record<string, unknown>) => {
       const name = ref.name.split(":").at(-1) ?? ref.name;
+      if (name === "generateUploadUrl") return "https://upload.test/";
       calls.push({ name, args });
       if (name === "createDocument") return { canvasId: "c_new", documentId: "d_seed" };
       if (name === "createImportedDocument") {
@@ -172,5 +181,28 @@ describe("import_email idempotency", () => {
     expect(calls.filter((entry) => entry.name === "createImportedDocument")).toHaveLength(1);
     expect(second.structuredContent.documentId).toBe(first.structuredContent.documentId);
     expect(second.structuredContent.isReplay).toBe(true);
+  });
+});
+
+describe("import_email from a picture", () => {
+  it("imports the bands as pictures when no model can read them, and says why", async () => {
+    vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ storageId: "st_1" })));
+    remoteImage.bytes = new Uint8Array(await sharp({ create: { width: 600, height: 400, channels: 3, background: "#71b563" } }).png().toBuffer());
+    const { call, calls } = setup();
+    const result = await call({ imageUrl: "https://example.com/email.png", emailName: "From a picture" });
+    expect(result.isError).toBeUndefined();
+    expect(calls.find((entry) => entry.name === "createImportedDocument")?.args).toMatchObject({ warnings: [{ code: "picture-unread" }] });
+    expect(result.content[0]?.text).toContain("Compare the draft with the picture");
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("refuses a link that isn't an image, and more than one source", async () => {
+    remoteImage.bytes = null;
+    const { call, calls } = setup();
+    expect((await call({ imageUrl: "https://example.com/email.png" })).structuredContent.error.code).toBe("INVALID_INPUT");
+    expect((await call({ imageUrl: "https://example.com/email.png", html: EMAIL_HTML })).structuredContent.error.code).toBe("INVALID_INPUT");
+    expect(calls).toEqual([]);
   });
 });

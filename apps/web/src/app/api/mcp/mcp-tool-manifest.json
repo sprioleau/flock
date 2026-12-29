@@ -1,5 +1,5 @@
 {
-  "version": "1.29.0",
+  "version": "1.30.0",
   "tools": {
     "add_comment": "72eb798fd62d5dc1",
     "analyze_campaigns": "8860eb00011e4ece",
@@ -24,7 +24,7 @@
     "get_email_outline": "b44dc7929251204f",
     "get_flow": "5807569d2cd3d657",
     "get_flow_run": "9555213e90aac4ed",
-    "import_email": "9cbc5a6de7819fd6",
+    "import_email": "574547a1ec9a53c9",
     "inspect_slices": "b0827c854095250c",
     "list_brand_components": "d403617166dfc42f",
     "list_brands": "80324e1a71ee324a",

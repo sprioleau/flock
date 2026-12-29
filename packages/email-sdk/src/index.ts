@@ -243,7 +243,7 @@ export type {
   ResolvedBlockStyles,
 } from "./render/styles";
 export { DocumentIntegrityError } from "./render/errors";
-export { previousSectionOf, renderToReactEmail, resolveChildAvailableWidth } from "./render/render-to-react-email";
+export { buildWebFontHead, previousSectionOf, renderToReactEmail, resolveChildAvailableWidth } from "./render/render-to-react-email";
 export {
   IMAGE_SHAPE_PRESET_CORNERS,
   NO_SHAPE_CORNERS,

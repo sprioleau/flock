@@ -7,6 +7,8 @@ import {
   ColumnBlockView,
   DividerBlockView,
   findPhotoSeams,
+  getFixedRowGroupWidth,
+  getShouldShrinkRowToContent,
   ImageBlockView,
   inflate,
   LinkBlockView,
@@ -23,6 +25,7 @@ import {
   type GlobalStyles,
   type PhotoSectionEdges,
 } from "@flock/email-sdk";
+import { EmailWebFonts } from "../EmailWebFonts";
 
 /*
   A historical document rendered through the SAME SDK block views the canvas
@@ -142,7 +145,19 @@ export function ReadOnlyNode({
     }
     case "row":
       return (
-        <RowBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} annotation={annotation}>
+        <RowBlockView
+          block={block}
+          resolvedStyles={resolveBlockStyles(globals, block)}
+          annotation={annotation}
+          shouldShrinkToContent={getShouldShrinkRowToContent(node.children.map((child) => child.block))}
+          fixedGroupWidth={getFixedRowGroupWidth({
+            columns: node.children
+              .map((child) => child.block)
+              .filter((child) => child.type === "column")
+              .map((column) => resolveColumnStylesInRow({ globals, row: node, column })),
+            gap: block.properties.gap,
+          })}
+        >
           {children}
         </RowBlockView>
       );
@@ -214,6 +229,7 @@ export function ReadOnlyEmailPreview({
       className="overflow-x-hidden rounded-md border"
       data-testid="history-version-preview"
     >
+      <EmailWebFonts webFonts={tree.block.properties.webFonts} />
       {/*
         mx-auto is the robustness backstop (owner ask): if any measurement
         is ever stale (e.g. a platform scrollbar reflow), the residual

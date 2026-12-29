@@ -12,6 +12,11 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.30.0 (2026-12-29)
+
+- `import_email`: new optional input `imageUrl`, a PNG or JPEG of a whole email. It comes back as an editable draft with live text, buttons and dividers, and lists each part that stayed a picture with the reason. Costs 1 credit. If nothing can be read, every band is imported as an image section, ready for `inspect_slices` and `rebuild_slices`.
+- Buttons take `fontSize`, `fontWeight`, `letterSpacing`, `backgroundGradient` and `shadow`. Dividers take `roundness` on a curve and can cut into the photo beside them.
+
 ## 1.29.0 (2026-12-18)
 
 - New tool `make_graphic`: makes a designed picture from a short headline, the brand's logo, font and colors and a real product image, in one of eight layouts. Free, because nothing is drawn by a model. On an image that is already a graphic it changes only the fields passed and keeps the rest. Common mistakes (a logo that fades into the background, a headline too small for a phone, a product that stops short of the edge) are corrected before the picture is saved. People edit the same graphic in the Content Studio.

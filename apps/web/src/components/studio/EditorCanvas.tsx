@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { createDefaultSection, generateUniqueBlockId } from "./block-defaults";
 import { resolveSectionInsertPosition } from "./add-blocks/section-insert-position";
 import { useSectionHoverPreviewStore } from "./add-blocks/section-hover-preview-store";
+import { EmailWebFonts } from "./EmailWebFonts";
 import { CanvasNode } from "./CanvasNode";
 import { DividerSeamButton } from "./dividers/DividerSeamButton";
 import { getDividableSeamIds } from "@/lib/dividers/divider-editing";
@@ -148,6 +149,7 @@ export function EditorCanvas() {
       onClick={() => selectBlock(null)}
       data-testid="editor-canvas"
     >
+      <EmailWebFonts webFonts={tree.block.properties.webFonts} />
       <div
         className={cn(
           "relative mx-auto flex min-h-full flex-col transition-[width] duration-200",
