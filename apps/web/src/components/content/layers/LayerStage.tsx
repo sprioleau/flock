@@ -302,6 +302,20 @@ export function LayerStage({ art, fonts, selectedIds, onSelect, onChange, onSett
                     <circle data-handle="turn" cx={0} cy={(-frame.height * scale) / 2 - 26} r={7} className="pointer-events-auto cursor-grab fill-background stroke-primary" strokeWidth={1.5} />
                   </>
                 )}
+                {/*
+                  Fingers get a bigger, invisible target under each handle.
+                */}
+                {isLocked ? null : <circle data-handle="turn" cx={0} cy={(-frame.height * scale) / 2 - 26} r={20} className="pointer-events-auto hidden fill-transparent pointer-coarse:block" />}
+                {handles.map((handle) => (
+                  <circle
+                    key={`${handle.id}-touch`}
+                    data-handle={handle.id}
+                    cx={(handle.x * frame.width * scale) / 2}
+                    cy={(handle.y * frame.height * scale) / 2}
+                    r={18}
+                    className="pointer-events-auto hidden fill-transparent pointer-coarse:block"
+                  />
+                ))}
                 {handles.map((handle) => (
                   <rect
                     key={handle.id}

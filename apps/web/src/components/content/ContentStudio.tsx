@@ -72,7 +72,7 @@ export function ContentStudio() {
           <h1 className="text-2xl font-semibold tracking-tight">Content Studio</h1>
           <p className="text-sm text-muted-foreground">Make graphics in your brand and keep every image your emails use.</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <input
             ref={fileInputRef}
             type="file"

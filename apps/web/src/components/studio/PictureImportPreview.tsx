@@ -70,7 +70,7 @@ export function PictureImportPreview({
         )}
         <ReadOnlyEmailPreview doc={doc} />
       </section>
-      <aside className="flex min-w-0 flex-col gap-4 lg:min-h-0" aria-label="What Flock could make editable">
+      <aside className="flex min-w-0 flex-col gap-4 max-lg:order-first lg:min-h-0" aria-label="What Flock could make editable">
         <div className="space-y-2" aria-live="polite">
           <h3 className="text-base font-semibold">{getPictureImportHeadline({ pictureCount: summary.pictureCount, isRead: result.isRead })}</h3>
           <p className="text-sm text-muted-foreground">
