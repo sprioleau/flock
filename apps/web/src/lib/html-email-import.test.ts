@@ -639,6 +639,26 @@ describe("importHtmlEmail", () => {
     expect(widths).toEqual([42, 58]);
   });
 
+  it("keeps floated tables side by side when a break or a block sits around them", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td><br><table width="49%" align="left"><tr><td><p>Step list</p></td></tr></table><table width="49%" align="right"><tr><td><p>Two steps left</p></td></tr></table><div><p>Below the pair</p></div><br></td></tr></table></body></html>`,
+    });
+
+    const steps = ancestorsOf(result.document, textWith(result.document, "Step list").id);
+    const pair = steps.find((block) => block.type === "row" && block.childrenIds.length === 2);
+    expect(pair).toBeDefined();
+    expect(leavesUnder(result.document, pair!.id).map((leaf) => JSON.stringify(leaf.properties.text))).toEqual([
+      expect.stringContaining("Step list"),
+      expect.stringContaining("Two steps left"),
+    ]);
+    expect(ancestorsOf(result.document, textWith(result.document, "Below the pair").id).some((block) => block.id === pair!.id)).toBe(false);
+    /*
+      Each float's 49% is its share of the pair, not a second 49% inside it.
+    */
+    const narrowed = blocksOf(result.document).filter((block) => block.type === "column" && typeof block.properties.width === "number" && (block.properties.width as number) < 200);
+    expect(narrowed).toEqual([]);
+  });
+
   it("turns an empty cell drawn with a border edge into a divider of that color", () => {
     const result = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td><p>Above</p></td></tr><tr><td style="padding:20px 0;font-size:0"><table width="100%"><tr><td style="border-bottom:1px solid #e8ebe6;background:none;height:1px;width:100%"></td></tr></table></td></tr><tr><td><p>Below</p></td></tr></table></body></html>`,
@@ -783,6 +803,15 @@ describe("importHtmlEmail", () => {
     });
     const button = Object.values(result.document).find((block) => block.type === "button") as { properties: { align?: string } };
     expect(button.properties.align).toBe("left");
+  });
+
+  it("keeps a div holding only a non-breaking space as a blank line of its text size", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td style="font-size:40px;color:#ffffff;background:#3bcdb0"><div>&nbsp;</div>You're almost finished!</td></tr></table></body></html>`,
+    });
+
+    const spacers = blocksOf(result.document).filter((block) => block.type === "spacer");
+    expect(spacers.map((block) => block.properties.height)).toEqual([48]);
   });
 
   it("turns a fixed-height empty cell into a spacer of that height", () => {

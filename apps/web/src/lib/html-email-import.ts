@@ -1173,7 +1173,7 @@ function blankLine(element: Element, context: ConversionContext): string | null 
   }
   const raw = rawText(element.children);
   if (borderRule(element.attribs.style ?? "") !== null) return spacerFromCell(element, "pending", context);
-  if (element.name.toLowerCase() !== "p" || !raw.includes("\u00a0") || raw.replace(/[\s\u00a0]/g, "") !== "") return null;
+  if (!["p", "div"].includes(element.name.toLowerCase()) || !raw.includes("\u00a0") || raw.replace(/[\s\u00a0]/g, "") !== "") return null;
   const styles = context.computedStyles.get(element) ?? {};
   const fontSize = Number.parseFloat(styles["font-size"] ?? "");
   const size = Number.isFinite(fontSize) && fontSize > 0 ? fontSize : 14;
@@ -2948,45 +2948,83 @@ function wrapCssColumns(nodes: ParsedNode[], rules: Map<string, ClassRule>): voi
         (child.name.toLowerCase() === "table" &&
           (/(?:^|;)\s*float\s*:\s*(?:left|right)/i.test(child.attribs.style ?? "") || /^(?:left|right)$/i.test(child.attribs.align ?? ""))));
     }
-    if (significant.length < 2 || !significant.every(isColumn)) continue;
-    const columns = (significant as Element[]).filter((column) => hasVisibleContent(column));
-    const widths = columns.map((column) => columnWidth(column, rules));
-    const lines: Element[][] = [];
-    let lineTotal = 0;
-    columns.forEach((column, index) => {
-      const width = widths[index];
-      const percent = width !== null && "percent" in width ? width.percent : 0;
-      if (lines.length === 0 || (percent > 0 && lineTotal + percent > 100.5)) {
-        lines.push([]);
-        lineTotal = 0;
-      }
-      lines.at(-1)!.push(column);
-      lineTotal += percent;
-    });
-    const nextChildren: ParsedNode[] = [];
-    for (const line of lines) {
-      if (line.length < 2) {
-        nextChildren.push(...line);
-        continue;
-      }
-      const lineWidths = line.map((column) => widths[columns.indexOf(column)]);
-      const values = lineWidths.map((width) => (width === null ? 0 : "percent" in width ? width.percent : width.px));
-      const isSameUnit = lineWidths.every((width) => width !== null && "percent" in width) || lineWidths.every((width) => width !== null && "px" in width);
-      const total = isSameUnit ? values.reduce((sum, value) => sum + value, 0) : 0;
-      const table = { type: "tag", name: "table", attribs: { width: "100%", role: "presentation" }, children: [] as ParsedNode[], parent: node } as unknown as Element;
-      const row = { type: "tag", name: "tr", attribs: {}, children: [] as ParsedNode[], parent: table } as unknown as Element;
-      table.children.push(row);
-      line.forEach((column, index) => {
-        const width = total > 0 ? `${Math.round((values[index]! / total) * 1000) / 10}%` : `${Math.round(1000 / line.length) / 10}%`;
-        const floated = /float\s*:\s*right/i.test(column.attribs.style ?? "") || /^right$/i.test(column.attribs.align ?? "") ? "right" : undefined;
-        const valign = (/(?:^|;)\s*vertical-align\s*:\s*(top|middle|bottom)/i.exec(column.attribs.style ?? "")?.[1] ?? "top").toLowerCase();
-        const cell = { type: "tag", name: "td", attribs: { width, valign, ...(floated === undefined ? {} : { align: floated }) }, children: [column], parent: row } as unknown as Element;
-        (column as Element & { parent?: unknown }).parent = cell;
-        row.children.push(cell);
+    if (significant.filter(isColumn).length < 2) continue;
+    /*
+      A run of columns side by side, rewritten into the rows its lines
+      stand for. Columns are grouped in runs of neighbors, so a <br> or a
+      block before or after the floats (a common clearing pattern) no
+      longer stops the pair from being read as columns.
+    */
+    function rewriteRun(run: Element[]): ParsedNode[] {
+      const columns = run.filter((column) => hasVisibleContent(column));
+      const widths = columns.map((column) => columnWidth(column, rules));
+      const lines: Element[][] = [];
+      let lineTotal = 0;
+      columns.forEach((column, index) => {
+        const width = widths[index];
+        const percent = width !== null && "percent" in width ? width.percent : 0;
+        if (lines.length === 0 || (percent > 0 && lineTotal + percent > 100.5)) {
+          lines.push([]);
+          lineTotal = 0;
+        }
+        lines.at(-1)!.push(column);
+        lineTotal += percent;
       });
-      nextChildren.push(table);
+      const nextChildren: ParsedNode[] = [];
+      for (const line of lines) {
+        if (line.length < 2) {
+          nextChildren.push(...line);
+          continue;
+        }
+        const lineWidths = line.map((column) => widths[columns.indexOf(column)]);
+        const values = lineWidths.map((width) => (width === null ? 0 : "percent" in width ? width.percent : width.px));
+        const isSameUnit = lineWidths.every((width) => width !== null && "percent" in width) || lineWidths.every((width) => width !== null && "px" in width);
+        const total = isSameUnit ? values.reduce((sum, value) => sum + value, 0) : 0;
+        const table = { type: "tag", name: "table", attribs: { width: "100%", role: "presentation" }, children: [] as ParsedNode[], parent: node } as unknown as Element;
+        const row = { type: "tag", name: "tr", attribs: {}, children: [] as ParsedNode[], parent: table } as unknown as Element;
+        table.children.push(row);
+        line.forEach((column, index) => {
+          const width = total > 0 ? `${Math.round((values[index]! / total) * 1000) / 10}%` : `${Math.round(1000 / line.length) / 10}%`;
+          const floated = /float\s*:\s*right/i.test(column.attribs.style ?? "") || /^right$/i.test(column.attribs.align ?? "") ? "right" : undefined;
+          const valign = (/(?:^|;)\s*vertical-align\s*:\s*(top|middle|bottom)/i.exec(column.attribs.style ?? "")?.[1] ?? "top").toLowerCase();
+          const cell = { type: "tag", name: "td", attribs: { width, valign, ...(floated === undefined ? {} : { align: floated }) }, children: [column], parent: row } as unknown as Element;
+          (column as Element & { parent?: unknown }).parent = cell;
+          /*
+            The cell now carries the column's share of the line, so a
+            percentage width or a float on the column itself would apply a
+            second time inside it.
+          */
+          if (/%\s*$/.test(column.attribs.width ?? "")) column.attribs.width = "100%";
+          if (column.attribs.style !== undefined) {
+            column.attribs.style = column.attribs.style
+              .replace(/(^|;)\s*width\s*:\s*[\d.]+%\s*(?:!important)?/gi, "$1width:100%")
+              .replace(/(^|;)\s*float\s*:\s*(?:left|right)\s*(?:!important)?/gi, "$1");
+          }
+          if (column.name.toLowerCase() === "table") delete column.attribs.align;
+          row.children.push(cell);
+        });
+        nextChildren.push(table);
+      }
+      return nextChildren;
     }
-    node.children = nextChildren;
+    const rewritten: ParsedNode[] = [];
+    let run: Element[] = [];
+    function flush(): void {
+      rewritten.push(...(run.length >= 2 ? rewriteRun(run) : run));
+      run = [];
+    }
+    for (const child of node.children) {
+      if (isColumn(child)) {
+        run.push(child);
+      } else if (run.length > 0 && (child.type === "comment" || (child.type === "text" && child.data.trim().length === 0))) {
+        continue;
+      } else {
+        flush();
+        rewritten.push(child);
+      }
+    }
+    flush();
+    node.children = rewritten;
   }
 }
 
