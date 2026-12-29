@@ -46,6 +46,7 @@ import { collectSpokenReferences, useSpokenReferencesStore } from "../voice/spok
 import { useSpokenReferences } from "../voice/use-spoken-references";
 import { AreaPickLayer } from "../pointing/AreaPickLayer";
 import { RecordLayer } from "../pointing/RecordLayer";
+import { HoldPointLayer } from "../pointing/HoldPointLayer";
 import { PickedChips } from "../pointing/PickedChips";
 import { EMPTY_ATTACHMENT, takePicked, usePointingStore, type MessageAttachment } from "../pointing/pointing-store";
 import { useVoiceModeStore } from "../voice-mode/voice-mode-store";
@@ -161,7 +162,11 @@ export function ChatPanel() {
       */
       sendVoicePrompt: ({ prompt, spokenReferences }) => {
         setActiveView("chat");
-        submitPromptTextRef.current(prompt, { ...EMPTY_ATTACHMENT, spokenReferences, inputMode: "voice" });
+        /*
+          What was clicked or dragged over while holding Space goes with
+          the words.
+        */
+        submitPromptTextRef.current(prompt, { ...EMPTY_ATTACHMENT, ...takePicked(), spokenReferences, inputMode: "voice" });
       },
     });
   }, [setIsExpanded]);
@@ -887,6 +892,7 @@ export function ChatPanel() {
       <SpokenReferenceHighlights />
       <AreaPickLayer />
       <RecordLayer />
+      <HoldPointLayer />
     </aside>
   );
 }
