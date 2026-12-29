@@ -1825,6 +1825,27 @@ function cellsOf(row: Element): Element[] {
 }
 
 /*
+  The cells of a row in a table that declares no width. Such a table shrinks
+  to its content, and a browser gives an empty cell in it no width unless
+  the cell declares one or draws a box, so it takes no part in the layout.
+  Foundation-style emails put an empty "expander" cell beside every content
+  cell; counting it made the content a shrink-to-fit column whose copy
+  never wrapped.
+*/
+function occupiedCellsOf(row: Element, context: ConversionContext): Element[] {
+  const cells = cellsOf(row);
+  const occupied = cells.filter((cell) => {
+    if (hasVisibleContent(cell)) return true;
+    const declared =
+      pixelValue(cell.attribs.width) ?? pixelValue(styleDeclarations(cell.attribs.style ?? "").width) ?? pixelValue(readComputedStyles(cell, context, SAFE_CSS_PROPERTIES).width);
+    if (declared !== undefined && declared > 0) return true;
+    const box = readCellBox(cell, context);
+    return hasSurface(box.surface) || hasPadding(box) || box.minHeight !== undefined;
+  });
+  return occupied.length > 0 ? occupied : cells;
+}
+
+/*
   A table placed straight inside a table, with no row or cell around it,
   is malformed; browsers lift it out ahead of the table and show it.
 */
@@ -2016,7 +2037,7 @@ function convertTableInto(table: Element, parentId: string, depth: number, avail
   const box = readBoxStyle(table, context);
   const placement = tablePlacement(table, box, rows, available);
   const gap = readCellSpacing(table, context);
-  const isSingleCell = rows.length === 1 && cellsOf(rows[0]!).length === 1;
+  const isSingleCell = rows.length === 1 && (placement.isShrink ? occupiedCellsOf(rows[0]!, context) : cellsOf(rows[0]!)).length === 1;
   const isPlaced = placement.width !== undefined || (placement.isShrink && !isSingleCell);
   if (hasSurface(box.surface) && (rows.length > 1 || (isPlaced && !isSingleCell))) {
     /*
@@ -2075,7 +2096,7 @@ function convertRowInto(
   { placement, gap: cellSpacing, tableBox }: { placement: Placement; gap: number; tableBox?: BoxStyle },
   context: ConversionContext,
 ): void {
-  const { cells, gutter } = withoutGutters(cellsOf(row), context);
+  const { cells, gutter } = withoutGutters(placement.isShrink ? occupiedCellsOf(row, context) : cellsOf(row), context);
   const gap = cellSpacing + (gutter > 0 ? gutter + cellSpacing : 0);
   if (cells.length === 0) return;
   const rowBox = readBoxStyle(row, context);
@@ -2208,7 +2229,7 @@ function willBecomeOneRow(table: Element, context: ConversionContext): boolean {
   const box = readBoxStyle(table, context);
   if (hasSurface(box.surface) && rows.length > 1) return true;
   if (rows.length !== 1) return false;
-  const cells = cellsOf(rows[0]!);
+  const cells = box.width === undefined ? occupiedCellsOf(rows[0]!, context) : cellsOf(rows[0]!);
   if (cells.length > 1) return true;
   if (cells.length === 0) return false;
   const cellBox = readCellBox(cells[0]!, context);
