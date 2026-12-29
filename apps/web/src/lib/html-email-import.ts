@@ -195,6 +195,7 @@ const INHERITED_CSS_PROPERTIES = new Set([
   silently dropped exactly the rules that style the email.
 */
 const MAX_STYLESHEET_RULES = 2048;
+const OWN_TEXT_ALIGN = "--own-text-align";
 const MAX_STYLESHEET_DECLARATIONS = 8192;
 const UNREPRESENTED_CSS_PROPERTIES = new Set([
   "margin",
@@ -682,6 +683,13 @@ function buildComputedStyles(nodes: ChildNode[], rules: StyleRule[], report: Mut
       Object.assign(declarations, inlineDeclarations);
       const computed: StyleMap = { ...declarations, ...expandSpacing(declarations, "padding") };
       /*
+        Whether this element sets text-align itself (a rule that matches it
+        or its inline style), as opposed to inheriting it. Kept under a name
+        no CSS property can have, read by readInheritedAlign.
+      */
+      const ownTextAlign = inlineDeclarations["text-align"] ?? [...matchedRules].reverse().find((rule) => rule.declarations["text-align"] !== undefined)?.declarations["text-align"];
+      if (ownTextAlign !== undefined) computed[OWN_TEXT_ALIGN] = ownTextAlign;
+      /*
         A percentage line height computes to a length on the element that
         declares it, and children inherit that length (not the percentage).
         An inherited value is already in px, so only an own declaration can
@@ -866,9 +874,16 @@ function readInheritedAlign(element: Element, context: ConversionContext, isTabl
       node itself (it differs from the parent's) or its align attribute
       speaks for it.
     */
+    const own = context.computedStyles.get(node);
     const computed = readComputedStyles(node, context, SAFE_CSS_PROPERTIES)["text-align"];
     const inherited = parentElement === null ? undefined : readComputedStyles(parentElement, context, SAFE_CSS_PROPERTIES)["text-align"];
-    const declared = computed !== inherited ? computed : undefined;
+    /*
+      A cell's own text-align beats any align attribute above it, even when
+      it matches what it would inherit (td { text-align: left } under a
+      centered wrapper). Elements made during the import have no computed
+      styles and fall back to comparing with the parent.
+    */
+    const declared = own !== undefined ? own[OWN_TEXT_ALIGN] : computed !== inherited ? computed : undefined;
     const attribute = node.name.toLowerCase() === "table" && !isTablePlacementIncluded ? undefined : node.name.toLowerCase() === "center" ? "center" : node.attribs.align;
     const value = (declared ?? attribute ?? "").toLowerCase();
     if (value === "left" || value === "center" || value === "right") return value;

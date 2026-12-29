@@ -318,6 +318,15 @@ describe("importHtmlEmail", () => {
     expect(textWith(result.document, "Body copy").properties.lineHeight).toBe(1.5);
   });
 
+  it("lets a cell's own stylesheet text-align win over an ancestor's align attribute", () => {
+    const result = importHtmlEmail({
+      html: `<html><head><style>td { text-align: left; } .note { text-align: right; }</style></head><body><table width="100%"><tr><td align="center"><center><table width="600"><tr><td align="center"><table width="100%"><tr><td><br><span style="font-size:24px">Thank you for your business!</span><br><br>Please review your invoice below.</td><td class="note"><p>Paid in full</p></td></tr></table></td></tr></table></center></td></tr></table></body></html>`,
+    });
+
+    expect(textWith(result.document, "Thank you for your business").properties.textAlign ?? "left").toBe("left");
+    expect(textWith(result.document, "Paid in full").properties.textAlign).toBe("right");
+  });
+
   it("ignores padding on a table that collapses its borders, as browsers do", () => {
     function sectionPadding(css: string): unknown {
       const { document } = importHtmlEmail({
