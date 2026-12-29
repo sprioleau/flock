@@ -1,13 +1,19 @@
 import type { Rect } from "@/lib/pointing/blocks-in-area";
 import type { RecordedMoment } from "@/lib/pointing/recording";
 import { describeTarget, findTargetElement, hitTestCanvas, readCanvasFrames } from "@/lib/voice-references/canvas-targets";
+import { liftRestingTarget } from "@/lib/voice-references/pointer-trail";
 import { placeBox } from "./read-area";
 
 /*
   What the pointer is on, as a moment of a recording.
 */
 export function readMoment({ point, atMs, action }: { point: { x: number; y: number }; atMs: number; action: "click" | "point" }): RecordedMoment | null {
-  const hit = hitTestCanvas(point);
+  /*
+    Resting on a paragraph means its section, as it does while holding
+    Space. A click marks the exact block.
+  */
+  const rawHit = hitTestCanvas(point);
+  const hit = rawHit === null || action === "click" ? rawHit : liftRestingTarget(rawHit);
   const target = hit === null ? null : { ...hit, level: hit.blockId === undefined ? "draft" as const : hit.blockType === "section" ? "section" as const : "block" as const };
   const frame = target === null ? undefined : readCanvasFrames().find((candidate) => candidate.documentId === target.documentId);
   if (target === null || frame === undefined) {

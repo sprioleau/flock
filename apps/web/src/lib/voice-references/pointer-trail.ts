@@ -120,3 +120,20 @@ export function findDwellTarget({
   }
   return null;
 }
+
+/*
+  What resting the pointer on something points at, the same in every way of
+  talking to the agent: an image or a button is the thing itself, anything
+  else in a section (text, padding, a column) is the whole section, and the
+  space between sections is the draft. Clicking marks one exact block
+  instead, so a click never goes through this.
+*/
+export function liftRestingTarget(target: CanvasTarget): CanvasTarget {
+  if (target.blockType === "image" || target.blockType === "button" || target.blockType === "section") {
+    return target;
+  }
+  if (target.sectionId !== undefined) {
+    return { documentId: target.documentId, sectionId: target.sectionId, blockId: target.sectionId, blockType: "section" };
+  }
+  return { documentId: target.documentId };
+}

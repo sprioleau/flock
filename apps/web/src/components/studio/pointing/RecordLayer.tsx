@@ -1,5 +1,7 @@
 "use client";
 
+import { ReferenceOutlines, readCanvasClip, type OutlineBox } from "../voice/SpokenReferenceHighlights";
+import { liftRestingTarget } from "@/lib/voice-references/pointer-trail";
 import { CheckIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -241,45 +243,51 @@ async function drawFrames({ recording, moments, indexes }: { recording: PointedR
 }
 
 /*
-  Shows what a click would mean, so the person knows the agent will get it.
+  Shows what resting or clicking would mean, so the person knows what the
+  agent will get. Resting on text means its section and clicking marks the
+  exact block, the same as while holding Space, drawn with the same outline.
 */
 function PointedOutline({ pointerRef }: { pointerRef: React.RefObject<{ x: number; y: number } | null> }) {
-  const [outline, setOutline] = useState<{ left: number; top: number; width: number; height: number; label: string } | null>(null);
+  const [view, setView] = useState<{ boxes: OutlineBox[]; clip: ReturnType<typeof readCanvasClip> }>({ boxes: [], clip: null });
   useEffect(() => {
     let frame = 0;
     let previous = "";
     function tick() {
       const point = pointerRef.current;
-      const hit = point === null ? null : hitTestCanvas(point);
-      const target = hit === null ? null : { ...hit, level: hit.blockType === "section" ? "section" as const : "block" as const };
-      const element = target?.blockId === undefined ? null : findTargetElement(target);
-      if (target === null || element === null) {
-        if (previous !== "") {
-          previous = "";
-          setOutline(null);
-        }
-      } else {
-        const { left, top, width, height } = element.getBoundingClientRect();
-        const signature = [target.documentId, target.blockId, left, top, width, height].join();
-        if (signature !== previous) {
-          previous = signature;
-          const label = describeTarget(target)?.label ?? "";
-          setOutline({ left, top, width, height, label });
-        }
+      const rawHit = point === null ? null : hitTestCanvas(point);
+      const hit = rawHit === null ? null : liftRestingTarget(rawHit);
+      const level = hit?.blockId === undefined ? null : hit.blockType === "section" ? ("section" as const) : ("block" as const);
+      const target = hit === null || level === null ? null : { ...hit, level };
+      const found = target === null ? null : findTargetElement(target);
+      const element = (found?.getAttribute("data-block-type") === "button" ? found.querySelector<HTMLElement>("a") : null) ?? found;
+      const clip = readCanvasClip();
+      const boxes: OutlineBox[] = [];
+      if (target !== null && element !== null && element !== undefined) {
+        const rect = element.getBoundingClientRect();
+        const description = describeTarget(target);
+        boxes.push({
+          key: `${target.documentId}:${target.blockId}`,
+          left: rect.left,
+          top: rect.top,
+          width: rect.width,
+          height: rect.height,
+          level: target.level,
+          label: description === null ? "" : target.level === "block" ? description.label : `${description.label} · ${description.title}`,
+          tagShiftX: clip === null ? 0 : Math.max(0, clip.left - rect.left),
+          tagInside: clip !== null && rect.top - 18 < clip.top,
+        });
+      }
+      const signature = JSON.stringify([boxes, clip]);
+      if (signature !== previous) {
+        previous = signature;
+        setView({ boxes, clip });
       }
       frame = requestAnimationFrame(tick);
     }
     tick();
     return () => cancelAnimationFrame(frame);
   }, [pointerRef]);
-  if (outline === null) {
-    return null;
-  }
-  return (
-    <div className="pointer-events-none fixed rounded-md border-2 border-destructive" style={{ left: outline.left, top: outline.top, width: outline.width, height: outline.height }} data-testid="record-outline">
-      <span className="absolute -top-6.5 -left-0.5 rounded-md bg-destructive px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-white">{outline.label}</span>
-    </div>
-  );
+  return <ReferenceOutlines boxes={view.boxes} clip={view.clip} />;
 }
 
 function RecordBar({ phase, elapsedMs, transcript, problem, onFinish, onCancel }: { phase: Phase; elapsedMs: number; transcript: string; problem: string | null; onFinish: () => void; onCancel: () => void }) {
