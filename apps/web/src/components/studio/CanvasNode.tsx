@@ -13,6 +13,7 @@ import {
   resolveSectionStylesInFlow,
   resolveSurfaceGlobals,
   RowBlockView,
+  getFixedRowGroupWidth,
   getShouldShrinkRowToContent,
   SectionBlockView,
   SpacerBlockView,
@@ -118,6 +119,13 @@ export function CanvasNode({
             block={block}
             resolvedStyles={resolveBlockStyles(globals, block)}
             shouldShrinkToContent={getShouldShrinkRowToContent(node.children.map((child) => child.block))}
+            fixedGroupWidth={getFixedRowGroupWidth({
+              columns: node.children
+                .map((child) => child.block)
+                .filter((child) => child.type === "column")
+                .map((column) => resolveColumnStylesInRow({ globals, row: node, column })),
+              gap: block.properties.gap,
+            })}
           >
             {children}
           </RowBlockView>
