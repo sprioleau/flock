@@ -30,6 +30,13 @@ export const CANVAS_DOCK_OFFSET_PX = 16;
 */
 export const CANVAS_DOCK_CLEARANCE_PX = 16;
 
+/*
+  Where the talk bar sits above the canvas dock, for holding Space and for
+  recording alike.
+*/
+export const TALK_BAR_BOTTOM_PX = CANVAS_DOCK_OFFSET_PX + CANVAS_DOCK_HEIGHT_PX + CANVAS_DOCK_CLEARANCE_PX;
+
+
 const CANVAS_PILL_SIZE_CLASS_NAMES = {
   dock: "h-12",
   chip: "h-6 rounded-full px-2.5 text-xs",

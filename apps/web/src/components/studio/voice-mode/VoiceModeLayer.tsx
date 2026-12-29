@@ -6,14 +6,13 @@ import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 import {
-  CANVAS_DOCK_CLEARANCE_PX,
-  CANVAS_DOCK_HEIGHT_PX,
-  CANVAS_DOCK_OFFSET_PX,
   CANVAS_PILL_SURFACE_CLASS_NAME,
+  TALK_BAR_BOTTOM_PX,
 } from "../canvas-pill/CanvasPill";
 import { updatePanelPreferences } from "../panel-preferences";
 import { SpokenTranscript } from "../voice/SpokenTranscript";
 import { getCanTalkFrom, getIsTalkKey } from "./talk-key";
+import { usePointingStore } from "../pointing/pointing-store";
 import { useVoiceCommands } from "./use-voice-commands";
 import { useVoiceModeStore, type VoiceNoticeTone } from "./voice-mode-store";
 import { VoiceTimingPanel } from "./VoiceTimingPanel";
@@ -32,7 +31,12 @@ import { VoiceTimingPanel } from "./VoiceTimingPanel";
   The bar sits one row above the corner dock so it never fights the zoom
   and settings pills for the canvas's bottom edge on a narrow window.
 */
-const BAR_BOTTOM_PX = CANVAS_DOCK_OFFSET_PX + CANVAS_DOCK_HEIGHT_PX + CANVAS_DOCK_CLEARANCE_PX;
+const BAR_BOTTOM_PX = TALK_BAR_BOTTOM_PX;
+
+/*
+  The timing panel is for building voice mode, not for using it.
+*/
+const IS_TIMING_PANEL_SHOWN = process.env.NODE_ENV !== "production";
 
 const FOLDED_CHAT_SELECTOR = '[data-testid="chat-panel"][data-expanded="false"]';
 
@@ -112,7 +116,7 @@ function VoiceBarStatus() {
   }
   return (
     <span className="flex items-center gap-1.5 whitespace-nowrap text-muted-foreground">
-      Hold <Kbd>Space</Kbd> and tell Flock what to do
+      Hold <Kbd>Space</Kbd> to change it as you talk, or press <Kbd>R</Kbd> to talk first
     </span>
   );
 }
@@ -264,7 +268,7 @@ function VoiceBar() {
       >
         <VoiceBarStatus />
       </div>
-      <VoiceTimingPanel />
+      {IS_TIMING_PANEL_SHOWN ? <VoiceTimingPanel /> : null}
       <IconButtonTooltip label="Turn voice mode off">
         <button
           type="button"
@@ -292,13 +296,18 @@ function turnVoiceModeOn(): void {
   */
   updatePanelPreferences({ isChatPanelExpanded: false });
   voice.setNotice({
-    text: "Same Flock agent as the chat. Hold Space and speak.",
+    text: "Same Flock agent as the chat. Hold Space to change it as you talk, or press R to talk first and review.",
     tone: "hint",
   });
 }
 
 export function VoiceModeLayer() {
   const isOn = useVoiceModeStore((state) => state.isOn);
+  /*
+    One bar at a time: while a message is being recorded, its bar is the
+    talk bar.
+  */
+  const isRecording = usePointingStore((state) => state.mode === "record");
   useEffect(() => {
     useVoiceModeStore.getState().hydrateIsOn();
   }, []);
@@ -309,7 +318,7 @@ export function VoiceModeLayer() {
       style={{ bottom: BAR_BOTTOM_PX }}
       data-testid="voice-mode-layer"
     >
-      {isOn ? (
+      {isRecording ? null : isOn ? (
         <div className="@container/voice flex w-full max-w-xl justify-center">
           <VoiceBar />
         </div>

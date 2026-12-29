@@ -59,13 +59,18 @@ export interface MessageAttachment {
 
 interface PointingState {
   mode: PointingMode;
+  /*
+    Whether this recording also asks to share the screen as video. Off
+    unless asked for (Shift+R), so recording never opens a share prompt.
+  */
+  shouldRecordScreen: boolean;
   areas: PickedArea[];
   recording: MadeRecording | null;
   /*
     Attachments of sent messages by message id.
   */
   sent: Record<string, MessageAttachment>;
-  setMode: (mode: PointingMode) => void;
+  setMode: (mode: PointingMode, options?: { shouldRecordScreen?: boolean }) => void;
   addArea: (area: PickedArea) => void;
   setAreaPicture: (input: { id: string; picture: string | null }) => void;
   removeArea: (id: string) => void;
@@ -85,10 +90,11 @@ function withPicture({ picked, picture }: { picked: PickedArea; picture: string 
 
 export const usePointingStore = create<PointingState>()((set, get) => ({
   mode: "off",
+  shouldRecordScreen: false,
   areas: [],
   recording: null,
   sent: {},
-  setMode: (mode) => set({ mode }),
+  setMode: (mode, options) => set({ mode, shouldRecordScreen: mode === "record" && options?.shouldRecordScreen === true }),
   addArea: (area) => set((state) => ({ areas: [...state.areas, area] })),
   /*
     A picture can land after its message went out, so sent ones are updated

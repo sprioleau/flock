@@ -2,6 +2,8 @@
 
 import { ReferenceOutlines, readCanvasClip, type OutlineBox } from "../voice/SpokenReferenceHighlights";
 import { liftRestingTarget } from "@/lib/voice-references/pointer-trail";
+import { CANVAS_PILL_SURFACE_CLASS_NAME, TALK_BAR_BOTTOM_PX } from "../canvas-pill/CanvasPill";
+import { cn } from "@/lib/utils";
 import { CheckIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -13,7 +15,7 @@ import { addWords, pickPictured, readTranscript, trimMoments, type RecordedMomen
 import { describeTarget, findTargetElement, hitTestCanvas } from "@/lib/voice-references/canvas-targets";
 import { useEditorStore } from "@/lib/editor-store";
 import { handOffPromptToComposer } from "../chat/composer-handoff";
-import { CanvasPointerLayer } from "./CanvasPointerLayer";
+import { CanvasPointerLayer, useCanvasClip } from "./CanvasPointerLayer";
 import { placeMoment, readMoment } from "./read-moment";
 import { startRecorder, type Recorder } from "./recorder";
 import { usePointingStore } from "./pointing-store";
@@ -56,7 +58,7 @@ function CanvasRecorder() {
       once.
     */
     const timer = setTimeout(() => {
-      void startRecorder({ onTranscript: setTranscript, onProblem: setProblem, getIsStillWanted: () => isWanted }).then((recorder) => {
+      void startRecorder({ shouldRecordScreen: usePointingStore.getState().shouldRecordScreen, onTranscript: setTranscript, onProblem: setProblem, getIsStillWanted: () => isWanted }).then((recorder) => {
         if (recorder === null) {
           return;
         }
@@ -290,29 +292,57 @@ function PointedOutline({ pointerRef }: { pointerRef: React.RefObject<{ x: numbe
   return <ReferenceOutlines boxes={view.boxes} clip={view.clip} />;
 }
 
+/*
+  The same bar as holding Space, in the same place, so talking to the agent
+  looks like one thing. Its line says the promise of this ending: nothing
+  changes until the message is sent.
+*/
 function RecordBar({ phase, elapsedMs, transcript, problem, onFinish, onCancel }: { phase: Phase; elapsedMs: number; transcript: string; problem: string | null; onFinish: () => void; onCancel: () => void }) {
-  const hint = phase === "asking" ? "Choose what to share, or skip it to record your voice and clicks only" : "Talk and click on what you mean";
+  const clip = useCanvasClip();
+  const isScreen = usePointingStore((state) => state.shouldRecordScreen);
+  const hint =
+    phase === "asking"
+      ? isScreen
+        ? "Choose what to share, or skip it to record your voice and clicks only"
+        : "Starting the microphone…"
+      : "Talk and click on what you mean. Nothing changes until you send.";
   return createPortal(
-    <div role="dialog" aria-label="Recording a message" className="fixed inset-x-3 bottom-30 z-50 mx-auto flex w-fit max-w-lg flex-col rounded-xl border bg-popover text-popover-foreground shadow-2xl" data-testid="record-bar">
-      <p className="line-clamp-2 max-w-full px-4 pt-3 text-sm text-pretty" aria-live="polite">
-        {transcript === "" ? <span className="text-muted-foreground">{problem ?? hint}</span> : readTail(transcript)}
-      </p>
-      <div className="flex items-center gap-3 p-2 pl-4">
-        <span className="flex items-center gap-2 text-sm tabular-nums">
-          <span className={phase === "recording" ? "size-2 animate-pulse rounded-full bg-destructive" : "size-2 rounded-full bg-muted-foreground"} aria-hidden />
+    <div
+      className="pointer-events-none fixed z-50 flex justify-center px-4"
+      style={{ left: clip.left, width: clip.right - clip.left, bottom: window.innerHeight - clip.bottom + TALK_BAR_BOTTOM_PX }}
+    >
+      <div
+        role="dialog"
+        aria-label="Recording a message"
+        className={cn(
+          "pointer-events-auto flex min-h-12 w-full max-w-xl items-center gap-1 py-1.5 pr-1.5 pl-1.5",
+          "animate-in fade-in-0 slide-in-from-bottom-2 duration-200",
+          CANVAS_PILL_SURFACE_CLASS_NAME,
+          phase === "recording" && "border-destructive/50 ring-3 ring-destructive/10",
+        )}
+        data-phase={phase}
+        data-testid="record-bar"
+      >
+        <span
+          className={cn(
+            "relative flex h-9 shrink-0 items-center gap-2 rounded-lg px-2.5 text-sm tabular-nums",
+            phase === "recording" ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground",
+          )}
+        >
+          <span className={cn("size-2 rounded-full", phase === "recording" ? "animate-pulse bg-destructive" : "bg-muted-foreground")} aria-hidden />
           {formatClock(elapsedMs)}
-          <span className="text-muted-foreground">of {formatClock(MAX_RECORDING_MS)}</span>
         </span>
-        <div className="ml-auto flex items-center gap-1.5 pl-6">
-          <Button variant="ghost" size="sm" onClick={onCancel} disabled={phase === "finishing"}>
-            <XIcon />
-            Discard
-          </Button>
-          <Button size="sm" onClick={onFinish} disabled={phase !== "recording"}>
-            <CheckIcon />
-            Done
-          </Button>
-        </div>
+        <p className="line-clamp-2 min-w-0 flex-1 px-2 text-sm leading-6 text-pretty" aria-live="polite">
+          {transcript === "" ? <span className="text-muted-foreground">{problem ?? hint}</span> : readTail(transcript)}
+        </p>
+        <Button variant="ghost" size="sm" onClick={onCancel} disabled={phase === "finishing"}>
+          <XIcon />
+          Discard
+        </Button>
+        <Button size="sm" onClick={onFinish} disabled={phase !== "recording"}>
+          <CheckIcon />
+          Done
+        </Button>
       </div>
     </div>,
     document.body,

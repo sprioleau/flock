@@ -553,7 +553,7 @@ export function ChatPanel() {
             <BoxSelectIcon />
           </Button>
         </IconButtonTooltip>
-        <IconButtonTooltip label="Record a message" side="right">
+        <IconButtonTooltip label="Record a message. Shift+R adds screen video." side="right">
           <Button
             variant="ghost"
             size="icon-sm"
@@ -838,7 +838,7 @@ export function ChatPanel() {
                           <BoxSelectIcon />
                         </Button>
                       </IconButtonTooltip>
-                      <IconButtonTooltip label="Record a message">
+                      <IconButtonTooltip label="Record a message. Shift+R adds screen video.">
                         <Button
                           variant="ghost"
                           size="icon-sm"

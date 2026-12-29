@@ -135,10 +135,15 @@ function listen({ startedAt, onTranscript, onProblem }: { startedAt: number; onT
 }
 
 export async function startRecorder({
+  shouldRecordScreen,
   onTranscript,
   onProblem,
   getIsStillWanted,
 }: {
+  /*
+    Screen video is asked for only when the person chose it.
+  */
+  shouldRecordScreen: boolean;
   onTranscript: (transcript: string) => void;
   onProblem: (message: string) => void;
   /*
@@ -146,7 +151,7 @@ export async function startRecorder({
   */
   getIsStillWanted: () => boolean;
 }): Promise<Recorder | null> {
-  const tab = await askForTab();
+  const tab = shouldRecordScreen ? await askForTab() : null;
   const microphone = getIsStillWanted() ? await askForMicrophone() : null;
   if (!getIsStillWanted()) {
     stopAll([tab, microphone]);
