@@ -1,5 +1,6 @@
 "use client";
 
+import type { VoicePromptVariant } from "@/lib/voice-mode/voice-prompt";
 import { create } from "zustand";
 import type { PointedArea, PointedContext, PointedRecording } from "@/lib/pointing/pointed-context";
 import type { Rect } from "@/lib/pointing/blocks-in-area";
@@ -45,6 +46,15 @@ export interface MessageAttachment {
   spokenReferences: SpokenReference[];
   areas: PickedArea[];
   recording: MadeRecording | null;
+  /*
+    "voice" when the words were spoken while holding Space, so the agent
+    reads them as speech. Absent means typed or dictated into the box.
+  */
+  inputMode?: "typed" | "voice";
+  /*
+    Voice only: which arm of the shorter-prompt experiment this message is in.
+  */
+  voicePromptVariant?: VoicePromptVariant;
 }
 
 interface PointingState {

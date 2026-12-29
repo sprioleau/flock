@@ -1,3 +1,5 @@
+import { toSlimVoiceInstructions, type VoicePromptVariant } from "@/lib/voice-mode/voice-prompt";
+import { joinVoiceContextLines, type CanvasDraft } from "@/lib/voice-mode/voice-glossary";
 import { api } from "@convex/_generated/api";
 import { fetchAuthQuery } from "@/lib/auth/auth-server";
 import { expandComponentInstances, type ActionContext, type BlockId, type EmailDocument } from "@flock/email-sdk";
@@ -106,6 +108,18 @@ export interface ChatPipelineInput {
     Areas dragged on the canvas and recorded messages, with their pictures.
   */
   pointedContext?: PointedContext;
+  /*
+    "voice" when the message was dictated in voice mode.
+  */
+  inputMode?: "typed" | "voice";
+  /*
+    Voice mode: the slimmer-prompt experiment arm (lib/voice-mode/voice-prompt.ts).
+  */
+  voicePromptVariant?: VoicePromptVariant;
+  /*
+    Voice mode: the drafts on the canvas, in reading order.
+  */
+  canvasDrafts?: CanvasDraft[];
   /*
     Chat/thread id from the client transport, used for op provenance.
   */
@@ -425,6 +439,9 @@ async function runStreamingPipeline(
     selectedBlockId,
     spokenReferences,
     pointedContext,
+    inputMode,
+    voicePromptVariant,
+    canvasDrafts,
     threadId,
     sessionId,
     documentId,
@@ -574,6 +591,18 @@ async function runStreamingPipeline(
       ? { ...registryTools, [LOAD_SKILL_TOOL_NAME]: createLoadSkillTool(loadedSkillNames) }
       : registryTools;
   /*
+    Voice mode's notes for the turn: read the message as speech, and the
+    drafts on the canvas in order. What the message pointed at travels on
+    the message itself (attachPointedContext), never here, so it is sent
+    once.
+  */
+  const voiceContextLine = joinVoiceContextLines({
+    inputMode,
+    canvasDrafts,
+    activeDocumentId: documentId,
+    spokenReferencesContextLine: null,
+  });
+  /*
     Message order for Gemini implicit context caching: static system text
     FIRST (stable prefix), conversation next, per-request document context as
     the LAST user message (fresh tokens that never invalidate the prefix).
@@ -683,11 +712,15 @@ async function runStreamingPipeline(
       brandImageStyleBlock: resolvedBrandContext?.imageStyleBlock ?? null,
       savedSectionsContext,
       htmlImportContextLine,
+      voiceContextLine,
       routedSkillNames,
       toolLoadedSkillNames,
       markupLevel,
     });
-    staticInstructions = assembledPrompt.system;
+    staticInstructions =
+      inputMode === "voice" && voicePromptVariant === "slim"
+        ? toSlimVoiceInstructions(assembledPrompt.system)
+        : assembledPrompt.system;
     modelMessages = assembledPrompt.messages;
   } else {
     const { staticInstructions: singlePassStaticInstructions, documentContext: baseDocumentContext } =
@@ -697,6 +730,7 @@ async function runStreamingPipeline(
         brandContextLine: resolvedBrandContext?.block ?? null,
         savedSectionsContext,
         htmlImportContextLine,
+        voiceContextLine,
       });
     staticInstructions = isUsingSkills
       ? buildSkillsStaticInstructions(singlePassStaticInstructions)
