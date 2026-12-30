@@ -5,7 +5,7 @@ import type { Operation } from "@flock/email-sdk";
 
 /*
   What the chat agent is working on right now, for the canvas: which draft
-  (the dot tide in its header) and which blocks (the sheen). The chat
+  (the dot tide in its header) and which blocks (the turning outline). The chat
   controller and ChatPanel write it; the draft header and the block shells
   read it. A module store like chat/agent-status.ts, because the writers are
   not components and the readers are far from them.

@@ -287,7 +287,7 @@ export function ChatPanel() {
   }, [isAgentBusy, messages]);
   /*
     The working state on the canvas: the dot tide in the draft's header and
-    the sheen on the block being changed (agent-work-store.ts). Waiting on
+    the outline on the block being changed (agent-work-store.ts). Waiting on
     the user's approval is not working.
   */
   const isTurnInProgress = status === "submitted" || status === "streaming";

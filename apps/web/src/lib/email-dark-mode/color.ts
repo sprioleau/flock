@@ -162,6 +162,19 @@ function oklchToRgb(color: OklchColor, alpha: number): RgbaColor {
 }
 
 /*
+  A blend of two opaque colours, 0 (from) to 1 (to). Mixing in OKLab keeps
+  the middle vivid where an sRGB mix turns grey.
+*/
+export function mixInOklab({ from, to, amount }: { from: RgbaColor; to: RgbaColor; amount: number }): RgbaColor {
+  const start = rgbToOklch(from);
+  const end = rgbToOklch(to);
+  const mix = (first: number, second: number) => first + (second - first) * amount;
+  const a = mix(start.c * Math.cos(start.h), end.c * Math.cos(end.h));
+  const b = mix(start.c * Math.sin(start.h), end.c * Math.sin(end.h));
+  return oklchToRgb({ l: mix(start.l, end.l), c: Math.hypot(a, b), h: Math.atan2(b, a) }, 1);
+}
+
+/*
   Perceptual lightness, 0 (black) to 1 (white).
 */
 export function getPerceptualLightness(color: RgbaColor): number {

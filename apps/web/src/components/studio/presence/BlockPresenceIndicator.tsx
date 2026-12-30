@@ -9,7 +9,8 @@ import { useEditorStore } from "@/lib/editor-store";
 import { cn } from "@/lib/utils";
 import { useAgentBlockPhase } from "../agent-work/agent-work-store";
 import { AgentEditingTag } from "../agent-work/AgentEditingTag";
-import { AgentSheen } from "../agent-work/AgentSheen";
+import { AgentOutline } from "../agent-work/AgentOutline";
+import { FLOCK_GRADIENT, getAgentGradient } from "../agent-work/turning-gradient";
 import { extractPersonaSlugFromPresenceUserId } from "./persona-cursor-helpers";
 
 /*
@@ -17,8 +18,8 @@ import { extractPersonaSlugFromPresenceUserId } from "./persona-cursor-helpers";
   strengths per remote ONLINE room member:
 
    - EDITING (`data.editingBlockId` = this block): solid 2px border in their
-     color + a name tag riding the block's top edge; an agent gets the sheen
-     (agent-work/AgentSheen) instead of a border.
+     color + a name tag riding the block's top edge; an agent gets the
+     turning gradient (agent-work/AgentOutline) instead of a border.
    - SELECTED (`data.selectedBlockId` = this block, any block type): the
      LIGHTER sibling treatment — same border/tag family at reduced opacity,
      never pulsing. A user who both selected AND is editing this block gets
@@ -206,8 +207,8 @@ export function BlockPresenceIndicator({
       visitors.push({ entry, isEditingHere: false });
     }
   }
-  const sheenPhase = localAgentPhase === "settled" ? null : localAgentPhase;
-  if (visitors.length === 0 && sheenPhase === null) {
+  const outlinePhase = localAgentPhase === "settled" ? null : localAgentPhase;
+  if (visitors.length === 0 && outlinePhase === null) {
     return null;
   }
   /*
@@ -221,7 +222,7 @@ export function BlockPresenceIndicator({
     selected block already has an outline standing there.
   */
   const shouldStandOff = !isImage && !isSection && !isLocallySelected;
-  const labelled = visitors.filter((visitor) => !(isRemoteAgentEditing && sheenPhase === null && visitor === primary));
+  const labelled = visitors.filter((visitor) => !(isRemoteAgentEditing && outlinePhase === null && visitor === primary));
   return (
     <div
       className={cn(
@@ -240,14 +241,22 @@ export function BlockPresenceIndicator({
         An agent at work shows even on the block the user has selected, which
         is usually the one they asked it to change.
       */}
-      {sheenPhase !== null ? (
-        <AgentSheen phase={sheenPhase} color={CHAT_AGENT_COLOR} isImage={isImage} shouldStandOff={shouldStandOff} />
+      {outlinePhase !== null ? (
+        <AgentOutline phase={outlinePhase} gradient={FLOCK_GRADIENT} shouldStandOff={shouldStandOff} />
       ) : (
         isRemoteAgentEditing && (
-          <AgentSheen phase="working" color={primary.entry.data.color} isImage={isImage} shouldStandOff={shouldStandOff} />
+          <AgentOutline
+            phase="working"
+            gradient={
+              primary.entry.userId === CHAT_AGENT_PRESENCE_USER_ID
+                ? FLOCK_GRADIENT
+                : getAgentGradient(primary.entry.data.color)
+            }
+            shouldStandOff={shouldStandOff}
+          />
         )
       )}
-      {primary !== undefined && !isLocallySelected && !isRemoteAgentEditing && sheenPhase === null && (
+      {primary !== undefined && !isLocallySelected && !isRemoteAgentEditing && outlinePhase === null && (
         <div
           className={cn(
             "absolute inset-0 rounded-[3px] border-2",
@@ -257,8 +266,8 @@ export function BlockPresenceIndicator({
           data-presence-strength={primary.isEditingHere ? "editing" : "selected"}
         />
       )}
-      {sheenPhase !== null ? (
-        <AgentEditingTag name="Flock" color={CHAT_AGENT_COLOR} phase={sheenPhase} />
+      {outlinePhase !== null ? (
+        <AgentEditingTag name="Flock" color={CHAT_AGENT_COLOR} phase={outlinePhase} />
       ) : (
         isRemoteAgentEditing && (
           <AgentEditingTag
