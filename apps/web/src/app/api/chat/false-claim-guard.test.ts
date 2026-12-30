@@ -17,7 +17,7 @@ interface Part {
   input?: unknown;
 }
 
-function reply(text: string, tools: string[] = [], input: unknown = { script: "set btn color=red" }): Part[] {
+function reply(text: string, { tools = [], input = { script: "set btn color=red" } }: { tools?: string[]; input?: unknown } = {}): Part[] {
   return [
     { type: "start" },
     { type: "start-step" },
@@ -84,7 +84,7 @@ describe("guardFalseClaims", () => {
   it("drops a report with no tool call and shows the second try instead", async () => {
     const { text, retried, finishes } = await run({
       first: reply("I've updated the button to say Start free."),
-      second: reply("Changing it now.", ["edit"]),
+      second: reply("Changing it now.", { tools: ["edit"] }),
     });
     expect(retried).toEqual(["I've updated the button to say Start free."]);
     expect(text).toBe("Changing it now.");
@@ -101,13 +101,13 @@ describe("guardFalseClaims", () => {
   });
 
   it("keeps a reply written before an edit that does what it says", async () => {
-    const parts = reply('I\'ve changed the button to say "Start free".', ["edit"], { script: "set btn label=Start free" });
+    const parts = reply('I\'ve changed the button to say "Start free".', { tools: ["edit"], input: { script: "set btn label=Start free" } });
     const { out } = await run({ first: parts });
     expect(out.filter((part) => part.type === "text-delta").map((part) => part.text).join("")).toBe('I\'ve changed the button to say "Start free".');
   });
 
   it("drops a reply that promises words the edit leaves out, even when its end comes after the call", async () => {
-    const parts = reply('I\'ve updated the button to say "Start free" and made it red.', ["edit"], { script: "set btn backgroundColor=#dc2626" });
+    const parts = reply('I\'ve updated the button to say "Start free" and made it red.', { tools: ["edit"], input: { script: "set btn backgroundColor=#dc2626" } });
     const end = parts.findIndex((part) => part.type === "text-end");
     const [textEnd] = parts.splice(end, 1);
     parts.splice(parts.findIndex((part) => part.type === "finish-step"), 0, textEnd!);
@@ -118,15 +118,15 @@ describe("guardFalseClaims", () => {
   });
 
   it("keeps ordinary words written before an edit", async () => {
-    const { out, text } = await run({ first: reply("Making the button red now.", ["edit"]) });
+    const { out, text } = await run({ first: reply("Making the button red now.", { tools: ["edit"] }) });
     expect(text).toBe("Making the button red now.");
     expect(out.filter((part) => part.type === "tool-call")).toHaveLength(1);
-    expect(out).toHaveLength(reply("Making the button red now.", ["edit"]).length);
+    expect(out).toHaveLength(reply("Making the button red now.", { tools: ["edit"] }).length);
   });
 
   it("still guards when the only tool call only read a block", async () => {
     const read: Part[] = [{ type: "start" }, { type: "start-step" }, { type: "tool-input-start", id: "r", toolName: "getBlock" }, { type: "tool-call", id: "r", toolName: "getBlock" }, { type: "finish-step" }];
-    const { retried, text } = await run({ first: [...read, ...reply("I've made the button green.").slice(1)], second: reply("Making it green now.", ["edit"]) });
+    const { retried, text } = await run({ first: [...read, ...reply("I've made the button green.").slice(1)], second: reply("Making it green now.", { tools: ["edit"] }) });
     expect(text).toBe("Making it green now.");
     expect(retried).toHaveLength(1);
   });
