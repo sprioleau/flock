@@ -353,6 +353,7 @@ export function buildPictureDocument({
           ...properties,
           text: item.words.replace(/\*\*/g, "").replace(/\s+/g, " "),
           href: "https://example.com",
+          ...(item.isUnderlined === undefined ? {} : { isUnderlined: item.isUnderlined }),
           ...(item.color === null ? {} : { textColor: item.color }),
           ...(item.size === null ? {} : { fontSize: item.size }),
           fontFamily: getFontFamily(item),

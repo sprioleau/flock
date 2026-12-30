@@ -228,7 +228,12 @@ function growBox({ pixels, box, background, others, canTrim = false, isPanel = f
     const findEdge = (isLinePlain: typeof isFlat) => {
       for (let step = 0; step <= reach; step += 1) {
         const at = start[side] + step * direction;
-        if ((direction === 1 ? at > limit : at < limit) || isTaken(side, at)) return null;
+        if (direction === 1 ? at > limit : at < limit) return null;
+        /*
+          A panel close to the words beside it keeps its corner: walk back
+          from those words, past any ink above their box, to clear ground.
+        */
+        if (isTaken(side, at)) return isPanel ? (Array.from({ length: step }, (_, back) => at - (back + 1) * direction).find((line) => isNearlyFlat(side, line)) ?? null) : null;
         if (isLinePlain(side, at)) return at;
       }
       return null;

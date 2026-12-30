@@ -24,7 +24,7 @@ const SAMPLE_HEIGHT = 44;
   Another font has to match this much better before it replaces the one the
   model named.
 */
-const MIN_GAIN = { large: 0.95, small: 0.87 } as const;
+const MIN_GAIN = { large: 0.95, small: 0.93 } as const;
 const MAX_SAMPLES = 2;
 
 const MAX_SAMPLE_CHANGE = 1.35;
@@ -258,9 +258,18 @@ async function rateFaces({ entries, loadFace }: { entries: readonly Entry[]; loa
 */
 const MIN_LETTERS = 12;
 /*
+  A short headline is not enough to set the font of all the small type.
+*/
+const MIN_LEADER_LETTERS = 16;
+/*
   Styles read as one font stay one font when it fits them all about as well.
 */
-const MAX_SHARED_LOSS = { large: 1.04, small: 1.1 } as const;
+const MAX_SHARED_LOSS = { large: 1.04, small: 1.17 } as const;
+/*
+  When not even the best font comes this close, the letters are too small or
+  too soft to tell fonts apart.
+*/
+const MAX_CLEAR_MISMATCH = 0.53;
 
 function chooseFamily({ rating, leader }: { rating: Rating; leader: string | null }): string {
   const { item, named, families, letters } = rating;
@@ -273,14 +282,15 @@ function chooseFamily({ rating, leader }: { rating: Rating; leader: string | nul
   */
   const best = [...families.keys()].filter((family) => getIsLarge(item) || getIsSerif(family) === getIsSerif(named)).sort((a, b) => getFit(a) - getFit(b))[0]!;
   const family = getFit(best) < getFit(named) * MIN_GAIN[getIsLarge(item) ? "large" : "small"] ? best : named;
-  return leader !== null && getIsSerif(leader) === getIsSerif(family) && getFit(leader) <= getFit(family) * MAX_SHARED_LOSS[getIsLarge(item) ? "large" : "small"] ? leader : family;
+  const isUnclear = !getIsLarge(item) && getFit(best) > MAX_CLEAR_MISMATCH;
+  return leader !== null && getIsSerif(leader) === getIsSerif(family) && (isUnclear || getFit(leader) <= getFit(family) * MAX_SHARED_LOSS[getIsLarge(item) ? "large" : "small"]) ? leader : family;
 }
 
 async function chooseFaces({ styles, loadFace }: { styles: ReadonlyMap<string, Entry[]>; loadFace: LoadFace }): Promise<Map<string, { family: string; weight: number } | null>> {
   const ratings = await Promise.all([...styles].map(async ([style, entries]) => ({ style, rating: await rateFaces({ entries, loadFace }) })));
   const leaders = new Map<string, string>();
   ratings
-    .flatMap(({ rating }) => (rating !== null && getIsLarge(rating.item) && rating.letters >= MIN_LETTERS ? [rating] : []))
+    .flatMap(({ rating }) => (rating !== null && getIsLarge(rating.item) && rating.letters >= MIN_LEADER_LETTERS ? [rating] : []))
     .sort((a, b) => a.letters - b.letters)
     .forEach((rating) => leaders.set(rating.named, chooseFamily({ rating, leader: null })));
   return new Map(
@@ -525,6 +535,20 @@ function alignWithRow({ item, items }: { item: PictureItem; items: readonly Pict
   return beside === undefined ? item : { ...item, size: beside.size, lineHeight: beside.lineHeight, box: { ...item.box, y: beside.box.y, height: beside.box.height } };
 }
 
+const getIsLink = (item: PictureItem) => item.kind === "button" && item.fill === null && item.panel === undefined;
+
+/*
+  Links set in one row look the same, so short ones take after the longest.
+*/
+function evenOutLinks({ item, items }: { item: PictureItem; items: readonly PictureItem[] }): PictureItem {
+  if (!getIsLink(item)) {
+    return item;
+  }
+  const middle = item.box.y + item.box.height / 2;
+  const [first] = items.filter((other) => getIsLink(other) && other.webFont === item.webFont && middle > other.box.y && middle < other.box.y + other.box.height).sort((a, b) => b.words.length - a.words.length);
+  return first === undefined ? item : { ...item, size: first.size, color: first.color, isUnderlined: first.isUnderlined };
+}
+
 export async function matchType({ bands, loadFace }: { bands: readonly { reading: BandReading; pixels: BandPixels }[]; loadFace: LoadFace }): Promise<BandReading[]> {
   const entries = bands.flatMap(({ reading, pixels }) =>
     reading.items.flatMap((item): Entry[] => (item.panel !== undefined ? item.panel.items.map((one) => ({ item: { ...one, kind: one.kind === "art" ? "label" : one.kind }, pixels })) : [{ item, pixels }])).filter(({ item }) => isType(item)),
@@ -571,7 +595,7 @@ export async function matchType({ bands, loadFace }: { bands: readonly { reading
         : {
             size: Math.round(item.kind === "heading" || item.isStrip === true || own.letterSpacing > 0 ? own.size : settleSize({ own: own.size, all: known.sizes })),
             isMeasured: true,
-            ...(own.isUnderlined ? { isUnderlined: true } : {}),
+            isUnderlined: own.isUnderlined,
             wordsWidth: own.wordsWidth,
             ...(own.letterSpacing > 0 ? { letterSpacing: own.letterSpacing } : {}),
             lineHeight: own.lineHeight,
@@ -589,6 +613,6 @@ export async function matchType({ bands, loadFace }: { bands: readonly { reading
   };
   return bands.map(({ reading }) => {
     const items = reading.items.flatMap(split);
-    return { ...reading, items: items.map((item) => alignWithRow({ item, items })) };
+    return { ...reading, items: items.map((item) => evenOutLinks({ item: alignWithRow({ item, items }), items })) };
   });
 }

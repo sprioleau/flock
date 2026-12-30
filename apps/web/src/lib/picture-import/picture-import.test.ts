@@ -139,9 +139,9 @@ describe("buildPictureDocument", () => {
 
 describe("toPlainWords", () => {
   it("turns HTML the model wrote into plain words", () => {
-    expect(toPlainWords("it's not you.<br>it's your<br />blender.")).toBe("it's not you.\nit's your\nblender.");
-    expect(toPlainWords("SHOP &nbsp; HELP")).toBe("SHOP   HELP");
-    expect(toPlainWords("FREE SHIPPING  •  ROASTED")).toBe("FREE SHIPPING • ROASTED");
+    expect(toPlainWords("The boats<br>are back<br />early.")).toBe("The boats\nare back\nearly.");
+    expect(toPlainWords("ABOUT &nbsp; VISIT")).toBe("ABOUT   VISIT");
+    expect(toPlainWords("OPEN DAILY  •  DOCK SIDE")).toBe("OPEN DAILY • DOCK SIDE");
     expect(toPlainWords("Salt &amp; <strong>pepper</strong>")).toBe("Salt & **pepper**");
   });
 

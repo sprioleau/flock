@@ -129,12 +129,12 @@ describe("repairing a live reading", () => {
   });
 
   it("leaves a small tilted tag on the photo it is stuck to", async () => {
-    const pixels = await readPicture({ height: 500, svg: `<rect x="60" y="40" width="380" height="420" fill="#6b4a2f"/><g transform="rotate(6 440 160)"><rect x="350" y="138" width="180" height="44" rx="22" fill="${RED}"/>${words({ text: "the new one", x: 376, y: 167, size: 22, color: "#ffffff" })}</g>` });
+    const pixels = await readPicture({ height: 500, svg: `<rect x="60" y="40" width="380" height="420" fill="#6b4a2f"/><g transform="rotate(6 440 160)"><rect x="350" y="138" width="180" height="44" rx="22" fill="${RED}"/>${words({ text: "just landed", x: 376, y: 167, size: 22, color: "#ffffff" })}</g>` });
     const photo = item({ at: [60, 40, 380, 420], pixels, kind: "photo", description: "A mug" });
-    const tag = item({ at: [350, 128, 180, 64], pixels, kind: "label", words: "the new one", color: "#ffffff", fill: RED, size: 22 });
+    const tag = item({ at: [350, 128, 180, 64], pixels, kind: "label", words: "just landed", color: "#ffffff", fill: RED, size: 22 });
     const gather = (items: PictureItem[]) => gatherTiltedPanels({ items, pixels, grow: ({ box }) => box });
     expect(gather([tag])[0]?.panel).toBeDefined();
-    expect(gather([photo, tag])).toMatchObject([{ kind: "photo", words: "the new one", keptBecause: "on-photo" }]);
+    expect(gather([photo, tag])).toMatchObject([{ kind: "photo", words: "just landed", keptBecause: "on-photo" }]);
   });
 });
 
@@ -147,6 +147,26 @@ describe("matchType", () => {
     expect(reading!.items.map(({ words: text, size, lineHeight }) => [text.slice(0, 9), Math.round(size!), Math.round(lineHeight! * 10) / 10])).toEqual([["The fog r", 20, 1.4], ["Every bag", 20, 1.4]]);
     const [first, second] = reading!.items.map(({ box }) => box.y * pixels.height);
     expect(second! - first!).toBeCloseTo(136 - 60, 0);
+  });
+});
+
+describe("text links", () => {
+  const read = async ({ hasLine }: { hasLine: boolean }) => {
+    const line = hasLine ? `<rect x="40" y="65" width="${face.measure({ text: "Opening hours", size: 20, tracking: 0 })}" height="2" fill="${NAVY}"/>` : "";
+    const pixels = await readPicture({ height: 120, svg: `${words({ text: "Opening hours", x: 40, y: 60, size: 20 })}${line}${words({ text: "Visit", x: 260, y: 60, size: 20 })}` });
+    const links = [item({ pixels, at: [38, 42, 140, 26], kind: "button", words: "Opening hours", size: 20, webFont: "Inter" }), item({ pixels, at: [258, 42, 50, 26], kind: "button", words: "Visit", size: 23, webFont: "Inter" })];
+    const [reading] = await matchType({ bands: [{ reading: { background: YELLOW, items: links }, pixels }], loadFace: async () => face });
+    return reading!.items;
+  };
+
+  it("are underlined only when a line is drawn", async () => {
+    expect((await read({ hasLine: false })).map(({ isUnderlined }) => isUnderlined)).toEqual([false, false]);
+    expect((await read({ hasLine: true }))[0]!.isUnderlined).toBe(true);
+  });
+
+  it("in one row share a size", async () => {
+    const [first, second] = await read({ hasLine: false });
+    expect(second!.size).toBe(first!.size);
   });
 });
 
@@ -191,6 +211,17 @@ describe("makeBackdrop", () => {
     const darkest = made.data.filter((_, index) => index % 3 === 0).reduce((least, value) => Math.min(least, value), 255);
     expect(darkest).toBeGreaterThan(190);
     expect(made.data[(300 * 600 + 300) * 3 + 1]).toBeGreaterThan(150);
+  });
+
+  it("keeps the grain around a one-color logo", async () => {
+    const speck = `<rect x="66" y="34" width="4" height="4" fill="#e0a93a"/>`;
+    const wall = `<defs><linearGradient id="g"><stop offset="0" stop-color="#ffc94d"/><stop offset="1" stop-color="#c98a10"/></linearGradient></defs><rect width="600" height="400" fill="url(#g)"/>`;
+    const pixels = await readPicture({ height: 400, svg: `${wall}${speck}${words({ text: "Harborlight", x: 60, y: 75, size: 40 })}${PHOTO}` });
+    const logo = item({ pixels, at: [40, 30, 300, 60], kind: "art", words: "Harborlight" });
+    const made = makeBackdrop({ items: [logo, item({ pixels, at: [0, 200, 600, 200], kind: "photo" })], pixels, background: YELLOW })!;
+    const at = 36 * 600 + 68;
+    expect(made.data[at * 3 + 2]).toBe(pixels.data[at * pixels.channels + 2]);
+    expect(made.data.filter((_, index) => index % 3 === 0).reduce((least, value) => Math.min(least, value), 255)).toBeGreaterThan(190);
   });
 
   it("leaves a plain section alone", async () => {

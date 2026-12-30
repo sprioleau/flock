@@ -1,5 +1,6 @@
 import "server-only";
 import { findInk, getColorDistance, readPixel, toRgb } from "./ink";
+import { liftLogo } from "./measure-shapes";
 import type { PictureItem } from "./reading";
 import type { BandPixels } from "./tidy";
 import { eraseWords, toPixelRect } from "./tilted-panels";
@@ -43,7 +44,11 @@ export function makeBackdrop({ items, pixels, background }: { items: readonly Pi
   const erase = rest.map((item) => {
     const rect = toPixelRect({ box: item.box, pixels });
     const center = { x: (rect.left + rect.right) / 2, y: (rect.top + rect.bottom) / 2 };
-    const isShape = isPicture(item) || item.fill !== null;
+    /*
+      A one-color logo comes out letter by letter, so the grain around it
+      stays.
+    */
+    const isShape = (isPicture(item) && liftLogo({ item, pixels, behind: background }) === null) || item.fill !== null;
     const ink = isShape ? null : findInk({ pixels, rect });
     const out = isShape ? room : room / 2;
     const [width, height] = [rect.right - rect.left + out * 2, rect.bottom - rect.top + out * 2];
