@@ -12,6 +12,10 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.31.1 (2026-12-30)
+
+- `import_email` with `imageUrl`: tilted notes, cards and signs come back as pictures with layers, so `layer_picture` can change their words, colors or tilt. Fonts, sizes, colors and spacing are measured from the picture instead of guessed, and a textured backdrop behind words becomes the section's background picture. No change to the inputs.
+
 ## 1.31.0 (2026-12-29)
 
 - New tool `layer_picture`: stacks shapes, photos and words at any angle and bakes them into one picture, for the tilted signs, stickers and labels email HTML can't show as live text. Free, because nothing is drawn by a model. The layers are kept, so a later call changes one word or one layer by id and a person can reopen the picture in the studio's layer editor.

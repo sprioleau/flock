@@ -98,6 +98,35 @@ export interface PictureItem {
   font: PictureFont;
   webFont: string | null;
   description: string;
+  /*
+    Set by Flock, never by the model. The weight is measured from the
+    letters, and a panel is a tilted picture whose words were found on it.
+  */
+  weight?: number;
+  tilt?: number;
+  /*
+    The size comes from the letters, so the layout leaves it alone.
+  */
+  /*
+    A line runs under the words.
+  */
+  isUnderlined?: boolean;
+  isMeasured?: boolean;
+  lineHeight?: number;
+  /*
+    A band of color as wide as the email with words on it.
+  */
+  isStrip?: boolean;
+  /*
+    How wide the longest line of words is, in email px, once its font is
+    known.
+  */
+  wordsWidth?: number;
+  /*
+    Extra room between letters, in email px.
+  */
+  letterSpacing?: number;
+  panel?: { degrees: number; items: PictureItem[] };
 }
 
 export interface BandReading {
@@ -126,12 +155,31 @@ function pick<T extends string>(value: string, options: readonly T[]): T | null 
   return options.find((option) => option.toLowerCase() === wanted) ?? null;
 }
 
+const ENTITIES: Record<string, string> = { nbsp: " ", quot: '"', apos: "'", "#39": "'", lt: "<", gt: ">", amp: "&" };
+
+/*
+  The model is asked for plain words but sometimes writes them as HTML. Its
+  line breaks and spaces become real ones instead of showing up as code.
+*/
+export function toPlainWords(words: string): string {
+  return words
+    .replace(/[ \t]*<br\s*\/?>[ \t]*\n?/gi, "\n")
+    .replace(/<\/?(?:b|strong)>/gi, "**")
+    .replace(/<\/?(?:i|em|u|p|span|sup|sub)>/gi, "")
+    .replace(/&(nbsp|quot|apos|#39|lt|gt|amp);/gi, (_, name: string) => ENTITIES[name.toLowerCase()]!)
+    /*
+      Extra room around a dot between two phrases only makes the line wrap.
+    */
+    .replace(/[ \u00a0]+([•·|])[ \u00a0]+/g, " $1 ")
+    .trim();
+}
+
 type ModelItem = PictureReadingModelOutput["bands"][number]["items"][number];
 
 function toItem(raw: ModelItem): PictureItem | null {
   const kind = pick(raw.kind, PICTURE_ITEM_KINDS);
   const box = toBox(raw.box);
-  const words = raw.words.trim().slice(0, MAX_WORDS_LENGTH);
+  const words = toPlainWords(raw.words).slice(0, MAX_WORDS_LENGTH);
   const isPicture = kind === "photo" || kind === "art";
   if (kind === null || box === null || (!isPicture && words === "")) {
     return null;
@@ -150,7 +198,7 @@ function toItem(raw: ModelItem): PictureItem | null {
     radius: Math.round(Math.min(Math.max(raw.radius, 0), 999)),
     font: pick(raw.font, PICTURE_FONTS) ?? "sans",
     webFont: pick(raw.webFont, PICTURE_WEB_FONTS),
-    description: raw.description.trim().slice(0, 300),
+    description: toPlainWords(raw.description).slice(0, 300),
   };
 }
 

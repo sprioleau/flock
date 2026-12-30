@@ -110,7 +110,7 @@ export function HtmlImportPreviewContent({
 }
 
 /*
-  "waay-email_final.png" makes the draft "waay email final".
+  "spring-email_final.png" makes the draft "spring email final".
 */
 export function getDraftNameFromFile(fileName: string | null): string {
   const name = (fileName ?? "").replace(/\.[a-z]+$/i, "").replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
