@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { graphicPatchSchema } from "./graphic-recipe";
+import { layeredArtPatchSchema } from "./layered-art";
 import { imageBlockIdSchema } from "../schema/ids";
 import { createDraftCommandSchema } from "./compose-draft";
 import { applyThemeToDraftCommandSchema } from "./theme-target";
@@ -135,12 +137,16 @@ export const generateImageInputSchema = z
       ),
     referenceImageUrls: referenceImageUrlsSchema.optional(),
     productShot: productShotRequestSchema.optional(),
+    graphic: graphicPatchSchema.optional(),
+    layers: layeredArtPatchSchema.optional(),
   })
   .describe(
     "Generates an AI image from a text prompt, optionally guided by up to four reference images, and sets it as an existing image block's source. " +
       "Pass referenceImageUrls (https image URLs already in the document or library, such as the block's current src) to keep a subject, product or style. " +
       "The image is generated and stored server-side; the block's src and alt then update in one operation. Each image costs credits. " +
-      "To show a product UI screenshot or product photo, pass productShot instead: the real image is placed on the brand's art direction (free, never redrawn), and prompt only describes it for alt text.",
+      "To show a product UI screenshot or product photo, pass productShot instead: the real image is placed on the brand's art direction (free, never redrawn), and prompt only describes it for alt text. " +
+      "For a designed graphic (headline, logo and a real product image in one picture), pass graphic: free, and on a block that already shows a graphic, what you leave out is kept. " +
+      "For words, stickers or photos that tilt or overlap, pass layers: free, every word stays editable, and on a block that already shows layered art only what you send changes.",
   );
 
 export type GenerateImageInput = z.infer<typeof generateImageInputSchema>;
@@ -160,6 +166,8 @@ export const generateImageCommandSchema = z
     prompt: z.string().min(1).describe("The prompt the image was generated from."),
     referenceImageUrls: referenceImageUrlsSchema.optional(),
     productShot: productShotRequestSchema.optional(),
+    graphic: graphicPatchSchema.optional(),
+    layers: layeredArtPatchSchema.optional(),
     src: z
       .string()
       .min(1)

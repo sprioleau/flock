@@ -1,6 +1,9 @@
 import { api } from "@convex/_generated/api";
 import { fetchAuthQuery } from "@/lib/auth/auth-server";
 import { expandComponentInstances, type ActionContext, type BlockId, type EmailDocument } from "@flock/email-sdk";
+import { getCanModelReadPictures } from "./provider";
+import { attachPointedContext, type PointedContext } from "@/lib/pointing/pointed-context";
+import type { SpokenReference } from "@/lib/voice-references/spoken-references-context";
 import {
   convertToModelMessages,
   generateText,
@@ -94,6 +97,14 @@ export interface ChatPipelineInput {
   messages: FlockChatMessage[];
   doc: EmailDocument;
   selectedBlockId?: BlockId;
+  /*
+    What the person pointed at while dictating, resolved in the browser.
+  */
+  spokenReferences?: SpokenReference[];
+  /*
+    Areas dragged on the canvas and recorded messages, with their pictures.
+  */
+  pointedContext?: PointedContext;
   /*
     Chat/thread id from the client transport, used for op provenance.
   */
@@ -411,6 +422,8 @@ async function runStreamingPipeline(
     messages,
     doc: requestDoc,
     selectedBlockId,
+    spokenReferences,
+    pointedContext,
     threadId,
     sessionId,
     documentId,
@@ -523,6 +536,7 @@ async function runStreamingPipeline(
     actionContext,
     doc,
     sessionId,
+    ...(documentId === undefined ? {} : { documentId }),
     isUsingMockModel,
     brandGenerationContext: resolvedBrandContext?.generation ?? null,
     ...(input.chargeImageCredits === undefined ? {} : { chargeImageCredits: input.chargeImageCredits }),
@@ -639,6 +653,16 @@ async function runStreamingPipeline(
       : [];
   for (const name of [...toolLoadedSkillNames, ...routedSkillNames]) loadedSkillNames.add(name);
   /*
+    After routing, so a block's own words never switch a skill on.
+  */
+  const pointedMessages = attachPointedContext({
+    messages: convertedMessages,
+    context: pointedContext,
+    spokenReferences,
+    activeDocumentId: documentId,
+    canReadPictures: getCanModelReadPictures({ modelId }),
+  });
+  /*
     Markup assembles through the pure seam (assemble-prompt.ts) so the
     token scoreboard measures exactly what is sent. The other variants keep
     their inline composition.
@@ -651,7 +675,7 @@ async function runStreamingPipeline(
       compactHistory can never switch a loaded skill's tools off.
     */
     const assembledPrompt = assembleMarkupPrompt({
-      convertedMessages: compactHistory(convertedMessages),
+      convertedMessages: compactHistory(pointedMessages),
       doc,
       selectedBlockId,
       brandContextBlock: resolvedBrandContext?.block ?? null,
@@ -681,8 +705,8 @@ async function runStreamingPipeline(
       : baseDocumentContext;
     const hasTrailingToolMessage = convertedMessages.at(-1)?.role === "tool";
     modelMessages = hasTrailingToolMessage
-      ? convertedMessages
-      : [...convertedMessages, { role: "user", content: documentContext }];
+      ? pointedMessages
+      : [...pointedMessages, { role: "user", content: documentContext }];
   }
 
   /*

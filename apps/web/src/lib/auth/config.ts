@@ -69,6 +69,11 @@ export const DASHBOARD_PATH = EMAILS_PATH;
 export const FLOWS_PATH = "/flows";
 
 /*
+  The Content Studio: every image a person owns, and where graphics are made.
+*/
+export const CONTENT_PATH = "/content";
+
+/*
   The immersive brand workspace (brand-memory §1): the brand kit promoted from
   a modal to a page, with its own section sub-nav. `/brand` lands on the
   default section; `/brand/<slug>` deep-links one.

@@ -9,8 +9,10 @@ import {
   MousePointerClickIcon,
   PanelLeftCloseIcon,
   ArrowUpIcon,
+  BoxSelectIcon,
   XIcon,
   LayersIcon,
+  VideoIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@convex/_generated/api";
@@ -37,6 +39,14 @@ import { SuggestionCard } from "./SuggestionCard";
 import { useMessageQueue } from "./use-message-queue";
 import { usePromptHistory } from "./use-prompt-history";
 import { useSpeechInput } from "./use-speech-input";
+import { SpokenReferenceChips, SpokenTranscript } from "../voice/SpokenTranscript";
+import { SpokenReferenceHighlights } from "../voice/SpokenReferenceHighlights";
+import { collectSpokenReferences, useSpokenReferencesStore } from "../voice/spoken-references-store";
+import { useSpokenReferences } from "../voice/use-spoken-references";
+import { AreaPickLayer } from "../pointing/AreaPickLayer";
+import { RecordLayer } from "../pointing/RecordLayer";
+import { PickedChips } from "../pointing/PickedChips";
+import { EMPTY_ATTACHMENT, takePicked, usePointingStore, type MessageAttachment } from "../pointing/pointing-store";
 import { useFlockChat } from "./use-flock-chat";
 import { BrandKitChatArtifact } from "./widgets/BrandKitChatArtifact";
 import { buildTurnArtifactNodes, getPersistedBrandKitJobIds } from "./persisted-turn-artifacts";
@@ -90,7 +100,7 @@ export function ChatPanel() {
     Live submit path for the SEND handoff (registered once below; the ref is
     refreshed every render so a queued-vs-direct decision never goes stale).
   */
-  const submitPromptTextRef = useRef<(text: string) => void>(() => {});
+  const submitPromptTextRef = useRef<(text: string, attachment?: MessageAttachment) => void>(() => {});
 
   /*
     SEND + SETTLEMENT bookkeeping (comments-mode fix dispatch): callbacks
@@ -111,10 +121,10 @@ export function ChatPanel() {
   */
   useEffect(() => {
     return registerComposerHandoffHandlers({
-      insertPrompt: (prompt) => {
+      insertPrompt: (prompt, { shouldAppend = false } = {}) => {
         setIsExpanded(true);
         setActiveView("chat");
-        setDraftText(prompt);
+        setDraftText((current) => (shouldAppend ? [current.trim(), prompt.trim()].filter((part) => part !== "").join(" ") : prompt));
         /*
           Focus after React commits the value (and the panel un-hides).
         */
@@ -122,14 +132,14 @@ export function ChatPanel() {
           const textarea = composerTextareaRef.current;
           if (textarea !== null) {
             textarea.focus();
-            textarea.setSelectionRange(prompt.length, prompt.length);
+            textarea.setSelectionRange(textarea.value.length, textarea.value.length);
           }
         });
       },
-      sendPrompt: (prompt) => {
+      sendPrompt: (prompt, { shouldIncludePicked = false } = {}) => {
         setIsExpanded(true);
         setActiveView("chat");
-        submitPromptTextRef.current(prompt);
+        submitPromptTextRef.current(prompt, shouldIncludePicked ? { ...EMPTY_ATTACHMENT, ...takePicked() } : undefined);
       },
       focusComposer: () => {
         setIsExpanded(true);
@@ -210,15 +220,16 @@ export function ChatPanel() {
     state.selectedBlockId !== null ? state.doc[state.selectedBlockId]?.type : undefined,
   );
   const selectBlock = useEditorStore((state) => state.selectBlock);
+  const pointingMode = usePointingStore((state) => state.mode);
 
   /*
     Every send funnels through here — direct sends AND queue auto-dispatches
     record prompt history with the FINAL text (queued edits included).
   */
-  const sendUserMessage = (text: string): void => {
+  const sendUserMessage = (text: string, attachment?: MessageAttachment): void => {
     promptHistory.recordPrompt(text);
     promptHistory.resetNavigation();
-    sendChatMessage(text);
+    sendChatMessage(text, attachment);
   };
 
   const isAgentBusy =
@@ -253,15 +264,15 @@ export function ChatPanel() {
     error), matching how native chats let you just try again. Shared by the
     composer submit and the slash-summon SEND handoff.
   */
-  const submitPromptText = (text: string): void => {
+  const submitPromptText = (text: string, attachment?: MessageAttachment): void => {
     const trimmedText = text.trim();
     if (trimmedText.length === 0) {
       return;
     }
     if (getPromptDispatchAction({ isAgentBusy, hasQueuedMessages }) === "queue") {
-      queue.enqueueMessage(trimmedText);
+      queue.enqueueMessage(trimmedText, attachment);
     } else {
-      sendUserMessage(trimmedText);
+      sendUserMessage(trimmedText, attachment);
     }
   };
   useEffect(() => {
@@ -310,12 +321,71 @@ export function ChatPanel() {
   const { isSpeechSupported, isListening, speechErrorMessage, stopListening, toggleListening } =
     useSpeechInput({ onTranscriptChange: setDraftText });
 
+  /*
+    One thing listens at a time.
+  */
+  function startRecording(): void {
+    if (isListening) {
+      stopListening();
+    }
+    usePointingStore.getState().setMode("record");
+  }
+
+  /*
+    Spoken references (components/studio/voice): while the mic is on, "this",
+    "the third one" or "the blue section" bind to what the pointer was over
+    or what is in view, show as pills in the composer and are sent to the
+    agent as resolved ids with the message.
+  */
+  const spokenReferences = useSpokenReferences({ text: draftText, isListening });
+  const hasSpokenPills = useSpokenReferencesStore(
+    (state) => state.fromIndex !== null && state.matches.length > 0,
+  );
+  const [isEditingTranscript, setIsEditingTranscript] = useState(false);
+  const isShowingSpokenTranscript = hasSpokenPills && !isEditingTranscript;
+  const { endSession: endSpokenSession } = spokenReferences;
+  /*
+    Clearing the composer by hand ends the session (and its outlines).
+  */
+  const previousDraftTextRef = useRef(draftText);
+  useEffect(() => {
+    const wasEmptied = previousDraftTextRef.current.length > 0 && draftText.length === 0;
+    previousDraftTextRef.current = draftText;
+    if (wasEmptied && !isListening) {
+      endSpokenSession();
+    }
+  }, [draftText, isListening, endSpokenSession]);
+
+  const toggleVoiceInput = (): void => {
+    if (!isListening) {
+      spokenReferences.beginSession(draftText.length);
+      setIsEditingTranscript(false);
+    }
+    toggleListening(draftText);
+  };
+
+  const editSpokenTranscript = (): void => {
+    if (isListening) {
+      stopListening();
+    }
+    setIsEditingTranscript(true);
+    requestAnimationFrame(() => {
+      const textarea = composerTextareaRef.current;
+      textarea?.focus();
+      textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
+    });
+  };
+
   const submitDraft = (): void => {
     if (draftText.trim().length === 0) {
       return;
     }
-    submitPromptText(draftText);
+    if (isListening) {
+      stopListening();
+    }
+    submitPromptText(draftText, { ...takePicked(), spokenReferences: collectSpokenReferences({ text: draftText }) });
     setDraftText("");
+    endSpokenSession();
   };
 
   const handleComposerKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>): void => {
@@ -420,6 +490,32 @@ export function ChatPanel() {
             }}
           >
             <LayersIcon />
+          </Button>
+        </IconButtonTooltip>
+        <IconButtonTooltip label="Point at an area" side="right">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Point at an area"
+            aria-pressed={pointingMode === "area"}
+            tabIndex={isExpanded ? -1 : 0}
+            className={cn("mt-1", pointingMode === "area" && "text-primary hover:text-primary")}
+            onClick={() => usePointingStore.getState().setMode(pointingMode === "area" ? "off" : "area")}
+          >
+            <BoxSelectIcon />
+          </Button>
+        </IconButtonTooltip>
+        <IconButtonTooltip label="Record a message" side="right">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Record a message"
+            disabled={pointingMode === "record"}
+            tabIndex={isExpanded ? -1 : 0}
+            className="mt-1"
+            onClick={startRecording}
+          >
+            <VideoIcon />
           </Button>
         </IconButtonTooltip>
       </div>
@@ -577,7 +673,9 @@ export function ChatPanel() {
                   "focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
                 )}
               >
-                {(selectedBlockType !== undefined || isListening) && (
+                {(selectedBlockType !== undefined ||
+                  isListening ||
+                  (hasSpokenPills && isEditingTranscript)) && (
                   <div className="flex items-center gap-1.5 px-1.5 pt-1.5">
                     {selectedBlockType !== undefined && (
                       <span
@@ -612,6 +710,45 @@ export function ChatPanel() {
                         Listening…
                       </span>
                     )}
+                    {hasSpokenPills && isEditingTranscript && <SpokenReferenceChips text={draftText} />}
+                  </div>
+                )}
+                <PickedChips isReachable={isExpanded} />
+                {isShowingSpokenTranscript && (
+                  /*
+                    The dictated message with its references as pills. A
+                    textarea cannot hold them, so this stands in for it until
+                    the person clicks to edit by hand.
+                  */
+                  <div
+                    role="button"
+                    tabIndex={isExpanded ? 0 : -1}
+                    aria-label="Edit dictated message"
+                    onClick={(event) => {
+                      /*
+                        Clicks from a pill's portalled choice list bubble here
+                        through React but are not inside this box in the DOM.
+                      */
+                      const target = event.target as Node;
+                      if (
+                        event.currentTarget.contains(target) &&
+                        (target as HTMLElement).closest?.("[data-testid='spoken-reference-pill']") === null
+                      ) {
+                        editSpokenTranscript();
+                      }
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && !event.shiftKey) {
+                        event.preventDefault();
+                        submitDraft();
+                      } else if (event.key.length === 1 || event.key === "Backspace") {
+                        editSpokenTranscript();
+                      }
+                    }}
+                    className="max-h-48 min-h-9 cursor-text overflow-y-auto px-2.5 py-1.75 outline-none"
+                    data-testid="composer-spoken-transcript"
+                  >
+                    <SpokenTranscript text={draftText} />
                   </div>
                 )}
                 <Textarea
@@ -632,45 +769,81 @@ export function ChatPanel() {
                   className={cn(
                     "min-h-9 resize-none border-0 bg-transparent py-1.75",
                     "focus-visible:ring-0 dark:bg-transparent",
+                    isShowingSpokenTranscript && "hidden",
                   )}
                   aria-label="Chat message"
                   tabIndex={isExpanded ? 0 : -1}
                 />
-              </div>
-              {isSpeechSupported && (
-                <IconButtonTooltip label={isListening ? "Stop voice input" : "Start voice input"}>
-                  <Button
-                    variant="ghost"
-                    size="icon-lg"
-                    aria-label={isListening ? "Stop voice input" : "Start voice input"}
-                    aria-pressed={isListening}
-                    data-testid="composer-mic-button"
-                    tabIndex={isExpanded ? 0 : -1}
-                    onClick={() => toggleListening(draftText)}
-                    className={cn(isListening && "text-destructive hover:text-destructive")}
+                <div className="flex items-center justify-between p-1">
+                  <div className="flex items-center gap-0.5">
+                      <IconButtonTooltip label="Point at an area">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Point at an area"
+                          aria-pressed={pointingMode === "area"}
+                          data-testid="composer-point-button"
+                          tabIndex={isExpanded ? 0 : -1}
+                          onClick={() => usePointingStore.getState().setMode(pointingMode === "area" ? "off" : "area")}
+                          className={cn(pointingMode === "area" && "text-primary hover:text-primary")}
+                        >
+                          <BoxSelectIcon />
+                        </Button>
+                      </IconButtonTooltip>
+                      <IconButtonTooltip label="Record a message">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Record a message"
+                          aria-pressed={pointingMode === "record"}
+                          disabled={pointingMode === "record"}
+                          data-testid="composer-record-button"
+                          tabIndex={isExpanded ? 0 : -1}
+                          onClick={startRecording}
+                        >
+                          <VideoIcon />
+                        </Button>
+                      </IconButtonTooltip>
+                      {isSpeechSupported && (
+                        <IconButtonTooltip label={isListening ? "Stop voice input" : "Start voice input"}>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={isListening ? "Stop voice input" : "Start voice input"}
+                            aria-pressed={isListening}
+                            data-testid="composer-mic-button"
+                            tabIndex={isExpanded ? 0 : -1}
+                            onClick={toggleVoiceInput}
+                            className={cn(isListening && "text-destructive hover:text-destructive")}
+                          >
+                            <MicIcon className={cn(isListening && "animate-pulse")} />
+                          </Button>
+                        </IconButtonTooltip>
+                      )}
+                  </div>
+                  <IconButtonTooltip
+                    label={isAgentBusy || hasQueuedMessages ? "Add message to queue" : "Send message"}
                   >
-                    <MicIcon className={cn(isListening && "animate-pulse")} />
-                  </Button>
-                </IconButtonTooltip>
-              )}
-              <IconButtonTooltip
-                label={isAgentBusy || hasQueuedMessages ? "Add message to queue" : "Send message"}
-              >
-                <Button
-                  disabled={!isChatReady || draftText.trim().length === 0}
-                  size="icon-lg"
-                  aria-label={isAgentBusy || hasQueuedMessages ? "Queue message" : "Send message"}
-                  tabIndex={isExpanded ? 0 : -1}
-                  data-testid="chat-composer-send"
-                  onClick={submitDraft}
-                >
-                  <ArrowUpIcon />
-                </Button>
-              </IconButtonTooltip>
+                    <Button
+                      disabled={!isChatReady || draftText.trim().length === 0}
+                      size="icon-sm"
+                      aria-label={isAgentBusy || hasQueuedMessages ? "Queue message" : "Send message"}
+                      tabIndex={isExpanded ? 0 : -1}
+                      data-testid="chat-composer-send"
+                      onClick={submitDraft}
+                    >
+                      <ArrowUpIcon />
+                    </Button>
+                  </IconButtonTooltip>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </div>
+      <SpokenReferenceHighlights />
+      <AreaPickLayer />
+      <RecordLayer />
     </aside>
   );
 }

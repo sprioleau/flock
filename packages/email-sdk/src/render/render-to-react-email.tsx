@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { Body, Head, Html, Preview } from "react-email";
 import { expandComponentInstances } from "../components/expand";
 import type { EmailDocument } from "../store/document";
+import { findPhotoSeams, resolveJoinedDividerStyles } from "../dividers/photo-seams";
 import { suppressHairlinesAtShapedDividers } from "../dividers/hairlines";
 import { stripEmptyColumnSlots } from "../store/empty-slots";
 import { checkDocumentIntegrity } from "../store/integrity";
@@ -43,6 +44,15 @@ interface RenderTreeNodeOptions {
     above can start flush. Undefined for everything but a root's sections.
   */
   previousSection?: SectionBlock;
+  /*
+    Dividers that cut into this section's photo, already rendered.
+  */
+  topEdge?: ReactElement;
+  bottomEdge?: ReactElement;
+  /*
+    Set on a divider section drawn over a photo, so the photo shows through.
+  */
+  isJoinedDivider?: boolean;
   /*
     Stamp each block's outermost element with its id — analysis renders only.
   */
@@ -152,6 +162,9 @@ function renderTreeNode({
   mobileRole,
   parentRow,
   isInFitColumn = false,
+  topEdge,
+  bottomEdge,
+  isJoinedDivider = false,
 }: RenderTreeNodeOptions): ReactElement {
   const { block } = node;
   /*
@@ -209,17 +222,21 @@ function renderTreeNode({
   const annotation = buildBlockAnnotation(isBlockAnnotated ? block.id : undefined);
 
   switch (block.type) {
-    case "section":
+    case "section": {
+      const sectionStyles = resolveSectionStylesInFlow({ globals, section: block, previousSection });
       return (
         <SectionBlockView
           key={block.id}
           annotation={annotation}
           block={block}
-          resolvedStyles={resolveSectionStylesInFlow({ globals, section: block, previousSection })}
+          resolvedStyles={isJoinedDivider ? resolveJoinedDividerStyles(sectionStyles) : sectionStyles}
+          topEdge={topEdge}
+          bottomEdge={bottomEdge}
         >
           {children}
         </SectionBlockView>
       );
+    }
     case "row":
       return (
         <RowBlockView
@@ -409,6 +426,10 @@ export function renderToReactEmail(
     document needs none, so the head is then exactly what it always was.
   */
   const mobileStyles = buildMobileStyles(tree);
+  const photoSeams = findPhotoSeams(tree.children);
+  const isBlockAnnotated = options.isBlockAnnotated ?? false;
+  const renderEdge = (edge: EmailTreeNode | undefined): ReactElement | undefined =>
+    edge === undefined ? undefined : renderTreeNode({ node: edge, globals, isBlockAnnotated, isJoinedDivider: true });
   const webFonts = buildWebFontHead(tree.block.properties.webFonts);
 
   return (
@@ -423,14 +444,20 @@ export function renderToReactEmail(
       </Head>
       {previewText ? <Preview useTitleTag={false}>{previewText}</Preview> : null}
       <Body style={{ backgroundColor: rootStyles.emailBackgroundColor, margin: 0, padding: 0 }}>
-        {tree.children.map((child, index) =>
-          renderTreeNode({
+        {tree.children.map((child, index) => {
+          if (photoSeams.joinedDividerIds.has(child.block.id)) {
+            return null;
+          }
+          const edges = photoSeams.edgesBySectionId.get(child.block.id);
+          return renderTreeNode({
             node: child,
             globals,
-            isBlockAnnotated: options.isBlockAnnotated ?? false,
+            isBlockAnnotated,
             previousSection: previousSectionOf(tree.children, index),
-          }),
-        )}
+            topEdge: renderEdge(edges?.top),
+            bottomEdge: renderEdge(edges?.bottom),
+          });
+        })}
       </Body>
     </Html>
   );

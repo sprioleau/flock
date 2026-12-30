@@ -9,6 +9,12 @@ export interface SectionBlockViewProps {
   resolvedStyles: ResolvedSectionStyles;
   children?: ReactNode;
   /*
+    Dividers that cut into this section's photo (see dividers/photo-seams):
+    laid along the photo's top and bottom edges, outside the padding.
+  */
+  topEdge?: ReactNode;
+  bottomEdge?: ReactNode;
+  /*
     Analysis-only stamp carrying this block's id onto the outermost element.
     Empty (and therefore absent from the HTML) on every ordinary render —
     see BLOCK_ANNOTATION_ATTRIBUTE in ./shared.
@@ -36,11 +42,31 @@ export interface SectionBlockViewProps {
 
   Sections without an overlay render exactly as before.
 */
-export function SectionBlockView({ resolvedStyles, children, annotation = {} }: SectionBlockViewProps) {
+export function SectionBlockView({ resolvedStyles, children, topEdge, bottomEdge, annotation = {} }: SectionBlockViewProps) {
   const overlayColors =
     resolvedStyles.backgroundOverlay === undefined
       ? undefined
       : backgroundOverlayColors(resolvedStyles.backgroundOverlay);
+  const hasEdges = topEdge !== undefined || bottomEdge !== undefined;
+  /*
+    With an edge to draw, the padding moves off the photo's own cell onto an
+    inner one so the edge can run the full width.
+  */
+  const content = hasEdges ? (
+    <>
+      {topEdge}
+      <table width="100%" border={0} cellPadding={0} cellSpacing={0} role="presentation">
+        <tbody>
+          <tr>
+            <td style={blockPaddingStyle(resolvedStyles)}>{children}</td>
+          </tr>
+        </tbody>
+      </table>
+      {bottomEdge}
+    </>
+  ) : (
+    children
+  );
 
   if (overlayColors === undefined) {
     return (
@@ -51,10 +77,10 @@ export function SectionBlockView({ resolvedStyles, children, annotation = {} }: 
             maxWidth: `${resolvedStyles.contentWidth}px`,
             backgroundColor: resolvedStyles.innerBackgroundColor,
             ...backgroundImageStyle(resolvedStyles),
-            ...blockPaddingStyle(resolvedStyles),
+            ...(hasEdges ? {} : blockPaddingStyle(resolvedStyles)),
           }}
         >
-          {children}
+          {content}
         </Container>
       </Section>
     );
@@ -76,10 +102,10 @@ export function SectionBlockView({ resolvedStyles, children, annotation = {} }: 
               <td
                 style={{
                   backgroundColor: overlayColors.translucentColor,
-                  ...blockPaddingStyle(resolvedStyles),
+                  ...(hasEdges ? {} : blockPaddingStyle(resolvedStyles)),
                 }}
               >
-                {children}
+                {content}
               </td>
             </tr>
           </tbody>

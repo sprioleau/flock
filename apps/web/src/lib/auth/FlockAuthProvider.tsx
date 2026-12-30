@@ -78,6 +78,10 @@ const EDITOR_ENTRY_PATHS: ReadonlySet<string> = new Set([STUDIO_PATH, "/demo"]);
   an identity to read the visitor's own kit and assets.
 */
 const FLOWS_PATH = "/flows";
+/*
+  The Content Studio too: its library and brand belong to an identity.
+*/
+const CONTENT_PATH = "/content";
 
 /*
   The one place anonymous sign-in happens without anybody being asked: a
@@ -134,7 +138,8 @@ function EditorEntrySignIn() {
     const searchParams = new URLSearchParams(window.location.search);
     const hasCapabilityLink = searchParams.has("doc") || searchParams.has("canvas");
     const isFlowsEditor = pathname === FLOWS_PATH || pathname.startsWith(`${FLOWS_PATH}/`);
-    if (!EDITOR_ENTRY_PATHS.has(pathname) && !isFlowsEditor && !hasCapabilityLink) {
+    const isContentStudio = pathname === CONTENT_PATH || pathname.startsWith(`${CONTENT_PATH}/`);
+    if (!EDITOR_ENTRY_PATHS.has(pathname) && !isFlowsEditor && !isContentStudio && !hasCapabilityLink) {
       return;
     }
     /*

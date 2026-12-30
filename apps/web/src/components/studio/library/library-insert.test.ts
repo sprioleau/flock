@@ -8,6 +8,7 @@ import {
 } from "@flock/email-sdk";
 import { createDefaultLeafBlock, createDefaultSection } from "../block-defaults";
 import {
+  buildImageSectionPlan,
   buildLibraryInsertPlan,
   resolveInsertAltText,
   type LibraryInsertAsset,
@@ -125,5 +126,21 @@ describe("buildLibraryInsertPlan: no image selected → placement rules", () => 
     const inserted = applied[plan!.targetBlockId!]!;
     expect(inserted.properties).toMatchObject({ align: "center" });
     expect(typeof (inserted.properties as { width?: number }).width).toBe("number");
+  });
+});
+
+describe("buildImageSectionPlan", () => {
+  it("puts the image in its own section above the footer", () => {
+    let doc = buildFixtureDoc();
+    doc = apply(doc, { name: "addSection", section: createDefaultSection(id("sec_foot")), index: 1 });
+    const button = createDefaultLeafBlock({ type: "button", id: id("btn_foot"), parentId: id("sec_foot"), doc });
+    doc = apply(doc, { name: "addBlock", block: button, parentId: id("sec_foot"), index: 0 });
+    doc = apply(doc, { name: "updateBlockProperties", blockId: id("btn_foot"), properties: { label: "Unsubscribe" } } as unknown as Operation);
+
+    const plan = buildImageSectionPlan({ doc, asset })!;
+    const after = apply(doc, plan.op as Operation);
+    const sections = after.root!.childrenIds as readonly string[];
+    expect(sections.at(-1)).toBe("sec_foot");
+    expect(after[plan.targetBlockId!]).toMatchObject({ type: "image", parentId: sections.at(-2), properties: { src: asset.url, alt: asset.alt } });
   });
 });

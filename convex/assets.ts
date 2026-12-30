@@ -36,6 +36,11 @@ import { imageAnalysisFields } from "./model/imageRegions";
   verified identity and ignores the argument entirely once one exists.
 */
 
+/*
+  A recipe is a page of JSON. The cap keeps library lists cheap to read.
+*/
+const MAX_GRAPHIC_RECIPE_LENGTH = 24_000;
+
 const assetRowValidator = v.object({
   _id: v.id("assets"),
   _creationTime: v.number(),
@@ -50,6 +55,7 @@ const assetRowValidator = v.object({
   alt: v.optional(v.string()),
   sourceUrl: v.optional(v.string()),
   ...imageAnalysisFields,
+  graphicRecipe: v.optional(v.string()),
   createdAtMs: v.number(),
   updatedAtMs: v.number(),
 });
@@ -116,9 +122,16 @@ export const register = mutation({
       kind:"logo"/"social-card"/"scraped" — the scrape origin.
     */
     sourceUrl: v.optional(v.string()),
+    /*
+      A graphic's recipe as JSON, so it can be reopened and edited.
+    */
+    graphicRecipe: v.optional(v.string()),
   },
   returns: v.object({ assetId: v.id("assets"), url: v.string() }),
   handler: async (ctx, args) => {
+    if (args.graphicRecipe !== undefined && args.graphicRecipe.length > MAX_GRAPHIC_RECIPE_LENGTH) {
+      throw new ConvexError("That graphic has too much in it to save.");
+    }
     const ownerId = await resolveOwnerId(ctx, { claimedSessionId: args.sessionId });
     const existingRow = await ctx.db
       .query("assets")
@@ -151,6 +164,7 @@ export const register = mutation({
       ...(args.prompt === undefined ? {} : { prompt: args.prompt }),
       ...(trimmedAlt.length === 0 ? {} : { alt: trimmedAlt }),
       ...(trimmedSourceUrl.length === 0 ? {} : { sourceUrl: trimmedSourceUrl }),
+      ...(args.graphicRecipe === undefined ? {} : { graphicRecipe: args.graphicRecipe }),
       createdAtMs: nowMs,
       updatedAtMs: nowMs,
     });
@@ -180,6 +194,27 @@ export const listForSession = query({
       .withIndex("by_sessionId", (q) => q.eq("sessionId", ownerId))
       .order("desc")
       .take(MAX_ASSETS_LISTED_PER_SESSION);
+  },
+});
+
+/*
+  The recipe behind a picture an email shows, for the agent: an edit to a
+  graphic starts from what it already says. Null for any other image and
+  for a graphic in someone else's library.
+*/
+export const getGraphicRecipeByUrl = query({
+  args: { sessionId: v.string(), url: v.string() },
+  returns: v.union(v.null(), v.string()),
+  handler: async (ctx, args) => {
+    const ownerId = await resolveOwnerIdOrNull(ctx, { claimedSessionId: args.sessionId });
+    if (ownerId === null) {
+      return null;
+    }
+    const row = await ctx.db
+      .query("assets")
+      .withIndex("by_url", (q) => q.eq("url", args.url))
+      .first();
+    return row === null || row.sessionId !== ownerId ? null : (row.graphicRecipe ?? null);
   },
 });
 

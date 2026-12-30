@@ -1,5 +1,5 @@
 {
-  "version": "1.28.2",
+  "version": "1.31.0",
   "tools": {
     "add_comment": "72eb798fd62d5dc1",
     "analyze_campaigns": "8860eb00011e4ece",
@@ -24,8 +24,9 @@
     "get_email_outline": "b44dc7929251204f",
     "get_flow": "5807569d2cd3d657",
     "get_flow_run": "9555213e90aac4ed",
-    "import_email": "9cbc5a6de7819fd6",
+    "import_email": "574547a1ec9a53c9",
     "inspect_slices": "b0827c854095250c",
+    "layer_picture": "a7f95331bd4367e3",
     "list_brand_components": "d403617166dfc42f",
     "list_brands": "80324e1a71ee324a",
     "list_comments": "c0993c0ab139cebc",
@@ -37,6 +38,7 @@
     "list_section_templates": "b2781d24c456a1b0",
     "list_themes": "ee69388e7c18ef77",
     "list_versions": "28dc90d3dc9fa7ef",
+    "make_graphic": "21b4fe050eb89668",
     "match_image_background": "5c97c2763d065388",
     "open_live_view": "d8fc1163352d4dca",
     "preview_email": "7c82465f07f8ae9d",

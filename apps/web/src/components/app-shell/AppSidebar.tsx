@@ -10,6 +10,7 @@ import {
   MailIcon,
   MessageSquareQuoteIcon,
   PaletteIcon,
+  ShapesIcon,
   SwatchBookIcon,
   TypeIcon,
   WorkflowIcon,
@@ -38,7 +39,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { BRAND_PATH, EMAILS_PATH, FLOWS_PATH } from "@/lib/auth/config";
+import { BRAND_PATH, CONTENT_PATH, EMAILS_PATH, FLOWS_PATH } from "@/lib/auth/config";
 import { IconButtonTooltip } from "@/components/ui/icon-button-tooltip";
 import { cn } from "@/lib/utils";
 import { AccountArea } from "./AccountArea";
@@ -46,7 +47,7 @@ import { AppLogoMenu } from "./AppLogoMenu";
 import { rowStateClassName } from "./nav-styles";
 
 /*
-  The app's one left sidebar: Emails, Flows and Brand, with Brand's
+  The app's one left sidebar: Emails, Flows, the Content Studio and Brand, with Brand's
   sections nested under it, and the account at the bottom. Built on the
   shadcn Sidebar: it collapses to its icons (the toggle at the top, the
   rail on its edge or Cmd/Ctrl+B) and animates between the two widths.
@@ -75,6 +76,12 @@ const NAV_ITEMS: readonly NavItem[] = [
     href: FLOWS_PATH,
     icon: WorkflowIcon,
     isActive: (pathname) => pathname === FLOWS_PATH || pathname.startsWith(`${FLOWS_PATH}/`),
+  },
+  {
+    label: "Content Studio",
+    href: CONTENT_PATH,
+    icon: ShapesIcon,
+    isActive: (pathname) => pathname === CONTENT_PATH || pathname.startsWith(`${CONTENT_PATH}/`),
   },
 ];
 

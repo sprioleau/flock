@@ -329,6 +329,8 @@ export const generateImageAction = defineEmailAction({
     prompt: input.prompt,
     ...(input.referenceImageUrls === undefined ? {} : { referenceImageUrls: input.referenceImageUrls }),
     ...(input.productShot === undefined ? {} : { productShot: input.productShot }),
+    ...(input.graphic === undefined ? {} : { graphic: input.graphic }),
+    ...(input.layers === undefined ? {} : { layers: input.layers }),
   }),
 });
 

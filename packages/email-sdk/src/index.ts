@@ -113,6 +113,7 @@ export {
   BOX_BORDER_STYLES,
   boxGradientSchema,
   boxShadowSchema,
+  BUTTON_FONT_SIZE_RANGE,
   MAX_NESTED_ROW_DEPTH,
   imageFocalPointSchema,
   imageFillRowSchema,
@@ -204,6 +205,7 @@ export {
   resolveBlockStyles,
   resolveRootBlockStyles,
   resolveColumnStylesInRow,
+  buttonAccentStyle,
   resolveSectionStylesInFlow,
   resolveImageShapeCss,
   getImageWidthHint,
@@ -241,7 +243,7 @@ export type {
   ResolvedBlockStyles,
 } from "./render/styles";
 export { DocumentIntegrityError } from "./render/errors";
-export { previousSectionOf, renderToReactEmail, resolveChildAvailableWidth } from "./render/render-to-react-email";
+export { buildWebFontHead, previousSectionOf, renderToReactEmail, resolveChildAvailableWidth } from "./render/render-to-react-email";
 export {
   IMAGE_SHAPE_PRESET_CORNERS,
   NO_SHAPE_CORNERS,
@@ -525,6 +527,41 @@ export {
 } from "./actions/taxonomy";
 export type { ActionFailureKind, ActionDispatchErrorCode } from "./actions/taxonomy";
 
+// --- Graphics: the recipe vocabulary people and agents share (actions/graphic-recipe) ---------
+export {
+  GRAPHIC_GROUND_IDS,
+  GRAPHIC_LAYOUT_IDS,
+  GRAPHIC_LOGO_TONES,
+  GRAPHIC_SIZE_IDS,
+  MAX_GRAPHIC_HEADLINE_LENGTH,
+  MAX_GRAPHIC_LABEL_LENGTH,
+  MAX_GRAPHIC_SUB_LENGTH,
+  graphicPatchSchema,
+} from "./actions/graphic-recipe";
+export type {
+  GraphicGroundId,
+  GraphicLayoutId,
+  GraphicLogoTone,
+  GraphicPatch,
+  GraphicSizeId,
+} from "./actions/graphic-recipe";
+
+// --- Layered art: shapes, photos and words that tilt and overlap (actions/layered-art) --------
+export {
+  LAYER_ALIGNMENTS,
+  LAYER_SHADOWS,
+  LAYER_SHAPES,
+  LAYER_TYPES,
+  layeredArtPatchSchema,
+  layerPatchSchema,
+  MAX_ART_HEIGHT,
+  MAX_ART_WIDTH,
+  MAX_LAYER_TEXT_LENGTH,
+  MAX_LAYERS,
+  MIN_ART_SIDE,
+} from "./actions/layered-art";
+export type { LayerAlignment, LayeredArtPatch, LayerPatch, LayerShadow, LayerShape, LayerType } from "./actions/layered-art";
+
 // --- Actions: editor-command channel (actions/editor-commands) ---------------------------------
 export {
   PREVIEW_MODES,
@@ -734,6 +771,8 @@ export {
   DIVIDER_DEPTH_RANGE,
   DIVIDER_COUNT_RANGE,
   DIVIDER_LINE_WIDTH_RANGE,
+  DIVIDER_ROUNDNESS_RANGE,
+  DIVIDER_CUTS_INTO,
   DIVIDER_BASE_WIDTH,
   DIVIDER_PIXEL_RATIO,
   DIVIDER_IMAGE_ORIGIN,
@@ -746,13 +785,16 @@ export {
   getDividerAngleDegrees,
   getDividerDepthForAngle,
   getDividerHeight,
+  getDividerFallbackColor,
   encodeDividerFileName,
   decodeDividerFileName,
   buildDividerImageUrl,
   describeDivider,
 } from "./dividers/divider-spec";
-export type { DividerSpec, DividerShape, DividerDirection } from "./dividers/divider-spec";
+export type { DividerSpec, DividerShape, DividerDirection, DividerCutsInto } from "./dividers/divider-spec";
 export { buildDividerSvg, buildDividerEdge } from "./dividers/divider-svg";
+export { findPhotoSeams, resolveJoinedDividerStyles } from "./dividers/photo-seams";
+export type { PhotoSeams, PhotoSectionEdges } from "./dividers/photo-seams";
 export {
   dropEdgeHairlinesFromOp,
   dropStackedHairlinesFromOps,
@@ -767,6 +809,7 @@ export {
   DIVIDER_EDGES,
   getDividerImage,
   getIsDividerSection,
+  getHasBackgroundPhoto,
   getIsContrastingSeam,
   getSeamColors,
   getSectionFillColor,
