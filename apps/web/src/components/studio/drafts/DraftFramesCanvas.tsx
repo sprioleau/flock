@@ -33,7 +33,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { getActiveEditorStore } from "@/lib/editor-store";
-import { CANVAS_ZOOM_CHANGE_EVENT } from "../BlockShell";
+import { CANVAS_ZOOM_CHANGE_EVENT } from "../canvas-zoom-event";
 import { CanvasCornerDock } from "../CanvasCornerDock";
 import {
   CANVAS_DOCK_CLEARANCE_PX,

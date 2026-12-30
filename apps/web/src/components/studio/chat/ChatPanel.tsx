@@ -29,7 +29,10 @@ import { ActiveDraftIndicator } from "../drafts/ActiveDraftIndicator";
 import { updatePanelPreferences, usePanelPreferences } from "../panel-preferences";
 import { RightRailTabButton } from "../PropertyPanelSlot";
 import { ShortcutKbd } from "../shortcuts/ShortcutKbd";
+import { setAgentTargetBlock, setIsAgentTurnActive } from "../agent-work/agent-work-store";
+import { getLiveTargetBlockId } from "../agent-work/live-target-block";
 import { publishAgentBusyState } from "./agent-status";
+import { useIsAnyDesignCheckRunning } from "./design-check-activity";
 import { ChatMessageList } from "./ChatMessageList";
 import { LayersPanel } from "./LayersPanel";
 import { getPromptDispatchAction } from "./chat-submit";
@@ -242,6 +245,21 @@ export function ChatPanel() {
   useEffect(() => {
     publishAgentBusyState(isAgentBusy);
   }, [isAgentBusy]);
+  /*
+    The working state on the canvas: the dot tide in the draft's header and
+    the sheen on the block being changed (agent-work-store.ts). Waiting on
+    the user's approval is not working.
+  */
+  const isTurnInProgress = status === "submitted" || status === "streaming";
+  const isDesignCheckRunning = useIsAnyDesignCheckRunning();
+  const liveTargetBlockId = isTurnInProgress ? getLiveTargetBlockId(messages.at(-1)) : null;
+  useEffect(() => {
+    setIsAgentTurnActive(isTurnInProgress || isDesignCheckRunning);
+  }, [isTurnInProgress, isDesignCheckRunning]);
+  useEffect(() => {
+    setAgentTargetBlock(liveTargetBlockId);
+  }, [liveTargetBlockId]);
+  useEffect(() => () => setIsAgentTurnActive(false), []);
   /*
     Queues are scoped per document: the panel survives drafts-bar switches,
     so an unscoped queue would fire into whichever draft is active when the
@@ -598,7 +616,7 @@ export function ChatPanel() {
                   : retryLastTurn
             }
             isAwaitingResponse={status === "submitted"}
-            isTurnInProgress={status === "submitted" || status === "streaming"}
+            isTurnInProgress={isTurnInProgress}
             onApprovalResponse={respondToApproval}
             turnArtifacts={turnArtifacts}
             brandKitArtifact={

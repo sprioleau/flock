@@ -5,7 +5,11 @@ import { SparklesIcon } from "lucide-react";
 import { AgentAvatar, usePersonaAvatars } from "@/components/studio/personas/AgentAvatar";
 import { FINDING_DWELL_MS } from "@/lib/personas/finding-presentation";
 import { useOptionalPresenceRoster, type PresenceRosterEntry } from "@/lib/presence";
+import { useEditorStore } from "@/lib/editor-store";
 import { cn } from "@/lib/utils";
+import { useAgentBlockPhase } from "../agent-work/agent-work-store";
+import { AgentEditingTag } from "../agent-work/AgentEditingTag";
+import { AgentSheen } from "../agent-work/AgentSheen";
 import { extractPersonaSlugFromPresenceUserId } from "./persona-cursor-helpers";
 
 /*
@@ -13,7 +17,8 @@ import { extractPersonaSlugFromPresenceUserId } from "./persona-cursor-helpers";
   strengths per remote ONLINE room member:
 
    - EDITING (`data.editingBlockId` = this block): solid 2px border in their
-     color + a name tag riding the block's top edge; the agent's pulses.
+     color + a name tag riding the block's top edge; an agent gets the sheen
+     (agent-work/AgentSheen) instead of a border.
    - SELECTED (`data.selectedBlockId` = this block, any block type): the
      LIGHTER sibling treatment — same border/tag family at reduced opacity,
      never pulsing. A user who both selected AND is editing this block gets
@@ -120,10 +125,22 @@ function useRevealedPersonaSelections({
   return revealState.revealedUserIds;
 }
 
+/*
+  The chat agent's fixed presence user id (AGENT_PRESENCE_USER_ID in
+  convex/presence.ts).
+*/
+const CHAT_AGENT_PRESENCE_USER_ID = "agent";
+/*
+  Sits on email pixels, which ignore the app theme, so it is the primary
+  indigo in both themes.
+*/
+const CHAT_AGENT_COLOR = "var(--primary)";
+
 export function BlockPresenceIndicator({
   blockId,
   isLocallySelected,
   isSection = false,
+  isImage = false,
 }: {
   blockId: string;
   isLocallySelected: boolean;
@@ -132,8 +149,14 @@ export function BlockPresenceIndicator({
     outline, rather than the full-bleed band the frame clips.
   */
   isSection?: boolean;
+  isImage?: boolean;
 }) {
   const roster = useOptionalPresenceRoster();
+  const documentId = useEditorStore((state) => state.documentId);
+  /*
+    This tab's own chat agent, known the moment it names the block.
+  */
+  const localAgentPhase = useAgentBlockPhase(documentId, blockId);
 
   /*
     Persona selections pointed at THIS block (candidates for the delayed
@@ -162,12 +185,15 @@ export function BlockPresenceIndicator({
   });
   const avatarsBySlug = usePersonaAvatars(personaSlugsHere);
 
-  if (roster === null) {
-    return null;
-  }
   const visitors: Array<{ entry: PresenceRosterEntry; isEditingHere: boolean }> = [];
-  for (const entry of roster) {
+  for (const entry of roster ?? []) {
     if (entry.isSelf || !entry.isOnline) {
+      continue;
+    }
+    /*
+      The server's echo of the edit this tab is already showing.
+    */
+    if (localAgentPhase !== null && entry.userId === CHAT_AGENT_PRESENCE_USER_ID) {
       continue;
     }
     if (entry.data.editingBlockId === blockId) {
@@ -180,13 +206,22 @@ export function BlockPresenceIndicator({
       visitors.push({ entry, isEditingHere: false });
     }
   }
-  if (visitors.length === 0) {
+  const sheenPhase = localAgentPhase === "settled" ? null : localAgentPhase;
+  if (visitors.length === 0 && sheenPhase === null) {
     return null;
   }
   /*
     Editing outranks selecting for the (single) border.
   */
-  const primary = visitors.find((visitor) => visitor.isEditingHere) ?? visitors[0];
+  const primary = visitors.find((visitor) => visitor.isEditingHere) ?? visitors.at(0);
+  const isRemoteAgentEditing =
+    primary !== undefined && primary.isEditingHere && primary.entry.data.isAgent === true;
+  /*
+    A picture's edge is its own, a section's is the content width, and a
+    selected block already has an outline standing there.
+  */
+  const shouldStandOff = !isImage && !isSection && !isLocallySelected;
+  const labelled = visitors.filter((visitor) => !(isRemoteAgentEditing && sheenPhase === null && visitor === primary));
   return (
     <div
       className={cn(
@@ -201,19 +236,49 @@ export function BlockPresenceIndicator({
       aria-hidden
       data-testid="block-presence-indicator"
     >
-      {!isLocallySelected && (
+      {/*
+        An agent at work shows even on the block the user has selected, which
+        is usually the one they asked it to change.
+      */}
+      {sheenPhase !== null ? (
+        <AgentSheen phase={sheenPhase} color={CHAT_AGENT_COLOR} isImage={isImage} shouldStandOff={shouldStandOff} />
+      ) : (
+        isRemoteAgentEditing && (
+          <AgentSheen phase="working" color={primary.entry.data.color} isImage={isImage} shouldStandOff={shouldStandOff} />
+        )
+      )}
+      {primary !== undefined && !isLocallySelected && !isRemoteAgentEditing && sheenPhase === null && (
         <div
           className={cn(
             "absolute inset-0 rounded-[3px] border-2",
             !primary.isEditingHere && "opacity-40",
-            primary.isEditingHere && primary.entry.data.isAgent === true && "animate-pulse",
           )}
           style={{ borderColor: primary.entry.data.color }}
           data-presence-strength={primary.isEditingHere ? "editing" : "selected"}
         />
       )}
+      {sheenPhase !== null ? (
+        <AgentEditingTag name="Flock" color={CHAT_AGENT_COLOR} phase={sheenPhase} />
+      ) : (
+        isRemoteAgentEditing && (
+          <AgentEditingTag
+            name={primary.entry.data.name}
+            color={primary.entry.data.color}
+            icon={
+              extractPersonaSlugFromPresenceUserId(primary.entry.userId) === null ? undefined : (
+                <AgentAvatar
+                  name={primary.entry.data.name}
+                  color={primary.entry.data.color}
+                  avatar={avatarsBySlug.get(extractPersonaSlugFromPresenceUserId(primary.entry.userId) ?? "")}
+                  size={14}
+                />
+              )
+            }
+          />
+        )
+      )}
       <div className="absolute -top-2.5 right-1 flex max-w-full gap-1">
-        {visitors.map(({ entry, isEditingHere }) => (
+        {labelled.map(({ entry, isEditingHere }) => (
           <span
             key={entry.userId}
             className={cn(
@@ -235,7 +300,7 @@ export function BlockPresenceIndicator({
               entry.data.isAgent === true && <SparklesIcon className="size-2.5 shrink-0" />
             )}
             {entry.data.isAgent === true && isEditingHere
-              ? `${entry.data.name} is editing…`
+              ? `${entry.data.name} is editing`
               : entry.data.name}
           </span>
         ))}

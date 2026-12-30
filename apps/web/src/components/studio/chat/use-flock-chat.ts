@@ -82,6 +82,7 @@ import {
   type EditScriptStoreLike,
 } from "./apply-edit-script";
 import { requestUiSurfaceOpen } from "@/lib/ui-surfaces";
+import { beginAgentTurn, landAgentOperations } from "../agent-work/agent-work-store";
 import { scrollBlockIntoView } from "../add-blocks/scroll-block-into-view";
 import { createAgentDrafts } from "../drafts/create-agent-drafts";
 import {
@@ -851,6 +852,7 @@ function createFlockChatController({
         scaffoldSection resolves to an addSection op inside dispatch.
       */
       const appliedOp = result.op;
+      landAgentOperations([appliedOp]);
       if (appliedOp.name === "addSection") {
         /*
           Catalog sections arrive with sample images (the model cannot name
@@ -1413,6 +1415,7 @@ function createFlockChatController({
       });
       return;
     }
+    landAgentOperations(result.operations);
     if (getIsTurnDocumentActive()) {
       const firstNewSection = result.operations.find((operation) => operation.name === "addSection");
       if (firstNewSection !== undefined && firstNewSection.name === "addSection") {
@@ -1505,10 +1508,15 @@ function createFlockChatController({
       holdTurnDocument(null);
     },
     beginUserTurn: (input) => {
+      const { documentId } = useEditorStore.getState();
+      /*
+        Before the disposed check: StrictMode disposes this controller once
+        in development, and the turn still runs.
+      */
+      beginAgentTurn(documentId);
       if (isDisposed) {
         return;
       }
-      const { documentId } = useEditorStore.getState();
       turnState.batchId = crypto.randomUUID();
       turnState.autoContinuationCount = 0;
       designJudgeGate.reset();
