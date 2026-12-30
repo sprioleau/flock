@@ -1,5 +1,5 @@
 import { EMAIL_WIDTH_PX } from "./email-width";
-import { findInk } from "./ink";
+import { findInk, getColorDistance, insetRect, toRgb } from "./ink";
 import type { PictureItem } from "./reading";
 import type { BandPixels } from "./tidy";
 import { toPixelRect } from "./tilted-panels";
@@ -56,6 +56,22 @@ export function settleBoxes({ items, pixels }: { items: readonly PictureItem[]; 
     const top = Math.max(item.box.y, ...across);
     return top >= end ? item : { ...item, box: { ...item.box, y: top, height: end - top } };
   });
+}
+
+const MIN_SIGN_SIZE = 30;
+const MIN_SHAPE_DISTANCE = 40;
+
+/*
+  Large words straight on the section are at times read as a button in the
+  section's own color. No shape is drawn, so they are a headline.
+*/
+export function settleSign({ item, pixels, background }: { item: PictureItem; pixels: BandPixels; background: string | null }): PictureItem {
+  if (item.kind !== "button" || item.fill === null || background === null || (item.size ?? 0) < MIN_SIGN_SIZE) {
+    return item;
+  }
+  const ink = findInk({ pixels, rect: insetRect(toPixelRect({ box: item.box, pixels })) });
+  const isBare = ink !== null && [ink.ground, ink.color].some((color) => getColorDistance(color, toRgb(background)) < MIN_SHAPE_DISTANCE && getColorDistance(color, toRgb(item.fill!)) < MIN_SHAPE_DISTANCE * 2);
+  return isBare ? { ...item, kind: "heading", fill: null, radius: 0 } : item;
 }
 
 const MAX_SMALL_HEIGHT = 0.6;

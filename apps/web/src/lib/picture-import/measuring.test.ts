@@ -211,6 +211,35 @@ describe("matchType with loose boxes", () => {
     expect((second!.box.y - first!.box.y) * pixels.height).toBeGreaterThan(15);
   });
 
+  it("finds the line under a small link whose box sits a line high", async () => {
+    const pixels = await readPicture({ height: 120, svg: [words({ text: "You get this because you signed up at the dock.", x: 60, y: 50, size: 16 }), words({ text: "Leave the list", x: 190, y: 74, size: 16 }), `<rect x="190" y="77" width="${face.measure({ text: "Leave the list", size: 16, tracking: 0 })}" height="1" fill="${NAVY}"/>`].join("") });
+    const items = [item({ pixels, at: [60, 32, 400, 12], words: "You get this because you signed up at the dock.", size: 16, webFont: "Inter" }), item({ pixels, at: [188, 49, 108, 14], words: "Leave the list", size: 16, webFont: "Inter" })];
+    const [reading] = await matchType({ bands: [{ reading: { background: YELLOW, items }, pixels }], loadFace: async () => face });
+    expect(reading!.items[1]).toMatchObject({ isUnderlined: true, isMeasured: true });
+  });
+
+  it("finishes a title whose box ends early in its last word", async () => {
+    const pixels = await readPicture({ height: 120, svg: words({ text: "A note from Marguerite", x: 60, y: 72, size: 40 }) });
+    const title = item({ pixels, at: [60, 40, 320, 40], kind: "heading", words: "A note from Marguerite", size: 32, webFont: "Inter" });
+    const [reading] = await matchType({ bands: [{ reading: { background: YELLOW, items: [title] }, pixels }], loadFace: async () => face });
+    expect(reading!.items[0]!.size).toBeGreaterThan(38);
+  });
+
+  it("keeps small white words white next to a large pale headline", async () => {
+    const pixels = await readPicture({ height: 200, ground: NAVY, svg: `${words({ text: "HALF OFF", x: 60, y: 90, size: 70, color: "#ffdcf4" })}${words({ text: "Everything ships from the dock.", x: 60, y: 150, size: 17, color: "#ffffff" })}` });
+    const items = [item({ pixels, at: [60, 35, 330, 60], kind: "heading", words: "HALF OFF", size: 70, color: "#ffdcf4", isBold: true }), item({ pixels, at: [60, 134, 260, 22], words: "Everything ships from the dock.", size: 17, color: "#f8e6f4" })];
+    const [reading] = measureColors([{ reading: { background: NAVY, items }, pixels }]);
+    expect(reading!.items.map(({ color }) => color)).toEqual(["#ffdcf4", "#ffffff"]);
+  });
+
+  it("keeps the room around the dots between links", async () => {
+    const pixels = await readPicture({ height: 100, svg: [words({ text: "Harbor", x: 200, y: 50, size: 18 }), words({ text: "·", x: 272, y: 50, size: 18 }), words({ text: "Dock", x: 288, y: 50, size: 18 }), words({ text: "·", x: 344, y: 50, size: 18 }), words({ text: "Shop", x: 360, y: 50, size: 18 })].join("") });
+    const row = item({ pixels, at: [198, 32, 214, 24], words: "Harbor · Dock · Shop", size: 18, webFont: "Inter" });
+    const [reading] = await matchType({ bands: [{ reading: { background: YELLOW, items: [row] }, pixels }], loadFace: async () => face });
+    expect(reading!.items[0]!.words).toMatch(/^Harbor {2,}· {2,}Dock {2,}· {2,}Shop$/);
+    expect(Math.abs(reading!.items[0]!.size! - 18)).toBeLessThan(2);
+  });
+
   it("reads heavy letters in a tight box as the letters", async () => {
     const pixels = await readPicture({ height: 140, ground: NAVY, svg: `<rect x="100" y="30" width="400" height="80" fill="#ffffff"/><rect x="160" y="30" width="20" height="80" fill="${NAVY}"/><rect x="420" y="30" width="20" height="80" fill="${NAVY}"/>` });
     const [reading] = measureColors([{ reading: { background: NAVY, items: [item({ pixels, at: [100, 30, 400, 80], kind: "heading", words: "III", size: 80, color: "#fdf2f2" })] }, pixels }]);
@@ -265,6 +294,14 @@ describe("measuring shapes", () => {
     const line = Array.from({ length: 60 }, (_, u) => ({ u, v: 4 }));
     expect(findUnderline({ points: [...letters, ...line], size: 16 })).toBe(4);
     expect(findUnderline({ points: letters, size: 16 })).toBeNull();
+  });
+
+  it("doesn't take the edge of a picture or a row of heavy letters for one", () => {
+    const letters = Array.from({ length: 200 }, (_, index) => ({ u: (index * 7) % 60, v: -8 + (index % 9) }));
+    const edge = Array.from({ length: 90 }, (_, u) => ({ u: u - 15, v: 6 }));
+    const heavy = Array.from({ length: 60 }, (_, u) => ({ u, v: 4 })).filter(({ u }) => u % 10 !== 0 || u === 0);
+    expect(findUnderline({ points: [...letters, ...edge], size: 16 })).toBeNull();
+    expect(findUnderline({ points: [...letters, ...heavy], size: 16 })).toBeNull();
   });
 });
 

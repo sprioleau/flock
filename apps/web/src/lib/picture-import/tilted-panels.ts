@@ -349,7 +349,7 @@ export function findTextLines({ item, frame, pixels, size, within, clip = null, 
   /*
     The line under a link can hang well below its words.
   */
-  const below = item.kind === "button" && item.fill === null ? size : slack.y;
+  const below = item.fill === null && (item.kind === "button" || box.bottom - box.top < size * MAX_LINK_BOX) ? size : slack.y;
   const around = clampRect({ rect: within ?? { left: box.left - slack.x, top: box.top - slack.y, right: box.right + slack.x, bottom: box.bottom + below }, pixels });
   const reach = getColorDistance(ink.ground, ink.color);
   const rect = within === null && frame.degrees === 0 ? finishWord({ rect: around, box, pixels, size, getIsInk: (color) => getColorDistance(color, ink.color) < reach * 0.5 }) : around;
@@ -372,8 +372,9 @@ export function findTextLines({ item, frame, pixels, size, within, clip = null, 
   return lines.length === 0 ? null : { isUnderlined: underline !== null, lines, ground: ink.ground, color: ink.color };
 }
 
+const MAX_LINK_BOX = 1.5;
 const MAX_LETTER_GAP = 0.18;
-const MAX_WORD_REST = 2;
+const MAX_WORD_REST = 5;
 
 /*
   A narrow box can end inside a word. Letters that follow without the room of
@@ -406,6 +407,7 @@ function finishWord({ rect, box, pixels, size, getIsInk }: { rect: PixelRect; bo
 const MAX_ONE_LINE_BOX = 3.2;
 const MIN_UNDERLINE_SHARE = 0.75;
 const MAX_UNDERLINE_ROWS = 0.2;
+const MAX_UNDERLINE_OVERHANG = 0.15;
 
 /*
   Where the line under some words starts: a thin run of rows drawn nearly all
@@ -413,12 +415,40 @@ const MAX_UNDERLINE_ROWS = 0.2;
 */
 export function findUnderline({ points, size }: { points: readonly { u: number; v: number }[]; size: number }): number | null {
   const rows = new Map<number, number>();
-  let [left, right] = [Infinity, -Infinity];
+  const ends = new Map<number, { left: number; right: number }>();
   for (const { u, v } of points) {
-    rows.set(Math.round(v), (rows.get(Math.round(v)) ?? 0) + 1);
-    [left, right] = [Math.min(left, u), Math.max(right, u)];
+    const row = Math.round(v);
+    const end = ends.get(row);
+    rows.set(row, (rows.get(row) ?? 0) + 1);
+    ends.set(row, { left: Math.min(u, end?.left ?? u), right: Math.max(u, end?.right ?? u) });
   }
-  const full = [...rows].filter(([, count]) => count > (right - left + 1) * MIN_UNDERLINE_SHARE).map(([row]) => row).sort((a, b) => a - b);
+  /*
+    Letters leave gaps between them, a line hardly does.
+  */
+  const getLongestRun = (row: number) => {
+    const across = points.filter(({ v }) => Math.round(v) === row).map(({ u }) => u).sort((a, b) => a - b);
+    let [longest, start] = [0, 0];
+    across.forEach((u, index) => {
+      if (index > 0 && u - across[index - 1]! > 1.5) start = index;
+      longest = Math.max(longest, index - start + 1);
+    });
+    return longest;
+  };
+  /*
+    It starts and ends where the letters right above it do. The edge of a
+    picture runs on past them, and words further up can be wider or narrower.
+  */
+  const getIsUnderLetters = (row: number) => {
+    const own = ends.get(row)!;
+    const near = [...ends].filter(([other]) => other < row - 1 && other > row - size).map(([, end]) => end);
+    if (near.length < size * MIN_LETTER_ROWS) {
+      return false;
+    }
+    const [left, right] = [Math.min(...near.map((end) => end.left)), Math.max(...near.map((end) => end.right))];
+    const slack = Math.max(2, size * MAX_UNDERLINE_OVERHANG);
+    return Math.abs(own.left - left) <= slack && Math.abs(own.right - right) <= slack && rows.get(row)! > (right - left + 1) * MIN_UNDERLINE_SHARE && getLongestRun(row) > size;
+  };
+  const full = [...rows.keys()].filter(getIsUnderLetters).sort((a, b) => a - b);
   const [first, last] = [full[0], full.at(-1)];
   if (first === undefined || last === undefined || last - first + 1 > Math.max(2, size * MAX_UNDERLINE_ROWS)) {
     return null;

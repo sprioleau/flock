@@ -18,7 +18,7 @@ vi.mock("@/lib/graphics/fonts-server", async () => {
 const { findOutline } = await import("./find-outline");
 const { importPicture, preparePicture } = await import("./import-picture");
 const { matchType } = await import("./match-type");
-const { settleBoxes, splitHeading } = await import("./settle-boxes");
+const { settleBoxes, settleSign, splitHeading } = await import("./settle-boxes");
 
 const YELLOW = "#ffc94d";
 const NAVY = "#17324d";
@@ -67,6 +67,21 @@ describe("splitHeading", () => {
     const title = item({ pixels, at: [110, 60, 300, 60], kind: "heading", words: "Harborlight\nNight Ferry", size: 34 });
     const copy = item({ pixels, at: [110, 135, 300, 20], words: "Pick from twelve", size: 20 });
     expect(splitHeading({ item: title, items: [title, copy], pixels })).toEqual([title]);
+  });
+});
+
+describe("settleSign", () => {
+  const button = { kind: "button" as const, words: "30% OFF", color: "#ffffff", fill: "#1c3a57", size: 70, isBold: true };
+
+  it("makes large words with no shape behind them a headline", async () => {
+    const pixels = await readPicture({ height: 160, ground: NAVY, svg: words({ text: "30% OFF", x: 150, y: 105, size: 70, color: "#ffc6f0" }) });
+    expect(settleSign({ item: item({ pixels, at: [120, 40, 360, 80], ...button }), pixels, background: NAVY })).toMatchObject({ kind: "heading", fill: null });
+  });
+
+  it("keeps a real button", async () => {
+    const pixels = await readPicture({ height: 160, svg: `<rect x="120" y="40" width="360" height="80" rx="12" fill="${NAVY}"/>${words({ text: "30% OFF", x: 150, y: 105, size: 60, color: "#ffffff" })}` });
+    const real = item({ pixels, at: [120, 40, 360, 80], ...button });
+    expect(settleSign({ item: real, pixels, background: YELLOW })).toEqual(real);
   });
 });
 

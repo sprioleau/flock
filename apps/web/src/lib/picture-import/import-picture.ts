@@ -21,6 +21,7 @@ import { createFaceLoader, matchType } from "./match-type";
 import { measureColors } from "./measure-colors";
 import { findMeetingColor, fitShape, liftLogo } from "./measure-shapes";
 import { storePanel, type StoreLayeredImage } from "./store-panel";
+import { settleSign } from "./settle-boxes";
 import { tidyReading, type BandPixels } from "./tidy";
 import { gatherTiltedPanels } from "./tilted-panels";
 
@@ -324,7 +325,8 @@ export async function importPicture({
   const tidyBand = async ({ reading, index }: { reading: BandReading; index: number }) => {
     const pixels = await readPixels(bands[index]!.bytes);
     const background = edgeColors[index]!;
-    const items = storeImage === null ? reading.items : gatherTiltedPanels({ items: reading.items, pixels, grow: ({ box, others }) => growBox({ pixels, box, background, others, isPanel: true }) });
+    const read = reading.items.map((item) => settleSign({ item, pixels, background }));
+    const items = storeImage === null ? read : gatherTiltedPanels({ items: read, pixels, grow: ({ box, others }) => growBox({ pixels, box, background, others, isPanel: true }) });
     const tidied = tidyReading({ reading: { ...reading, items: items.map((item) => findOutline({ item: fitShape({ item, pixels }), pixels })) }, pixels, background, isOpen: { top: getIsSameGround(index, index - 1), bottom: getIsSameGround(index, index + 1) } });
     return {
       pixels,
