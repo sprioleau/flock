@@ -18,6 +18,13 @@ import type { BandReading, PictureFont, PictureItem } from "./reading";
 import { countWords, describeReason, LAYERED_COPY, type KeptPart, type PictureImportResult } from "./report";
 
 /*
+  How a picture is named to people: no bold marks, no ring from a gift tag.
+*/
+function toPlainWords(words: string): string {
+  return words.replace(/\*\*/g, "").replace(/\s+/g, " ").trim().replace(/^[○•◦]\s*/, "");
+}
+
+/*
   The email a picture was read as: one section per band in the band's own
   color, level words as live text, buttons and labels, and everything else
   cut out of the picture. Spacing comes from where things sat.
@@ -288,7 +295,7 @@ export function buildPictureDocument({
       properties: {
         ...properties,
         src: getCutSrc(cut),
-        alt: (item?.words.replace(/\*\*/g, "").replace(/\s+/g, " ") || item?.description || "").slice(0, 300),
+        alt: (toPlainWords(item?.words ?? "") || item?.description || "").slice(0, 300),
         width: Math.max(1, Math.round(box.width)),
         ...(item?.kind === "photo" && item.radius > 0 ? { borderRadius: Math.min(item.radius, Math.round(box.width / 2)) } : {}),
       },
@@ -385,7 +392,7 @@ export function buildPictureDocument({
           item.fill === null
             ? [textBlock({ item: liveItem, parentId, properties })]
             : labelBlocks({ item: liveItem, fill: item.fill, parentId, properties });
-        const words = item.words.replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+        const words = toPlainWords(item.words);
         parts.push({
           id: image.id,
           title: words.length > 44 ? `“${words.slice(0, 41).trimEnd()}…”` : `“${words}”`,

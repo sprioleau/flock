@@ -67,6 +67,8 @@ export function createFaceLoader(): LoadFace {
   How far a line may sit outside its box, as a share of the type size.
 */
 const LINE_SLACK = 0.5;
+const MAX_OVERRUN = 0.15;
+const MAX_END_DRIFT = 0.25;
 
 function findSample({ entry, face }: { entry: Entry; face: GraphicFontFace }): Sample | null {
   const found = findSampleIn({ entry, face });
@@ -118,12 +120,22 @@ function findSampleIn({ entry: { item, pixels, behind = null, rivals = [] }, fac
   if (marker !== null) found.lines[0] = { ...found.lines[0]!, left: marker.textLeft };
   const words = marker === null ? cleanWords(item) : stripMarker(cleanWords(item));
   const measure = (text: string) => face.measure({ text, size: 100, tracking: 0 });
-  const inside = found.lines.filter((line) => {
+  const getMiss = ({ line, top, bottom }: { line: InkLine; top: number; bottom: number }) => {
     const middle = fromFrame({ frame, u: 0, v: line.middle }).y;
-    const getMiss = ({ top, bottom }: { top: number; bottom: number }) => Math.max(0, top - middle, middle - bottom);
-    return getMiss(box) < size * LINE_SLACK && rivals.every((rival) => getMiss(rival) >= getMiss(box));
-  });
-  const lines = breakToLines({ words, widths: inside.map((line) => line.right - line.left), measure });
+    return Math.max(0, top - middle, middle - bottom);
+  };
+  const near = found.lines.filter((line) => getMiss({ line, ...box }) < size * LINE_SLACK && rivals.every((rival) => getMiss({ line, ...rival }) >= getMiss({ line, ...box })));
+  const split = (some: readonly InkLine[]) => breakToLines({ words, widths: some.map((line) => line.right - line.left), measure });
+  /*
+    Boxes that all sit high hold the line above, or none at all. The line
+    above runs on past both sides of the box, and the right one starts and
+    ends where the box does.
+  */
+  const reach = (box.right - box.left) / 2;
+  const within = near.filter((line) => line.left > -reach - size * MAX_OVERRUN || line.right < reach + size * MAX_OVERRUN);
+  const alike = found.lines.filter((line) => getMiss({ line, ...box }) < size && Math.abs(line.left + reach) < size * MAX_END_DRIFT && Math.abs(line.right - reach) < size * MAX_END_DRIFT);
+  const inside = [near, within, alike.slice(0, 1)].find((some) => split(some) !== null) ?? near;
+  const lines = split(inside);
   if (lines === null) {
     return null;
   }
@@ -510,6 +522,12 @@ function findAlign({ allLines, pixels }: Sample): PictureItem["align"] | null {
 }
 
 const WIDE_GAP = 0.7;
+/*
+  The room around a dot between two links is smaller than between links on
+  their own, and still wider than a space.
+*/
+const DOT_GAP = 0.4;
+const MAX_DOTTED_WIDTH = 0.85;
 const SEPARATOR = /[•·|]/;
 
 /*
@@ -522,17 +540,25 @@ function findSegments({ sample, size, face }: { sample: Sample; size: number; fa
   const top = Math.max(0, Math.round(frame.center.y + line.baseline - size * 0.8));
   const bottom = Math.min(pixels.height, Math.round(frame.center.y + line.baseline + size * 0.1));
   const [from, to] = [Math.max(0, Math.round(frame.center.x + line.left)), Math.min(pixels.width, Math.round(frame.center.x + line.right))];
+  const least = size * (SEPARATOR.test(sample.text) ? DOT_GAP : WIDE_GAP);
   const runs: { from: number; to: number }[] = [];
   for (let x = from; x < to; x += 1) {
     const isInk = Array.from({ length: Math.max(0, bottom - top) }, (_, step) => top + step).some((y) => getColorDistance(readPixel({ pixels, x, y }), ground) > reach);
     if (!isInk) continue;
     const last = runs.at(-1);
-    if (last !== undefined && x - last.to < size * WIDE_GAP) last.to = x;
+    if (last !== undefined && x - last.to < least) last.to = x;
     else runs.push({ from: x, to: x });
   }
   const widths = runs.map((run) => run.to - run.from + 1);
   const words = runs.length < 3 ? null : breakToLines({ words: sample.text, widths, measure: (text) => face.measure({ text, size: 100, tracking: 0 }) });
-  return words === null ? null : { words, width: widths.reduce((sum, width) => sum + width, 0), gap: getMedian(runs.slice(1).map((run, index) => run.from - runs[index]!.to)) };
+  /*
+    A loosely set font has wide spaces between words too. Only gaps at the
+    dots count.
+  */
+  const isDotted = SEPARATOR.test(sample.text);
+  const phrases = sample.text.split(/\s+([•·|])\s+/);
+  const isAtDots = words !== null && words.length === phrases.length && words.every((text, index) => text === phrases[index]);
+  return words === null || (isDotted && !isAtDots) ? null : { words, width: widths.reduce((sum, width) => sum + width, 0), gap: getMedian(runs.slice(1).map((run, index) => run.from - runs[index]!.to)) };
 }
 
 const MIN_SPREAD_CAPITALS = 1.1;
@@ -587,7 +613,7 @@ function measureItem({ entry, face }: { entry: Entry; face: GraphicFontFace }): 
   const { lines, allLines } = sample;
   const count = allLines.length;
   const loose = getMedian(lines.map((text, index) => (allLines[index]!.right - allLines[index]!.left) / measure(text)));
-  const segments = item.kind === "text" && item.isStrip !== true && count === 1 && !SEPARATOR.test(item.words) ? findSegments({ sample, size: loose, face }) : null;
+  const segments = item.kind === "text" && item.isStrip !== true && count === 1 && (!SEPARATOR.test(item.words) || sample.line.right - sample.line.left < pixels.width * MAX_DOTTED_WIDTH) ? findSegments({ sample, size: loose, face }) : null;
   const [parts, width] = segments === null ? [[sample.text], sample.line.right - sample.line.left] : [segments.words, segments.width];
   const set = parts.reduce((sum, text) => sum + measure(text), 0);
   const full = count > 1 ? loose : width / set;
