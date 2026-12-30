@@ -3,6 +3,7 @@ import {
   DIVIDER_PIXEL_RATIO,
   getDividerHeight,
   getEffectiveLineWidth,
+  getEffectiveRoundness,
   type DividerSpec,
 } from "./divider-spec";
 
@@ -26,6 +27,22 @@ const CURVE_SAMPLE_COUNT = DIVIDER_BASE_WIDTH;
 
 function round(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+/*
+  How far a curve has risen at `fraction` of the width: 0 at both ends, 1 in
+  the middle. Without roundness it is a sine arc. With it, the slice of an
+  ellipse whose half-width is (width / 2) / (roundness / 100): a low value is
+  a shallow slice, 100 is the whole half, vertical at the ends.
+*/
+function getCurveLevel({ fraction, roundness }: { fraction: number; roundness: number }): number {
+  if (roundness === 0) {
+    return Math.sin(Math.PI * fraction);
+  }
+  const reach = roundness / 100;
+  const atEnds = Math.sqrt(1 - reach * reach);
+  const here = Math.sqrt(Math.max(0, 1 - ((2 * fraction - 1) * reach) ** 2));
+  return (here - atEnds) / (1 - atEnds);
 }
 
 /*
@@ -77,10 +94,7 @@ export function buildDividerEdge(spec: DividerSpec): EdgePoint[] {
         const fraction = sample / CURVE_SAMPLE_COUNT;
         const level =
           spec.shape === "curve"
-            ? /*
-                0 at both ends, 1 in the middle: a smooth arc.
-              */
-              Math.sin(Math.PI * fraction)
+            ? getCurveLevel({ fraction, roundness: getEffectiveRoundness(spec) })
             : /*
                 0 at both ends of each wave, 1 at its middle.
               */
@@ -114,8 +128,17 @@ export function buildDividerSvg(spec: DividerSpec): string {
       : "";
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width * DIVIDER_PIXEL_RATIO}" height="${height * DIVIDER_PIXEL_RATIO}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">`,
-    `<rect x="0" y="0" width="${width}" height="${height}" fill="${spec.bottomColor}"/>`,
-    `<polygon points="${formatPoints(topRegion)}" fill="${spec.topColor}"/>`,
+    /*
+      The side that cuts into a photo is left undrawn. The bottom color then
+      needs its own region, starting a hair below the picture for the same
+      reason the top one starts above it.
+    */
+    spec.cutsInto === "above"
+      ? `<polygon points="${formatPoints([{ x: 0, y: height + 1 }, ...edge, { x: width, y: height + 1 }])}" fill="${spec.bottomColor}"/>`
+      : spec.cutsInto === "below"
+        ? ""
+        : `<rect x="0" y="0" width="${width}" height="${height}" fill="${spec.bottomColor}"/>`,
+    spec.cutsInto === "above" ? "" : `<polygon points="${formatPoints(topRegion)}" fill="${spec.topColor}"/>`,
     line,
     "</svg>",
   ].join("");

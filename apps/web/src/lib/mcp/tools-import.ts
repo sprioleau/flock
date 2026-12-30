@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { api } from "@convex/_generated/api";
+import type { Id } from "@convex/_generated/dataModel";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { fetchPage } from "@/lib/brand-kit-extraction/fetch-page";
 import { validateUrlSyntax } from "@/lib/brand-kit-extraction/url-guard";
@@ -10,6 +11,9 @@ import {
   parseHtmlEmailImport,
   type HtmlEmailImportResult,
 } from "@/lib/html-email-import";
+import { fetchRemoteImage } from "@/lib/remote-image-fetch";
+import { importPicture, preparePicture } from "@/lib/picture-import/import-picture";
+import { toImportWarnings } from "@/lib/picture-import/report";
 import type { McpCaller } from "./caller";
 import { McpToolError } from "./errors";
 import { silentProgress, type ToolProgress } from "./progress";
@@ -27,7 +31,7 @@ import { buildEditorUrl, loadOwnedDraft, previewDoc, type DraftPreview } from ".
 
 /*
   Import an existing email into Flock as an editable draft. This runs the same
-  pipeline as the Import HTML dialog in the studio: parseHtmlEmailImport
+  pipeline as the Import an email dialog in the studio: parseHtmlEmailImport
   converts the HTML to blocks (and reports what it could not map), then the
   createImportedDocument mutation saves it as a new draft with the import
   report attached.
@@ -121,6 +125,83 @@ export async function readImportSource({
   return { html: page.html, baseUrl: page.finalUrl };
 }
 
+/*
+  What createImportedDocument saves, from HTML or from a picture.
+*/
+interface ConvertedEmail {
+  document: HtmlEmailImportResult["document"];
+  sanitizedHtml: string;
+  blockCount: number;
+  warnings: Array<{ code: string; detail: string }>;
+  unsupportedFeatures: string[];
+}
+
+const PICTURE_IMPORT_CREDIT_COST = 1;
+
+function convertHtml(source: { html: string; baseUrl: string | null }): ConvertedEmail {
+  try {
+    const { document, sanitizedHtml, report } = parseHtmlEmailImport({ html: source.html, ...(source.baseUrl === null ? {} : { baseUrl: source.baseUrl }) });
+    return { document, sanitizedHtml, blockCount: report.blockCount, warnings: report.warnings, unsupportedFeatures: report.unsupportedFeatures };
+  } catch (error) {
+    if (error instanceof HtmlEmailImportError) {
+      throw new McpToolError(error.message, {
+        code: "INVALID_INPUT",
+        next: error.code === "too-large" ? "Send a smaller email." : "Check the HTML is a complete marketing email and try again.",
+      });
+    }
+    throw error;
+  }
+}
+
+/*
+  A PNG or JPEG of an email, read the way the studio's import dialog reads it.
+*/
+async function convertPicture({ caller, imageUrl }: { caller: McpCaller; imageUrl: string }): Promise<ConvertedEmail> {
+  const fetched = await fetchRemoteImage(imageUrl);
+  if (!fetched.isOk) {
+    throw new McpToolError(fetched.message, { code: "INVALID_INPUT", next: "Pass a public https link to a PNG or JPEG, or send the file through upload_image first." });
+  }
+  const prepared = await preparePicture(fetched.bytes);
+  if (!prepared.isOk) {
+    throw new McpToolError(prepared.message, { code: "INVALID_INPUT", next: "Pass a PNG or JPEG of the whole email." });
+  }
+  if (process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
+    const charge = await caller.convex.mutation(api.authCredits.spend, { sessionId: caller.sessionId, amount: PICTURE_IMPORT_CREDIT_COST });
+    if (!charge.isAllowed) {
+      throw new McpToolError("Not enough credits: importing a picture costs 1. They refill automatically.", {
+        code: "INSUFFICIENT_CREDITS",
+        next: "Wait for credits to refill, or import the email's HTML, which is free.",
+      });
+    }
+  }
+  const outcome = await importPicture({
+    picture: prepared.picture,
+    sessionId: caller.sessionId,
+    storeCut: ({ bytes, contentType }) => storePictureCut({ caller, bytes, contentType }),
+  });
+  if (!outcome.isOk) {
+    throw new McpToolError(outcome.message, { code: "UPSTREAM_FAILED", next: "Try the import again in a moment." });
+  }
+  const { result } = outcome;
+  return {
+    document: result.document,
+    sanitizedHtml: result.sourceHtml,
+    blockCount: Object.keys(result.document).length - 1,
+    warnings: toImportWarnings({ result, doc: result.document }),
+    unsupportedFeatures: [],
+  };
+}
+
+async function storePictureCut({ caller, bytes, contentType }: { caller: McpCaller; bytes: Uint8Array; contentType: string }): Promise<string | null> {
+  const postUrl = await caller.convex.mutation(api.files.generateUploadUrl, {});
+  const upload = await fetch(postUrl, { method: "POST", headers: { "Content-Type": contentType }, body: new Blob([bytes.buffer as ArrayBuffer], { type: contentType }) });
+  if (!upload.ok) {
+    return null;
+  }
+  const { storageId } = (await upload.json()) as { storageId: Id<"_storage"> };
+  return caller.convex.query(api.files.getFileUrl, { storageId });
+}
+
 export interface ImportedEmail {
   emailId: string;
   documentId: string;
@@ -132,6 +213,7 @@ export interface ImportedEmail {
   warnings: Array<{ code: string; detail: string }>;
   unsupportedFeatures: string[];
   isReportTrimmed: boolean;
+  isFromPicture: boolean;
   brandNote: string | null;
   preview: DraftPreview;
 }
@@ -141,6 +223,7 @@ export async function importEmail({
   origin,
   html,
   url,
+  imageUrl = null,
   emailId,
   emailName,
   draftName,
@@ -151,16 +234,17 @@ export async function importEmail({
   origin: string;
   html: string | null;
   url: string | null;
+  imageUrl?: string | null;
   emailId: string | null;
   emailName: string | null;
   draftName: string | null;
   brandKitId: string | null;
   progress?: ToolProgress;
 }): Promise<ImportedEmail> {
-  if ((html === null) === (url === null)) {
-    throw new McpToolError("Pass exactly one of html or url.", {
+  if ([html, url, imageUrl].filter((source) => source !== null).length !== 1) {
+    throw new McpToolError("Pass exactly one of html, url or imageUrl.", {
       code: "INVALID_INPUT",
-      next: "Send the email's HTML as html, or a public https link to it as url, not both.",
+      next: "Send the email's HTML as html, a public https link to it as url or a link to a picture of it as imageUrl.",
     });
   }
   if (emailId !== null && emailName !== null) {
@@ -177,28 +261,15 @@ export async function importEmail({
   const existing = emailId === null ? null : await assertOwnedCanvas(caller, emailId);
 
   progress.setTotal(url === null ? 3 : 4);
-  const source = await readImportSource({ html, url, progress });
+  const source = imageUrl === null ? await readImportSource({ html, url, progress }) : null;
 
   await progress.step("import.converting");
-  let converted: HtmlEmailImportResult;
-  try {
-    converted = parseHtmlEmailImport({ html: source.html, ...(source.baseUrl === null ? {} : { baseUrl: source.baseUrl }) });
-  } catch (error) {
-    if (error instanceof HtmlEmailImportError) {
-      throw new McpToolError(error.message, {
-        code: "INVALID_INPUT",
-        next: error.code === "too-large" ? "Send a smaller email." : "Check the HTML is a complete marketing email and try again.",
-      });
-    }
-    throw error;
-  }
-  const warnings = converted.report.warnings
-    .slice(0, MAX_REPORT_WARNINGS)
-    .map((warning) => ({ code: clip(warning.code), detail: clip(warning.detail) }));
-  const unsupportedFeatures = converted.report.unsupportedFeatures.slice(0, MAX_REPORT_UNSUPPORTED).map(clip);
+  const converted = source === null ? await convertPicture({ caller, imageUrl: imageUrl! }) : convertHtml(source);
+  const warnings = converted.warnings.slice(0, MAX_REPORT_WARNINGS).map((warning) => ({ code: clip(warning.code), detail: clip(warning.detail) }));
+  const unsupportedFeatures = converted.unsupportedFeatures.slice(0, MAX_REPORT_UNSUPPORTED).map(clip);
   const isReportTrimmed =
-    warnings.length < converted.report.warnings.length ||
-    unsupportedFeatures.length < converted.report.unsupportedFeatures.length;
+    warnings.length < converted.warnings.length ||
+    unsupportedFeatures.length < converted.unsupportedFeatures.length;
 
   let brandKit: { kitId: string; name: string } | null = null;
   if (brandKitId !== null) {
@@ -263,7 +334,7 @@ export async function importEmail({
     }
     throw new McpToolError("Flock could not save the imported email.", {
       code: "UPSTREAM_FAILED",
-      next: "Try the import again, or paste the HTML into the Import HTML dialog in Flock.",
+      next: "Try the import again, or paste the HTML into the Import an email dialog in Flock.",
     });
   }
 
@@ -283,10 +354,11 @@ export async function importEmail({
     emailName: canvasTitle,
     isNewEmail,
     editorUrl,
-    blockCount: converted.report.blockCount,
+    blockCount: converted.blockCount,
     warnings,
     unsupportedFeatures,
     isReportTrimmed,
+    isFromPicture: source === null,
     brandNote,
     preview: { documentId, name: finalName, editorUrl, screenshot },
   };
@@ -310,7 +382,11 @@ export function describeImport(result: ImportedEmail): string {
       lines.push("The list is trimmed: the email had more warnings than Flock keeps.");
     }
   }
-  lines.push("Remote images keep their original links and are not copied into the content studio.");
+  lines.push(
+    result.isFromPicture
+      ? "Compare the draft with the picture: a word may have been misread, and button links point to example.com until you set them."
+      : "Remote images keep their original links and are not copied into the content studio.",
+  );
   if (result.brandNote !== null) {
     lines.push(result.brandNote);
   }
@@ -323,10 +399,11 @@ export const registerImportTools: RegisterTools = ({ server, caller, origin }) =
     {
       title: "Import an existing email",
       description:
-        "Bring an email that already exists into Flock as an editable draft. Pass exactly one of html (the email's HTML, up to 512 KB) or url (a public https page of the email, such as its view in browser link). The HTML is converted to Flock blocks with the same importer as the Import HTML dialog. It is a best-effort conversion: the result lists what could not be mapped (scripts, unsupported tags, background images, tracking pixels, relative links), so tell the person. Remote images keep their links. By default a new email is created (name it with emailName); pass emailId to add the draft to an email the person already has. Optionally pass brandKitId to bind a brand to the email. To learn a brand's style from several past campaigns, import them into one email (pass the first import's emailId to the rest), then call analyze_campaigns. Returns the draft id, email id, editor link and a screenshot.",
+        "Bring an email that already exists into Flock as an editable draft. Pass exactly one of html (the email's HTML, up to 512 KB), url (a public https page of the email, such as its view in browser link) or imageUrl (a PNG or JPEG of the whole email, which costs 1 credit). A picture comes back with live text, buttons and dividers where Flock can match them; tilted, overlapped or drawn words stay cut-out pictures and the result says which and why, so tell the person. Compare the draft with the picture and fix any misread words. The HTML is converted to Flock blocks with the same importer as the Import an email dialog. It is a best-effort conversion: the result lists what could not be mapped (scripts, unsupported tags, background images, tracking pixels, relative links), so tell the person. Remote images keep their links. By default a new email is created (name it with emailName); pass emailId to add the draft to an email the person already has. Optionally pass brandKitId to bind a brand to the email. To learn a brand's style from several past campaigns, import them into one email (pass the first import's emailId to the rest), then call analyze_campaigns. Returns the draft id, email id, editor link and a screenshot.",
       inputSchema: z.object({
         html: z.string().min(1).max(MAX_HTML_INPUT_CHARS).optional().describe("The email's full HTML. Use this or url."),
         url: z.string().min(1).max(2048).optional().describe("Public https link to the email as a web page. Use this or html."),
+        imageUrl: z.string().url().max(2048).optional().describe("Public https link to a PNG or JPEG of the whole email, up to 10 MB. For a local file, call upload_image first."),
         emailId: z.string().min(1).optional().describe("Add the draft to this existing email (from list_emails). Leave out to create a new email."),
         emailName: z.string().min(1).max(MAX_NAME_LENGTH).optional().describe("Name for the new email. Not used with emailId."),
         draftName: z.string().min(1).max(MAX_NAME_LENGTH).optional().describe("Name for the imported draft. Default \"Imported HTML\"."),
@@ -335,7 +412,7 @@ export const registerImportTools: RegisterTools = ({ server, caller, origin }) =
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    async ({ html, url, emailId, emailName, draftName, brandKitId, idempotencyKey }, ctx) =>
+    async ({ html, url, imageUrl, emailId, emailName, draftName, brandKitId, idempotencyKey }, ctx) =>
       withIdempotency({
         caller,
         tool: "import_email",
@@ -347,6 +424,7 @@ export const registerImportTools: RegisterTools = ({ server, caller, origin }) =
               origin,
               html: html ?? null,
               url: url ?? null,
+              imageUrl: imageUrl ?? null,
               emailId: emailId ?? null,
               emailName: emailName ?? null,
               draftName: draftName ?? null,

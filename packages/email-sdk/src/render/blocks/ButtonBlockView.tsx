@@ -1,6 +1,6 @@
 import { Button, Column, Row } from "react-email";
 import type { ButtonBlock } from "../../schema/blocks";
-import type { ResolvedButtonStyles } from "../styles";
+import { buttonAccentStyle, type ResolvedButtonStyles } from "../styles";
 import { blockPaddingStyle, type BlockAnnotation } from "./shared";
 
 export interface ButtonBlockViewProps {
@@ -38,6 +38,7 @@ export function ButtonBlockView({ block, resolvedStyles, annotation = {} }: Butt
               : {}),
             padding: `${resolvedStyles.verticalPadding}px ${resolvedStyles.horizontalPadding}px`,
             fontFamily: resolvedStyles.fontFamily,
+            ...buttonAccentStyle(resolvedStyles),
             ...(resolvedStyles.isFullWidth ? { display: "block", textAlign: "center", boxSizing: "border-box", width: "100%" } : {}),
           }}
         >

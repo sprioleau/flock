@@ -81,6 +81,133 @@ function getIsValidShadowColor(value: string | undefined): value is string {
   return value !== undefined && boxShadowSchema.shape.color.safeParse(value).success;
 }
 
+/*
+  The gradient switch and its colors, shared by boxes and buttons.
+*/
+export function GradientFields({
+  gradient,
+  backgroundColor,
+  helpText,
+  onCommit,
+}: {
+  gradient: BoxGradient | undefined;
+  backgroundColor: string | undefined;
+  helpText: string | undefined;
+  onCommit: (gradient: BoxGradient | undefined) => void;
+}) {
+  return (
+    <>
+      <SwitchField
+        label="Gradient"
+        isChecked={gradient !== undefined}
+        helpText={helpText}
+        onCommit={(isChecked) =>
+          onCommit(isChecked ? getStartingGradient(backgroundColor) : undefined)
+        }
+      />
+      {gradient !== undefined && (
+        <>
+          <ColorField
+            label="From"
+            value={gradient.from}
+            helpText={helpText}
+            onCommit={(value) => {
+              if (getIsValidGradientColor(value)) {
+                onCommit({ ...gradient, from: value });
+              }
+            }}
+          />
+          <ColorField
+            label="To"
+            value={gradient.to}
+            onCommit={(value) => {
+              if (getIsValidGradientColor(value)) {
+                onCommit({ ...gradient, to: value });
+              }
+            }}
+          />
+          <NumberField
+            label="Angle"
+            value={gradient.angle}
+            min={0}
+            max={360}
+            step={15}
+            unit="°"
+            onCommit={(value) => {
+              if (value !== undefined) {
+                onCommit({ ...gradient, angle: value });
+              }
+            }}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+/*
+  The shadow switch and its settings, shared by boxes and buttons.
+*/
+export function ShadowFields({
+  shadow,
+  helpText,
+  onCommit,
+}: {
+  shadow: BoxShadow | undefined;
+  helpText: string | undefined;
+  onCommit: (shadow: BoxShadow | undefined) => void;
+}) {
+  return (
+    <>
+      <SwitchField
+        label="Shadow"
+        isChecked={shadow !== undefined}
+        helpText={helpText}
+        onCommit={(isChecked) => onCommit(isChecked ? DEFAULT_SHADOW : undefined)}
+      />
+      {shadow !== undefined && (
+        <>
+          <div className="grid grid-cols-3 gap-2">
+            <NumberField
+              label="X"
+              value={shadow.x}
+              min={-40}
+              max={40}
+              unit="px"
+              onCommit={(value) => value !== undefined && onCommit({ ...shadow, x: value })}
+            />
+            <NumberField
+              label="Y"
+              value={shadow.y}
+              min={-40}
+              max={40}
+              unit="px"
+              onCommit={(value) => value !== undefined && onCommit({ ...shadow, y: value })}
+            />
+            <NumberField
+              label="Blur"
+              value={shadow.blur}
+              min={0}
+              max={60}
+              unit="px"
+              onCommit={(value) => value !== undefined && onCommit({ ...shadow, blur: value })}
+            />
+          </div>
+          <ColorField
+            label="Shadow color"
+            value={shadow.color}
+            onCommit={(value) => {
+              if (getIsValidShadowColor(value)) {
+                onCommit({ ...shadow, color: value });
+              }
+            }}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
 export function BoxStyleFields({
   properties,
   resolved,
@@ -88,9 +215,6 @@ export function BoxStyleFields({
   helpFor,
   onCommit,
 }: BoxStyleFieldsProps) {
-  const gradient = properties.backgroundGradient;
-  const shadow = properties.shadow;
-
   return (
     <div className="space-y-4">
       <div className="space-y-2">
@@ -108,50 +232,12 @@ export function BoxStyleFields({
           helpText={helpFor("backgroundColor")}
           onCommit={(value) => onCommit({ backgroundColor: value })}
         />
-        <SwitchField
-          label="Gradient"
-          isChecked={gradient !== undefined}
+        <GradientFields
+          gradient={properties.backgroundGradient}
+          backgroundColor={properties.backgroundColor}
           helpText={helpFor("backgroundGradient")}
-          onCommit={(isChecked) =>
-            onCommit({ backgroundGradient: isChecked ? getStartingGradient(properties.backgroundColor) : undefined })
-          }
+          onCommit={(backgroundGradient) => onCommit({ backgroundGradient })}
         />
-        {gradient !== undefined && (
-          <>
-            <ColorField
-              label="From"
-              value={gradient.from}
-              helpText={helpFor("backgroundGradient")}
-              onCommit={(value) => {
-                if (getIsValidGradientColor(value)) {
-                  onCommit({ backgroundGradient: { ...gradient, from: value } });
-                }
-              }}
-            />
-            <ColorField
-              label="To"
-              value={gradient.to}
-              onCommit={(value) => {
-                if (getIsValidGradientColor(value)) {
-                  onCommit({ backgroundGradient: { ...gradient, to: value } });
-                }
-              }}
-            />
-            <NumberField
-              label="Angle"
-              value={gradient.angle}
-              min={0}
-              max={360}
-              step={15}
-              unit="°"
-              onCommit={(value) => {
-                if (value !== undefined) {
-                  onCommit({ backgroundGradient: { ...gradient, angle: value } });
-                }
-              }}
-            />
-          </>
-        )}
       </div>
       <div className="space-y-2">
         <PanelSectionHeading as="p">Border</PanelSectionHeading>
@@ -198,51 +284,11 @@ export function BoxStyleFields({
       </div>
       <div className="space-y-2">
         <PanelSectionHeading as="p">Shadow and height</PanelSectionHeading>
-        <SwitchField
-          label="Shadow"
-          isChecked={shadow !== undefined}
+        <ShadowFields
+          shadow={properties.shadow}
           helpText={helpFor("shadow")}
-          onCommit={(isChecked) => onCommit({ shadow: isChecked ? DEFAULT_SHADOW : undefined })}
+          onCommit={(shadow) => onCommit({ shadow })}
         />
-        {shadow !== undefined && (
-          <>
-            <div className="grid grid-cols-3 gap-2">
-              <NumberField
-                label="X"
-                value={shadow.x}
-                min={-40}
-                max={40}
-                unit="px"
-                onCommit={(value) => value !== undefined && onCommit({ shadow: { ...shadow, x: value } })}
-              />
-              <NumberField
-                label="Y"
-                value={shadow.y}
-                min={-40}
-                max={40}
-                unit="px"
-                onCommit={(value) => value !== undefined && onCommit({ shadow: { ...shadow, y: value } })}
-              />
-              <NumberField
-                label="Blur"
-                value={shadow.blur}
-                min={0}
-                max={60}
-                unit="px"
-                onCommit={(value) => value !== undefined && onCommit({ shadow: { ...shadow, blur: value } })}
-              />
-            </div>
-            <ColorField
-              label="Shadow color"
-              value={shadow.color}
-              onCommit={(value) => {
-                if (getIsValidShadowColor(value)) {
-                  onCommit({ shadow: { ...shadow, color: value } });
-                }
-              }}
-            />
-          </>
-        )}
         <NumberField
           label="Min height"
           value={properties.minHeight}

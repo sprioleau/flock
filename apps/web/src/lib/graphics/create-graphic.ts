@@ -113,6 +113,32 @@ export type CreateGraphicOutcome =
   | { isOk: true; src: string; alt: string; recipe: GraphicRecipe; findings: GraphicFinding[] }
   | { isOk: false; status: 422 | 502; message: string };
 
+/*
+  Keeps the picture in the library with the recipe it was baked from.
+*/
+export async function storeGraphic({
+  sessionId,
+  encoded,
+  alt,
+  name,
+  recipeJson,
+  storeImage,
+}: {
+  sessionId: string | null;
+  encoded: { bytes: Buffer; mimeType: "image/png" | "image/jpeg" };
+  alt: string;
+  name: string;
+  recipeJson: string;
+  storeImage: typeof storeImageInConvex;
+}): Promise<{ isOk: true; src: string } | { isOk: false; status: 502; message: string }> {
+  const stored = await storeImage({
+    base64: encoded.bytes.toString("base64"),
+    mimeType: encoded.mimeType,
+    ...(sessionId === null ? {} : { registration: { sessionId, alt, name, graphicRecipe: recipeJson } }),
+  });
+  return stored.isStored ? { isOk: true, src: stored.src } : { isOk: false, status: 502, message: "The graphic was made but couldn't be saved. Try again." };
+}
+
 export async function createGraphic({
   sessionId,
   recipe,
@@ -132,24 +158,17 @@ export async function createGraphic({
   if (!baked.isOk) {
     return { isOk: false, status: 422, message: baked.message };
   }
-  const { bytes, mimeType } = await encodeForEmail(baked.graphic.png);
   const resolvedAlt = alt?.trim() || describeGraphic(baked.graphic.recipe);
-  const stored = await storeImage({
-    base64: bytes.toString("base64"),
-    mimeType,
-    ...(sessionId === null
-      ? {}
-      : {
-          registration: {
-            sessionId,
-            alt: resolvedAlt,
-            name: nameGraphic(baked.graphic.recipe),
-            graphicRecipe: JSON.stringify(baked.graphic.recipe),
-          },
-        }),
+  const stored = await storeGraphic({
+    sessionId,
+    encoded: await encodeForEmail(baked.graphic.png),
+    alt: resolvedAlt,
+    name: nameGraphic(baked.graphic.recipe),
+    recipeJson: JSON.stringify(baked.graphic.recipe),
+    storeImage,
   });
-  if (!stored.isStored) {
-    return { isOk: false, status: 502, message: "The graphic was made but couldn't be saved. Try again." };
+  if (!stored.isOk) {
+    return stored;
   }
   return { isOk: true, src: stored.src, alt: resolvedAlt, recipe: baked.graphic.recipe, findings: baked.graphic.findings };
 }

@@ -2,11 +2,13 @@ import {
   buildDividerImageUrl,
   buildDividerSvg,
   buildInsertDividerOperation,
+  getDividerFallbackColor,
   getDividerImage,
   getIsDividerSection,
   getSeamColors,
   ROOT_BLOCK_ID,
   type AddSectionOperation,
+  type DividerCutsInto,
   type DividerSpec,
   type DividerStyle,
   type EmailDocument,
@@ -74,13 +76,31 @@ export function findDividerSeam(doc: EmailDocument, blockId: string): DividerSea
 */
 export function matchDividerToSeam(doc: EmailDocument, seam: DividerSeam): DividerSpec {
   const colors = getSeamColors({ globals: getGlobals(doc), above: seam.above, below: seam.below });
-  return { ...seam.image.properties.divider!, topColor: colors.topColor, bottomColor: colors.bottomColor };
+  return {
+    ...withCutsInto(seam.image.properties.divider!, colors.photoSide),
+    topColor: colors.topColor,
+    bottomColor: colors.bottomColor,
+  };
+}
+
+/*
+  The neighbor with a background photo this divider could cut into, if any.
+*/
+export function getDividerPhotoSide(doc: EmailDocument, seam: DividerSeam): DividerCutsInto | undefined {
+  return getSeamColors({ globals: getGlobals(doc), above: seam.above, below: seam.below }).photoSide;
+}
+
+export function withCutsInto(spec: DividerSpec, cutsInto: DividerCutsInto | undefined): DividerSpec {
+  const next: DividerSpec = { ...spec };
+  delete next.cutsInto;
+  return cutsInto === undefined ? next : { ...next, cutsInto };
 }
 
 /*
   Every op that writes one spec onto a divider: the image's spec (and its
   src, kept in step for anything that reads src directly) and the section's
-  content background, which shows if the image is blocked.
+  content background, which shows if the image is blocked (and behind a
+  side that cuts into a photo, if that photo goes away).
 */
 export function buildWriteDividerOps({ seam, spec }: { seam: DividerSeam; spec: DividerSpec }): Operation[] {
   const ops: Operation[] = [
@@ -90,11 +110,12 @@ export function buildWriteDividerOps({ seam, spec }: { seam: DividerSeam; spec: 
       properties: { divider: spec, src: buildDividerImageUrl(spec) },
     },
   ];
-  if (seam.section.properties.innerBackgroundColor !== spec.bottomColor) {
+  const fallbackColor = getDividerFallbackColor(spec);
+  if (seam.section.properties.innerBackgroundColor !== fallbackColor) {
     ops.push({
       name: "updateBlockProperties",
       blockId: seam.section.id,
-      properties: { innerBackgroundColor: spec.bottomColor },
+      properties: { innerBackgroundColor: fallbackColor },
     });
   }
   return ops;
@@ -108,6 +129,7 @@ function toStyle(spec: DividerSpec): DividerStyle {
     count: spec.count,
     ...(spec.lineColor === undefined ? {} : { lineColor: spec.lineColor }),
     ...(spec.lineWidth === undefined ? {} : { lineWidth: spec.lineWidth }),
+    ...(spec.roundness === undefined ? {} : { roundness: spec.roundness }),
   };
 }
 
@@ -141,6 +163,8 @@ export function buildApplyStyleEverywhereOps({
       bottomColor: current.bottomColor,
       ...(spec.lineColor === undefined ? {} : { lineColor: spec.lineColor }),
       ...(spec.lineWidth === undefined ? {} : { lineWidth: spec.lineWidth }),
+      ...(spec.roundness === undefined ? {} : { roundness: spec.roundness }),
+      ...(current.cutsInto === undefined ? {} : { cutsInto: current.cutsInto }),
     };
     return [
       {
