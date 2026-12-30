@@ -653,7 +653,11 @@ function expandSpacing(declarations: StyleMap, property: "padding" | "margin"): 
 
 function safeColor(value: string | undefined): string | undefined {
   if (value === undefined) return undefined;
-  const normalized = value.trim();
+  /*
+    Builders mark colors !important to win over webmail styles; the
+    color itself is what the email shows.
+  */
+  const normalized = value.replace(/\s*!important\s*$/i, "").trim();
   if (
     normalized.length === 0 ||
     normalized.length > 100 ||
@@ -1928,8 +1932,13 @@ function readButtonBox(link: Element, context: ConversionContext): Record<string
   if (backgroundColor === undefined && border === undefined && gradient === undefined) return null;
   const radius = surfaces.find((surface) => typeof surface.borderRadius === "number")?.borderRadius;
   const padding = chain.map((node) => readButtonPadding(node, context)).find((values) => Object.keys(values).length > 0) ?? boxSizedButtonPadding(link, context);
+  /*
+    A button with a border and no fill of its own is outlined. Left unset,
+    its fill would fall back to the theme's button color and draw solid.
+  */
+  const fill = backgroundColor ?? (border !== undefined && gradient === undefined ? "transparent" : undefined);
   return {
-    ...(backgroundColor === undefined ? {} : { backgroundColor }),
+    ...(fill === undefined ? {} : { backgroundColor: fill }),
     ...(border === undefined ? {} : { borderSize: border.borderSize, borderColor: border.borderColor, ...(border.borderStyle === undefined ? {} : { borderStyle: border.borderStyle }) }),
     ...(radius === undefined ? {} : { borderRadius: radius }),
     ...(gradient === undefined ? {} : { backgroundGradient: gradient }),

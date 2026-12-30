@@ -304,6 +304,28 @@ describe("importHtmlEmail", () => {
     expect(fills).toContain("#0a3470");
   });
 
+  it("reads a fill or text color marked !important", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td align="center"><table><tr><td style="border:1px solid #ffffff;background-color:#000000!important"><a href="https://example.com" style="display:inline-block;padding:12px 28px;color:#ffffff!important;background-color:#000000!important;text-decoration:none">DISCOVER</a></td></tr></table></td></tr></table></body></html>`,
+    });
+
+    const button = blocksOf(document).find((block) => block.type === "button");
+    expect(button?.properties).toMatchObject({ backgroundColor: "#000000", textColor: "#ffffff" });
+  });
+
+  it("keeps an outlined button unfilled", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td align="center" bgcolor="#222222"><a href="https://example.com" style="display:inline-block;padding:8px 16px;border:2px solid #ffffff;color:#ffffff;text-decoration:none">WINTER</a></td></tr></table></body></html>`,
+    });
+
+    const button = blocksOf(document).find((block) => block.type === "button");
+    /*
+      With no fill of its own, a button takes the theme's button color, so
+      a border-only call to action came in as a solid block.
+    */
+    expect(button?.properties).toMatchObject({ backgroundColor: "transparent", borderSize: 2, borderColor: "#ffffff" });
+  });
+
   it("keeps a button label's own size, weight and letter spacing", () => {
     const { document } = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td align="center"><table><tr><td bgcolor="#e85a4f" style="border-radius:4px"><a href="https://example.com" style="display:inline-block;padding:10px 24px;color:#ffffff;font-family:Arial,sans-serif;font-size:13px;font-weight:bold;letter-spacing:2px;text-decoration:none">SHOP NOW</a></td></tr></table></td></tr></table></body></html>`,
