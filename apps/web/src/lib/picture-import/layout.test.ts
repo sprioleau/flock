@@ -39,7 +39,7 @@ describe("groupItems", () => {
 describe("sizes", () => {
   it("shrinks a line that could not have fit its box", () => {
     expect(fitSize(placed({ words: "Every glass also sells on its own.", size: 18, box: [30, 0, 257, 20] })).item.size).toBe(14);
-    expect(fitSize(placed({ words: "FLUR", size: 42, box: [30, 0, 120, 40] })).item.size).toBe(42);
+    expect(fitSize(placed({ words: "MOSS", size: 42, box: [30, 0, 120, 40] })).item.size).toBe(42);
   });
 
   it("leaves long copy that must have wrapped alone", () => {
