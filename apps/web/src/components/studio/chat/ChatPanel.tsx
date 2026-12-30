@@ -29,8 +29,8 @@ import { ActiveDraftIndicator } from "../drafts/ActiveDraftIndicator";
 import { updatePanelPreferences, usePanelPreferences } from "../panel-preferences";
 import { RightRailTabButton } from "../PropertyPanelSlot";
 import { ShortcutKbd } from "../shortcuts/ShortcutKbd";
-import { setAgentTargetBlock, setIsAgentTurnActive } from "../agent-work/agent-work-store";
-import { getLiveTargetBlockId } from "../agent-work/live-target-block";
+import { setAgentStep, setIsAgentTurnActive } from "../agent-work/agent-work-store";
+import { getLiveStep } from "../agent-work/agent-step";
 import { publishAgentBusyState } from "./agent-status";
 import { useIsAnyDesignCheckRunning } from "./design-check-activity";
 import { getChatMessageText } from "./durable-chat";
@@ -287,18 +287,23 @@ export function ChatPanel() {
   }, [isAgentBusy, messages]);
   /*
     The working state on the canvas: the dot tide in the draft's header and
-    the outline on the block being changed (agent-work-store.ts). Waiting on
+    the outline and cursor on the block being changed (agent-work-store.ts). Waiting on
     the user's approval is not working.
   */
   const isTurnInProgress = status === "submitted" || status === "streaming";
   const isDesignCheckRunning = useIsAnyDesignCheckRunning();
-  const liveTargetBlockId = isTurnInProgress ? getLiveTargetBlockId(messages.at(-1)) : null;
+  const liveStep = isTurnInProgress ? getLiveStep(messages.at(-1)) : null;
+  const liveBlockId = liveStep?.blockId ?? null;
+  const liveNearBlockId = liveStep?.nearBlockId ?? null;
+  const liveAction = liveStep?.action ?? null;
   useEffect(() => {
     setIsAgentTurnActive(isTurnInProgress || isDesignCheckRunning);
   }, [isTurnInProgress, isDesignCheckRunning]);
   useEffect(() => {
-    setAgentTargetBlock(liveTargetBlockId);
-  }, [liveTargetBlockId]);
+    setAgentStep(
+      liveAction === null ? null : { blockId: liveBlockId, action: liveAction, nearBlockId: liveNearBlockId },
+    );
+  }, [liveBlockId, liveNearBlockId, liveAction]);
   useEffect(() => () => setIsAgentTurnActive(false), []);
   /*
     Queues are scoped per document: the panel survives drafts-bar switches,

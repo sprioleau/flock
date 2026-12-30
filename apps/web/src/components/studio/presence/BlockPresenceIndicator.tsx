@@ -9,6 +9,7 @@ import { useEditorStore } from "@/lib/editor-store";
 import { cn } from "@/lib/utils";
 import { useAgentBlockPhase } from "../agent-work/agent-work-store";
 import { AgentEditingTag } from "../agent-work/AgentEditingTag";
+import { FLOCK_AGENT_USER_ID } from "../agent-work/flock-agent";
 import { AgentOutline } from "../agent-work/AgentOutline";
 import { FLOCK_GRADIENT, getAgentGradient } from "../agent-work/turning-gradient";
 import { extractPersonaSlugFromPresenceUserId } from "./persona-cursor-helpers";
@@ -126,17 +127,6 @@ function useRevealedPersonaSelections({
   return revealState.revealedUserIds;
 }
 
-/*
-  The chat agent's fixed presence user id (AGENT_PRESENCE_USER_ID in
-  convex/presence.ts).
-*/
-const CHAT_AGENT_PRESENCE_USER_ID = "agent";
-/*
-  Sits on email pixels, which ignore the app theme, so it is the primary
-  indigo in both themes.
-*/
-const CHAT_AGENT_COLOR = "var(--primary)";
-
 export function BlockPresenceIndicator({
   blockId,
   isLocallySelected,
@@ -194,7 +184,7 @@ export function BlockPresenceIndicator({
     /*
       The server's echo of the edit this tab is already showing.
     */
-    if (localAgentPhase !== null && entry.userId === CHAT_AGENT_PRESENCE_USER_ID) {
+    if (localAgentPhase !== null && entry.userId === FLOCK_AGENT_USER_ID) {
       continue;
     }
     if (entry.data.editingBlockId === blockId) {
@@ -248,7 +238,7 @@ export function BlockPresenceIndicator({
           <AgentOutline
             phase="working"
             gradient={
-              primary.entry.userId === CHAT_AGENT_PRESENCE_USER_ID
+              primary.entry.userId === FLOCK_AGENT_USER_ID
                 ? FLOCK_GRADIENT
                 : getAgentGradient(primary.entry.data.color)
             }
@@ -266,25 +256,24 @@ export function BlockPresenceIndicator({
           data-presence-strength={primary.isEditingHere ? "editing" : "selected"}
         />
       )}
-      {outlinePhase !== null ? (
-        <AgentEditingTag name="Flock" color={CHAT_AGENT_COLOR} phase={outlinePhase} />
-      ) : (
-        isRemoteAgentEditing && (
-          <AgentEditingTag
-            name={primary.entry.data.name}
-            color={primary.entry.data.color}
-            icon={
-              extractPersonaSlugFromPresenceUserId(primary.entry.userId) === null ? undefined : (
-                <AgentAvatar
-                  name={primary.entry.data.name}
-                  color={primary.entry.data.color}
-                  avatar={avatarsBySlug.get(extractPersonaSlugFromPresenceUserId(primary.entry.userId) ?? "")}
-                  size={14}
-                />
-              )
-            }
-          />
-        )
+      {/*
+        Flock says what it is doing at its own cursor (AgentWorkCursor).
+      */}
+      {isRemoteAgentEditing && outlinePhase === null && primary.entry.userId !== FLOCK_AGENT_USER_ID && (
+        <AgentEditingTag
+          name={primary.entry.data.name}
+          color={primary.entry.data.color}
+          icon={
+            extractPersonaSlugFromPresenceUserId(primary.entry.userId) === null ? undefined : (
+              <AgentAvatar
+                name={primary.entry.data.name}
+                color={primary.entry.data.color}
+                avatar={avatarsBySlug.get(extractPersonaSlugFromPresenceUserId(primary.entry.userId) ?? "")}
+                size={14}
+              />
+            )
+          }
+        />
       )}
       <div className="absolute -top-2.5 right-1 flex max-w-full gap-1">
         {labelled.map(({ entry, isEditingHere }) => (
