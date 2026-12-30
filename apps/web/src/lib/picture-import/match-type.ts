@@ -315,6 +315,10 @@ const MAX_SHARED_LOSS = { large: 1.04, small: 1.17 } as const;
 */
 const MAX_CLEAR_MISMATCH = 0.53;
 
+const MIN_KIND_LETTERS = 60;
+const MAX_KIND_FIT = 0.9;
+const KIND_VOTES = 4;
+
 function chooseFamily({ rating, leader }: { rating: Rating; leader: string | null }): string {
   const { item, named, families, letters } = rating;
   if (letters < MIN_LETTERS) {
@@ -322,11 +326,14 @@ function chooseFamily({ rating, leader }: { rating: Rating; leader: string | nul
   }
   const getFit = (family: string) => families.get(family) ?? Infinity;
   /*
-    Small letters look alike, so small type at least stays a serif or a sans.
+    Small letters look alike, so small type stays the serif or sans it was
+    read as, unless there is plenty of it and the other kind fits far better.
   */
-  const best = [...families.keys()].filter((family) => getIsLarge(item) || getIsSerif(family) === getIsSerif(named)).sort((a, b) => getFit(a) - getFit(b))[0]!;
+  const closest = [...families.keys()].sort((a, b) => getFit(a) - getFit(b)).slice(0, KIND_VOTES);
+  const isMisread = letters >= MIN_KIND_LETTERS && closest.every((family) => getIsSerif(family) !== getIsSerif(named)) && getFit(closest[0]!) < getFit(named) * MAX_KIND_FIT;
+  const best = [...families.keys()].filter((family) => getIsLarge(item) || getIsSerif(family) === (getIsSerif(named) !== isMisread)).sort((a, b) => getFit(a) - getFit(b))[0]!;
   const family = getFit(best) < getFit(named) * MIN_GAIN[getIsLarge(item) ? "large" : "small"] ? best : named;
-  const isUnclear = !getIsLarge(item) && getFit(best) > MAX_CLEAR_MISMATCH;
+  const isUnclear = !getIsLarge(item) && !isMisread && getFit(best) > MAX_CLEAR_MISMATCH;
   return leader !== null && getIsSerif(leader) === getIsSerif(family) && (isUnclear || getFit(leader) <= getFit(family) * MAX_SHARED_LOSS[getIsLarge(item) ? "large" : "small"]) ? leader : family;
 }
 

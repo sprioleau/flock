@@ -114,6 +114,14 @@ describe("buildPictureDocument", () => {
     expect(emailDocumentSchema.safeParse(document).success).toBe(true);
   });
 
+  it("keeps centered links in a row as far apart as they were", () => {
+    const { document } = build([["Shop", 250, 330], ["Stores", 400, 500], ["Help", 570, 650]].map(([words, left, right]) => ({ kind: "text", words: String(words), box: [800, Number(left), 840, Number(right)], size: 14 })));
+    const [shop, stores, help] = Object.values(document).filter((block) => block.type === "text").map((block) => block.properties as { paddingLeft: number; paddingRight: number });
+    expect(shop!.paddingLeft).toBeGreaterThan(100);
+    expect([stores!.paddingLeft, stores!.paddingRight]).toEqual([0, 0]);
+    expect(help!.paddingRight).toBeGreaterThan(100);
+  });
+
   it("explains each part that stayed a picture and swaps it both ways", () => {
     const result = build([SIGN, { kind: "text", box: [600, 100, 700, 900], words: "Everything ships free." }]);
     const [part] = result.parts;
@@ -197,6 +205,63 @@ describe("importPicture", () => {
       throw Object.assign(new Error("Quota exceeded"), { statusCode: 429 });
     });
     expect(calls).toBe(1);
+  });
+
+  describe("when the model leaves a part out", () => {
+    async function runSkipped(look: () => PictureReadingModelOutput) {
+      const poster = await sharp({ create: { width: 400, height: 260, channels: 3, background: PINK } }).png().toBuffer();
+      const picture = await sharp({ create: { width: 600, height: 500, channels: 3, background: GREEN } }).composite([{ input: poster, left: 100, top: 180 }]).png().toBuffer();
+      const prepared = await preparePicture(new Uint8Array(picture));
+      if (!prepared.isOk) throw new Error(prepared.message);
+      const heights: number[] = [];
+      const outcome = await importPicture({
+        picture: prepared.picture,
+        sessionId: "s",
+        readBands: async ({ bands }) => {
+          heights.push((await sharp(bands[0]!).metadata()).height);
+          return heights.length === 1 ? { bands: [{ band: 1, background: GREEN, items: [modelItem({ kind: "heading", words: "Dear alarm", box: [80, 100, 200, 900] })] }] } : look();
+        },
+        storeCut: async () => "https://cdn.test/cut.png",
+      });
+      if (!outcome.isOk) throw new Error(outcome.message);
+      return { heights, result: outcome.result };
+    }
+
+    it("sends just that part again and puts the answer in its place", async () => {
+      const { heights, result } = await runSkipped(() => ({ bands: [{ band: 1, background: PINK, items: [modelItem({ kind: "label", words: "See you never", fill: PINK, color: WHITE, box: [0, 167, 1000, 833] })] }] }));
+      expect(heights).toHaveLength(2);
+      expect(Math.abs(heights[1]! - 260)).toBeLessThan(12);
+      expect(result.liveWords).toBe(5);
+      expect(result.parts).toEqual([]);
+    });
+
+    it("looks again at a whole band it skipped, but not at an empty one", async () => {
+      const sign = await sharp({ create: { width: 300, height: 90, channels: 3, background: PINK } }).png().toBuffer();
+      const page = await sharp(await makePicture([{ color: WHITE, height: 150 }, { color: GREEN, height: 250 }, { color: WHITE, height: 200 }])).composite([{ input: sign, left: 150, top: 230 }]).png().toBuffer();
+      const prepared = await preparePicture(new Uint8Array(page));
+      if (!prepared.isOk) throw new Error(prepared.message);
+      const counts: number[] = [];
+      const outcome = await importPicture({
+        picture: prepared.picture,
+        sessionId: "s",
+        readBands: async ({ bands }) => {
+          counts.push(bands.length);
+          const words = counts.length === 1 ? "Hello there" : "Shop now";
+          return { bands: [{ band: 1, background: WHITE, items: [modelItem({ kind: "button", words, fill: PINK, color: WHITE, box: [320, 250, 680, 750] })] }] };
+        },
+        storeCut: async () => "https://cdn.test/cut.png",
+      });
+      expect(counts).toEqual([3, 1]);
+      expect(outcome).toMatchObject({ isOk: true, result: { liveWords: 4, parts: [{ reason: "unread" }] } });
+    });
+
+    it("says so when the second look finds nothing or fails", async () => {
+      for (const look of [() => ({ bands: [] }), () => { throw new Error("down"); }]) {
+        const { heights, result } = await runSkipped(look);
+        expect(heights).toHaveLength(2);
+        expect(result).toMatchObject({ isRead: true, liveWords: 2, parts: [{ reason: "unread", title: "A picture in part 1" }] });
+      }
+    });
   });
 
   it("says so when the cut-outs can't be saved", async () => {

@@ -105,6 +105,11 @@ export interface PictureItem {
     letters, and a panel is a tilted picture whose words were found on it.
   */
   weight?: number;
+  /*
+    Found in the pixels where the model listed nothing, so nobody has said
+    what it is yet.
+  */
+  isMissed?: boolean;
   tilt?: number;
   /*
     The size comes from the letters, so the layout leaves it alone.
@@ -174,6 +179,14 @@ export function toPlainWords(words: string): string {
     */
     .replace(/[ \u00a0]+([•·|])[ \u00a0]+/g, " $1 ")
     .trim();
+}
+
+/*
+  A closer look covers one stretch of a band. Its boxes are put back where
+  that stretch sits in the band.
+*/
+export function placeInBand({ items, area }: { items: readonly PictureItem[]; area: PictureBox }): PictureItem[] {
+  return items.map((item) => ({ ...item, box: { x: area.x + item.box.x * area.width, y: area.y + item.box.y * area.height, width: item.box.width * area.width, height: item.box.height * area.height } }));
 }
 
 type ModelItem = PictureReadingModelOutput["bands"][number]["items"][number];

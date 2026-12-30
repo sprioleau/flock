@@ -77,6 +77,7 @@ function joinPictures(a: PictureItem, b: PictureItem): PictureItem {
     words: joinText([a.words, b.words]),
     keptBecause: a.keptBecause ?? b.keptBecause,
     radius: 0,
+    isMissed: a.isMissed === true && b.isMissed === true,
     align: "center",
     description: joinText([a.description, b.description], ", "),
   };
@@ -196,7 +197,7 @@ function findMissedPictures({ items, pixels, background }: { items: readonly Pic
         runs.push(row);
       }
     }
-    return runs.filter((run) => run.to - run.from >= minHeight && run.right - run.left >= minHeight).map((run) => makeMissedPicture({ run, pixels }));
+    return runs.filter((run) => run.to - run.from >= minHeight && run.right - run.left >= minHeight).map((run) => makeMissedPicture({ run, pixels })).map((item) => ({ ...item, isMissed: true }));
   });
 }
 
@@ -337,7 +338,7 @@ function joinSplitCopy(items: readonly PictureItem[]): PictureItem[] {
 }
 
 export function tidyReading({ reading, pixels, background }: { reading: BandReading; pixels: BandPixels; background: string | null }): BandReading {
-  const copy = joinSplitCopy(reading.items);
+  const copy = joinSplitCopy(reading.items).map((item) => growOverLetters({ item, pixels, background }));
   const signs = copy.map((item) => growOverCopy({ item, items: copy, pixels })).map((item): PictureItem =>
     (item.kind === "label" || item.kind === "heading") && getIsTilted({ item, pixels }) ? { ...item, kind: "art", keptBecause: "tilted" } : item,
   );
@@ -475,6 +476,35 @@ function growOverCopy({ item, items, pixels }: { item: PictureItem; items: reado
   const end = item.box.y + item.box.height;
   const next = Math.min(1, ...items.filter((other) => other !== item && other.box.y >= end - 0.01 && other.box.x < item.box.x + item.box.width && other.box.x + other.box.width > item.box.x).map((other) => other.box.y));
   return { ...item, box: { ...item.box, height: Math.max(item.box.height, next - line / 2 - item.box.y) } };
+}
+
+const LETTER_NOISE = 75;
+const MAX_LETTER_GROWTH = 0.9;
+
+/*
+  A headline's box at times ends halfway through its last line, and what is
+  below it would then keep the bottom half of the letters.
+*/
+function growOverLetters({ item, pixels, background }: { item: PictureItem; pixels: BandPixels; background: string | null }): PictureItem {
+  if (item.kind !== "heading" || item.fill !== null || item.color === null || item.size === null || item.panel !== undefined) {
+    return item;
+  }
+  const color = toChannels(item.color) as Rgb;
+  if (background !== null && getColorDistance(color, toChannels(background) as Rgb) < LETTER_NOISE * 1.5) {
+    return item;
+  }
+  const [left, right] = [Math.round(item.box.x * pixels.width), Math.min(pixels.width, Math.round((item.box.x + item.box.width) * pixels.width))];
+  const hasLetters = (y: number) => {
+    for (let x = left; x < right; x += 1) {
+      if (getColorDistance(readPixel({ pixels, x, y }), color) < LETTER_NOISE) return true;
+    }
+    return false;
+  };
+  const end = Math.round((item.box.y + item.box.height) * pixels.height);
+  const limit = Math.min(pixels.height, end + Math.round((item.size * pixels.width * MAX_LETTER_GROWTH) / EMAIL_WIDTH_PX));
+  let bottom = end;
+  while (bottom < limit && hasLetters(bottom)) bottom += 1;
+  return bottom === end || bottom === limit ? item : { ...item, box: { ...item.box, height: (bottom + 1) / pixels.height - item.box.y } };
 }
 
 /*

@@ -13,7 +13,7 @@ import { buildPictureDocument, listBandCuts, type BandCut, type BandInput } from
 import { EMAIL_WIDTH_PX } from "./email-width";
 import { getColorDistance, toRgb } from "./ink";
 import { MAX_PICTURE_SIDE_RATIO, MIN_PICTURE_WIDTH } from "./limits";
-import { normalizeReading, PICTURE_READING_PROMPT, pictureReadingModelSchema, type BandReading, type PictureBox, type PictureReadingModelOutput } from "./reading";
+import { normalizeReading, PICTURE_READING_PROMPT, pictureReadingModelSchema, placeInBand, type BandReading, type PictureBox, type PictureItem, type PictureReadingModelOutput } from "./reading";
 import type { PictureImportResult } from "./report";
 import { createFaceLoader, matchType } from "./match-type";
 import { measureColors } from "./measure-colors";
@@ -31,17 +31,31 @@ import { gatherTiltedPanels } from "./tilted-panels";
 */
 
 export const PICTURE_READING_MODEL_ID = "gemini-3.5-flash-lite";
-const MODEL_TIMEOUT_MS = 50_000;
+const MODEL_TIMEOUT_MS = 45_000;
+/*
+  A busy model often takes ten seconds to say so. The route has 90, so there
+  is room to ask a third and fourth time.
+*/
+const READ_RETRY_DELAYS_MS = [1_200, 3_000, 5_000];
+const READ_RETRY_DEADLINE_MS = 30_000;
+/*
+  A closer look at what the model skipped is a bonus: it only starts when
+  there is time left, and has less of it.
+*/
+const CLOSER_LOOK_DEADLINE_MS = 45_000;
+const CLOSER_LOOK_TIMEOUT_MS = 25_000;
+const MIN_LOOK_WIDTH = 0.3;
+const MIN_LOOK_HEIGHT = 0.2;
 /*
   Twice the email's width keeps cuts sharp on phones.
 */
 const MAX_WIDTH_PX = EMAIL_WIDTH_PX * 2;
 const READING_WIDTH_PX = 768;
 
-export type ReadBands = (args: { bands: Uint8Array[]; sessionId: string }) => Promise<PictureReadingModelOutput>;
+export type ReadBands = (args: { bands: Uint8Array[]; sessionId: string; timeoutMs?: number }) => Promise<PictureReadingModelOutput>;
 export type StoreCut = (args: { bytes: Uint8Array; contentType: string }) => Promise<string | null>;
 
-async function readBandsWithGemini({ bands, sessionId }: { bands: Uint8Array[]; sessionId: string }): Promise<PictureReadingModelOutput> {
+async function readBandsWithGemini({ bands, sessionId, timeoutMs = MODEL_TIMEOUT_MS }: { bands: Uint8Array[]; sessionId: string; timeoutMs?: number }): Promise<PictureReadingModelOutput> {
   const { object } = await generateObject({
     model: google(PICTURE_READING_MODEL_ID),
     schema: pictureReadingModelSchema,
@@ -57,14 +71,14 @@ async function readBandsWithGemini({ bands, sessionId }: { bands: Uint8Array[]; 
         ],
       },
     ],
-    abortSignal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
+    abortSignal: AbortSignal.timeout(timeoutMs),
     maxRetries: 0,
     telemetry: modelTelemetryFor({ operation: "picture.import", traceId: createTraceId(), isMock: false, sessionHash: hashIdentifier(sessionId) }),
   });
   return object;
 }
 
-async function readAllBands({ bands, sessionId, readBands }: { bands: Uint8Array[]; sessionId: string; readBands: ReadBands | null }): Promise<(BandReading | null)[]> {
+async function readAllBands({ bands, sessionId, readBands, isCloserLook = false }: { bands: Uint8Array[]; sessionId: string; readBands: ReadBands | null; isCloserLook?: boolean }): Promise<(BandReading | null)[]> {
   const nothing = bands.map(() => null);
   if (readBands === null) {
     return nothing;
@@ -79,7 +93,9 @@ async function readAllBands({ bands, sessionId, readBands }: { bands: Uint8Array
       A model that is busy for a moment is asked again: without a reading the
       whole email comes in as pictures.
     */
-    const output = await withTransientRetry({ attempt: () => readBands({ bands: small, sessionId }) });
+    const output = isCloserLook
+      ? await readBands({ bands: small, sessionId, timeoutMs: CLOSER_LOOK_TIMEOUT_MS })
+      : await withTransientRetry({ attempt: () => readBands({ bands: small, sessionId }), delaysMs: READ_RETRY_DELAYS_MS, deadlineMs: READ_RETRY_DEADLINE_MS });
     return normalizeReading({ output, bandCount: bands.length });
   } catch (error) {
     const summary = summarizeError(error);
@@ -245,6 +261,13 @@ function growBox({ pixels, box, background, others, canTrim = false, isPanel = f
 
 const WHOLE_BOX = { x: 0, y: 0, width: 1, height: 1 };
 
+const MAX_BLANK_SPREAD = 2;
+
+async function getIsBlank(bytes: Uint8Array): Promise<boolean> {
+  const { channels } = await sharp(bytes).stats();
+  return channels.every(({ stdev }) => stdev <= MAX_BLANK_SPREAD);
+}
+
 /*
   A shaped edge with no words: a picture with nothing to say about it.
 */
@@ -274,35 +297,74 @@ export async function importPicture({
   readBands?: ReadBands | null;
 }): Promise<PictureImportOutcome> {
   const { bands, scale } = picture;
+  const startedAtMs = Date.now();
   const toRead = bands.filter((band) => band.isEdge !== true);
   const [found, edgeColors] = await Promise.all([
     readAllBands({ bands: toRead.map((band) => band.bytes), sessionId, readBands }),
     Promise.all(bands.map(async (band) => snapToWhite(await sampleEdgeColor(band.bytes)))),
   ]);
+  const tidyBand = async ({ reading, index }: { reading: BandReading; index: number }) => {
+    const pixels = await readPixels(bands[index]!.bytes);
+    const background = edgeColors[index]!;
+    const items = storeImage === null ? reading.items : gatherTiltedPanels({ items: reading.items, pixels, grow: ({ box, others }) => growBox({ pixels, box, background, others, isPanel: true }) });
+    const tidied = tidyReading({ reading: { ...reading, items: items.map((item) => fitShape({ item, pixels })) }, pixels, background });
+    return {
+      pixels,
+      meetingColor: findMeetingColor({ items: tidied.items, pixels }),
+      reading: {
+        ...reading,
+        items: tidied.items.map((item) => {
+          const others = tidied.items.filter((other) => other !== item).map((other) => other.box);
+          /*
+            Art has gaps of its own, such as the lines of a logo.
+          */
+          return (item.kind === "photo" || item.kind === "art") && item.panel === undefined ? { ...item, box: growBox({ pixels, box: item.box, background, others, canTrim: item.kind === "photo" }) } : item;
+        }),
+      },
+    };
+  };
+  const firstReadings = bands.map((band) => (band.isEdge === true ? null : (found[toRead.indexOf(band)] ?? null)));
+  const firstRead = await Promise.all(firstReadings.map((reading, index) => (reading === null ? null : tidyBand({ reading, index }))));
+  /*
+    The model at times leaves out a note, a picture or a whole band. Those are
+    sent once more on their own, all in one call.
+  */
+  const isAnyRead = firstRead.some((band) => band !== null);
+  const skipped = (
+    await Promise.all(
+      firstRead.map(async (band, index) => {
+        if (band === null) {
+          return isAnyRead && bands[index]!.isEdge !== true && !(await getIsBlank(bands[index]!.bytes)) ? [{ index, area: WHOLE_BOX }] : [];
+        }
+        return band.reading.items
+          .filter((item) => item.isMissed === true && item.box.width >= MIN_LOOK_WIDTH && (item.box.height * band.pixels.height) / band.pixels.width >= MIN_LOOK_HEIGHT)
+          .map((item) => ({ index, area: { x: 0, y: item.box.y, width: 1, height: item.box.height } }));
+      }),
+    )
+  ).flat();
+  const looks =
+    skipped.length === 0 || Date.now() - startedAtMs > CLOSER_LOOK_DEADLINE_MS
+      ? skipped.map(() => null)
+      : await readAllBands({ bands: await Promise.all(skipped.map(async ({ index, area }) => (await cutSlice({ bytes: bands[index]!.bytes, box: area, format: "png" })).bytes)), sessionId, readBands, isCloserLook: true });
   const read = await Promise.all(
-    bands.map(async (band, index) => {
-      const reading = band.isEdge === true ? null : (found[toRead.indexOf(band)] ?? null);
-      if (reading === null) {
-        return null;
+    firstRead.map(async (band, index) => {
+      const own = skipped.map((one, at) => ({ ...one, look: looks[at] ?? null })).filter((one) => one.index === index);
+      if (own.length === 0) {
+        return band;
       }
-      const pixels = await readPixels(band.bytes);
-      const background = edgeColors[index]!;
-      const items = storeImage === null ? reading.items : gatherTiltedPanels({ items: reading.items, pixels, grow: ({ box, others }) => growBox({ pixels, box, background, others, isPanel: true }) });
-      const tidied = tidyReading({ reading: { ...reading, items: items.map((item) => fitShape({ item, pixels })) }, pixels, background });
-      return {
-        pixels,
-        meetingColor: findMeetingColor({ items: tidied.items, pixels }),
-        reading: {
-          ...reading,
-          items: tidied.items.map((item) => {
-            const others = tidied.items.filter((other) => other !== item).map((other) => other.box);
-            /*
-              Art has gaps of its own, such as the lines of a logo.
-            */
-            return (item.kind === "photo" || item.kind === "art") && item.panel === undefined ? { ...item, box: growBox({ pixels, box: item.box, background, others, canTrim: item.kind === "photo" }) } : item;
-          }),
-        },
-      };
+      if (band === null) {
+        const [whole] = own;
+        return whole!.look === null ? null : tidyBand({ reading: whole!.look, index });
+      }
+      const first = firstReadings[index]!;
+      const added = own.flatMap(({ area, look }) => (look === null ? [] : placeInBand({ items: look.items, area })));
+      const next = added.length === 0 ? band : await tidyBand({ reading: { ...first, items: [...first.items, ...added] }, index });
+      /*
+        Still nobody knows what these show, so the report says so.
+      */
+      const unread = own.filter(({ look }) => look === null).map(({ area }) => area);
+      const getIsUnread = (item: PictureItem) => item.isMissed === true && unread.some((area) => item.box.y < area.y + area.height && item.box.y + item.box.height > area.y);
+      return { ...next, reading: { ...next.reading, items: next.reading.items.map((item) => (getIsUnread(item) ? { ...item, keptBecause: "unread" as const } : item)) } };
     }),
   );
   const readable = read.flatMap((band) => band ?? []);
