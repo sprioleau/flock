@@ -30,6 +30,7 @@ const MAX_WEB_FONTS = 8;
 */
 const WRAP_SLACK_PX = 8;
 const WRAP_SLACK_SHARE = 0.06;
+const WRAP_ROOM_PX = 2;
 const MEASURED_SLACK_SHARE = 0.025;
 
 /*
@@ -127,6 +128,19 @@ function getReadableOn(fill: string): string {
   return red * 0.299 + green * 0.587 + blue * 0.114 > 150 ? "#1f1f1f" : "#ffffff";
 }
 
+/*
+  Links in a row are underlined one by one, not the dots between them.
+*/
+function underlineLinksOnly<Run extends { type: string; text?: string; marks?: { type: string }[] }>(run: Run): Run[] {
+  if (run.text === undefined || run.marks?.some(({ type }) => type === "underline") !== true) {
+    return [run];
+  }
+  return run.text
+    .split(/(\s*[•·|]\s*)/)
+    .filter((text) => text !== "")
+    .map((text, index) => ({ ...run, text, ...(index % 2 === 1 ? { marks: run.marks!.filter(({ type }) => type !== "underline") } : {}) }));
+}
+
 export function buildPictureDocument({
   bands,
   getCutSrc,
@@ -189,7 +203,10 @@ export function buildPictureDocument({
       */
       text: (item.isBold ? item.words.replace(/\*\*/g, "") : item.words).replace(/ {2,}/g, (gap) => Array.from(gap, (_, index) => (index % 2 === 0 ? "\u00a0" : " ")).join("")),
       marks,
-      makeNode: (content) => (isHeading ? { type: "heading", attrs: { level }, content } : { type: "paragraph", content }) as TextDoc["content"][number],
+      makeNode: (all) => {
+        const content = all.flatMap(underlineLinksOnly);
+        return (isHeading ? { type: "heading", attrs: { level }, content } : { type: "paragraph", content }) as TextDoc["content"][number];
+      },
     });
   }
 
@@ -225,11 +242,19 @@ export function buildPictureDocument({
     A few words on a filled shape: a row that hugs one colored cell. First
     block is the row.
   */
-  function labelBlocks({ item, fill, parentId, textAlign = "center", properties }: { item: PictureItem; fill: string; parentId: string; textAlign?: PictureItem["align"]; properties: Record<string, number> }): Block[] {
+  function labelBlocks({ item, fill, parentId, textAlign = "center", properties, room }: { item: PictureItem; room?: number; fill: string | null; parentId: string; textAlign?: PictureItem["align"]; properties: Record<string, number> }): Block[] {
     const rowId = allocate("row");
     const columnId = allocate("column");
     const size = item.size ?? 14;
-    const color = item.color ?? getReadableOn(fill);
+    /*
+      The line around the words shows exactly how much room they had.
+    */
+    const line = item.outline?.size ?? 0;
+    const lineCount = item.words.split("\n").length;
+    const [across, down] = [Math.min(size, 28), Math.min(size * 0.35, 14)];
+    const paddingX = item.outline === undefined || item.wordsWidth === undefined ? across : Math.min(size * 2, Math.max(4, (item.box.width * EMAIL_WIDTH_PX - item.wordsWidth) / 2 - line));
+    const paddingY = room === undefined ? down : Math.min(size, Math.max(2, (room - lineCount * size * (item.lineHeight ?? 1.5)) / 2 - line));
+    const color = item.color ?? (fill === null ? null : getReadableOn(fill));
     const text = textBlock({ item: { ...item, kind: "label", color, align: textAlign }, parentId: columnId, properties: NO_PADDING });
     return [
       { id: rowId, type: "row", parentId, childrenIds: [columnId], properties: { ...properties, ...getHugPadding({ item, properties }), align: item.align } } as Block,
@@ -240,12 +265,13 @@ export function buildPictureDocument({
         childrenIds: [text.id],
         properties: {
           width: "fit",
-          backgroundColor: fill,
+          ...(fill === null ? {} : { backgroundColor: fill }),
+          ...(item.outline === undefined ? {} : { borderSize: item.outline.size, borderColor: item.outline.color }),
           borderRadius: item.radius,
-          paddingTop: clampPx(Math.min(size * 0.35, 14)),
-          paddingBottom: clampPx(Math.min(size * 0.35, 14)),
-          paddingLeft: clampPx(Math.min(size, 28)),
-          paddingRight: clampPx(Math.min(size, 28)),
+          paddingTop: clampPx(paddingY),
+          paddingBottom: clampPx(paddingY),
+          paddingLeft: clampPx(paddingX),
+          paddingRight: clampPx(paddingX),
         },
       } as Block,
       text,
@@ -298,11 +324,21 @@ export function buildPictureDocument({
       };
     }
     const slack = placed.item.kind === "rule" ? 0 : placed.item.isMeasured === true ? Math.max(4, (placed.right - placed.left) * MEASURED_SLACK_SHARE) : Math.max(WRAP_SLACK_PX, (placed.right - placed.left) * WRAP_SLACK_SHARE);
+    const { size, wrap } = placed.item;
+    /*
+      How far a column can open up and still break at the same words.
+    */
+    const getSlack = (sides: 1 | 2): number => {
+      const width = placed.right - placed.left;
+      if (wrap === undefined || size === null || (wrap.most - wrap.least) * size < WRAP_ROOM_PX * 2) return slack;
+      const wanted = Math.min(wrap.most * size - WRAP_ROOM_PX, Math.max(wrap.least * size + WRAP_ROOM_PX, width + slack * sides));
+      return (wanted - width) / sides;
+    };
     if (placed.item.align === "center") {
-      const even = clampPx(Math.max(floor, Math.min(left, right) - slack));
+      const even = clampPx(Math.max(floor, Math.min(left, right) - getSlack(2)));
       return { paddingLeft: even, paddingRight: even };
     }
-    const loose = (value: number) => clampPx(Math.max(floor, value - slack));
+    const loose = (value: number) => clampPx(Math.max(floor, value - getSlack(1)));
     return placed.item.align === "right" ? { paddingLeft: loose(left), paddingRight: clampPx(right) } : { paddingLeft: clampPx(left), paddingRight: loose(right) };
   }
 
@@ -431,11 +467,11 @@ export function buildPictureDocument({
       const block = textBlock({ item: { ...item, lineHeight: STRIP_LINE_HEIGHT }, parentId, properties: { ...NO_PADDING, paddingTop: room, paddingBottom: room } });
       return add({ ...block, properties: { ...block.properties, backgroundColor: item.fill } } as Block).id;
     }
-    if (item.kind === "label" && item.fill !== null) {
+    if (item.kind === "label" && (item.fill !== null || item.outline !== undefined)) {
       const size = item.size ?? 14;
       const isFitting = item.wordsWidth !== undefined && item.wordsWidth <= placed.right - placed.left;
       const words = isFitting ? item.words : breakLabel({ words: item.words, size, room: placed.right - placed.left - Math.min(size, 28) * 2 + WRAP_SLACK_PX });
-      const blocks = labelBlocks({ item: { ...item, words }, fill: item.fill, parentId, textAlign: found.item.align, properties });
+      const blocks = labelBlocks({ item: { ...item, words }, fill: item.fill, parentId, textAlign: found.item.align, properties, ...(item.outline === undefined ? {} : { room: placed.bottom - placed.top }) });
       blocks.forEach(add);
       return blocks[0]!.id;
     }

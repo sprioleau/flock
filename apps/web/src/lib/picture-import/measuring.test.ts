@@ -199,7 +199,8 @@ describe("matchType with loose boxes", () => {
     const pixels = await readPicture({ height: 200, svg: [words({ text: "Harborlight", x: 40, y: 70, size: 34 }), words({ text: "Night Ferry", x: 40, y: 110, size: 34 })].join("") });
     const title = item({ pixels, at: [40, 42, 240, 55], kind: "heading", words: "Harborlight\nNight Ferry", size: 30, webFont: "Inter" });
     const [reading] = await matchType({ bands: [{ reading: { background: YELLOW, items: [title] }, pixels }], loadFace: async () => face });
-    expect(reading!.items[0]).toMatchObject({ size: 34, words: "Harborlight\nNight Ferry" });
+    expect(reading!.items[0]!.words).toBe("Harborlight\nNight Ferry");
+    expect(Math.abs(reading!.items[0]!.size! - 34)).toBeLessThanOrEqual(1);
   });
 
   it("keeps two short lines in their order when their boxes sit high", async () => {

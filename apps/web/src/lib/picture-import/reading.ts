@@ -109,6 +109,10 @@ export interface PictureItem {
     Found in the pixels where the model listed nothing, so nobody has said
     what it is yet.
   */
+  /*
+    A thin line around a label, in email pixels.
+  */
+  outline?: { size: number; color: string };
   isMissed?: boolean;
   tilt?: number;
   /*
@@ -129,6 +133,11 @@ export interface PictureItem {
     known.
   */
   wordsWidth?: number;
+  /*
+    The column widths that keep every line break where it was, as shares of
+    the type size.
+  */
+  wrap?: { least: number; most: number };
   /*
     Extra room between letters, in email px.
   */

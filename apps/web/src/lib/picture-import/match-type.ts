@@ -107,7 +107,7 @@ function findSampleIn({ entry: { item, pixels, behind = null, rivals = [] }, fac
   const size = ((item.size ?? 16) * pixels.width) / EMAIL_WIDTH_PX;
   const box = toPixelRect({ box: item.box, pixels });
   const frame: Frame = { degrees: item.tilt ?? 0, center: { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 } };
-  const found = findTextLines({ item, frame, pixels, size, within: item.fill === null ? null : insetRect(box), behind });
+  const found = findTextLines({ item, frame, pixels, size, within: item.fill === null && item.outline === undefined ? null : insetRect(box), behind });
   if (found === null) {
     return null;
   }
@@ -195,7 +195,12 @@ async function getMismatch({ sample, face, strip, reference }: { sample: Sample;
   const spans = findWordSpans({ strip, count: words.length }) ?? null;
   const pieces = spans === null ? [{ text: sample.text, from: 0, to: strip.width }] : words.map((text, index) => ({ text, ...spans[index]! }));
   const measure = (text: string) => face.measure({ text, size: 100, tracking: 0 });
-  const size = (pieces.reduce((sum, { from, to }) => sum + to - from, 0) / pieces.reduce((sum, { text }) => sum + measure(text), 0)) * 100;
+  /*
+    The spans start and end on ink, so the room around the outer letters
+    doesn't count.
+  */
+  const measureInk = (text: string) => measure(text) - face.getLeadingSpace(text, 100) - face.getTrailingSpace(text, 100);
+  const size = (pieces.reduce((sum, { from, to }) => sum + to - from, 0) / pieces.reduce((sum, { text }) => sum + measureInk(text), 0)) * 100;
   const path = pieces.map(({ text, from }) => face.draw({ text, x: from - face.getLeadingSpace(text, size), y: (reference * UP_SHARE) / strip.perPixel, size, tracking: 0 })).join("");
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${strip.width}" height="${strip.height}"><rect width="100%" height="100%" fill="#000"/><path d="${path}" fill="#fff"/></svg>`;
   const { data, info } = await sharp(Buffer.from(svg)).removeAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -267,7 +272,7 @@ async function rateFaces({ entries, loadFace }: { entries: readonly Entry[]; loa
   }
   const samples = entries
     .flatMap((entry) => findSample({ entry, face: start }) ?? [])
-    .filter((sample) => sample.text.length >= 4)
+    .filter((sample) => sample.text.length >= 4 && start.canDraw(sample.text))
     /*
       Letters far from the size they were read at are lines taken for others.
     */
@@ -420,6 +425,10 @@ const MAX_SIZE_SPREAD = 0.07;
 const BOLD = 600;
 
 const SINGLE_LINE_HEIGHT = 1.3;
+/*
+  How wide a star is in the fonts most readers have.
+*/
+const SYMBOL_WIDTH = 0.95;
 
 /*
   The room the lines take once they are set, so what is above and below them
@@ -536,6 +545,7 @@ interface MeasuredItem {
   wordsWidth: number;
   box: PictureItem["box"];
   lines: string[];
+  wrap: PictureItem["wrap"];
   /*
     Copy with empty lines in it, as one piece for each paragraph.
   */
@@ -547,6 +557,21 @@ interface MeasuredItem {
   segments: string | null;
 }
 
+/*
+  The narrowest and the widest column that break the copy at the same words,
+  as shares of the type size.
+*/
+function getWrap({ lines, texts, measure }: { lines: readonly string[]; texts: readonly string[]; measure: (text: string) => number }): PictureItem["wrap"] {
+  const least = Math.max(...lines.map(measure));
+  const most = Math.min(
+    ...lines.slice(1).flatMap((next, index) => {
+      const longer = `${lines[index]!} ${next.split(" ")[0]!}`;
+      return texts.some((text) => text.includes(longer)) ? [measure(longer)] : [];
+    }),
+  );
+  return Number.isFinite(most) && most > least ? { least, most } : undefined;
+}
+
 function measureItem({ entry, face }: { entry: Entry; face: GraphicFontFace }): MeasuredItem | null {
   const { item, pixels } = entry;
   const sample = findSample({ entry, face });
@@ -554,7 +579,11 @@ function measureItem({ entry, face }: { entry: Entry; face: GraphicFontFace }): 
     return null;
   }
   const toEmail = EMAIL_WIDTH_PX / pixels.width;
-  const measure = (text: string) => face.measure({ text, size: 100, tracking: 0 }) / 100;
+  /*
+    A font without stars has them set in whatever font the reader has.
+  */
+  const isSymbols = !face.canDraw(sample.text);
+  const measure = (text: string) => (isSymbols ? [...text].length * SYMBOL_WIDTH : face.measure({ text, size: 100, tracking: 0 }) / 100);
   const { lines, allLines } = sample;
   const count = allLines.length;
   const loose = getMedian(lines.map((text, index) => (allLines[index]!.right - allLines[index]!.left) / measure(text)));
@@ -579,14 +608,16 @@ function measureItem({ entry, face }: { entry: Entry; face: GraphicFontFace }): 
   const letterSpacing = isSpread ? Math.floor(((width * toEmail - set * size) / Math.max(1, gaps)) * 10) / 10 : 0;
   const pitch = count < 2 ? SINGLE_LINE_HEIGHT : (getMedian(allLines.slice(1).map((line, index) => line.baseline - allLines[index]!.baseline)) * toEmail) / size;
   const lineHeight = Math.round(Math.min(2, Math.max(0.9, pitch)) * 100) / 100;
+  const paragraphs = item.kind === "text" ? findParagraphs({ item: markParagraphs({ item, sample }), sample, size: size / toEmail, lineHeight, face }) : null;
   return {
     size,
+    wrap: letterSpacing > 0 ? undefined : getWrap({ lines, texts: paragraphs?.map(({ words }) => words) ?? [cleanWords(item)], measure }),
     isUnderlined: sample.isUnderlined,
     align: findAlign(sample),
     letterSpacing,
     segments: segments === null ? null : segments.words.join(" ".repeat(Math.min(12, Math.max(2, Math.round((segments.gap * toEmail) / (measure(" ") * size + letterSpacing)))))),
     box: getSetBox({ sample, size: size / toEmail, lineHeight, face }),
-    paragraphs: item.kind === "text" ? findParagraphs({ item: markParagraphs({ item, sample }), sample, size: size / toEmail, lineHeight, face }) : null,
+    paragraphs,
     wordsWidth: Math.max(...lines.map((text) => measure(text) * size + letterSpacing * text.length)),
     lines,
     lineHeight,
@@ -684,10 +715,11 @@ export async function matchType({ bands, loadFace }: { bands: readonly { reading
             isMeasured: true,
             isUnderlined: own.isUnderlined,
             wordsWidth: own.wordsWidth,
+            ...(own.wrap === undefined ? {} : { wrap: own.wrap }),
             ...(own.letterSpacing > 0 ? { letterSpacing: own.letterSpacing } : {}),
             lineHeight: own.lineHeight,
           }),
-      ...(own !== undefined && (item.kind === "text" || item.kind === "heading" || ((item.kind === "button" || item.kind === "label") && item.fill === null)) && item.tilt === undefined && item.isStrip !== true ? { box: own.box } : {}),
+      ...(own !== undefined && (item.kind === "text" || item.kind === "heading" || ((item.kind === "button" || item.kind === "label") && item.fill === null && item.outline === undefined)) && item.tilt === undefined && item.isStrip !== true ? { box: own.box } : {}),
       ...(own?.align == null || item.tilt !== undefined || (item.kind !== "text" && item.kind !== "heading") ? {} : { align: own.align }),
       ...(own?.segments == null ? {} : { words: own.segments }),
       ...(item.kind === "heading" && own !== undefined && !item.words.includes("**") ? { words: own.lines.join("\n") } : {}),

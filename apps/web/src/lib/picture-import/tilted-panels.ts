@@ -335,7 +335,7 @@ interface TextLines {
   color: Rgb;
 }
 
-export function findTextLines({ item, frame, pixels, size, within, behind = null }: { item: PictureItem; frame: Frame; pixels: BandPixels; size: number; within: PixelRect | null; behind?: string | null }): TextLines | null {
+export function findTextLines({ item, frame, pixels, size, within, clip = null, behind = null }: { item: PictureItem; frame: Frame; pixels: BandPixels; size: number; within: PixelRect | null; /* The part of `within` that is on the tag itself. */ clip?: FramedRect | null; behind?: string | null }): TextLines | null {
   const box = toPixelRect({ box: item.box, pixels });
   const ink = findInk({ pixels, rect: within ?? box, behind });
   if (ink === null) {
@@ -350,8 +350,9 @@ export function findTextLines({ item, frame, pixels, size, within, behind = null
     The line under a link can hang well below its words.
   */
   const below = item.kind === "button" && item.fill === null ? size : slack.y;
-  const rect = clampRect({ rect: within ?? { left: box.left - slack.x, top: box.top - slack.y, right: box.right + slack.x, bottom: box.bottom + below }, pixels });
+  const around = clampRect({ rect: within ?? { left: box.left - slack.x, top: box.top - slack.y, right: box.right + slack.x, bottom: box.bottom + below }, pixels });
   const reach = getColorDistance(ink.ground, ink.color);
+  const rect = within === null && frame.degrees === 0 ? finishWord({ rect: around, box, pixels, size, getIsInk: (color) => getColorDistance(color, ink.color) < reach * 0.5 }) : around;
   /*
     On a tag, everything that isn't the tag is part of its line, such as a
     first word or a ring in another color.
@@ -361,12 +362,45 @@ export function findTextLines({ item, frame, pixels, size, within, behind = null
   for (let y = rect.top; y < rect.bottom; y += 1) {
     for (let x = rect.left; x < rect.right; x += 1) {
       const color = readPixel({ pixels, x, y });
-      if (isAnyColor ? getColorDistance(color, ink.ground) > reach * 0.5 : getColorDistance(color, ink.color) < reach * 0.5) points.push(toFrame({ frame, x, y }));
+      if (isAnyColor ? getColorDistance(color, ink.ground) <= reach * 0.5 : getColorDistance(color, ink.color) >= reach * 0.5) continue;
+      const point = toFrame({ frame, x, y });
+      if (clip === null || (point.u >= clip.u && point.u <= clip.u + clip.width && point.v >= clip.v && point.v <= clip.v + clip.height)) points.push(point);
     }
   }
   const underline = frame.degrees === 0 && item.panel === undefined && (box.bottom - box.top) < size * MAX_ONE_LINE_BOX ? findUnderline({ points, size }) : null;
   const lines = findInkLines({ points: underline === null ? points : points.filter(({ v }) => Math.round(v) < underline), size });
   return lines.length === 0 ? null : { isUnderlined: underline !== null, lines, ground: ink.ground, color: ink.color };
+}
+
+const MAX_LETTER_GAP = 0.18;
+const MAX_WORD_REST = 2;
+
+/*
+  A narrow box can end inside a word. Letters that follow without the room of
+  a space belong to that word.
+*/
+function finishWord({ rect, box, pixels, size, getIsInk }: { rect: PixelRect; box: PixelRect; pixels: BandPixels; size: number; getIsInk: (color: Rgb) => boolean }): PixelRect {
+  const [top, bottom] = [Math.max(0, Math.round(box.top)), Math.min(pixels.height, Math.round(box.bottom))];
+  const hasInk = (x: number) => Array.from({ length: Math.max(0, bottom - top) }, (_, step) => top + step).some((y) => getIsInk(readPixel({ pixels, x, y })));
+  const gap = Math.max(2, Math.round(size * MAX_LETTER_GAP));
+  const walk = ({ start, step }: { start: number; step: 1 | -1 }) => {
+    let last = start;
+    for (let x = start; x >= 0 && x < pixels.width && Math.abs(x - start) <= size * MAX_WORD_REST; x += step) {
+      if (hasInk(x)) last = x;
+      else if (Math.abs(x - last) > gap) return last;
+    }
+    /*
+      Ink that never ends is not a word.
+    */
+    return start;
+  };
+  const isCut = (from: number) => Array.from({ length: gap }, (_, step) => from + step).some((x) => x >= 0 && x < pixels.width && hasInk(x));
+  const [left, right] = [Math.floor(rect.left), Math.ceil(rect.right) - 1];
+  return {
+    ...rect,
+    left: isCut(left) ? Math.min(rect.left, walk({ start: left, step: -1 })) : rect.left,
+    right: isCut(right - gap + 1) ? Math.max(rect.right, walk({ start: right, step: 1 }) + 1) : rect.right,
+  };
 }
 
 const MAX_ONE_LINE_BOX = 3.2;
@@ -551,10 +585,12 @@ export async function planPanelLayers({ panel, box, pixels, getFace }: { panel: 
       });
       plan.erase.push({ frame, rect: shape.rect, ground: null, ink: null });
       const inset = Math.max(2, shape.rect.height * 0.12);
-      const corners = [
-        fromFrame({ frame, u: shape.rect.u + inset, v: shape.rect.v + inset }),
-        fromFrame({ frame, u: shape.rect.u + shape.rect.width - inset, v: shape.rect.v + shape.rect.height - inset }),
-      ];
+      const clip: FramedRect = { u: shape.rect.u + inset, v: shape.rect.v + inset, width: shape.rect.width - inset * 2, height: shape.rect.height - inset * 2 };
+      /*
+        A wide tilted tag reaches well past the box between two of its
+        corners, so all four count.
+      */
+      const corners = [clip.u, clip.u + clip.width].flatMap((u) => [clip.v, clip.v + clip.height].map((v) => fromFrame({ frame, u, v })));
       const inside = clampRect({
         rect: {
           left: Math.min(...corners.map(({ x }) => x)),
@@ -564,7 +600,7 @@ export async function planPanelLayers({ panel, box, pixels, getFace }: { panel: 
         },
         pixels,
       });
-      found = findTextLines({ item, frame, pixels, size, within: inside });
+      found = findTextLines({ item, frame, pixels, size, within: inside, clip });
     } else {
       const all = findTextLines({ item, frame, pixels, size, within: null });
       const own = all === null ? null : keepOwnLines({ found: all, item, items: panel.items, frame, pixels });
