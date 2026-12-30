@@ -22,7 +22,7 @@ import { targetKey, useSpokenReferencesStore } from "./spoken-references-store";
 
 /*
   The dictated message with every reference shown as a pill in place of the
-  words that made it: "Copy [Section] into [Draft email]". The pill says
+  words that made it: "Copy [Section] into [Email 2]". The pill says
   what KIND of thing was understood; hovering it names the exact thing,
   says why it was chosen and outlines it on the canvas. An ambiguous pill
   ("the blue one" with two blue sections in view) opens a numbered choice.

@@ -25,6 +25,7 @@ export const STUDIO_SHORTCUTS = {
   quickAddBlock: { combo: "a", label: "Quick-add a block (hold + hover the draft)" },
   pointAtArea: { combo: "p", label: "Point at an area" },
   recordMessage: { combo: "r", label: "Record a message" },
+  recordMessageWithScreen: { combo: "shift+r", label: "Record a message with screen video" },
   toggleCommentsMode: { combo: "c", label: "Toggle comment mode" },
   /*
     Block tree navigation (Figma style). Bound by useBlockTreeKeyboard, not

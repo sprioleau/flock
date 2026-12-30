@@ -87,6 +87,9 @@ export async function POST(request: Request) {
     selectedBlockId,
     spokenReferences,
     pointedContext,
+    inputMode,
+    voicePromptVariant,
+    canvasDrafts,
     providerId,
   } = parsedBody.data;
   /*
@@ -223,6 +226,9 @@ export async function POST(request: Request) {
         selectedBlockId,
         spokenReferences,
         pointedContext,
+        inputMode,
+        voicePromptVariant,
+        canvasDrafts,
         threadId,
         sessionId,
         documentId,

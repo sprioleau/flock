@@ -126,6 +126,10 @@ export function createSpeechInputController({
   onTranscriptChange,
   onListeningChange,
   onError,
+  configureRecognition,
+  shouldKeepListening = false,
+  onPhrases,
+  onSessionEnd,
 }: {
   /*
     Factory for a fresh recognition object; null when unsupported.
@@ -140,11 +144,31 @@ export function createSpeechInputController({
     Receives user-facing copy (never raw error codes).
   */
   onError: (message: string) => void;
+  /*
+    Runs after the dictation defaults are set and before the session starts,
+    so a caller can change them. Voice mode's hold-to-talk uses it to keep
+    listening through pauses (`continuous`) and to bias recognition toward
+    Flock's vocabulary. The composer mic passes nothing and is unchanged.
+  */
+  configureRecognition?: (recognition: SpeechRecognitionLike) => void;
+  /*
+    Browsers end a session after a pause. True starts a new one each time
+    until stop or abort, or until an error the person must fix (a refused or
+    missing microphone). Recording uses it; dictation and hold-to-talk do not.
+  */
+  shouldKeepListening?: boolean;
+  /*
+    Every phrase of the current session on every update, for a caller that
+    times words itself (recording's word clock), and the end of each session.
+  */
+  onPhrases?: (phrases: string[]) => void;
+  onSessionEnd?: () => void;
 }): SpeechInputController {
   let activeRecognition: SpeechRecognitionLike | null = null;
   let baseText = "";
   let latestCombinedText = "";
   let hasUncommittedInterim = false;
+  let isStopping = false;
 
   const endSession = (): void => {
     activeRecognition = null;
@@ -158,70 +182,8 @@ export function createSpeechInputController({
       if (activeRecognition !== null) {
         return;
       }
-      const recognition = createRecognition();
-      if (recognition === null) {
-        return;
-      }
-      baseText = startingText;
-      latestCombinedText = startingText;
-      hasUncommittedInterim = false;
-
-      recognition.continuous = false;
-      recognition.interimResults = true;
-      recognition.maxAlternatives = 1;
-      /*
-        Recognize in the UI language the user is already working in.
-      */
-      recognition.lang = typeof navigator === "undefined" ? "en-US" : navigator.language;
-
-      recognition.onresult = (event) => {
-        /*
-          Re-read the whole result list each event: finals accumulate in
-          order, interims are the still-changing tail.
-        */
-        let finalTranscript = "";
-        let interimTranscript = "";
-        for (let resultIndex = 0; resultIndex < event.results.length; resultIndex += 1) {
-          const result = event.results[resultIndex];
-          if (result.isFinal) {
-            finalTranscript += ` ${result[0].transcript}`;
-          } else {
-            interimTranscript += ` ${result[0].transcript}`;
-          }
-        }
-        const finalizedText = appendTranscript({ baseText, transcript: finalTranscript });
-        latestCombinedText = appendTranscript({
-          baseText: finalizedText,
-          transcript: interimTranscript,
-        });
-        hasUncommittedInterim = interimTranscript.trim().length > 0;
-        onTranscriptChange(latestCombinedText);
-      };
-
-      recognition.onerror = (event) => {
-        const message = getSpeechErrorMessage(event.error);
-        if (message !== null) {
-          onError(message);
-        }
-        /*
-          onend follows onerror in the API; endSession there handles state.
-        */
-      };
-
-      recognition.onend = () => {
-        /*
-          Commit any dangling interim text — the user watched it appear.
-        */
-        if (hasUncommittedInterim) {
-          hasUncommittedInterim = false;
-          onTranscriptChange(latestCombinedText);
-        }
-        endSession();
-      };
-
-      onListeningChange(true);
-      recognition.start();
-      activeRecognition = recognition;
+      isStopping = false;
+      beginSession(startingText);
     },
 
     stop: (): void => {
@@ -229,10 +191,12 @@ export function createSpeechInputController({
         stop() (not abort) so the service finalizes what it captured; the
         onend handler then commits and flips the listening state.
       */
+      isStopping = true;
       activeRecognition?.stop();
     },
 
     abort: (): void => {
+      isStopping = true;
       if (activeRecognition === null) {
         return;
       }
@@ -248,4 +212,97 @@ export function createSpeechInputController({
       recognition.abort();
     },
   };
+
+  function beginSession(startingText: string): void {
+    const recognition = createRecognition();
+    if (recognition === null) {
+      if (activeRecognition !== null) {
+        endSession();
+      }
+      return;
+    }
+    const isFirstSession = activeRecognition === null;
+    baseText = startingText;
+    latestCombinedText = startingText;
+    hasUncommittedInterim = false;
+
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+    /*
+      Recognize in the UI language the user is already working in.
+    */
+    recognition.lang = typeof navigator === "undefined" ? "en-US" : navigator.language;
+    configureRecognition?.(recognition);
+
+    recognition.onresult = (event) => {
+      /*
+        Re-read the whole result list each event: finals accumulate in
+        order, interims are the still-changing tail.
+      */
+      onPhrases?.(Array.from(event.results, (result) => result[0].transcript));
+      let finalTranscript = "";
+      let interimTranscript = "";
+      for (let resultIndex = 0; resultIndex < event.results.length; resultIndex += 1) {
+        const result = event.results[resultIndex];
+        if (result.isFinal) {
+          finalTranscript += ` ${result[0].transcript}`;
+        } else {
+          interimTranscript += ` ${result[0].transcript}`;
+        }
+      }
+      const finalizedText = appendTranscript({ baseText, transcript: finalTranscript });
+      latestCombinedText = appendTranscript({
+        baseText: finalizedText,
+        transcript: interimTranscript,
+      });
+      hasUncommittedInterim = interimTranscript.trim().length > 0;
+      onTranscriptChange(latestCombinedText);
+    };
+
+    recognition.onerror = (event) => {
+      /*
+        Silence is normal while recording: keep listening through it.
+        Anything else stops the restarts.
+      */
+      if (shouldKeepListening && event.error === "no-speech") {
+        return;
+      }
+      isStopping = true;
+      const message = getSpeechErrorMessage(event.error);
+      if (message !== null) {
+        onError(message);
+      }
+      /*
+        onend follows onerror in the API; endSession there handles state.
+      */
+    };
+
+    recognition.onend = () => {
+      /*
+        Commit any dangling interim text — the user watched it appear.
+      */
+      if (hasUncommittedInterim) {
+        hasUncommittedInterim = false;
+        onTranscriptChange(latestCombinedText);
+      }
+      onSessionEnd?.();
+      if (shouldKeepListening && !isStopping) {
+        beginSession(latestCombinedText);
+        return;
+      }
+      endSession();
+    };
+
+    if (isFirstSession) {
+      onListeningChange(true);
+    }
+    activeRecognition = recognition;
+    try {
+      recognition.start();
+    } catch {
+      isStopping = true;
+      endSession();
+    }
+  }
 }

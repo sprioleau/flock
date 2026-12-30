@@ -235,3 +235,68 @@ describe("getSpeechErrorMessage", () => {
     );
   });
 });
+
+describe("keep listening (recording)", () => {
+  function createKeepListening() {
+    const recognitions: MockRecognition[] = [];
+    const listeningUpdates: boolean[] = [];
+    const phrases: string[][] = [];
+    let sessionEnds = 0;
+    const controller = createSpeechInputController({
+      createRecognition: () => {
+        const recognition = new MockRecognition();
+        recognitions.push(recognition);
+        return recognition;
+      },
+      onTranscriptChange: () => {},
+      onListeningChange: (isListening) => listeningUpdates.push(isListening),
+      onError: () => {},
+      shouldKeepListening: true,
+      onPhrases: (next) => phrases.push(next),
+      onSessionEnd: () => {
+        sessionEnds += 1;
+      },
+    });
+    return { controller, recognitions, listeningUpdates, phrases, getSessionEnds: () => sessionEnds };
+  }
+
+  it("starts a new session when the browser ends one after a pause, and stays listening", () => {
+    const { controller, recognitions, listeningUpdates, getSessionEnds } = createKeepListening();
+    controller.start("");
+    recognitions[0]!.onerror?.({ error: "no-speech" });
+    recognitions[0]!.onend?.();
+    expect(recognitions).toHaveLength(2);
+    expect(recognitions[1]!.startCallCount).toBe(1);
+    expect(getSessionEnds()).toBe(1);
+    expect(listeningUpdates).toEqual([true]);
+    expect(controller.getIsListening()).toBe(true);
+  });
+
+  it("stops for good when told to, without starting again", () => {
+    const { controller, recognitions, listeningUpdates } = createKeepListening();
+    controller.start("");
+    controller.stop();
+    recognitions[0]!.onend?.();
+    expect(recognitions).toHaveLength(1);
+    expect(listeningUpdates).toEqual([true, false]);
+  });
+
+  it("does not keep retrying a refused microphone", () => {
+    const { controller, recognitions } = createKeepListening();
+    controller.start("");
+    recognitions[0]!.onerror?.({ error: "not-allowed" });
+    recognitions[0]!.onend?.();
+    expect(recognitions).toHaveLength(1);
+    expect(controller.getIsListening()).toBe(false);
+  });
+
+  it("hands every phrase of the session to the word clock", () => {
+    const { controller, recognitions, phrases } = createKeepListening();
+    controller.start("");
+    recognitions[0]!.emitResults([
+      { transcript: "make this", isFinal: true },
+      { transcript: " red", isFinal: false },
+    ]);
+    expect(phrases).toEqual([["make this", " red"]]);
+  });
+});

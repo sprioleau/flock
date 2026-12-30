@@ -36,6 +36,11 @@ export interface BuildSystemContextInput {
     source snapshot never enters this context.
   */
   htmlImportContextLine?: string | null;
+  /*
+    Voice mode's notes for the turn (lib/voice-mode/voice-glossary.ts),
+    already formatted. Fresh layer, like the brand line.
+  */
+  voiceContextLine?: string | null;
 }
 
 export interface SystemContext {
@@ -152,6 +157,7 @@ export function buildSystemContext({
   brandContextLine,
   savedSectionsContext,
   htmlImportContextLine,
+  voiceContextLine,
 }: BuildSystemContextInput): SystemContext {
   const documentContext = [
     "[DOCUMENT CONTEXT — auto-attached, not written by the user]",
@@ -170,6 +176,9 @@ export function buildSystemContext({
     ...(htmlImportContextLine === undefined || htmlImportContextLine === null
       ? []
       : [htmlImportContextLine]),
+    ...(voiceContextLine === undefined || voiceContextLine === null
+      ? []
+      : [voiceContextLine]),
   ].join("\n");
 
   return { staticInstructions: STATIC_INSTRUCTIONS, documentContext };

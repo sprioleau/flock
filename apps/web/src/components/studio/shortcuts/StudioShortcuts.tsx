@@ -140,6 +140,14 @@ export function StudioShortcuts() {
     },
     { preventDefault: true },
   );
+  useHotkeys(
+    STUDIO_SHORTCUTS.recordMessageWithScreen.combo,
+    () => {
+      useCommentsModeStore.getState().setIsCommentsModeActive(false);
+      usePointingStore.getState().setMode("record", { shouldRecordScreen: true });
+    },
+    { preventDefault: true },
+  );
 
   return (
     <>

@@ -16,11 +16,19 @@ import type { Id } from "@convex/_generated/dataModel";
 export interface DraftGroupCanvasBridge {
   focusGroup: ((groupKey: string) => void) | null;
   activateDraft: ((documentId: Id<"documents">) => void) | null;
+  /*
+    The canvas's own zoom, for callers with no pointer to zoom around:
+    voice mode's "zoom in", "zoom out" and "fit to view".
+  */
+  zoomCanvas: ((direction: "in" | "out") => void) | null;
+  fitCanvasToView: (() => void) | null;
   renamingGroupKey: string | null;
   renamingDraftId: string | null;
   setCanvasHandlers: (handlers: {
     focusGroup: ((groupKey: string) => void) | null;
     activateDraft: ((documentId: Id<"documents">) => void) | null;
+    zoomCanvas: ((direction: "in" | "out") => void) | null;
+    fitCanvasToView: (() => void) | null;
   }) => void;
   setRenamingGroupKey: (groupKey: string | null) => void;
   setRenamingDraftId: (documentId: string | null) => void;
@@ -29,6 +37,8 @@ export interface DraftGroupCanvasBridge {
 export const useDraftGroupCanvasBridge = create<DraftGroupCanvasBridge>()((set) => ({
   focusGroup: null,
   activateDraft: null,
+  zoomCanvas: null,
+  fitCanvasToView: null,
   renamingGroupKey: null,
   renamingDraftId: null,
   setCanvasHandlers: (handlers) => set(handlers),
