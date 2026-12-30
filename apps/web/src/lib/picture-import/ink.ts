@@ -98,8 +98,16 @@ const MIN_INK_DISTANCE = 70;
 const MAX_INK_SHARE = 0.55;
 const MIN_GROUND_SHARE = 0.2;
 const MIN_RIM_SHARE = 0.7;
+/*
+  A glow around letters leaves little of the section's own color in the box.
+*/
+const MIN_KNOWN_SHARE = 0.05;
 
-export function findInk({ pixels, rect }: { pixels: BandPixels; rect: PixelRect }): Ink | null {
+/*
+  With the section's color known, heavy letters in a tight box can't be taken
+  for the ground they sit on.
+*/
+export function findInk({ pixels, rect, behind = null }: { pixels: BandPixels; rect: PixelRect; behind?: string | null }): Ink | null {
   const { left, top, right, bottom } = clampRect({ rect, pixels });
   const found: { x: number; y: number; color: Rgb }[] = [];
   for (let y = top; y < bottom; y += 1) {
@@ -118,7 +126,10 @@ export function findInk({ pixels, rect }: { pixels: BandPixels; rect: PixelRect 
   const edge = found.filter(({ x, y }) => x === left || y === top || x === right - 1 || y === bottom - 1);
   const rim = getCommonColor({ colors: edge.map(({ color }) => color) });
   const isRimGround = rim !== null && edge.filter(({ color }) => getColorDistance(color, rim) < MIN_INK_DISTANCE / 2).length > edge.length * MIN_RIM_SHARE && getColorDistance(rim, common) >= MIN_INK_DISTANCE && found.filter(({ color }) => getColorDistance(color, rim) < MIN_INK_DISTANCE / 2).length > found.length * MIN_GROUND_SHARE;
-  const ground = isRimGround ? rim : common;
+  const known = behind === null ? null : toRgb(behind);
+  const near = known === null || getColorDistance(known, common) < MIN_INK_DISTANCE ? [] : found.filter(({ color }) => getColorDistance(color, known) < MIN_INK_DISTANCE / 2);
+  const isKnownGround = near.length > found.length * MIN_KNOWN_SHARE;
+  const ground = isKnownGround ? getCommonColor({ colors: near.map(({ color }) => color) })! : isRimGround ? rim : common;
   const other = found.filter(({ color }) => getColorDistance(color, ground) >= MIN_INK_DISTANCE);
   /*
     Soft letter edges are many shades, so far shades count for more.
@@ -129,7 +140,7 @@ export function findInk({ pixels, rect }: { pixels: BandPixels; rect: PixelRect 
   }
   const reach = getColorDistance(color, ground);
   const points = other.filter((one) => getColorDistance(one.color, color) < reach / 2);
-  return points.length === 0 || points.length > found.length * MAX_INK_SHARE ? null : { ground, color, points };
+  return points.length === 0 || points.length > found.length * (isKnownGround ? 1 - MIN_KNOWN_SHARE : MAX_INK_SHARE) ? null : { ground, color, points };
 }
 
 const MAX_SKEW_DEGREES = 14;

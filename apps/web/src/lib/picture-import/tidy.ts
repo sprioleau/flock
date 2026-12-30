@@ -392,6 +392,22 @@ function findStrips({ items, pixels, background }: { items: readonly PictureItem
 }
 
 const MAX_FLAT_AROUND = 0.5;
+const MIN_DRAWN_SIDE = 0.12;
+
+/*
+  Something drawn on the ground, such as the floor people stand on, runs on
+  past both sides of the box.
+*/
+function getIsCutBySides({ box, pixels, background }: { box: PictureBox; pixels: BandPixels; background: string }): boolean {
+  const isPlain = createMatcher({ pixels, hex: background, tolerance: RULE_NOISE });
+  const gap = Math.round(RING * pixels.width);
+  const [from, to] = [Math.round(box.y * pixels.height), Math.min(pixels.height, Math.round((box.y + box.height) * pixels.height))];
+  return [Math.round(box.x * pixels.width) - gap, Math.round((box.x + box.width) * pixels.width) + gap].every((x) => {
+    if (x < 0 || x >= pixels.width) return false;
+    const drawn = Array.from({ length: Math.max(0, to - from) }, (_, step) => from + step).filter((y) => !isPlain(x, y));
+    return drawn.length > (to - from) * MIN_DRAWN_SIDE;
+  });
+}
 
 /*
   A photo whose surroundings are not plain either fades into its band, so a
@@ -399,7 +415,7 @@ const MAX_FLAT_AROUND = 0.5;
   down to what comes next.
 */
 function spreadPhoto({ item, items, pixels, background }: { item: PictureItem; items: readonly PictureItem[]; pixels: BandPixels; background: string }): PictureItem {
-  if (item.kind !== "photo" || item.box.width >= FULL_WIDTH || item.box.width < 0.45 || getPlainAround({ box: item.box, pixels, background, tolerance: RULE_NOISE }) > MAX_FLAT_AROUND) {
+  if (item.kind !== "photo" || item.box.width >= FULL_WIDTH || item.box.width < 0.45 || (getPlainAround({ box: item.box, pixels, background, tolerance: RULE_NOISE }) > MAX_FLAT_AROUND && !getIsCutBySides({ box: item.box, pixels, background }))) {
     return item;
   }
   const others = items.filter((other) => other !== item).map((other) => other.box);

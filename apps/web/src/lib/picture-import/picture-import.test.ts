@@ -137,6 +137,20 @@ describe("buildPictureDocument", () => {
   });
 });
 
+describe("a headline with a fill", () => {
+  it("is a label, so its shape stays", () => {
+    expect(readItems([{ kind: "heading", words: "2 FOR 1", fill: "#a0208f", color: WHITE, box: [100, 100, 200, 300] }])[0]).toMatchObject({ kind: "label", fill: "#a0208f" });
+  });
+
+  it("has no shape when the fill is the color of the section", () => {
+    expect(readItems([{ kind: "heading", words: "2 FOR 1", fill: GREEN, color: WHITE, box: [100, 100, 200, 300] }])[0]).toMatchObject({ kind: "heading", fill: null });
+  });
+
+  it("is a band of color when it runs across the email", () => {
+    expect(readItems([{ kind: "heading", words: "2 FOR 1", fill: "#a0208f", color: WHITE, box: [100, 0, 200, 1000] }])[0]).toMatchObject({ kind: "heading", fill: "#a0208f" });
+  });
+});
+
 describe("toPlainWords", () => {
   it("turns HTML the model wrote into plain words", () => {
     expect(toPlainWords("The boats<br>are back<br />early.")).toBe("The boats\nare back\nearly.");

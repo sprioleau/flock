@@ -161,7 +161,10 @@ export function buildPictureDocument({
       ...(item.color === null ? {} : { color: item.color }),
     };
     const marks = [...(item.isBold ? [{ type: "bold" }] : []), ...(item.isUnderlined === true ? [{ type: "underline" }] : []), { type: "textStyle", attrs }];
-    const isHeading = item.kind === "heading";
+    /*
+      Headings are set bold, so a light one is large body type.
+    */
+    const isHeading = item.kind === "heading" && item.isBold;
     const level = (item.size ?? 32) >= 34 ? 1 : (item.size ?? 32) >= 24 ? 2 : 3;
     return copyToTextDoc({
       /*

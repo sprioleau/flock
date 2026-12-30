@@ -63,11 +63,44 @@ export function createFaceLoader(): LoadFace {
   };
 }
 
-function findSample({ item, pixels, face }: { item: PictureItem; pixels: BandPixels; face: GraphicFontFace }): Sample | null {
+/*
+  How far a line may sit outside its box, as a share of the type size.
+*/
+const LINE_SLACK = 0.5;
+
+function findSample({ entry, face }: { entry: Entry; face: GraphicFontFace }): Sample | null {
+  const found = findSampleIn({ entry, face });
+  const { item, floor } = entry;
+  /*
+    A box that stops too early cuts off the last lines, and then the words
+    don't fit the ones that are left.
+  */
+  const isShort = item.kind === "text" && item.fill === null && item.tilt === undefined && floor !== undefined && floor > item.box.y + item.box.height;
+  if (!isShort || cleanWords(item).split(" ").length < MIN_COPY_WORDS) {
+    return found;
+  }
+  const taller = findSampleIn({ entry: { ...entry, item: { ...item, box: { ...item.box, height: floor - item.box.y } } }, face });
+  return taller !== null && taller.lines.length > (found?.lines.length ?? 0) && getUnevenness({ sample: taller, face }) < (found === null ? MAX_UNEVEN : getUnevenness({ sample: found, face }) * 0.75) ? taller : found;
+}
+
+const MIN_COPY_WORDS = 12;
+const MAX_UNEVEN = 0.12;
+
+/*
+  Lines of one size are all as wide as their words. Words shared out over the
+  wrong lines are not.
+*/
+function getUnevenness({ sample, face }: { sample: Sample; face: GraphicFontFace }): number {
+  const sizes = sample.lines.map((text, index) => (sample.allLines[index]!.right - sample.allLines[index]!.left) / face.measure({ text, size: 100, tracking: 0 }));
+  const usual = getMedian(sizes);
+  return sizes.reduce((sum, size) => sum + Math.abs(size - usual), 0) / sizes.length / usual;
+}
+
+function findSampleIn({ entry: { item, pixels, behind = null, rivals = [] }, face }: { entry: Entry; face: GraphicFontFace }): Sample | null {
   const size = ((item.size ?? 16) * pixels.width) / EMAIL_WIDTH_PX;
   const box = toPixelRect({ box: item.box, pixels });
   const frame: Frame = { degrees: item.tilt ?? 0, center: { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 } };
-  const found = findTextLines({ item, frame, pixels, size, within: item.fill === null ? null : insetRect(box) });
+  const found = findTextLines({ item, frame, pixels, size, within: item.fill === null ? null : insetRect(box), behind });
   if (found === null) {
     return null;
   }
@@ -75,7 +108,8 @@ function findSample({ item, pixels, face }: { item: PictureItem; pixels: BandPix
   const measure = (text: string) => face.measure({ text, size: 100, tracking: 0 });
   const inside = found.lines.filter((line) => {
     const middle = fromFrame({ frame, u: 0, v: line.middle }).y;
-    return middle > box.top - size * 0.3 && middle < box.bottom + size * 0.3;
+    const getMiss = ({ top, bottom }: { top: number; bottom: number }) => Math.max(0, top - middle, middle - bottom);
+    return getMiss(box) < size * LINE_SLACK && rivals.every((rival) => getMiss(rival) >= getMiss(box));
   });
   const lines = breakToLines({ words, widths: inside.map((line) => line.right - line.left), measure });
   if (lines === null) {
@@ -189,6 +223,16 @@ const SMALL_BOLD_INK = 1.45;
 interface Entry {
   item: PictureItem;
   pixels: BandPixels;
+  /*
+    The section's color, for words that sit straight on it.
+  */
+  behind?: string | null;
+  /*
+    The words above and below, which keep the lines nearest to them, and
+    where the next thing down starts.
+  */
+  rivals?: { top: number; bottom: number }[];
+  floor?: number;
 }
 
 interface Rating {
@@ -210,7 +254,7 @@ async function rateFaces({ entries, loadFace }: { entries: readonly Entry[]; loa
     return null;
   }
   const samples = entries
-    .flatMap(({ item: one, pixels }) => findSample({ item: one, pixels, face: start }) ?? [])
+    .flatMap((entry) => findSample({ entry, face: start }) ?? [])
     .filter((sample) => sample.text.length >= 4)
     /*
       Letters far from the size they were read at are lines taken for others.
@@ -471,7 +515,7 @@ interface MeasuredItem {
 
 function measureItem({ entry, face }: { entry: Entry; face: GraphicFontFace }): MeasuredItem | null {
   const { item, pixels } = entry;
-  const sample = findSample({ item, pixels, face });
+  const sample = findSample({ entry, face });
   if (sample === null) {
     return null;
   }
@@ -527,11 +571,11 @@ function settleSize({ own, all }: { own: number; all: readonly { size: number; l
   Words too short to measure sit level with the measured words beside them.
 */
 function alignWithRow({ item, items }: { item: PictureItem; items: readonly PictureItem[] }): PictureItem {
-  if (item.kind !== "text" || item.isMeasured === true || item.panel !== undefined) {
+  if ((item.kind !== "text" && item.kind !== "heading") || item.isMeasured === true || item.panel !== undefined) {
     return item;
   }
   const middle = item.box.y + item.box.height / 2;
-  const beside = items.find((other) => other.kind === "text" && other.isMeasured === true && other.webFont === item.webFont && other.isBold === item.isBold && (other.wordsWidth ?? 0) > 0 && middle > other.box.y && middle < other.box.y + other.box.height && Math.abs((other.size ?? 0) - (item.size ?? 0)) <= 2);
+  const beside = items.find((other) => other.kind === item.kind && other.isMeasured === true && other.webFont === item.webFont && other.isBold === item.isBold && (other.wordsWidth ?? 0) > 0 && middle > other.box.y && middle < other.box.y + other.box.height && Math.abs((other.size ?? 0) - (item.size ?? 0)) <= 2);
   return beside === undefined ? item : { ...item, size: beside.size, lineHeight: beside.lineHeight, box: { ...item.box, y: beside.box.y, height: beside.box.height } };
 }
 
@@ -549,9 +593,18 @@ function evenOutLinks({ item, items }: { item: PictureItem; items: readonly Pict
   return first === undefined ? item : { ...item, size: first.size, color: first.color, isUnderlined: first.isUnderlined };
 }
 
+function getSurroundings({ item, items, pixels, background }: { item: PictureItem; items: readonly PictureItem[]; pixels: BandPixels; background: string | null }): Pick<Entry, "behind" | "rivals" | "floor"> {
+  const beside = items.filter((other) => other !== item && other.box.x < item.box.x + item.box.width && other.box.x + other.box.width > item.box.x);
+  return {
+    behind: item.fill === null ? background : null,
+    rivals: beside.filter((other) => isType(other) && other.panel === undefined).map(({ box }) => ({ top: box.y * pixels.height, bottom: (box.y + box.height) * pixels.height })),
+    floor: Math.min(1, ...beside.filter((other) => other.box.y >= item.box.y + item.box.height).map((other) => other.box.y)),
+  };
+}
+
 export async function matchType({ bands, loadFace }: { bands: readonly { reading: BandReading; pixels: BandPixels }[]; loadFace: LoadFace }): Promise<BandReading[]> {
   const entries = bands.flatMap(({ reading, pixels }) =>
-    reading.items.flatMap((item): Entry[] => (item.panel !== undefined ? item.panel.items.map((one) => ({ item: { ...one, kind: one.kind === "art" ? "label" : one.kind }, pixels })) : [{ item, pixels }])).filter(({ item }) => isType(item)),
+    reading.items.flatMap((item): Entry[] => (item.panel !== undefined ? item.panel.items.map((one) => ({ item: { ...one, kind: one.kind === "art" ? "label" : one.kind }, pixels })) : [{ item, pixels, ...getSurroundings({ item, items: reading.items, pixels, background: reading.background }) }])).filter(({ item }) => isType(item)),
   );
   const styles = new Map<string, Entry[]>();
   entries.forEach((entry) => styles.set(getStyle(entry.item), [...(styles.get(getStyle(entry.item)) ?? []), entry]));

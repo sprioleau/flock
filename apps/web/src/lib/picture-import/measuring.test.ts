@@ -150,6 +150,31 @@ describe("matchType", () => {
   });
 });
 
+describe("matchType with loose boxes", () => {
+  it("finds the last lines a short box cut off", async () => {
+    const lines = ["The fog rolls in before the first boat leaves,", "so we roast while the harbor is still asleep.", "Every bag goes out the same morning, and we", "write the roast date on it by hand."];
+    const pixels = await readPicture({ height: 260, svg: lines.map((text, index) => words({ text, x: 40, y: 60 + index * 28, size: 20 })).join("") });
+    const copy = item({ pixels, at: [40, 40, 460, 55], words: lines.join(" "), size: 18, webFont: "Inter" });
+    const [reading] = await matchType({ bands: [{ reading: { background: YELLOW, items: [copy] }, pixels }], loadFace: async () => face });
+    expect(reading!.items[0]!.size).toBe(20);
+    expect(reading!.items[0]!.box.height * pixels.height).toBeCloseTo(4 * 28, -1);
+  });
+
+  it("keeps two short lines in their order when their boxes sit high", async () => {
+    const pixels = await readPicture({ height: 120, svg: [words({ text: "You get this because you signed up at the dock.", x: 60, y: 50, size: 16 }), words({ text: "Leave the list", x: 190, y: 72, size: 16 })].join("") });
+    const items = [item({ pixels, at: [60, 36, 400, 14], words: "You get this because you signed up at the dock.", size: 16, webFont: "Inter" }), item({ pixels, at: [190, 54, 110, 16], words: "Leave the list", size: 16, webFont: "Inter" })];
+    const [reading] = await matchType({ bands: [{ reading: { background: YELLOW, items }, pixels }], loadFace: async () => face });
+    const [first, second] = reading!.items;
+    expect((second!.box.y - first!.box.y) * pixels.height).toBeGreaterThan(15);
+  });
+
+  it("reads heavy letters in a tight box as the letters", async () => {
+    const pixels = await readPicture({ height: 140, ground: NAVY, svg: `<rect x="100" y="30" width="400" height="80" fill="#ffffff"/><rect x="160" y="30" width="20" height="80" fill="${NAVY}"/><rect x="420" y="30" width="20" height="80" fill="${NAVY}"/>` });
+    const [reading] = measureColors([{ reading: { background: NAVY, items: [item({ pixels, at: [100, 30, 400, 80], kind: "heading", words: "III", size: 80, color: "#fdf2f2" })] }, pixels }]);
+    expect(reading!.items[0]!.color).toBe("#ffffff");
+  });
+});
+
 describe("text links", () => {
   const read = async ({ hasLine }: { hasLine: boolean }) => {
     const line = hasLine ? `<rect x="40" y="65" width="${face.measure({ text: "Opening hours", size: 20, tracking: 0 })}" height="2" fill="${NAVY}"/>` : "";

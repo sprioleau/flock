@@ -335,9 +335,9 @@ interface TextLines {
   color: Rgb;
 }
 
-export function findTextLines({ item, frame, pixels, size, within }: { item: PictureItem; frame: Frame; pixels: BandPixels; size: number; within: PixelRect | null }): TextLines | null {
+export function findTextLines({ item, frame, pixels, size, within, behind = null }: { item: PictureItem; frame: Frame; pixels: BandPixels; size: number; within: PixelRect | null; behind?: string | null }): TextLines | null {
   const box = toPixelRect({ box: item.box, pixels });
-  const ink = findInk({ pixels, rect: within ?? box });
+  const ink = findInk({ pixels, rect: within ?? box, behind });
   if (ink === null) {
     return null;
   }
@@ -346,7 +346,11 @@ export function findTextLines({ item, frame, pixels, size, within }: { item: Pic
     count too when they have the same color.
   */
   const slack = { x: size * 0.3, y: size * 0.75 };
-  const rect = clampRect({ rect: within ?? { left: box.left - slack.x, top: box.top - slack.y, right: box.right + slack.x, bottom: box.bottom + slack.y }, pixels });
+  /*
+    The line under a link can hang well below its words.
+  */
+  const below = item.kind === "button" && item.fill === null ? size : slack.y;
+  const rect = clampRect({ rect: within ?? { left: box.left - slack.x, top: box.top - slack.y, right: box.right + slack.x, bottom: box.bottom + below }, pixels });
   const reach = getColorDistance(ink.ground, ink.color);
   const points: { u: number; v: number }[] = [];
   for (let y = rect.top; y < rect.bottom; y += 1) {
