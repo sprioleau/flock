@@ -60,6 +60,11 @@ type Random = ReturnType<typeof createRandom>;
 function randomValue({ random, kind }: { random: Random; kind: string }): unknown {
   if (kind === "number") return random.pick([0, 1, 12, 600, 0.5, 33.333, random.integer(1000)]);
   if (kind === "boolean") return random.next() < 0.5;
+  /*
+    An object property is written as JSON, so a string such as "false"
+    would come back as the boolean it spells. Give it an object.
+  */
+  if (kind === "object") return { note: random.pick(TRICKY_STRINGS) };
   return random.pick(TRICKY_STRINGS);
 }
 
@@ -121,7 +126,12 @@ function randomDocument(seed: number): EmailDocument {
   const random = createRandom(seed);
   const doc: Record<string, unknown> = {};
   const add = ({ type, parentId }: { type: BlockType; parentId: string }) => {
-    const id = generateBlockId(type, random.next);
+    /*
+      Short random ids can repeat across 2000 documents' worth of draws;
+      draw again so a document never holds the same id twice.
+    */
+    let id = generateBlockId(type, random.next);
+    while (doc[id] !== undefined) id = generateBlockId(type, random.next);
     doc[id] = { id, type, parentId, childrenIds: [], properties: randomProperties({ random, blockType: type }) };
     (doc[parentId] as { childrenIds: string[] }).childrenIds.push(id);
     return id;

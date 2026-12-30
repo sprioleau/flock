@@ -38,9 +38,17 @@ function toValueKind(schema: unknown): PropertyValueKind {
       return "number";
     case "boolean":
       return "boolean";
+    case "literal": {
+      /*
+        A literal holds its own kind: a font weight of 700 is a number.
+      */
+      const values = (node.def as { values?: unknown[] }).values ?? [];
+      if (values.length > 0 && values.every((value) => typeof value === "number")) return "number";
+      if (values.length > 0 && values.every((value) => typeof value === "boolean")) return "boolean";
+      return "string";
+    }
     case "string":
     case "enum":
-    case "literal":
     case "pipe":
       return "string";
     case "union": {
