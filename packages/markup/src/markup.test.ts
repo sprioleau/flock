@@ -126,6 +126,19 @@ describe("markup round trip", () => {
     expect(emailDocumentSchema.safeParse(doc).success).toBe(true);
   });
 
+  test("a button's numeric font weight comes back as a number", () => {
+    const doc = createDemoDocument();
+    const button = Object.values(doc).find((block) => block.type === "button")!;
+    (button.properties as Record<string, unknown>).fontWeight = 700;
+    const back = fromMarkup(toMarkup(doc));
+    /*
+      The weight is a set of number literals (400 to 800); read back as the
+      text "700" it fails the schema.
+    */
+    expect((back[button.id]!.properties as Record<string, unknown>).fontWeight).toBe(700);
+    expect(emailDocumentSchema.safeParse(back).success).toBe(true);
+  });
+
   test("markup is about half the size of the JSON", () => {
     const doc = createDemoDocument();
     expect(toMarkup(doc).length).toBeLessThan(JSON.stringify(doc).length * 0.6);
