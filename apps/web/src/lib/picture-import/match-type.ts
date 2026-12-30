@@ -319,18 +319,27 @@ const MIN_KIND_LETTERS = 60;
 const MAX_KIND_FIT = 0.9;
 const KIND_VOTES = 4;
 
+/*
+  Read as a serif, but every font close to it is a sans, or the other way
+  round.
+*/
+function getIsMisread({ item, named, families, letters }: Rating): boolean {
+  const getFit = (family: string) => families.get(family) ?? Infinity;
+  const closest = [...families.keys()].sort((a, b) => getFit(a) - getFit(b)).slice(0, KIND_VOTES);
+  return !getIsLarge(item) && letters >= MIN_KIND_LETTERS && closest.every((family) => getIsSerif(family) !== getIsSerif(named)) && getFit(closest[0]!) < getFit(named) * MAX_KIND_FIT;
+}
+
 function chooseFamily({ rating, leader }: { rating: Rating; leader: string | null }): string {
   const { item, named, families, letters } = rating;
   if (letters < MIN_LETTERS) {
     return leader ?? named;
   }
   const getFit = (family: string) => families.get(family) ?? Infinity;
+  const isMisread = getIsMisread(rating);
   /*
     Small letters look alike, so small type stays the serif or sans it was
     read as, unless there is plenty of it and the other kind fits far better.
   */
-  const closest = [...families.keys()].sort((a, b) => getFit(a) - getFit(b)).slice(0, KIND_VOTES);
-  const isMisread = letters >= MIN_KIND_LETTERS && closest.every((family) => getIsSerif(family) !== getIsSerif(named)) && getFit(closest[0]!) < getFit(named) * MAX_KIND_FIT;
   const best = [...families.keys()].filter((family) => getIsLarge(item) || getIsSerif(family) === (getIsSerif(named) !== isMisread)).sort((a, b) => getFit(a) - getFit(b))[0]!;
   const family = getFit(best) < getFit(named) * MIN_GAIN[getIsLarge(item) ? "large" : "small"] ? best : named;
   const isUnclear = !getIsLarge(item) && !isMisread && getFit(best) > MAX_CLEAR_MISMATCH;
@@ -344,6 +353,12 @@ async function chooseFaces({ styles, loadFace }: { styles: ReadonlyMap<string, E
     .flatMap(({ rating }) => (rating !== null && getIsLarge(rating.item) && rating.letters >= MIN_LEADER_LETTERS ? [rating] : []))
     .sort((a, b) => a.letters - b.letters)
     .forEach((rating) => leaders.set(rating.named, chooseFamily({ rating, leader: null })));
+  /*
+    Small type that was read as the wrong kind follows the rest of the small
+    type.
+  */
+  const [body] = ratings.flatMap(({ rating }) => (rating !== null && !getIsLarge(rating.item) && !getIsMisread(rating) ? [rating] : [])).sort((a, b) => b.letters - a.letters);
+  const bodyFamily = body === undefined ? null : chooseFamily({ rating: body, leader: leaders.get(body.named) ?? null });
   return new Map(
     await Promise.all(
       ratings.map(async ({ style, rating }) => {
@@ -356,7 +371,7 @@ async function chooseFaces({ styles, loadFace }: { styles: ReadonlyMap<string, E
           return [style, family === undefined ? null : { family, weight: item.isBold ? 700 : 400 }] as const;
         }
         const { item, letters } = rating;
-        const weights = await rating.rateWeights(chooseFamily({ rating, leader: leaders.get(rating.named) ?? null }));
+        const weights = await rating.rateWeights(chooseFamily({ rating, leader: getIsMisread(rating) ? bodyFamily : (leaders.get(rating.named) ?? null) }));
         /*
           Scaling a picture blurs its letters but keeps the amount of ink, so
           that is what tells the weight.

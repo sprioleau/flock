@@ -692,6 +692,8 @@ function getSpread(values: readonly number[]): number {
 }
 
 const INK_TRACE = 0.22;
+const BUSY_INK_TRACE = 0.45;
+const MAX_INK_COVER = 0.5;
 
 /*
   The panel without its words. Each hole is filled from both ends along the
@@ -718,17 +720,31 @@ export function eraseWords({ plan, box, pixels }: { plan: Pick<PanelPlan, "erase
   for (const { frame, rect, ground, ink } of plan.erase) {
     const grown = ink === null ? { u: rect.u - edge, v: rect.v - edge, width: rect.width + edge * 2, height: rect.height + edge * 2 } : rect;
     const reach = ink === null || ground === null ? 0 : getColorDistance(ink, ground);
+    const drawn: { x: number; y: number; isInk: boolean }[] = [];
+    let inside = 0;
     for (let y = 0; y < height; y += 1) {
       for (let x = 0; x < width; x += 1) {
         const { u, v } = toFrame({ frame, x: x + area.left, y: y + area.top });
         if (u < grown.u || v < grown.v || u > grown.u + grown.width || v > grown.v + grown.height) continue;
         directions[y * width + x] = frame.degrees;
+        inside += 1;
         if (ink === null || ground === null) {
           hole[y * width + x] = 1;
-        } else if (getColorDistance(readPixel({ pixels, x: x + area.left, y: y + area.top }), ground) > reach * INK_TRACE) {
-          mark({ x, y, spread: edge });
+          continue;
+        }
+        const color = readPixel({ pixels, x: x + area.left, y: y + area.top });
+        if (getColorDistance(color, ground) > reach * INK_TRACE) {
+          drawn.push({ x, y, isInk: getColorDistance(color, ink) < reach * BUSY_INK_TRACE });
         }
       }
+    }
+    /*
+      Letters never fill most of their box. When this much differs from the
+      ground, a photo lies behind them and only the letters come out.
+    */
+    const isBusy = drawn.length > inside * MAX_INK_COVER;
+    for (const { x, y, isInk } of drawn) {
+      if (!isBusy || isInk) mark({ x, y, spread: isBusy ? edge * 2 : edge });
     }
   }
   const source = Buffer.from(data);
