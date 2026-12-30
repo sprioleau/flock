@@ -91,6 +91,29 @@ describe("importing a tilted sign", () => {
   });
 });
 
+describe("importing a tilted note", () => {
+  it("keeps each line with its own words when the boxes overlap", async () => {
+    const lines = [["No more early starts and no more", 120], ["cold floors.", 148], ["See you never, Night Ferry", 192]] as const;
+    const note = `<g transform="rotate(-3 300 170)"><rect x="80" y="50" width="440" height="230" fill="#ffffff"/>${lines.map(([text, y]) => words({ text, x: 120, y, size: 20 })).join("")}</g>`;
+    const prepared = await preparePicture(new Uint8Array(await drawPicture({ height: 340, svg: note }).png().toBuffer()));
+    if (!prepared.isOk) throw new Error(prepared.message);
+    const read = { kind: "text" as const, column: 0, keptBecause: "" as const, color: NAVY, fill: "", size: 22, isBold: false, align: "left" as const, radius: 0, font: "sans" as const, webFont: "Inter", description: "" };
+    const layers: LayeredArt["layers"] = [];
+    await importPicture({
+      picture: prepared.picture,
+      sessionId: "s",
+      readBands: async () => ({ bands: [{ band: 1, background: YELLOW, items: [{ ...read, box: [290, 190, 480, 750], words: `${lines[0][0]}\n${lines[1][0]}` }, { ...read, box: [440, 190, 620, 750], words: lines[2][0] }] }] }),
+      storeCut: async () => "https://cdn.test/note.png",
+      storeImage: async ({ registration }) => {
+        layers.push(...(JSON.parse(registration!.graphicRecipe!) as LayeredArt).layers);
+        return { isStored: true, src: "https://cdn.test/layers.png" };
+      },
+    });
+    const texts = layers.flatMap((layer) => (layer.type === "text" ? [layer] : []));
+    expect(texts.map(({ text, size }) => [text, Math.round(size)])).toEqual([[`${lines[0][0]}\n${lines[1][0]}`, 20], [lines[2][0], 20]]);
+  });
+});
+
 describe("matchType", () => {
   it("measures the size and gives each paragraph its own place", async () => {
     const lines = [["The fog rolls in before the first boat leaves,", 60], ["so we roast while the harbor is still asleep.", 88], ["Every bag goes out the same morning, and we", 136], ["write the roast date on it by hand.", 164]] as const;

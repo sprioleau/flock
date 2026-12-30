@@ -120,7 +120,11 @@ export function gatherTiltedPanels({ items, pixels, grow }: { items: readonly Pi
     }
     const others = left.filter((item) => !own.has(item));
     const heldBack = others.filter((item) => isWords(item) && getOverlap(item.box, cluster.box) === 0 && !getIsOnPanel({ item, cluster, pixels })).map((item) => item.box);
-    let box = grow({ box: cluster.box, others: heldBack });
+    /*
+      Once more from the taller box, for a corner that sticks out above or
+      below the words.
+    */
+    let box = grow({ box: grow({ box: cluster.box, others: heldBack }), others: heldBack });
     const pictures: PictureItem[] = [];
     /*
       A photo that lies across the panel's edge belongs to it, and may reach
@@ -167,6 +171,10 @@ function getIsOnPanel({ item, cluster, pixels }: { item: PictureItem; cluster: C
 }
 
 const BOLD_SHARE = 1.35;
+/*
+  An average letter at a size of 100.
+*/
+const LETTER_WIDTH = 48;
 
 /*
   A sign-off often has one bold line at an angle of its own. Such lines
@@ -176,10 +184,12 @@ function splitStyles({ item, pixels }: { item: PictureItem; pixels: BandPixels }
   const rect = toPixelRect({ box: item.box, pixels });
   const size = ((item.size ?? 16) * pixels.width) / EMAIL_WIDTH_PX;
   const frame: Frame = { degrees: item.tilt ?? 0, center: { x: (rect.left + rect.right) / 2, y: (rect.top + rect.bottom) / 2 } };
-  const lines = item.fill === null && !item.isBold ? (findTextLines({ item, frame, pixels, size, within: null })?.lines ?? []) : [];
+  const words = item.words.replace(/\*\*/g, "");
+  const all = item.fill === null && !item.isBold ? (findTextLines({ item, frame, pixels, size, within: null })?.lines ?? []) : [];
+  const lines = pickRun({ lines: all, words, size, measure: (text) => text.length * LETTER_WIDTH });
   const lightest = Math.min(...lines.map(({ density }) => density));
   const isBold = lines.map(({ density }) => density > lightest * BOLD_SHARE);
-  const texts = lines.length > 1 && isBold.includes(true) ? breakToLines({ words: item.words.replace(/\*\*/g, ""), widths: lines.map((line) => line.right - line.left), measure: (text) => text.length }) : null;
+  const texts = lines.length > 1 && isBold.includes(true) ? breakToLines({ words, widths: lines.map((line) => line.right - line.left), measure: (text) => text.length }) : null;
   if (texts === null) {
     return [item];
   }
@@ -411,6 +421,32 @@ function findMarker({ item, line, frame, pixels, ground, size }: { item: Picture
 }
 
 /*
+  Loose boxes overlap, so a line of the words above can still be in here. The
+  right lines are those the words fill evenly, near the size they were read at.
+*/
+function pickRun({ lines, words, size, measure }: { lines: InkLine[]; words: string; size: number; measure: (text: string) => number }): InkLine[] {
+  const runs = lines.flatMap((_, from) => lines.slice(from).map((__, more) => lines.slice(from, from + more + 1)));
+  const rated = runs.flatMap((run) => {
+    const texts = breakToLines({ words, widths: run.map((line) => line.right - line.left), measure });
+    if (texts === null) {
+      return [];
+    }
+    const sizes = texts.map((text, index) => ((run[index]!.right - run[index]!.left) / measure(text)) * 100);
+    const misses = sizes.map((one) => Math.abs(Math.log(one / getMedian(sizes))));
+    return [{ run, miss: Math.abs(Math.log(getMedian(sizes) / size)) + Math.max(...misses) }];
+  });
+  const whole = rated.find(({ run }) => run.length === lines.length);
+  const best = [...rated].sort((a, b) => a.miss - b.miss)[0];
+  return best === undefined || (whole !== undefined && whole.miss <= best.miss + MIN_RUN_GAIN) ? lines : best.run;
+}
+
+const MIN_RUN_GAIN = 0.05;
+/*
+  Words set in the middle of a shape stay this far from its sides.
+*/
+const SHAPE_ROOM = 0.94;
+
+/*
   Every number here is in the picture's px until the last step, which turns
   them into the email's.
 */
@@ -419,6 +455,7 @@ export async function planPanelLayers({ panel, box, pixels, getFace }: { panel: 
   const rect = toPixelRect({ box, pixels });
   const center = { x: (rect.left + rect.right) / 2, y: (rect.top + rect.bottom) / 2 };
   const plan: PanelPlan = { layers: [], erase: [] };
+  const reachRight = Math.max(...panel.items.map((item) => toPixelRect({ box: item.box, pixels }).right)) - center.x;
   const place = ({ frame, rect: own }: { frame: Frame; rect: FramedRect }) => {
     const middle = fromFrame({ frame, u: own.u + own.width / 2, v: own.v + own.height / 2 });
     return {
@@ -480,7 +517,8 @@ export async function planPanelLayers({ panel, box, pixels, getFace }: { panel: 
       found = findTextLines({ item, frame, pixels, size, within: inside });
     } else {
       const all = findTextLines({ item, frame, pixels, size, within: null });
-      found = all === null ? null : keepOwnLines({ found: all, item, items: panel.items, frame, pixels });
+      const own = all === null ? null : keepOwnLines({ found: all, item, items: panel.items, frame, pixels });
+      found = own === null ? null : { ...own, lines: pickRun({ lines: own.lines, words: item.words.replace(/\*\*/g, ""), size, measure: (text) => face.measure({ text, size: 100, tracking: 0 }) }) };
     }
     if (found === null || found.lines.length === 0) {
       return null;
@@ -513,16 +551,28 @@ export async function planPanelLayers({ panel, box, pixels, getFace }: { panel: 
     const fitted = getMedian(texts.map((text, line) => ((lines[line]!.right - lines[line]!.left) / measure(text)) * 100));
     const pitch = lines.length > 1 ? (lines.at(-1)!.baseline - lines[0]!.baseline) / (lines.length - 1) : fitted * 1.2;
     const [left, right] = [Math.min(...lines.map((line) => line.left)), Math.max(...lines.map((line) => line.right))];
-    const isCentered = lines.length === 1 ? item.fill !== null : (item.fill === null || item.align === "center") && ( getSpread(lines.map((line) => (line.left + line.right) / 2)) < getSpread(lines.map((line) => line.left)));
+    const isCentered = lines.length === 1 ? item.fill !== null : (item.fill === null || item.align === "center") && (getSpread(lines.map((line) => (line.left + line.right) / 2)) < getSpread(lines.map((line) => line.left)));
     const needed = Math.max(...texts.map((text) => face.measure({ text, size: fitted, tracking: 0 }))) + 4;
-    const width = Math.max(right - left, needed);
+    /*
+      Longer words than these get the room there is before they wrap.
+    */
+    const middle = (left + right) / 2;
+    const room =
+      within === null
+        ? isCentered
+          ? 0
+          : reachRight - left
+        : isCentered
+          ? Math.min(middle - within.u, within.u + within.width - middle) * 2 * SHAPE_ROOM
+          : within.u + within.width * SHAPE_ROOM - left;
+    const width = Math.max(right - left, needed, room);
     /*
       The first baseline of a text layer sits half a line and half a capital
       below its top.
     */
     const top = lines[0]!.baseline - pitch / 2 - (face.capHeight * fitted) / 2;
     const textRect = {
-      u: isCentered ? (left + right) / 2 - width / 2 : left - face.getLeadingSpace(texts[0]!, fitted),
+      u: isCentered ? middle - width / 2 : left - face.getLeadingSpace(texts[0]!, fitted),
       v: top,
       width,
       height: pitch * lines.length,
