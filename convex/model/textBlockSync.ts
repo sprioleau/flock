@@ -1,6 +1,6 @@
 import { ProsemirrorSync } from "@convex-dev/prosemirror-sync";
 import { textDocSchema, type TextDoc } from "@flock/email-sdk";
-import { buildEditorSchema, Transform } from "../../apps/web/src/lib/editorSchema";
+import { buildEditorSchema, Transform } from "../../apps/web/src/lib/editorSchemaServer";
 import { components } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
