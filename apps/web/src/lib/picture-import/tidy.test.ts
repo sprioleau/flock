@@ -42,6 +42,15 @@ describe("tidyReading", () => {
     expect((await tidy({ svg: draw(0), items: [item(sign)] }))[0]).toMatchObject({ kind: "label", keptBecause: null });
   });
 
+  it("takes in the rest of a headline whose box ends halfway through it", async () => {
+    const letters = [0, 1, 2, 3, 4].map((at) => `<rect x="${60 + at * 40}" y="50" width="16" height="50" fill="${PINK}"/>`).join("");
+    const headline = (color: string) => tidy({ svg: letters, items: [item({ kind: "heading", at: [50, 45, 220, 30], words: "Hello", color, size: 48 })] });
+    const [found] = await headline(PINK);
+    expect(Math.abs((found!.box.y + found!.box.height) * 400 - 100)).toBeLessThan(3);
+    const [other] = await headline("#111111");
+    expect(Math.round((other!.box.y + other!.box.height) * 400)).toBe(75);
+  });
+
   it("finds a picture nobody listed, but not lines of words", async () => {
     const words = item({ kind: "heading", at: [100, 300, 400, 40], words: "Below" });
     const found = await tidy({ svg: `<circle cx="300" cy="150" r="80" fill="${PINK}"/>`, items: [words] });

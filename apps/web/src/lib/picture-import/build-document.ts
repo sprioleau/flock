@@ -161,7 +161,10 @@ export function buildPictureDocument({
       ...(item.color === null ? {} : { color: item.color }),
     };
     const marks = [...(item.isBold ? [{ type: "bold" }] : []), ...(item.isUnderlined === true ? [{ type: "underline" }] : []), { type: "textStyle", attrs }];
-    const isHeading = item.kind === "heading";
+    /*
+      Headings are set bold, so a light one is large body type.
+    */
+    const isHeading = item.kind === "heading" && item.isBold;
     const level = (item.size ?? 32) >= 34 ? 1 : (item.size ?? 32) >= 24 ? 2 : 3;
     return copyToTextDoc({
       /*
@@ -266,9 +269,15 @@ export function buildPictureDocument({
       room there is, so a slightly wider font can't add one.
     */
     if ((placed.item.kind !== "rule" && getIsOneLine(placed)) || placed.item.words.includes("\n")) {
+      /*
+        Centered words in a column stand where they stood, which is not always
+        the middle of the column.
+      */
+      const shift = placed.item.align === "center" && frame.right - frame.left < EMAIL_WIDTH_PX ? left - right : 0;
+      const [push, pull] = [clampPx(shift - WRAP_SLACK_PX), clampPx(-shift - WRAP_SLACK_PX)];
       return {
-        paddingLeft: placed.item.align === "left" ? clampPx(left) : floor,
-        paddingRight: placed.item.align === "right" ? clampPx(right) : floor,
+        paddingLeft: placed.item.align === "left" ? clampPx(left) : Math.max(floor, push),
+        paddingRight: placed.item.align === "right" ? clampPx(right) : Math.max(floor, pull),
       };
     }
     const slack = placed.item.kind === "rule" ? 0 : placed.item.isMeasured === true ? Math.max(4, (placed.right - placed.left) * MEASURED_SLACK_SHARE) : Math.max(WRAP_SLACK_PX, (placed.right - placed.left) * WRAP_SLACK_SHARE);
@@ -335,6 +344,9 @@ export function buildPictureDocument({
           image,
           live,
         });
+      }
+      if (item.isMissed === true && item.keptBecause === "unread") {
+        parts.push({ id: image.id, title: `A picture in part ${bandIndex + 1}`, words: "", reason: "unread", isLayered: false, why: describeReason("unread"), src: (image.properties as { src: string }).src, image, live: [] });
       }
       return image.id;
     }

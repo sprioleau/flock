@@ -335,9 +335,9 @@ interface TextLines {
   color: Rgb;
 }
 
-export function findTextLines({ item, frame, pixels, size, within }: { item: PictureItem; frame: Frame; pixels: BandPixels; size: number; within: PixelRect | null }): TextLines | null {
+export function findTextLines({ item, frame, pixels, size, within, behind = null }: { item: PictureItem; frame: Frame; pixels: BandPixels; size: number; within: PixelRect | null; behind?: string | null }): TextLines | null {
   const box = toPixelRect({ box: item.box, pixels });
-  const ink = findInk({ pixels, rect: within ?? box });
+  const ink = findInk({ pixels, rect: within ?? box, behind });
   if (ink === null) {
     return null;
   }
@@ -346,7 +346,11 @@ export function findTextLines({ item, frame, pixels, size, within }: { item: Pic
     count too when they have the same color.
   */
   const slack = { x: size * 0.3, y: size * 0.75 };
-  const rect = clampRect({ rect: within ?? { left: box.left - slack.x, top: box.top - slack.y, right: box.right + slack.x, bottom: box.bottom + slack.y }, pixels });
+  /*
+    The line under a link can hang well below its words.
+  */
+  const below = item.kind === "button" && item.fill === null ? size : slack.y;
+  const rect = clampRect({ rect: within ?? { left: box.left - slack.x, top: box.top - slack.y, right: box.right + slack.x, bottom: box.bottom + below }, pixels });
   const reach = getColorDistance(ink.ground, ink.color);
   const points: { u: number; v: number }[] = [];
   for (let y = rect.top; y < rect.bottom; y += 1) {
@@ -688,6 +692,8 @@ function getSpread(values: readonly number[]): number {
 }
 
 const INK_TRACE = 0.22;
+const BUSY_INK_TRACE = 0.45;
+const MAX_INK_COVER = 0.5;
 
 /*
   The panel without its words. Each hole is filled from both ends along the
@@ -714,17 +720,31 @@ export function eraseWords({ plan, box, pixels }: { plan: Pick<PanelPlan, "erase
   for (const { frame, rect, ground, ink } of plan.erase) {
     const grown = ink === null ? { u: rect.u - edge, v: rect.v - edge, width: rect.width + edge * 2, height: rect.height + edge * 2 } : rect;
     const reach = ink === null || ground === null ? 0 : getColorDistance(ink, ground);
+    const drawn: { x: number; y: number; isInk: boolean }[] = [];
+    let inside = 0;
     for (let y = 0; y < height; y += 1) {
       for (let x = 0; x < width; x += 1) {
         const { u, v } = toFrame({ frame, x: x + area.left, y: y + area.top });
         if (u < grown.u || v < grown.v || u > grown.u + grown.width || v > grown.v + grown.height) continue;
         directions[y * width + x] = frame.degrees;
+        inside += 1;
         if (ink === null || ground === null) {
           hole[y * width + x] = 1;
-        } else if (getColorDistance(readPixel({ pixels, x: x + area.left, y: y + area.top }), ground) > reach * INK_TRACE) {
-          mark({ x, y, spread: edge });
+          continue;
+        }
+        const color = readPixel({ pixels, x: x + area.left, y: y + area.top });
+        if (getColorDistance(color, ground) > reach * INK_TRACE) {
+          drawn.push({ x, y, isInk: getColorDistance(color, ink) < reach * BUSY_INK_TRACE });
         }
       }
+    }
+    /*
+      Letters never fill most of their box. When this much differs from the
+      ground, a photo lies behind them and only the letters come out.
+    */
+    const isBusy = drawn.length > inside * MAX_INK_COVER;
+    for (const { x, y, isInk } of drawn) {
+      if (!isBusy || isInk) mark({ x, y, spread: isBusy ? edge * 2 : edge });
     }
   }
   const source = Buffer.from(data);

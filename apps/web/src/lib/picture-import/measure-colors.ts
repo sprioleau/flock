@@ -28,12 +28,12 @@ interface Measured {
 }
 
 export function measureColors(bands: readonly { reading: BandReading; pixels: BandPixels }[]): BandReading[] {
-  const flat = bands.map(({ reading, pixels }) => ({ pixels, items: reading.items.flatMap((item) => item.panel?.items ?? [item]) }));
+  const flat = bands.map(({ reading, pixels }) => ({ pixels, items: reading.items.flatMap((item) => (item.panel?.items ?? [item]).map((one) => ({ item: one, behind: item.panel === undefined && one.fill === null ? reading.background : null }))) }));
   const measured = flat.map(({ items, pixels }) =>
-    items.map((item): Measured => {
+    items.map(({ item, behind }): Measured => {
       const hasWords = item.kind === "heading" || item.kind === "text" || item.kind === "label" || item.kind === "button";
       const rect = toPixelRect({ box: item.box, pixels });
-      const ink = hasWords ? findInk({ pixels, rect: item.fill === null ? rect : insetRect(rect) }) : null;
+      const ink = hasWords ? findInk({ pixels, rect: item.fill === null ? rect : insetRect(rect), behind }) : null;
       if (ink === null) {
         return { item, color: null, fill: null, ground: null };
       }
