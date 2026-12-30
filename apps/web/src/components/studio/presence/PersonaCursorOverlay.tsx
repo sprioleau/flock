@@ -37,6 +37,7 @@ import {
   type FindingPresentationPhase,
   type PresencePillBox,
 } from "./persona-cursor-helpers";
+import { PILL_OFFSET_LEFT_PX, PILL_OFFSET_TOP_PX } from "./pill-offset";
 import { AgentPointer } from "./AgentPointer";
 import { AgentPresencePill } from "./AgentPresencePill";
 import { usePersonaAvatars, type AgentAvatarValue } from "@/components/studio/personas/AgentAvatar";
@@ -133,16 +134,9 @@ const PHASE_BY_ACTIVITY: Record<Exclude<PersonaCursorActivity, "hidden">, AgentP
 };
 
 /*
-  Pill geometry in screen pixels (pointer-presence.css keeps the same
-  numbers): fully below and to the right of the pointer, never tucked into
-  it (owner reference: Figma-style multiplayer cursors, 8 Dec 2026). The
-  34px pointer's outlined body ends about 26px right and 28px down from its
-  tip, so the pill's small-radius top-left corner starts 3px past that and
-  points back at the pointer. Then a gap between stacked pills and the
-  margin kept from the overlay's right edge when a pill slides left to fit.
+  The gap between stacked pills, and the margin kept from the overlay's
+  right edge when a pill slides left to fit.
 */
-const PILL_OFFSET_LEFT_PX = 29;
-const PILL_OFFSET_TOP_PX = 30;
 const PILL_STACK_GAP_PX = 4;
 const PILL_EDGE_MARGIN_PX = 8;
 
