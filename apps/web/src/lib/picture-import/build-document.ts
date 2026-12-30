@@ -11,9 +11,10 @@ import {
   type TextDoc,
 } from "@flock/email-sdk";
 import { copyToTextDoc } from "@/lib/copy-to-text-doc";
+import { EMAIL_WIDTH_PX } from "./email-width";
 import { breakLabel, getIsOneLine, getLean, groupItems, matchSizes, stretchCopy, type PlacedItem } from "./layout";
 import type { BandReading, PictureFont, PictureItem } from "./reading";
-import { countWords, describeReason, type KeptPart, type PictureImportResult } from "./report";
+import { countWords, describeReason, LAYERED_COPY, type KeptPart, type PictureImportResult } from "./report";
 
 /*
   The email a picture was read as: one section per band in the band's own
@@ -21,18 +22,14 @@ import { countWords, describeReason, type KeptPart, type PictureImportResult } f
   cut out of the picture. Spacing comes from where things sat.
 */
 
-export const EMAIL_WIDTH_PX = 600;
 const MIN_SIDE_PADDING_PX = 16;
 const MAX_WEB_FONTS = 8;
-/*
-  Email folds plain spaces, so the room between links in a row needs these.
-*/
-const LINK_GAP = " \u00a0 \u00a0 ";
 /*
   Room for type that runs a little wider than the picture's.
 */
 const WRAP_SLACK_PX = 8;
 const WRAP_SLACK_SHARE = 0.06;
+const MEASURED_SLACK_SHARE = 0.025;
 
 /*
   Tight headline lines let a "g" hang below the text, so it gets a little
@@ -66,6 +63,10 @@ export interface BandInput {
   */
   edgeColor: string | null;
   reading: BandReading | null;
+  /*
+    A picture behind the whole section, without the words.
+  */
+  backdropSrc?: string | null;
   dividerBelow?: DividerSpec;
 }
 
@@ -93,10 +94,11 @@ interface Frame {
   right: number;
 }
 
+const STRIP_LINE_HEIGHT = 1.4;
 const NO_PADDING = { paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0 };
 
 function getDrop({ item }: PlacedItem): number {
-  return item.kind === "heading" ? Math.round((item.size ?? 0) * HEADING_DROP_SHARE) : 0;
+  return item.kind === "heading" && item.isMeasured !== true ? Math.round((item.size ?? 0) * HEADING_DROP_SHARE) : 0;
 }
 
 function clampPx(value: number): number {
@@ -111,10 +113,16 @@ function getReadableOn(fill: string): string {
 export function buildPictureDocument({
   bands,
   getCutSrc,
+  getIsLayered = () => false,
   random = Math.random,
 }: {
   bands: readonly BandInput[];
   getCutSrc: (cut: BandCut) => string;
+  /*
+    True when the cut was saved with its layers, so its words can be changed
+    in the layer editor.
+  */
+  getIsLayered?: (cut: BandCut) => boolean;
   random?: () => number;
 }): PictureImportResult {
   const document = createEmptyDocument() as Record<string, Block>;
@@ -152,14 +160,14 @@ export function buildPictureDocument({
       ...(item.size === null ? {} : { fontSize: `${item.size}px` }),
       ...(item.color === null ? {} : { color: item.color }),
     };
-    const marks = [...(item.isBold ? [{ type: "bold" }] : []), { type: "textStyle", attrs }];
+    const marks = [...(item.isBold ? [{ type: "bold" }] : []), ...(item.isUnderlined === true ? [{ type: "underline" }] : []), { type: "textStyle", attrs }];
     const isHeading = item.kind === "heading";
     const level = (item.size ?? 32) >= 34 ? 1 : (item.size ?? 32) >= 24 ? 2 : 3;
     return copyToTextDoc({
       /*
         All-bold copy needs no bold runs inside it.
       */
-      text: (item.isBold ? item.words.replace(/\*\*/g, "") : item.words).replace(/ {2,}/g, LINK_GAP),
+      text: (item.isBold ? item.words.replace(/\*\*/g, "") : item.words).replace(/ {2,}/g, (gap) => Array.from(gap, (_, index) => (index % 2 === 0 ? "\u00a0" : " ")).join("")),
       marks,
       makeNode: (content) => (isHeading ? { type: "heading", attrs: { level }, content } : { type: "paragraph", content }) as TextDoc["content"][number],
     });
@@ -175,8 +183,9 @@ export function buildPictureDocument({
         ...properties,
         text: getTextDoc(item),
         textAlign: item.align,
-        lineHeight: item.kind === "heading" ? 1.1 : 1.5,
+        lineHeight: item.lineHeight ?? (item.kind === "heading" ? 1.1 : 1.5),
         ...(item.color === null ? {} : { textColor: item.color }),
+        ...(item.letterSpacing === undefined ? {} : { letterSpacing: item.letterSpacing }),
       },
     } as Block;
   }
@@ -247,18 +256,22 @@ export function buildPictureDocument({
   function getSidePadding({ placed, frame }: { placed: PlacedItem; frame: Frame }): { paddingLeft: number; paddingRight: number } {
     const left = placed.left - frame.left;
     const right = frame.right - placed.right;
-    const floor = frame.right - frame.left >= EMAIL_WIDTH_PX ? MIN_SIDE_PADDING_PX : 0;
+    /*
+      Words that ran from edge to edge keep the room they had.
+    */
+    const spare = placed.item.wordsWidth === undefined || !getIsOneLine(placed) ? MIN_SIDE_PADDING_PX : clampPx(Math.max(0, (EMAIL_WIDTH_PX - placed.item.wordsWidth - WRAP_SLACK_PX) / 2));
+    const floor = frame.right - frame.left >= EMAIL_WIDTH_PX ? Math.min(MIN_SIDE_PADDING_PX, spare) : 0;
     /*
       One line, or a headline that carries its own line breaks, gets all the
       room there is, so a slightly wider font can't add one.
     */
-    if (getIsOneLine(placed) || placed.item.words.includes("\n")) {
+    if ((placed.item.kind !== "rule" && getIsOneLine(placed)) || placed.item.words.includes("\n")) {
       return {
         paddingLeft: placed.item.align === "left" ? clampPx(left) : floor,
         paddingRight: placed.item.align === "right" ? clampPx(right) : floor,
       };
     }
-    const slack = Math.max(WRAP_SLACK_PX, (placed.right - placed.left) * WRAP_SLACK_SHARE);
+    const slack = placed.item.kind === "rule" ? 0 : placed.item.isMeasured === true ? Math.max(4, (placed.right - placed.left) * MEASURED_SLACK_SHARE) : Math.max(WRAP_SLACK_PX, (placed.right - placed.left) * WRAP_SLACK_SHARE);
     if (placed.item.align === "center") {
       const even = clampPx(Math.max(floor, Math.min(left, right) - slack));
       return { paddingLeft: even, paddingRight: even };
@@ -316,7 +329,8 @@ export function buildPictureDocument({
           title: words.length > 44 ? `“${words.slice(0, 41).trimEnd()}…”` : `“${words}”`,
           words,
           reason: item.keptBecause,
-          why: describeReason(item.keptBecause),
+          isLayered: getIsLayered(cut),
+          why: getIsLayered(cut) ? LAYERED_COPY : describeReason(item.keptBecause),
           src: (image.properties as { src: string }).src,
           image,
           live,
@@ -368,18 +382,29 @@ export function buildPictureDocument({
           borderRadius: item.radius,
           fontSize: size,
           fontWeight: item.isBold ? 700 : 400,
+          ...(item.letterSpacing === undefined ? {} : { letterSpacing: item.letterSpacing }),
           fontFamily: getFontFamily(item),
           verticalPadding: Math.min(32, Math.max(8, clampPx((height - size * 1.2) / 2))),
           /*
             Half an em a letter is close for most sans type.
           */
-          horizontalPadding: Math.min(60, Math.max(14, clampPx((placed.right - placed.left - label.length * size * 0.5) / 2))),
+          horizontalPadding: Math.min(60, Math.max(14, clampPx((placed.right - placed.left - (item.wordsWidth ?? label.length * size * 0.5)) / 2))),
         },
       } as Block).id;
     }
+    if (item.isStrip === true && item.fill !== null) {
+      /*
+        A band of its own color takes the whole width, so the space above it
+        stays outside.
+      */
+      const room = clampPx(Math.max(0, placed.bottom - placed.top - (item.size ?? 14) * STRIP_LINE_HEIGHT) / 2);
+      const block = textBlock({ item: { ...item, lineHeight: STRIP_LINE_HEIGHT }, parentId, properties: { ...NO_PADDING, paddingTop: room, paddingBottom: room } });
+      return add({ ...block, properties: { ...block.properties, backgroundColor: item.fill } } as Block).id;
+    }
     if (item.kind === "label" && item.fill !== null) {
       const size = item.size ?? 14;
-      const words = breakLabel({ words: item.words, size, room: placed.right - placed.left - Math.min(size, 28) * 2 + WRAP_SLACK_PX });
+      const isFitting = item.wordsWidth !== undefined && item.wordsWidth <= placed.right - placed.left;
+      const words = isFitting ? item.words : breakLabel({ words: item.words, size, room: placed.right - placed.left - Math.min(size, 28) * 2 + WRAP_SLACK_PX });
       const blocks = labelBlocks({ item: { ...item, words }, fill: item.fill, parentId, textAlign: found.item.align, properties });
       blocks.forEach(add);
       return blocks[0]!.id;
@@ -441,6 +466,7 @@ export function buildPictureDocument({
         title: `Part ${bandIndex + 1} of your picture`,
         words: "",
         reason: "unread",
+        isLayered: false,
         why: describeReason("unread"),
         src: (image.properties as { src: string }).src,
         image,
@@ -457,7 +483,7 @@ export function buildPictureDocument({
       type: "section",
       parentId: ROOT_BLOCK_ID,
       childrenIds,
-      properties: { ...NO_PADDING, paddingBottom: clampPx(band.height - cursor), ...(background === null ? {} : { innerBackgroundColor: background }) },
+      properties: { ...NO_PADDING, paddingBottom: clampPx(band.height - cursor), ...(background === null ? {} : { innerBackgroundColor: background }), ...(band.backdropSrc == null ? {} : { backgroundImageUrl: band.backdropSrc, backgroundSize: "cover", backgroundPosition: "top center" }) },
     } as Block);
     if (band.dividerBelow === undefined) {
       return [sectionId];

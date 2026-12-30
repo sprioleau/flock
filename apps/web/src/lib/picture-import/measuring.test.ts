@@ -1,0 +1,153 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import sharp from "sharp";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { createGraphicFontFace, type GraphicFontFace } from "@/lib/graphics/font-face";
+import type { LayeredArt } from "@/lib/graphics/layers/recipe";
+import type { StoreImageInConvexInput } from "@/app/api/generate-image/generation";
+import type { PictureItem } from "./reading";
+import type { BandPixels } from "./tidy";
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/auth/auth-server", () => ({ fetchAuthQuery: vi.fn(), fetchAuthMutation: vi.fn() }));
+vi.mock("@/lib/graphics/fonts-server", async () => {
+  const { readFileSync: read } = await import("node:fs");
+  const { createRequire: create } = await import("node:module");
+  const bytes = read(create(import.meta.url).resolve("next/dist/compiled/@vercel/og/Geist-Regular.ttf"));
+  return { loadGraphicFontFile: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) };
+});
+
+const { makeBackdrop } = await import("./backdrop");
+const { importPicture, preparePicture } = await import("./import-picture");
+const { matchType } = await import("./match-type");
+const { measureColors } = await import("./measure-colors");
+const { fitShape, liftLogo } = await import("./measure-shapes");
+const { findUnderline } = await import("./tilted-panels");
+
+const YELLOW = "#ffc94d";
+const NAVY = "#17324d";
+const RED = "#e0482f";
+const WIDTH = 600;
+
+let face: GraphicFontFace;
+beforeAll(() => {
+  const bytes = readFileSync(createRequire(import.meta.url).resolve("next/dist/compiled/@vercel/og/Geist-Regular.ttf"));
+  face = createGraphicFontFace(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+});
+
+const words = ({ text, x, y, size, color = NAVY }: { text: string; x: number; y: number; size: number; color?: string }) => `<path d="${face.draw({ text, x, y, size, tracking: 0 })}" fill="${color}"/>`;
+
+function drawPicture({ height, ground = YELLOW, svg }: { height: number; ground?: string; svg: string }) {
+  return sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}"><rect width="${WIDTH}" height="${height}" fill="${ground}"/>${svg}</svg>`)).removeAlpha();
+}
+
+async function readPicture(args: Parameters<typeof drawPicture>[0]): Promise<BandPixels> {
+  const { data, info } = await drawPicture(args).raw().toBuffer({ resolveWithObject: true });
+  return { data, width: info.width, height: info.height, channels: info.channels };
+}
+
+function item({ at: [x, y, width, height], pixels, ...rest }: { at: [number, number, number, number]; pixels: { height: number } } & Partial<PictureItem>): PictureItem {
+  return { kind: "text", box: { x: x / WIDTH, y: y / pixels.height, width: width / WIDTH, height: height / pixels.height }, column: 0, words: "", keptBecause: null, color: null, fill: null, size: null, isBold: false, align: "left", radius: 0, font: "sans", webFont: null, description: "", ...rest };
+}
+
+describe("importing a tilted sign", () => {
+  const DEGREES = -5;
+  async function run({ isStored }: { isStored: boolean }) {
+    const sign = `<g transform="rotate(${DEGREES} 300 150)"><rect x="110" y="90" width="380" height="120" rx="14" fill="${RED}"/>${words({ text: "20% OFF", x: 150, y: 175, size: 70, color: "#ffffff" })}</g>`;
+    const prepared = await preparePicture(new Uint8Array(await drawPicture({ height: 300, svg: sign }).png().toBuffer()));
+    if (!prepared.isOk) throw new Error(prepared.message);
+    const saved: StoreImageInConvexInput[] = [];
+    const outcome = await importPicture({
+      picture: prepared.picture,
+      sessionId: "s",
+      readBands: async () => ({
+        bands: [{ band: 1, background: YELLOW, items: [{ kind: "art", box: [240, 170, 760, 830], column: 0, words: "20% OFF", keptBecause: "tilted", color: "#ffffff", fill: RED, size: 64, isBold: false, align: "center", radius: 14, font: "sans", webFont: "Inter", description: "" }] }],
+      }),
+      storeCut: async () => "https://cdn.test/flat.png",
+      storeImage: async (input) => {
+        saved.push(input);
+        return isStored ? { isStored: true, src: "https://cdn.test/layers.png" } : { isStored: false, message: "down" };
+      },
+    });
+    if (!outcome.isOk) throw new Error(outcome.message);
+    return { part: outcome.result.parts[0]!, saved };
+  }
+
+  it("comes in as layers that keep the tilt, the shape and the words", async () => {
+    const { part, saved } = await run({ isStored: true });
+    expect(part).toMatchObject({ isLayered: true, words: "20% OFF", src: "https://cdn.test/layers.png" });
+    const art = JSON.parse(saved[0]!.registration!.graphicRecipe!) as LayeredArt;
+    const text = art.layers.find((layer) => layer.type === "text");
+    const shape = art.layers.find((layer) => layer.type === "shape");
+    expect(text).toMatchObject({ text: "20% OFF" });
+    expect(Math.abs((text?.rotation ?? 0) - DEGREES)).toBeLessThan(0.6);
+    expect(Math.abs((shape?.rotation ?? 0) - DEGREES)).toBeLessThan(0.6);
+    expect(Math.abs((shape?.width ?? 0) - 380)).toBeLessThan(8);
+  });
+
+  it("falls back to a flat picture when the layers can't be saved", async () => {
+    const { part } = await run({ isStored: false });
+    expect(part).toMatchObject({ isLayered: false, src: "https://cdn.test/flat.png" });
+  });
+});
+
+describe("matchType", () => {
+  it("measures the size and gives each paragraph its own place", async () => {
+    const lines = [["The fog rolls in before the first boat leaves,", 60], ["so we roast while the harbor is still asleep.", 88], ["Every bag goes out the same morning, and we", 136], ["write the roast date on it by hand.", 164]] as const;
+    const pixels = await readPicture({ height: 220, svg: lines.map(([text, y]) => words({ text, x: 40, y, size: 20 })).join("") });
+    const copy = item({ pixels, at: [40, 40, 460, 135], words: `${lines[0][0]}\n${lines[1][0]}\n\n${lines[2][0]}\n${lines[3][0]}`, size: 23, webFont: "Inter" });
+    const [reading] = await matchType({ bands: [{ reading: { background: YELLOW, items: [copy] }, pixels }], loadFace: async () => face });
+    expect(reading!.items.map(({ words: text, size, lineHeight }) => [text.slice(0, 9), Math.round(size!), Math.round(lineHeight! * 10) / 10])).toEqual([["The fog r", 20, 1.4], ["Every bag", 20, 1.4]]);
+    const [first, second] = reading!.items.map(({ box }) => box.y * pixels.height);
+    expect(second! - first!).toBeCloseTo(136 - 60, 0);
+  });
+});
+
+describe("measureColors", () => {
+  it("takes the color of the letters over the one that was guessed", async () => {
+    const pixels = await readPicture({ height: 120, svg: words({ text: "Pick your morning", x: 40, y: 75, size: 48, color: RED }) });
+    const [reading] = measureColors([{ reading: { background: YELLOW, items: [item({ pixels, at: [35, 30, 450, 60], kind: "heading", words: "Pick your morning", size: 48, color: "#c83a30" })] }, pixels }]);
+    expect(reading!.items[0]!.color).toBe(RED);
+  });
+});
+
+describe("measuring shapes", () => {
+  it("fits a loose button box to its fill", async () => {
+    const pixels = await readPicture({ height: 120, svg: `<rect x="200" y="30" width="200" height="56" rx="10" fill="${NAVY}"/>` });
+    const { box } = fitShape({ item: item({ pixels, at: [195, 36, 212, 44], kind: "button", words: "Shop", fill: NAVY, radius: 10 }), pixels });
+    expect([box.x * WIDTH, box.y * 120, box.width * WIDTH, box.height * 120].map(Math.round)).toEqual([200, 30, 200, 56]);
+  });
+
+  it("lifts a one-color logo off its ground", async () => {
+    const pixels = await readPicture({ height: 100, svg: words({ text: "Harborlight", x: 200, y: 65, size: 40 }) });
+    const logo = liftLogo({ item: item({ pixels, at: [190, 25, 230, 60], kind: "art", words: "Harborlight" }), pixels, behind: YELLOW })!;
+    expect([...logo.data.subarray(0, 4)]).toEqual([23, 50, 77, 0]);
+    expect(Math.max(...logo.data.filter((_, index) => index % 4 === 3))).toBe(255);
+  });
+
+  it("tells a line under the words from the letters", () => {
+    const letters = Array.from({ length: 200 }, (_, index) => ({ u: (index * 7) % 60, v: -8 + (index % 9) }));
+    const line = Array.from({ length: 60 }, (_, u) => ({ u, v: 4 }));
+    expect(findUnderline({ points: [...letters, ...line], size: 16 })).toBe(4);
+    expect(findUnderline({ points: letters, size: 16 })).toBeNull();
+  });
+});
+
+describe("makeBackdrop", () => {
+  const PHOTO = `<circle cx="300" cy="300" r="60" fill="${RED}"/>`;
+  const list = (pixels: BandPixels) => [item({ pixels, at: [40, 30, 300, 50], kind: "heading", words: "First Light", size: 48 }), item({ pixels, at: [0, 200, 600, 200], kind: "photo" })];
+
+  it("keeps the ground behind the words and drops the words and the photo", async () => {
+    const wall = `<defs><linearGradient id="g"><stop offset="0" stop-color="#ffc94d"/><stop offset="1" stop-color="#c98a10"/></linearGradient></defs><rect width="600" height="400" fill="url(#g)"/>`;
+    const pixels = await readPicture({ height: 400, svg: `${wall}${words({ text: "First Light", x: 40, y: 75, size: 48 })}${PHOTO}` });
+    const made = makeBackdrop({ items: list(pixels), pixels, background: YELLOW })!;
+    const darkest = made.data.filter((_, index) => index % 3 === 0).reduce((least, value) => Math.min(least, value), 255);
+    expect(darkest).toBeGreaterThan(190);
+    expect(made.data[(300 * 600 + 300) * 3 + 1]).toBeGreaterThan(150);
+  });
+
+  it("leaves a plain section alone", async () => {
+    const pixels = await readPicture({ height: 400, svg: PHOTO });
+    expect(makeBackdrop({ items: list(pixels), pixels, background: YELLOW })).toBeNull();
+  });
+});

@@ -88,7 +88,7 @@ const LINE_HEIGHT = 1.5;
 export function stretchCopy({ items, height }: { items: readonly PlacedItem[]; height: number }): PlacedItem[] {
   return items.map((placed) => {
     const { item, left, right, top, bottom } = placed;
-    if (item.kind !== "text" || item.size === null || !item.words.includes("\n")) {
+    if (item.kind !== "text" || item.isMeasured === true || item.size === null || !item.words.includes("\n")) {
       return placed;
     }
     const wanted = top + item.words.split("\n").length * item.size * LINE_HEIGHT;
@@ -136,7 +136,7 @@ const CAPITAL_HEIGHT = 0.72;
 */
 function growCapitals(placed: PlacedItem): PlacedItem {
   const { item, left, right, top, bottom } = placed;
-  if (item.kind !== "heading" || item.size === null || /\p{Ll}|\n/u.test(item.words) || !getIsOneLine(placed)) {
+  if (item.isMeasured === true || item.kind !== "heading" || item.size === null || /\p{Ll}|\n/u.test(item.words) || !getIsOneLine(placed)) {
     return placed;
   }
   const size = Math.floor(Math.min((right - left) / (item.words.length * CAPITAL_WIDTH), (bottom - top) / CAPITAL_HEIGHT));
@@ -150,7 +150,7 @@ function growCapitals(placed: PlacedItem): PlacedItem {
 export function fitSize(placed: PlacedItem): PlacedItem {
   const { item } = placed;
   const isPlainWords = item.kind === "heading" || item.kind === "text" || (item.kind === "button" && item.fill === null);
-  if (!isPlainWords || item.size === null || !(item.words.includes("\n") || getIsOneLine(placed))) {
+  if (item.isMeasured === true || !isPlainWords || item.size === null || !(item.words.includes("\n") || getIsOneLine(placed))) {
     return placed;
   }
   const size = Math.max(MIN_TEXT_SIZE, Math.round(item.size * 0.6), Math.min(item.size, getFittingSize(placed)));
@@ -167,6 +167,7 @@ export function matchSizes(readBands: readonly (readonly PlacedItem[])[]): Place
   const fitted = bands.map((items) => items.map(fitSize));
   const getKey = (placed: PlacedItem, bandIndex: number) => {
     const { item } = placed;
+    if (item.isMeasured === true) return null;
     const isCopy = item.words.includes("\n");
     return (isCopy || getIsOneLine(placed)) && (item.kind === "text" || item.kind === "heading") ? [isCopy ? "all" : bandIndex, item.kind, item.size, item.isBold, item.font].join("|") : null;
   };

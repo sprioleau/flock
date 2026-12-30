@@ -15,6 +15,10 @@ export interface KeptPart {
   words: string;
   reason: KeptReason;
   why: string;
+  /*
+    Its words are layers: they tilt and can still be changed.
+  */
+  isLayered: boolean;
   src: string;
   image: Block;
   /*
@@ -42,6 +46,8 @@ const REASON_COPY: Record<KeptReason, string> = {
   "on-photo": "The words are part of a photo, so they stayed in the picture.",
   unread: "We couldn't read the words here, so this part stayed a picture.",
 };
+
+export const LAYERED_COPY = "The words are tilted, so this part came in as layers. Select it in your draft and choose Edit layers to change the words, colors or tilt.";
 
 export function describeReason(reason: KeptReason): string {
   return REASON_COPY[reason];
@@ -91,22 +97,30 @@ export interface PictureImportSummary {
   liveWords: number;
   allWords: number;
   pictureCount: number;
+  /*
+    Pictures whose words can still be changed in the layer editor.
+  */
+  layeredCount: number;
 }
 
 export function summarizeParts({ result, doc }: { result: PictureImportResult; doc: EmailDocument }): PictureImportSummary {
   let liveWords = result.liveWords;
   let allWords = result.liveWords;
   let pictureCount = 0;
+  let layeredCount = 0;
   for (const part of result.parts) {
     const words = countWords(part.words);
     allWords += words;
     if (getIsPartLive({ doc, part })) {
       liveWords += words;
+    } else if (part.isLayered) {
+      liveWords += words;
+      layeredCount += 1;
     } else {
       pictureCount += 1;
     }
   }
-  return { liveWords, allWords, pictureCount };
+  return { liveWords, allWords, pictureCount, layeredCount };
 }
 
 const MAX_WARNING_LENGTH = 900;
@@ -118,5 +132,5 @@ const MAX_WARNING_LENGTH = 900;
 export function toImportWarnings({ result, doc }: { result: PictureImportResult; doc: EmailDocument }): { code: string; detail: string }[] {
   return result.parts
     .filter((part) => !getIsPartLive({ doc, part }))
-    .map((part) => ({ code: `picture-${part.reason}`, detail: `${part.title}: ${part.why}`.slice(0, MAX_WARNING_LENGTH) }));
+    .map((part) => ({ code: part.isLayered ? "picture-layers" : `picture-${part.reason}`, detail: `${part.title}: ${part.why}`.slice(0, MAX_WARNING_LENGTH) }));
 }

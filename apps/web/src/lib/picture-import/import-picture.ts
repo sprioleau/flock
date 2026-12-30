@@ -7,11 +7,19 @@ import { createTraceId, hashIdentifier, logFailure, summarizeError } from "@/lib
 import { modelTelemetryFor } from "@/lib/observability/model-telemetry";
 import { cutSlice, sampleEdgeColor } from "@/lib/slice-rebuild/slice-image";
 import { findPictureBands, type PictureBand } from "./bands";
-import { buildPictureDocument, EMAIL_WIDTH_PX, listBandCuts, type BandCut, type BandInput } from "./build-document";
+import { makeBackdrop } from "./backdrop";
+import { buildPictureDocument, listBandCuts, type BandCut, type BandInput } from "./build-document";
+import { EMAIL_WIDTH_PX } from "./email-width";
+import { getColorDistance, toRgb } from "./ink";
 import { MAX_PICTURE_SIDE_RATIO, MIN_PICTURE_WIDTH } from "./limits";
 import { normalizeReading, PICTURE_READING_PROMPT, pictureReadingModelSchema, type BandReading, type PictureBox, type PictureReadingModelOutput } from "./reading";
 import type { PictureImportResult } from "./report";
-import { tidyReading } from "./tidy";
+import { createFaceLoader, matchType } from "./match-type";
+import { measureColors } from "./measure-colors";
+import { findMeetingColor, fitShape, liftLogo } from "./measure-shapes";
+import { storePanel, type StoreLayeredImage } from "./store-panel";
+import { tidyReading, type BandPixels } from "./tidy";
+import { gatherTiltedPanels } from "./tilted-panels";
 
 /*
   A PNG or JPEG of an email, turned into a Flock email. The picture is split
@@ -119,6 +127,7 @@ export async function preparePicture(bytes: Uint8Array): Promise<{ isOk: true; p
   A side that never reaches plain background is left where it was.
 */
 const MAX_CUT_GROWTH = 0.25;
+const MAX_PANEL_GROWTH = 0.6;
 const MAX_CUT_TRIM = 0.03;
 /*
   Channel distance that still counts as the band's own background.
@@ -134,12 +143,29 @@ function toChannels(hex: string): [number, number, number] {
   Push each side of a box out until it runs along plain background, or
   leave that side alone when it never does (a photo that fills the band).
 */
-export async function growToBackground({ bytes, box, background, others, canTrim = false }: { bytes: Uint8Array; box: PictureBox; background: string | null; others: readonly PictureBox[]; canTrim?: boolean }): Promise<PictureBox> {
+export async function growToBackground({ bytes, ...rest }: { bytes: Uint8Array; box: PictureBox; background: string | null; others: readonly PictureBox[]; canTrim?: boolean }): Promise<PictureBox> {
+  return growBox({ ...rest, pixels: await readPixels(bytes) });
+}
+
+/*
+  Compression turns white into almost white.
+*/
+const NEARLY_WHITE = 6;
+
+function snapToWhite<Color extends string | null>(hex: Color): Color | "#ffffff" {
+  return hex !== null && getColorDistance(toRgb(hex), [255, 255, 255]) <= NEARLY_WHITE ? "#ffffff" : hex;
+}
+
+async function readPixels(bytes: Uint8Array): Promise<BandPixels> {
+  const { data, info } = await sharp(bytes).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { data, width: info.width, height: info.height, channels: info.channels };
+}
+
+function growBox({ pixels, box, background, others, canTrim = false, isPanel = false }: { pixels: BandPixels; box: PictureBox; background: string | null; others: readonly PictureBox[]; canTrim?: boolean; isPanel?: boolean }): PictureBox {
   if (background === null) {
     return box;
   }
-  const { data, info } = await sharp(bytes).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  const { width, height, channels } = info;
+  const { data, width, height, channels } = pixels;
   const color = toChannels(background);
   const createIsPlain = (noise: number) => (x: number, y: number) => {
     const offset = (y * width + x) * channels;
@@ -169,7 +195,11 @@ export async function growToBackground({ bytes, box, background, others, canTrim
         : x > other.x && x < other.x + other.width && other.y < box.y + box.height && other.y + other.height > box.y,
     );
   };
-  const reach = Math.round(MAX_CUT_GROWTH * width);
+  /*
+    White paper on cream is close to plain, so a panel only ends where the
+    ground really is.
+  */
+  const reach = Math.round((isPanel ? MAX_PANEL_GROWTH : MAX_CUT_GROWTH) * width);
   const isFlat = createIsLinePlain(FLAT_NOISE);
   const isNearlyFlat = createIsLinePlain(BACKGROUND_NOISE);
   const trim = canTrim ? Math.round(MAX_CUT_TRIM * width) : 0;
@@ -197,7 +227,7 @@ export async function growToBackground({ bytes, box, background, others, canTrim
       }
       return null;
     };
-    edges[side] = findEdge(isFlat) ?? findEdge(isNearlyFlat) ?? edges[side];
+    edges[side] = findEdge(isFlat) ?? (isPanel ? null : findEdge(isNearlyFlat)) ?? edges[side];
   }
   return { x: edges.left / width, y: edges.top / height, width: (edges.right + 1 - edges.left) / width, height: (edges.bottom + 1 - edges.top) / height };
 }
@@ -216,11 +246,17 @@ export async function importPicture({
   picture,
   sessionId,
   storeCut,
+  storeImage = null,
   readBands = process.env.GOOGLE_GENERATIVE_AI_API_KEY ? readBandsWithGemini : null,
 }: {
   picture: PreparedPicture;
   sessionId: string;
   storeCut: StoreCut;
+  /*
+    Keeps a picture together with its layers. Without it, tilted panels come
+    in as flat pictures.
+  */
+  storeImage?: StoreLayeredImage | null;
   /*
     Null reads nothing: every band stays a picture.
   */
@@ -230,53 +266,75 @@ export async function importPicture({
   const toRead = bands.filter((band) => band.isEdge !== true);
   const [found, edgeColors] = await Promise.all([
     readAllBands({ bands: toRead.map((band) => band.bytes), sessionId, readBands }),
-    Promise.all(bands.map((band) => sampleEdgeColor(band.bytes))),
+    Promise.all(bands.map(async (band) => snapToWhite(await sampleEdgeColor(band.bytes)))),
   ]);
-  const readings = await Promise.all(
-    bands.map(async (band, index): Promise<BandReading | null> => {
-      if (band.isEdge === true) {
-        return EDGE_READING;
-      }
-      const reading = found[toRead.indexOf(band)] ?? null;
+  const read = await Promise.all(
+    bands.map(async (band, index) => {
+      const reading = band.isEdge === true ? null : (found[toRead.indexOf(band)] ?? null);
       if (reading === null) {
         return null;
       }
-      const raw = await sharp(band.bytes).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-      const tidied = tidyReading({ reading, pixels: { data: raw.data, width: raw.info.width, height: raw.info.height, channels: raw.info.channels }, background: edgeColors[index]! });
-      const items = await Promise.all(
-        tidied.items.map(async (item) =>
-          item.kind === "photo" || item.kind === "art"
-            ? {
-                ...item,
-                box: await growToBackground({
-                  bytes: band.bytes,
-                  box: item.box,
-                  background: edgeColors[index]!,
-                  /*
-                    Art has gaps of its own, such as the lines of a logo.
-                  */
-                  canTrim: item.kind === "photo",
-                  others: tidied.items.filter((other) => other !== item).map((other) => other.box),
-                }),
-              }
-            : item,
-        ),
-      );
-      return { ...reading, items };
+      const pixels = await readPixels(band.bytes);
+      const background = edgeColors[index]!;
+      const items = storeImage === null ? reading.items : gatherTiltedPanels({ items: reading.items, pixels, grow: ({ box, others }) => growBox({ pixels, box, background, others, isPanel: true }) });
+      const tidied = tidyReading({ reading: { ...reading, items: items.map((item) => fitShape({ item, pixels })) }, pixels, background });
+      return {
+        pixels,
+        meetingColor: findMeetingColor({ items: tidied.items, pixels }),
+        reading: {
+          ...reading,
+          items: tidied.items.map((item) => {
+            const others = tidied.items.filter((other) => other !== item).map((other) => other.box);
+            /*
+              Art has gaps of its own, such as the lines of a logo.
+            */
+            return (item.kind === "photo" || item.kind === "art") && item.panel === undefined ? { ...item, box: growBox({ pixels, box: item.box, background, others, canTrim: item.kind === "photo" }) } : item;
+          }),
+        },
+      };
+    }),
+  );
+  const readable = read.flatMap((band) => band ?? []);
+  const loadFace = createFaceLoader();
+  const colored = await matchType({ bands: measureColors(readable).map((reading, index) => ({ reading, pixels: readable[index]!.pixels })), loadFace });
+  const readings = read.map((band, index): BandReading | null => (bands[index]!.isEdge === true ? EDGE_READING : band === null ? null : colored[read.filter((one) => one !== null).indexOf(band)]!));
+  const backdrops = await Promise.all(
+    readings.map(async (reading, index) => {
+      const pixels = read[index]?.pixels;
+      const made = reading === null || pixels === undefined ? null : makeBackdrop({ items: reading.items, pixels, background: read[index]?.meetingColor ?? edgeColors[index]! });
+      return made === null ? null : storeCut({ bytes: new Uint8Array(await sharp(made.data, { raw: { width: made.width, height: made.height, channels: 3 } }).jpeg({ quality: 88 }).toBuffer()), contentType: "image/jpeg" });
     }),
   );
   const inputs: BandInput[] = bands.map((band, index) => ({
     height: band.height * scale,
-    edgeColor: edgeColors[index]!,
+    edgeColor: read[index]?.meetingColor ?? edgeColors[index]!,
     reading: readings[index]!,
+    backdropSrc: backdrops[index]!,
     ...(band.dividerBelow === undefined ? {} : { dividerBelow: band.dividerBelow }),
   }));
 
   const cuts = listBandCuts(inputs);
   const sources = new Map<string, string>();
   const getKey = ({ bandIndex, item }: BandCut) => `${bandIndex}|${item === null ? "all" : JSON.stringify(item.box)}`;
+  const layered = new Set<string>();
   const stored = await Promise.all(
     cuts.map(async (cut) => {
+      const pixels = read[cut.bandIndex]?.pixels;
+      const layers = cut.item === null || pixels === undefined || storeImage === null ? null : await storePanel({ item: cut.item, pixels, sessionId, loadFace, storeCut, storeImage });
+      if (layers !== null) {
+        layered.add(getKey(cut));
+        sources.set(getKey(cut), layers);
+        return true;
+      }
+      const behind = read[cut.bandIndex]?.meetingColor ?? null;
+      const logo = cut.item === null || pixels === undefined || behind === null ? null : liftLogo({ item: cut.item, pixels, behind });
+      if (logo !== null) {
+        const src = await storeCut({ bytes: new Uint8Array(await sharp(logo.data, { raw: { width: logo.width, height: logo.height, channels: 4 } }).png({ compressionLevel: 9 }).toBuffer()), contentType: "image/png" });
+        if (src !== null) {
+          sources.set(getKey(cut), src);
+        }
+        return src !== null;
+      }
       const piece = await cutSlice({ bytes: bands[cut.bandIndex]!.bytes, box: cut.item?.box ?? WHOLE_BOX, format: cut.item?.kind === "art" ? "png" : "jpeg" });
       const src = await storeCut({ bytes: piece.bytes, contentType: piece.contentType });
       if (src !== null) {
@@ -288,5 +346,5 @@ export async function importPicture({
   if (stored.includes(false)) {
     return { isOk: false, message: "We couldn't save the pictures from your file. Try again in a moment." };
   }
-  return { isOk: true, result: buildPictureDocument({ bands: inputs, getCutSrc: (cut) => sources.get(getKey(cut)) ?? "" }) };
+  return { isOk: true, result: buildPictureDocument({ bands: inputs, getCutSrc: (cut) => sources.get(getKey(cut)) ?? "", getIsLayered: (cut) => layered.has(getKey(cut)) }) };
 }

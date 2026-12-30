@@ -118,15 +118,22 @@ describe("buildPictureDocument", () => {
     const result = build([SIGN, { kind: "text", box: [600, 100, 700, 900], words: "Everything ships free." }]);
     const [part] = result.parts;
     expect(part).toMatchObject({ title: "“30% OFF”", reason: "tilted" });
-    expect(summarizeParts({ result, doc: result.document })).toEqual({ liveWords: 3, allWords: 5, pictureCount: 1 });
+    expect(summarizeParts({ result, doc: result.document })).toEqual({ liveWords: 3, allWords: 5, pictureCount: 1, layeredCount: 0 });
     expect(toImportWarnings({ result, doc: result.document })).toHaveLength(1);
 
     const live = setPartLive({ doc: result.document, part: part!, isLive: true });
     expect(getIsPartLive({ doc: live, part: part! })).toBe(true);
     expect(emailDocumentSchema.safeParse(live).success).toBe(true);
-    expect(summarizeParts({ result, doc: live })).toEqual({ liveWords: 5, allWords: 5, pictureCount: 0 });
+    expect(summarizeParts({ result, doc: live })).toEqual({ liveWords: 5, allWords: 5, pictureCount: 0, layeredCount: 0 });
     expect(toImportWarnings({ result, doc: live })).toEqual([]);
     expect(setPartLive({ doc: live, part: part!, isLive: false })).toEqual(result.document);
+  });
+
+  it("counts words in layers as editable", () => {
+    const band: BandInput = { height: 400, edgeColor: GREEN, reading: { background: GREEN, items: readItems([SIGN]) } };
+    const result = buildPictureDocument({ bands: [band], getCutSrc: () => "https://cdn.test/cut.png", getIsLayered: () => true });
+    expect(summarizeParts({ result, doc: result.document })).toEqual({ liveWords: 2, allWords: 2, pictureCount: 0, layeredCount: 1 });
+    expect(toImportWarnings({ result, doc: result.document })).toMatchObject([{ code: "picture-layers", detail: expect.stringContaining("Edit layers") }]);
   });
 });
 

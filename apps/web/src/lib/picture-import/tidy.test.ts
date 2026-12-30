@@ -56,4 +56,21 @@ describe("tidyReading", () => {
     expect(line).toMatchObject({ kind: "rule", color: "#ffffff" });
     expect(await tidy({ svg: `<rect x="0" y="396" width="600" height="4" fill="#ffffff"/>`, items: [words] })).toHaveLength(1);
   });
+
+  it("reads words on a band of their own color as a strip", async () => {
+    const [strip] = await tidy({ svg: `<rect y="150" width="600" height="50" fill="${PINK}"/>`, items: [item({ kind: "text", at: [10, 165, 580, 20], words: "Free shipping this week", size: 14 })] });
+    expect(strip).toMatchObject({ isStrip: true });
+    expect([strip!.box.y * 400, strip!.box.height * 400].map(Math.round)).toEqual([150, 50]);
+  });
+
+  it("joins copy that was read in two halves", async () => {
+    const items = await tidy({ items: [item({ kind: "text", at: [40, 40, 500, 30], words: "We roast through the week", size: 18 }), item({ kind: "text", at: [40, 72, 500, 30], words: "to fill the orders.", size: 18 })] });
+    expect(items.map(({ words }) => words)).toEqual(["We roast through the week to fill the orders."]);
+  });
+
+  it("keeps a torn edge in the photo above it", async () => {
+    const teeth = Array.from({ length: 20 }, (_, index) => `L${index * 30 + 15} 399 L${index * 30 + 30} 385`).join(" ");
+    const [photo] = await tidy({ svg: `<path d="M0 0 L0 385 ${teeth} L600 0 Z" fill="${PINK}"/>`, items: [item({ at: [0, 0, 600, 386] })] });
+    expect(photo!.box.height).toBe(1);
+  });
 });

@@ -98,6 +98,35 @@ export interface PictureItem {
   font: PictureFont;
   webFont: string | null;
   description: string;
+  /*
+    Set by Flock, never by the model. The weight is measured from the
+    letters, and a panel is a tilted picture whose words were found on it.
+  */
+  weight?: number;
+  tilt?: number;
+  /*
+    The size comes from the letters, so the layout leaves it alone.
+  */
+  /*
+    A line runs under the words.
+  */
+  isUnderlined?: boolean;
+  isMeasured?: boolean;
+  lineHeight?: number;
+  /*
+    A band of color as wide as the email with words on it.
+  */
+  isStrip?: boolean;
+  /*
+    How wide the longest line of words is, in email px, once its font is
+    known.
+  */
+  wordsWidth?: number;
+  /*
+    Extra room between letters, in email px.
+  */
+  letterSpacing?: number;
+  panel?: { degrees: number; items: PictureItem[] };
 }
 
 export interface BandReading {

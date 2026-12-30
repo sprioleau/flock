@@ -8,7 +8,7 @@ import { isProductImageUrl } from "../agent-graphic";
 import { encodeForEmail, storeGraphic } from "../create-graphic";
 import { createGraphicFontFace, type GraphicFontFace } from "../font-face";
 import { loadGraphicFontFile } from "../fonts-server";
-import { loadGraphicImage, type LoadedGraphicImage } from "../load-image";
+import { loadGraphicImage, measureGraphicImage, type LoadedGraphicImage } from "../load-image";
 import { resolveGraphicBrand } from "../resolve-brand";
 import { checkLayeredArt, type LayeredArtFinding } from "./checks";
 import {
@@ -41,14 +41,17 @@ interface LayerFiles {
 
 type Refusal = { isOk: false; status: 422 | 502; message: string };
 
-async function loadLayerFiles(art: LayeredArt): Promise<{ isOk: true; files: LayerFiles } | Refusal> {
+async function loadLayerFiles(art: LayeredArt, known: ReadonlyMap<string, Uint8Array> = new Map()): Promise<{ isOk: true; files: LayerFiles } | Refusal> {
   const fonts = new Map<string, GraphicFontFace>();
   const images = new Map<string, LoadedGraphicImage>();
   const texts = new Map(art.layers.flatMap((layer) => (layer.type === "text" ? [[getFontKey(layer), layer] as const] : [])));
   const sources = new Set(art.layers.flatMap((layer) => (layer.type === "image" ? [layer.src] : [])));
   const [loadedFonts, loadedImages] = await Promise.all([
     Promise.all([...texts].map(async ([key, layer]) => ({ key, layer, data: await loadGraphicFontFile({ font: layer.font, weight: layer.weight }) }))),
-    Promise.all([...sources].map(async (url) => ({ url, result: await loadGraphicImage({ url }) }))),
+    Promise.all([...sources].map(async (url) => {
+        const bytes = known.get(url);
+        return { url, result: bytes === undefined ? await loadGraphicImage({ url }) : { isOk: true as const, image: await measureGraphicImage({ url, bytes }) } };
+      })),
   ]);
   for (const { key, layer, data } of loadedFonts) {
     if (data === null) {
@@ -102,8 +105,11 @@ export async function changeLayers({ art, patch, font }: { art: LayeredArt; patc
   return changed.isOk ? changed : { ...changed, status: 422 };
 }
 
-export async function bakeLayers(art: LayeredArt): Promise<{ isOk: true; png: Buffer; findings: LayeredArtFinding[] } | Refusal> {
-  const loaded = await loadLayerFiles(art);
+/*
+  `known` holds images the caller already has, so they aren't fetched again.
+*/
+export async function bakeLayers(art: LayeredArt, known?: ReadonlyMap<string, Uint8Array>): Promise<{ isOk: true; png: Buffer; findings: LayeredArtFinding[] } | Refusal> {
+  const loaded = await loadLayerFiles(art, known);
   if (!loaded.isOk) {
     return loaded;
   }
@@ -142,11 +148,18 @@ export async function createLayeredPicture({
   sessionId,
   art,
   alt,
+  knownImages,
+  getIsAcceptable,
   storeImage = storeImageInConvex,
 }: {
   sessionId: string | null;
   art: LayeredArt;
   alt?: string;
+  knownImages?: ReadonlyMap<string, Uint8Array>;
+  /*
+    Looks at the picture before it is saved.
+  */
+  getIsAcceptable?: (png: Buffer) => Promise<boolean>;
   storeImage?: typeof storeImageInConvex;
 }): Promise<CreateLayeredArtOutcome> {
   if (!art.layers.some((layer) => !layer.isHidden)) {
@@ -156,9 +169,12 @@ export async function createLayeredPicture({
   if (recipeJson.length > MAX_LAYERED_ART_JSON_LENGTH) {
     return { isOk: false, status: 422, message: "That picture has too much in it to save. Remove a few layers." };
   }
-  const baked = await bakeLayers(art);
+  const baked = await bakeLayers(art, knownImages);
   if (!baked.isOk) {
     return baked;
+  }
+  if (getIsAcceptable !== undefined && !(await getIsAcceptable(baked.png))) {
+    return { isOk: false, status: 422, message: "The layers don't match the picture they came from." };
   }
   const resolvedAlt = alt?.trim() || describeLayeredArt(art);
   const stored = await storeGraphic({ sessionId, encoded: await encodeLayers(baked.png), alt: resolvedAlt, name: nameLayeredArt(art), recipeJson, storeImage });
