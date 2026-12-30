@@ -196,6 +196,7 @@ const INHERITED_CSS_PROPERTIES = new Set([
 */
 const MAX_STYLESHEET_RULES = 2048;
 const OWN_TEXT_ALIGN = "--own-text-align";
+const OWN_FONT_WEIGHT = "--own-font-weight";
 const NORMAL_LINE_HEIGHT = 1.2;
 const MAX_STYLESHEET_DECLARATIONS = 8192;
 const UNREPRESENTED_CSS_PROPERTIES = new Set([
@@ -690,6 +691,12 @@ function buildComputedStyles(nodes: ChildNode[], rules: StyleRule[], report: Mut
       */
       const ownTextAlign = inlineDeclarations["text-align"] ?? [...matchedRules].reverse().find((rule) => rule.declarations["text-align"] !== undefined)?.declarations["text-align"];
       if (ownTextAlign !== undefined) computed[OWN_TEXT_ALIGN] = ownTextAlign;
+      /*
+        The same for font-weight: a heading only drops its default bold when
+        a rule or style sets a weight on the heading itself.
+      */
+      const ownFontWeight = inlineDeclarations["font-weight"] ?? [...matchedRules].reverse().find((rule) => rule.declarations["font-weight"] !== undefined)?.declarations["font-weight"];
+      if (ownFontWeight !== undefined) computed[OWN_FONT_WEIGHT] = ownFontWeight;
       /*
         A percentage line height computes to a length on the element that
         declares it, and children inherit that length (not the percentage).
@@ -1194,7 +1201,13 @@ function textBlockFromElement(element: Element, context: ConversionContext, leve
   const content = inlineNodes(element.children, context, inheritedMarks);
   if (content.length === 0) return blankLine(element, context);
   const styles = readComputedStyles(element, context, SAFE_CSS_PROPERTIES);
-  const paragraph = level === undefined
+  /*
+    Headings always draw bold. One the source sets in a regular weight
+    (and at a size of its own, so the copy keeps it) becomes copy at that
+    size instead, which is how the source looks.
+  */
+  const isRegularHeading = level !== undefined && /^(?:normal|lighter|[1-5]00)$/i.test(context.computedStyles.get(element)?.[OWN_FONT_WEIGHT] ?? "") && /px$/.test(context.computedStyles.get(element)?.["font-size"] ?? "");
+  const paragraph = level === undefined || isRegularHeading
     ? { type: "paragraph", content }
     : { type: "heading", attrs: { level }, content };
   const blockId = context.ids.next("text");
@@ -2533,9 +2546,10 @@ function convertInlineImages(element: Element, parentId: string, depth: number, 
     items.push(child);
   }
   if (items.length < 2) return false;
-  const fontSize = Number.parseFloat(context.computedStyles.get(element)?.["font-size"] ?? "") || 16;
+  const parsedSize = Number.parseFloat(context.computedStyles.get(element)?.["font-size"] ?? "");
+  const fontSize = Number.isFinite(parsedSize) ? parsedSize : 16;
   function blankLines(count: number): void {
-    if (count <= 0) return;
+    if (count <= 0 || Math.round(count * fontSize * 1.2) < 4) return;
     const spacerId = context.ids.next("spacer");
     context.document[spacerId] = { id: spacerId, type: "spacer", parentId, childrenIds: [], properties: { height: Math.round(count * fontSize * 1.2) } } as never;
     appendChild(parentId, spacerId, context);
@@ -2627,10 +2641,16 @@ function blankLinesOf(run: ChildNode[], context: ConversionContext): Element | n
   if (breaks === 0) return null;
   const parent = (run[0] as ChildNode & { parent?: Element | null }).parent ?? null;
   const styles = parent === null ? {} : context.computedStyles.get(parent) ?? {};
-  const fontSize = Number.parseFloat(styles["font-size"] ?? "") || 16;
+  /*
+    A cell set to font-size 0 or line-height 0 (builders do this around
+    layout tables) draws its breaks with no height at all.
+  */
+  const parsedSize = Number.parseFloat(styles["font-size"] ?? "");
+  const fontSize = Number.isFinite(parsedSize) ? parsedSize : 16;
   const lineHeight = styles["line-height"];
-  const ratio = lineHeight === undefined ? 1.2 : lineHeight.endsWith("px") ? Number.parseFloat(lineHeight) / fontSize : Number.parseFloat(lineHeight);
-  const height = Math.round(breaks * fontSize * (Number.isFinite(ratio) && ratio > 0 ? ratio : 1.2));
+  const parsedLine = lineHeight === undefined ? Number.NaN : Number.parseFloat(lineHeight);
+  const linePx = lineHeight === undefined || !Number.isFinite(parsedLine) ? fontSize * 1.2 : lineHeight.endsWith("px") ? parsedLine : fontSize * parsedLine;
+  const height = Math.round(breaks * linePx);
   if (height < 4 || height > 200) return null;
   const placeholder = { type: "tag", name: "br", attribs: {}, children: [], parent } as unknown as Element;
   BLANK_LINES.set(placeholder, height);

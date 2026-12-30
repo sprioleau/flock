@@ -319,6 +319,25 @@ describe("importHtmlEmail", () => {
     expect(JSON.stringify(textWith(result.document, "Shipped").properties.text)).toContain("#f7931d");
   });
 
+  it("keeps a heading the source sets in a regular weight from turning bold", () => {
+    const result = importHtmlEmail({
+      html: `<html><head><style>td, h1, h2 { font-weight: 400; } h1 { font-size: 35px; } h2 { font-size: 22px; font-weight: bold; }</style></head><body><table width="600"><tr><td><h1>Your account settings have been updated!</h1><h2>Hi there</h2><h3>Plain heading</h3></td></tr></table></body></html>`,
+    });
+
+    const light = textWith(result.document, "Your account settings");
+    /*
+      Headings always draw bold, so a regular-weight one becomes copy set
+      at its own size; headings the source keeps bold stay headings.
+    */
+    function firstNodeType(block: ImportedBlock): string | undefined {
+      return (block.properties.text as { content: Array<{ type: string }> }).content[0]?.type;
+    }
+    expect(firstNodeType(light)).toBe("paragraph");
+    expect(JSON.stringify(light.properties.text)).toContain('"fontSize":"35px"');
+    expect(firstNodeType(textWith(result.document, "Hi there"))).toBe("heading");
+    expect(firstNodeType(textWith(result.document, "Plain heading"))).toBe("heading");
+  });
+
   it("sets copy with no line height of its own at the browser's normal spacing", () => {
     const result = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td style="font-size:14px;padding:10px 0">Expected Delivery Date</td></tr><tr><td style="font-size:14px;line-height:20px">Monday, 13th November</td></tr></table></body></html>`,
@@ -1259,6 +1278,18 @@ describe("generic layout mapping", () => {
       two in a row are two.
     */
     expect(spacers).toEqual([22, 43]);
+  });
+
+  it("gives line breaks no height in a cell set to font-size 0", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td style="font-size:0px;line-height:0px"><table width="100%"><tr><td style="font-size:16px"><p>Shop now</p></td></tr></table><br/><br/><table width="100%"><tr><td style="font-size:16px"><p>Products</p></td></tr></table></td></tr></table></body></html>`,
+    });
+
+    /*
+      Builders zero the font size around a layout table, so the breaks
+      between its tables draw nothing in a browser.
+    */
+    expect(blocksOf(document).filter((block) => block.type === "spacer")).toEqual([]);
   });
 
   it("keeps loose text between headings as paragraphs of its own", () => {
