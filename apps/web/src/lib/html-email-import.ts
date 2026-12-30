@@ -834,7 +834,7 @@ function readBackgroundColor(element: Element, context?: ConversionContext): str
   */
   const attribute = element.attribs.bgcolor?.trim();
   const legacyColor = attribute !== undefined && /^(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(attribute) ? `#${attribute}` : attribute;
-  return safeColor(styles["background-color"] ?? legacyColor);
+  return safeColor(styles["background-color"] ?? legacyColor ?? plainBackgroundColor(styles.background));
 }
 
 function readComputedStyles(element: Element, context: ConversionContext, allowedProperties = SAFE_STYLE_PROPERTIES): StyleMap {
@@ -1017,10 +1017,18 @@ function readButtonPadding(element: Element, context: ConversionContext): Record
   The color in a background shorthand that is only a color, such as
   "#9fe870"; anything with an image, gradient or position gives undefined.
 */
+/*
+  The color in a background shorthand. A browser draws it under the
+  shorthand's image, so it is what shows when that image is missing or
+  cannot be imported: "#0a3470 url(hero.jpg) center / cover" is a navy band.
+*/
 function plainBackgroundColor(background: string | undefined): string | undefined {
   if (background === undefined) return undefined;
-  const value = background.trim().toLowerCase();
-  return /^(#[0-9a-f]{3,8}|rgba?\([^)]*\)|[a-z]+)$/.test(value) && value !== "none" && value !== "transparent" ? value : undefined;
+  const value = background.replace(/!important\s*$/i, "").trim().toLowerCase();
+  if (/^(#[0-9a-f]{3,8}|rgba?\([^)]*\)|[a-z]+)$/.test(value)) return value !== "none" && value !== "transparent" ? value : undefined;
+  if (/gradient\s*\(/.test(value)) return undefined;
+  const withoutUrl = value.replace(/url\s*\([^)]*\)/g, " ");
+  return /(?:^|\s)(#[0-9a-f]{3}(?:[0-9a-f]{3})?(?:[0-9a-f]{2})?|rgba?\([^)]*\))(?=\s|$)/.exec(withoutUrl)?.[1];
 }
 
 function safeUrl(rawUrl: string | undefined, context: ConversionContext): string | null {

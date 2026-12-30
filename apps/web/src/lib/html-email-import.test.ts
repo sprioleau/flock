@@ -290,6 +290,20 @@ describe("importHtmlEmail", () => {
     expect(shares.reduce((sum, share) => sum + share, 0)).toBeCloseTo(100, 0);
   });
 
+  it("keeps the color of a background shorthand whose image cannot be used", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td background="images/bg_1.jpg" style="background:#0a3470 url('images/bg_1.jpg') no-repeat center center / cover;padding:40px 30px"><div style="color:#ffffff;font-size:40px">Winter is Coming</div></td></tr></table></body></html>`,
+    });
+
+    const heading = textWith(document, "Winter is Coming");
+    const fills = ancestorsOf(document, heading.id).flatMap((block) => [block.properties.backgroundColor, block.properties.innerBackgroundColor]);
+    /*
+      A relative photo URL cannot be imported, but the browser still draws
+      the shorthand's color behind it, so white copy stays readable.
+    */
+    expect(fills).toContain("#0a3470");
+  });
+
   it("keeps a button label's own size, weight and letter spacing", () => {
     const { document } = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td align="center"><table><tr><td bgcolor="#e85a4f" style="border-radius:4px"><a href="https://example.com" style="display:inline-block;padding:10px 24px;color:#ffffff;font-family:Arial,sans-serif;font-size:13px;font-weight:bold;letter-spacing:2px;text-decoration:none">SHOP NOW</a></td></tr></table></td></tr></table></body></html>`,
