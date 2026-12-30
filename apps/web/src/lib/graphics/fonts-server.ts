@@ -1,7 +1,7 @@
 import "server-only";
 import { loadHeadlineFont } from "@/lib/hero-type/headline-font";
 import { createGraphicFontFace } from "./font-face";
-import { GRAPHIC_FONT_WEIGHTS, type GraphicFontRole } from "./font-roles";
+import { GRAPHIC_FONT_WEIGHTS } from "./font-roles";
 import type { GraphicFonts } from "./layout";
 import type { GraphicBrand } from "./recipe";
 
@@ -15,8 +15,7 @@ const FALLBACK_FAMILY = "Inter";
 const MAX_CACHED_FONTS = 24;
 const fileCache = new Map<string, Promise<ArrayBuffer | null>>();
 
-async function loadFile({ font, role }: { font: GraphicBrand["font"]; role: GraphicFontRole }): Promise<ArrayBuffer | null> {
-  const wanted = GRAPHIC_FONT_WEIGHTS[role];
+async function loadFile({ font, weight: wanted }: { font: GraphicBrand["font"]; weight: number }): Promise<ArrayBuffer | null> {
   const attempts = [
     { family: font.family, weight: wanted, url: font.url },
     { family: font.family, weight: wanted, url: undefined },
@@ -44,8 +43,8 @@ async function loadFile({ font, role }: { font: GraphicBrand["font"]; role: Grap
   return null;
 }
 
-export function loadGraphicFontFile(input: { font: GraphicBrand["font"]; role: GraphicFontRole }): Promise<ArrayBuffer | null> {
-  const key = `${input.font.family}|${input.font.url ?? ""}|${input.role}`;
+export function loadGraphicFontFile(input: { font: GraphicBrand["font"]; weight: number }): Promise<ArrayBuffer | null> {
+  const key = `${input.font.family}|${input.font.url ?? ""}|${input.weight}`;
   const cached = fileCache.get(key);
   if (cached !== undefined) {
     return cached;
@@ -65,7 +64,7 @@ export function loadGraphicFontFile(input: { font: GraphicBrand["font"]; role: G
 }
 
 export async function loadGraphicFonts(font: GraphicBrand["font"]): Promise<GraphicFonts | null> {
-  const [headline, text] = await Promise.all([loadGraphicFontFile({ font, role: "headline" }), loadGraphicFontFile({ font, role: "text" })]);
+  const [headline, text] = await Promise.all([loadGraphicFontFile({ font, weight: GRAPHIC_FONT_WEIGHTS.headline }), loadGraphicFontFile({ font, weight: GRAPHIC_FONT_WEIGHTS.text })]);
   if (headline === null || text === null) {
     return null;
   }

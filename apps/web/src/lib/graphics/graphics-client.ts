@@ -1,7 +1,9 @@
 import { z } from "zod";
-import { GRAPHIC_FONT_ROLES, type GraphicFontRole } from "./font-roles";
-import { createGraphicFontFace } from "./font-face";
+import { GRAPHIC_FONT_WEIGHTS } from "./font-roles";
+import { createGraphicFontFace, type GraphicFontFace } from "./font-face";
 import type { GraphicFonts, GraphicProduct } from "./layout";
+import { layeredArtSchema, type LayeredArt, type TextLayer } from "./layers/recipe";
+import { getFontKey } from "./layers/text";
 import { graphicBrandSchema, graphicRecipeSchema, type GraphicBrand, type GraphicRecipe } from "./recipe";
 
 /*
@@ -18,13 +20,19 @@ export const graphicInspectRequestSchema = z.strictObject({ url: z.string().min(
 
 export const graphicFontQuerySchema = z.object({
   family: z.string().min(1).max(120),
-  role: z.enum(GRAPHIC_FONT_ROLES),
+  weight: z.coerce.number().int().min(100).max(900),
   url: z.string().max(4096).optional(),
 });
 
 export const graphicBakeRequestSchema = z.strictObject({
   sessionId: z.string().min(1).max(128),
   recipe: graphicRecipeSchema,
+  alt: z.string().max(500).optional(),
+});
+
+export const layeredArtBakeRequestSchema = z.strictObject({
+  sessionId: z.string().min(1).max(128),
+  art: layeredArtSchema,
   alt: z.string().max(500).optional(),
 });
 
@@ -68,13 +76,32 @@ export function requestGraphicProduct(url: string) {
 
 const fontCache = new Map<string, Promise<GraphicFonts | null>>();
 
-async function requestFontFile(font: GraphicBrand["font"], role: GraphicFontRole) {
-  const query = new URLSearchParams({ family: font.family, role, ...(font.url === undefined ? {} : { url: font.url }) });
+async function requestFontFile(font: GraphicBrand["font"], weight: number) {
+  const query = new URLSearchParams({ family: font.family, weight: String(weight), ...(font.url === undefined ? {} : { url: font.url }) });
   const response = await fetch(`/api/graphics/font?${query}`);
   if (!response.ok) {
     throw new Error(`Font request failed with status ${response.status}`);
   }
   return createGraphicFontFace(await response.arrayBuffer());
+}
+
+const faceCache = new Map<string, Promise<GraphicFontFace | null>>();
+
+/*
+  One font for a text layer. Null when it could not be loaded.
+*/
+export function requestLayerFont(layer: Pick<TextLayer, "font" | "weight">): Promise<GraphicFontFace | null> {
+  const key = getFontKey(layer);
+  const cached = faceCache.get(key);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const request = requestFontFile(layer.font, layer.weight).catch(() => {
+    faceCache.delete(key);
+    return null;
+  });
+  faceCache.set(key, request);
+  return request;
 }
 
 export function requestGraphicFonts(font: GraphicBrand["font"]): Promise<GraphicFonts | null> {
@@ -83,7 +110,7 @@ export function requestGraphicFonts(font: GraphicBrand["font"]): Promise<Graphic
   if (cached !== undefined) {
     return cached;
   }
-  const request = Promise.all([requestFontFile(font, "headline"), requestFontFile(font, "text")])
+  const request = Promise.all([requestFontFile(font, GRAPHIC_FONT_WEIGHTS.headline), requestFontFile(font, GRAPHIC_FONT_WEIGHTS.text)])
     .then(([headline, text]) => ({ headline, text }))
     .catch(() => {
       fontCache.delete(key);
@@ -95,4 +122,8 @@ export function requestGraphicFonts(font: GraphicBrand["font"]): Promise<Graphic
 
 export function requestBakedGraphic(input: { sessionId: string; recipe: GraphicRecipe; alt?: string }) {
   return post<{ url: string; alt: string }>("/api/library/graphic", input);
+}
+
+export function requestBakedLayers(input: { sessionId: string; art: LayeredArt; alt?: string }) {
+  return post<{ url: string; alt: string }>("/api/library/layers", input);
 }

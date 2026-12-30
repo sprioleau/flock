@@ -332,7 +332,7 @@ export function ThemeMenu({
               data-testid="brand-menu-html-import"
             >
               <UploadIcon />
-              Import HTML email
+              Import an email
             </DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>

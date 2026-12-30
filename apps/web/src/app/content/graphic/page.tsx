@@ -4,7 +4,7 @@ import { GraphicWorkspace } from "@/components/content/GraphicWorkspace";
 
 export const metadata: Metadata = {
   title: "Graphic — Flock",
-  description: "Lay out your product, headline and logo in one picture.",
+  description: "Lay out your product, headline and logo in one picture, or stack and tilt your own layers.",
 };
 
 function readOne(value: string | string[] | undefined): string | null {
@@ -12,10 +12,10 @@ function readOne(value: string | string[] | undefined): string | null {
 }
 
 export default async function GraphicPage({ searchParams }: PageProps<"/content/graphic">) {
-  const { edit, from } = await searchParams;
+  const { edit, from, mode } = await searchParams;
   return (
     <AppShell isOverlay>
-      <GraphicWorkspace editAssetId={readOne(edit)} fromAssetId={readOne(from)} />
+      <GraphicWorkspace editAssetId={readOne(edit)} fromAssetId={readOne(from)} isLayers={mode === "layers"} />
     </AppShell>
   );
 }

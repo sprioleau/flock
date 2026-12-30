@@ -335,6 +335,15 @@ export interface ResolvedButtonStyles extends ResolvedPadding {
   fontFamily: string;
   align: TextAlign;
   isFullWidth: boolean;
+  /*
+    Each undefined when the button leaves it unset, so an untouched button
+    renders exactly as it always has.
+  */
+  fontSize: number | undefined;
+  fontWeight: number | undefined;
+  letterSpacing: number | undefined;
+  backgroundGradient: BoxGradient | undefined;
+  shadow: BoxShadow | undefined;
 }
 
 export interface ResolvedImageStyles extends ResolvedPadding {
@@ -654,7 +663,30 @@ function resolveButtonStyles(
     fontFamily: properties.fontFamily ?? globals.buttonFontFamily,
     align: properties.align ?? "left",
     isFullWidth: properties.isFullWidth ?? false,
+    fontSize: properties.fontSize,
+    fontWeight: properties.fontWeight,
+    letterSpacing: properties.letterSpacing,
+    backgroundGradient: properties.backgroundGradient,
+    shadow: properties.shadow,
     ...resolvePadding(properties, leafPaddingDefaults(globals.baseSpacing)),
+  };
+}
+
+/*
+  The optional look of a button's label and fill. Shared by the email's
+  button view and the editor's inline label editor so both always match.
+  A client without gradients or shadows shows the solid color.
+*/
+export function buttonAccentStyle(button: ResolvedButtonStyles): CSSProperties {
+  const { fontSize, fontWeight, letterSpacing, backgroundGradient: gradient, shadow } = button;
+  return {
+    ...(fontSize === undefined ? {} : { fontSize: `${fontSize}px` }),
+    ...(fontWeight === undefined ? {} : { fontWeight }),
+    ...(letterSpacing === undefined ? {} : { letterSpacing: `${letterSpacing}px` }),
+    ...(gradient === undefined
+      ? {}
+      : { backgroundImage: `linear-gradient(${gradient.angle}deg, ${gradient.from}, ${gradient.to})` }),
+    ...(shadow === undefined ? {} : { boxShadow: `${shadow.x}px ${shadow.y}px ${shadow.blur}px ${shadow.color}` }),
   };
 }
 

@@ -865,6 +865,8 @@ export const textBlockSchema = z
 
 export type TextBlock = z.infer<typeof textBlockSchema>;
 
+export const BUTTON_FONT_SIZE_RANGE = { min: 10, max: 40 } as const;
+
 /*
   A call-to-action button. Maps to React Email Button.
 */
@@ -932,6 +934,27 @@ export const buttonBlockSchema = z
           .min(1)
           .optional()
           .describe("Overrides globals.buttonFontFamily for this button only."),
+        fontSize: z
+          .number()
+          .int()
+          .min(BUTTON_FONT_SIZE_RANGE.min)
+          .max(BUTTON_FONT_SIZE_RANGE.max)
+          .optional()
+          .describe(
+            "Label size in pixels (10 to 40). Omit for the usual 16. Large rounded buttons usually want 18 to 22; match the reference when rebuilding a design.",
+          ),
+        fontWeight: z
+          .union([z.literal(400), z.literal(500), z.literal(600), z.literal(700), z.literal(800)])
+          .optional()
+          .describe("Label weight: 400 (regular, the default), 500, 600, 700 (bold) or 800. Email-safe fonts only have 400 and 700."),
+        letterSpacing: z
+          .number()
+          .min(TEXT_LETTER_SPACING_RANGE.min)
+          .max(TEXT_LETTER_SPACING_RANGE.max)
+          .optional()
+          .describe("Space between the label's letters in pixels (-2 to 20). 1 to 2 suits an uppercase label. Omit for normal spacing."),
+        backgroundGradient: boxGradientSchema.optional(),
+        shadow: boxShadowSchema.optional(),
         align: textAlignSchema
           .optional()
           .describe(

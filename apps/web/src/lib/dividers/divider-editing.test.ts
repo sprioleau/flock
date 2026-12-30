@@ -10,7 +10,11 @@ import {
   buildApplyStyleEverywhereOps,
   buildCanvasInsertDividerOperation,
   findDividerSeam,
+  buildWriteDividerOps,
   getDividableSeamIds,
+  getDividerPhotoSide,
+  matchDividerToSeam,
+  withCutsInto,
   pickNewDividerStyle,
 } from "./divider-editing";
 
@@ -29,6 +33,35 @@ function createBandedDocument(): EmailDocument {
 }
 
 describe("divider editing", () => {
+  it("cuts into a photo neighbor, keeps the cut when styles are copied and drops it when the photo goes", () => {
+    let doc = createBandedDocument();
+    const first = doc.sec_a1b2 as SectionBlock;
+    doc.sec_a1b2 = { ...first, properties: { ...first.properties, backgroundImageUrl: "https://example.com/a.jpg" } };
+    doc = apply(doc, buildCanvasInsertDividerOperation({ doc, afterSectionId: "sec_a1b2" }));
+    const seam = findDividerSeam(doc, doc.root!.childrenIds[1] as string)!;
+    const spec = seam.image.properties.divider!;
+    expect(spec.cutsInto).toBe("above");
+    expect(getDividerPhotoSide(doc, seam)).toBe("above");
+
+    /*
+      Turning the cut off moves the section's fallback back to the bottom color.
+    */
+    const offOps = buildWriteDividerOps({ seam, spec: withCutsInto(spec, undefined) });
+    expect(offOps[1]).toMatchObject({ properties: { innerBackgroundColor: spec.bottomColor } });
+
+    doc = apply(doc, buildCanvasInsertDividerOperation({ doc, afterSectionId: "sec_c3d4" }));
+    const second = findDividerSeam(doc, doc.root!.childrenIds[3] as string)!;
+    const source = { ...second.image.properties.divider!, shape: "curve" as const, roundness: 80 };
+    for (const op of buildApplyStyleEverywhereOps({ doc, sourceImageId: second.image.id, spec: source })) {
+      doc = apply(doc, op);
+    }
+    const copied = findDividerSeam(doc, seam.section.id)!;
+    expect(copied.image.properties.divider).toMatchObject({ shape: "curve", roundness: 80, cutsInto: "above" });
+
+    const withoutPhoto = { ...doc, sec_a1b2: first };
+    expect(matchDividerToSeam(withoutPhoto, findDividerSeam(withoutPhoto, seam.section.id)!)).not.toHaveProperty("cutsInto");
+  });
+
   it("adds a second divider in the style of the first and offers no seam next to a divider", () => {
     let doc = createBandedDocument();
     doc = apply(doc, buildCanvasInsertDividerOperation({ doc, afterSectionId: "sec_a1b2" }));
