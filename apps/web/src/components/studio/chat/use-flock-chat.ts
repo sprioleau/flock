@@ -1,6 +1,7 @@
 "use client";
 
 import { readSentAttachment, toPointedContext, usePointingStore, type MessageAttachment } from "../pointing/pointing-store";
+import { markVoiceActionApplied } from "@/lib/voice-mode/voice-latency";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chat, useChat } from "@ai-sdk/react";
 import posthog from "posthog-js";
@@ -76,8 +77,10 @@ import {
 } from "../drafts/theme-candidates";
 import { getOrCreateSessionId } from "@/lib/session";
 import { EDIT_TOOL_NAME } from "@flock/markup";
+import { readCanvasSnapshot } from "@/lib/voice-references/canvas-targets";
 import {
   applyEditScript,
+  describeAppliedOperations,
   getIsTurnCompleteAfterEdits,
   type EditScriptStoreLike,
 } from "./apply-edit-script";
@@ -682,15 +685,24 @@ function createFlockChatController({
         selectedBlockId: toStoredSelectionId({ storedDoc: store.storedDoc, blockId: store.selectedBlockId }) ?? undefined,
       };
       /*
-        What the turn's message points at, found by its id: a retry and
-        every continuation round carry the same, the next message its own.
+        What the turn's message points at and how it was entered, found by
+        its id: a retry and every continuation round carry the same, the
+        next message its own.
       */
       const attachment = await readSentAttachment(chat.messages.findLast((message) => message.role === "user")?.id);
       const pointedContext = toPointedContext(attachment);
+      const isVoice = attachment.inputMode === "voice";
       return {
         ...body,
         ...(attachment.spokenReferences.length === 0 ? {} : { spokenReferences: attachment.spokenReferences }),
         ...(pointedContext === undefined ? {} : { pointedContext }),
+        /*
+          "voice" when voice mode sent the message, so the agent reads it as
+          speech, with every draft on the canvas so "the second email" means
+          something to an agent that only receives the one it edits.
+        */
+        ...(isVoice ? { inputMode: "voice" as const, canvasDrafts: readCanvasDrafts() } : {}),
+        ...(isVoice && attachment.voicePromptVariant !== undefined ? { voicePromptVariant: attachment.voicePromptVariant } : {}),
       };
     },
   });
@@ -773,6 +785,11 @@ function createFlockChatController({
         return;
       }
       appliedToolCallIds.add(toolCallId);
+      /*
+        Voice latency: the first change of a spoken command is landing.
+        A no-op unless a voice command is in flight (lib/voice-mode).
+      */
+      markVoiceActionApplied();
 
       /*
         The markup variant's edit script: compiled here against the document
@@ -1429,6 +1446,12 @@ function createFlockChatController({
       output: {
         status: "applied",
         changeCount: result.operations.length,
+        /*
+          Exactly what changed, so the reply after this can only describe
+          what really happened. Anything the person asked for that is not
+          listed was not done.
+        */
+        changed: describeAppliedOperations(result.operations),
         ...(result.operations.length === 0 ? {} : { batchId: turnState.batchId }),
       },
     });
@@ -1607,6 +1630,16 @@ export interface FlockChat {
     live by the server. Empty until the thread loads.
   */
   persistedTurnArtifacts: readonly TurnWithArtifacts[];
+}
+
+/*
+  The drafts on the canvas in reading order, for a voice turn's context.
+*/
+function readCanvasDrafts(): { documentId: string; name: string }[] {
+  return (readCanvasSnapshot().allFrames ?? [])
+    .filter((frame) => frame.documentId.length > 0)
+    .slice(0, 40)
+    .map((frame) => ({ documentId: frame.documentId, name: frame.name.slice(0, 160) }));
 }
 
 export function useFlockChat(): FlockChat {

@@ -19,7 +19,7 @@ import { targetKey, useSpokenReferencesStore } from "./spoken-references-store";
   canvas pans, zooms and reflows under the overlay.
 */
 
-interface Box {
+export interface OutlineBox {
   key: string;
   left: number;
   top: number;
@@ -51,7 +51,7 @@ const LEVEL_TAG_COLORS: Record<ReferenceTarget["level"], string> = {
   The canvas viewport the outlines are clipped to, so a target scrolled out
   of view never draws over the chat panel or the toolbar.
 */
-function readCanvasClip(): { left: number; top: number; width: number; height: number } | null {
+export function readCanvasClip(): { left: number; top: number; width: number; height: number } | null {
   const scroller = document.querySelector<HTMLElement>("[data-frames-scroller]");
   if (scroller === null) {
     return null;
@@ -60,11 +60,11 @@ function readCanvasClip(): { left: number; top: number; width: number; height: n
   return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
 }
 
-function readBoxes(clip: ReturnType<typeof readCanvasClip>): Box[] {
+function readBoxes(clip: ReturnType<typeof readCanvasClip>): OutlineBox[] {
   const { matches, references, descriptions, hoveredKey, choosingKey, highlightUntil } =
     useSpokenReferencesStore.getState();
   const isLive = Date.now() < highlightUntil;
-  const boxes: Box[] = [];
+  const boxes: OutlineBox[] = [];
   const seen = new Set<string>();
   const push = ({ target, label, number }: { target: ReferenceTarget; label: string; number?: number }): void => {
     const key = `${targetKey(target)}#${number ?? ""}`;
@@ -132,7 +132,7 @@ function readBoxes(clip: ReturnType<typeof readCanvasClip>): Box[] {
 }
 
 export function SpokenReferenceHighlights() {
-  const [boxes, setBoxes] = useState<Box[]>([]);
+  const [boxes, setBoxes] = useState<OutlineBox[]>([]);
   const [clip, setClip] = useState<ReturnType<typeof readCanvasClip>>(null);
   const hasSession = useSpokenReferencesStore((state) => state.fromIndex !== null);
 
@@ -160,6 +160,15 @@ export function SpokenReferenceHighlights() {
     };
   }, [hasSession]);
 
+  return <ReferenceOutlines boxes={boxes} clip={clip} />;
+}
+
+/*
+  The one look for "this is what you mean" on the canvas, shared by voice
+  mode, dictation and recording: a moving dashed outline in the colour of
+  its level, with a name tag.
+*/
+export function ReferenceOutlines({ boxes, clip }: { boxes: OutlineBox[]; clip: ReturnType<typeof readCanvasClip> }) {
   if (boxes.length === 0 || typeof document === "undefined") {
     return null;
   }

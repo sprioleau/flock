@@ -341,18 +341,20 @@ export function DraftFramesCanvas({
     canvas can do: frame a group and activate a draft. The ref always holds
     this render's handlers, so the bridge entries never go stale.
   */
-  const canvasHandlersRef = useRef({ focusDraftGroup, onActivateDraft });
+  const canvasHandlersRef = useRef({ focusDraftGroup, onActivateDraft, applyCanvasZoom, fitDraftsToView });
   useLayoutEffect(() => {
-    canvasHandlersRef.current = { focusDraftGroup, onActivateDraft };
+    canvasHandlersRef.current = { focusDraftGroup, onActivateDraft, applyCanvasZoom, fitDraftsToView };
   });
   useEffect(() => {
     const { setCanvasHandlers } = useDraftGroupCanvasBridge.getState();
     setCanvasHandlers({
       focusGroup: (groupKey) => canvasHandlersRef.current.focusDraftGroup(groupKey),
       activateDraft: (documentId) => canvasHandlersRef.current.onActivateDraft(documentId),
+      zoomCanvas: (direction) => canvasHandlersRef.current.applyCanvasZoom(direction),
+      fitCanvasToView: () => canvasHandlersRef.current.fitDraftsToView(),
     });
     return () => {
-      setCanvasHandlers({ focusGroup: null, activateDraft: null });
+      setCanvasHandlers({ focusGroup: null, activateDraft: null, zoomCanvas: null, fitCanvasToView: null });
       useDraftGroupCanvasBridge.getState().setRenamingGroupKey(null);
     };
   }, []);

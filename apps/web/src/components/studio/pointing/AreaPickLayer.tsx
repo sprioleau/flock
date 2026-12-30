@@ -23,7 +23,7 @@ import { usePointingStore, type PickedArea } from "./pointing-store";
   Dragging again adds another box, and a click picks the one block under it.
 */
 
-const CLICK_SLOP_PX = 6;
+export const CLICK_SLOP_PX = 6;
 const CLICK_BOX_PX = 4;
 const CARD_WIDTH_PX = 340;
 const CARD_HEIGHT_PX = 132;
@@ -36,7 +36,38 @@ export function AreaPickLayer() {
   return isPicking ? <AreaPicker /> : null;
 }
 
-function toRect({ from, to }: { from: { x: number; y: number }; to: { x: number; y: number } }): Rect {
+/*
+  Adds a picked area to the next message and draws its picture after.
+  False when the box is not over a draft.
+*/
+export function pickArea(rect: Rect): boolean {
+  const read = readArea(rect);
+  if (read === null) {
+    return false;
+  }
+  const picked: PickedArea = { id: crypto.randomUUID(), box: read.box, area: read.area, isDrawing: true };
+  usePointingStore.getState().addArea(picked);
+  void drawCanvasArea({ documentId: read.area.documentId, area: read.onScreen })
+    .catch(() => null)
+    .then((picture) => usePointingStore.getState().setAreaPicture({ id: picked.id, picture }));
+  return true;
+}
+
+/*
+  A click: the whole block under it, so the picture shows the block.
+*/
+export function readBlockRectAt(point: { x: number; y: number }): Rect | null {
+  const spot = readArea({ left: point.x - CLICK_BOX_PX / 2, top: point.y - CLICK_BOX_PX / 2, width: CLICK_BOX_PX, height: CLICK_BOX_PX });
+  const block = spot?.area.blocks[0];
+  const element = block === undefined || spot === null ? null : document.querySelector(`[data-document-id="${CSS.escape(spot.area.documentId)}"] :is([data-block-id="${CSS.escape(block.id)}"], [data-flock-block-id="${CSS.escape(block.id)}"])`);
+  if (element === null) {
+    return null;
+  }
+  const { left, top, width, height } = element.getBoundingClientRect();
+  return { left, top, width, height };
+}
+
+export function toRect({ from, to }: { from: { x: number; y: number }; to: { x: number; y: number } }): Rect {
   return { left: Math.min(from.x, to.x), top: Math.min(from.y, to.y), width: Math.abs(to.x - from.x), height: Math.abs(to.y - from.y) };
 }
 
@@ -94,16 +125,9 @@ function AreaPicker() {
   }, []);
 
   function pick(rect: Rect) {
-    const read = readArea(rect);
-    if (read === null) {
-      return;
+    if (pickArea(rect)) {
+      setIsCardOpen(true);
     }
-    const picked: PickedArea = { id: crypto.randomUUID(), box: read.box, area: read.area, isDrawing: true };
-    usePointingStore.getState().addArea(picked);
-    setIsCardOpen(true);
-    void drawCanvasArea({ documentId: read.area.documentId, area: read.onScreen })
-      .catch(() => null)
-      .then((picture) => usePointingStore.getState().setAreaPicture({ id: picked.id, picture }));
   }
 
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
@@ -124,15 +148,9 @@ function AreaPicker() {
       pick(dragged);
       return;
     }
-    /*
-      A click: take the whole block under it, so the picture shows the block.
-    */
-    const spot = readArea({ left: drag.from.x - CLICK_BOX_PX / 2, top: drag.from.y - CLICK_BOX_PX / 2, width: CLICK_BOX_PX, height: CLICK_BOX_PX });
-    const block = spot?.area.blocks[0];
-    const element = block === undefined || spot === null ? null : document.querySelector(`[data-document-id="${CSS.escape(spot.area.documentId)}"] :is([data-block-id="${CSS.escape(block.id)}"], [data-flock-block-id="${CSS.escape(block.id)}"])`);
-    if (element !== null) {
-      const { left, top, width, height } = element.getBoundingClientRect();
-      pick({ left, top, width, height });
+    const blockRect = readBlockRectAt(drag.from);
+    if (blockRect !== null) {
+      pick(blockRect);
     }
   }
 
@@ -202,7 +220,7 @@ function AreaPicker() {
   Where each box is now, re-read every frame because the canvas scrolls and
   zooms under it.
 */
-function usePlacedAreas(areas: PickedArea[]): Record<string, Rect> {
+export function usePlacedAreas(areas: PickedArea[]): Record<string, Rect> {
   const [placed, setPlaced] = useState<Record<string, Rect>>({});
   useEffect(() => {
     let frame = 0;
@@ -227,7 +245,7 @@ function usePlacedAreas(areas: PickedArea[]): Record<string, Rect> {
   return placed;
 }
 
-function AreaBox({ rect, label, isLive = false }: { rect: Rect; label: string; isLive?: boolean }) {
+export function AreaBox({ rect, label, isLive = false }: { rect: Rect; label: string; isLive?: boolean }) {
   /*
     Above the box, so it never covers what is in it, unless the box starts
     at the very top of the canvas.

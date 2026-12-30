@@ -1,3 +1,5 @@
+import { toSlimVoiceInstructions, type VoicePromptVariant } from "@/lib/voice-mode/voice-prompt";
+import { joinVoiceContextLines, type CanvasDraft } from "@/lib/voice-mode/voice-glossary";
 import { api } from "@convex/_generated/api";
 import { fetchAuthQuery } from "@/lib/auth/auth-server";
 import { expandComponentInstances, type ActionContext, type BlockId, type EmailDocument } from "@flock/email-sdk";
@@ -73,6 +75,7 @@ import {
   withLevel2BlockIdInputs,
 } from "./markup-variant";
 import { wrapModelWithTransientOverloadRetry } from "./transient-overload-retry";
+import { buildRetryMessages, getHasActedSinceUserMessage, getIsFalseClaimGuardOn, guardFalseClaims, toReadableStream } from "./false-claim-guard";
 import { wrapModelWithBudget } from "@/lib/model-budget";
 
 /**
@@ -105,6 +108,18 @@ export interface ChatPipelineInput {
     Areas dragged on the canvas and recorded messages, with their pictures.
   */
   pointedContext?: PointedContext;
+  /*
+    "voice" when the message was dictated in voice mode.
+  */
+  inputMode?: "typed" | "voice";
+  /*
+    Voice mode: the slimmer-prompt experiment arm (lib/voice-mode/voice-prompt.ts).
+  */
+  voicePromptVariant?: VoicePromptVariant;
+  /*
+    Voice mode: the drafts on the canvas, in reading order.
+  */
+  canvasDrafts?: CanvasDraft[];
   /*
     Chat/thread id from the client transport, used for op provenance.
   */
@@ -424,6 +439,9 @@ async function runStreamingPipeline(
     selectedBlockId,
     spokenReferences,
     pointedContext,
+    inputMode,
+    voicePromptVariant,
+    canvasDrafts,
     threadId,
     sessionId,
     documentId,
@@ -573,6 +591,18 @@ async function runStreamingPipeline(
       ? { ...registryTools, [LOAD_SKILL_TOOL_NAME]: createLoadSkillTool(loadedSkillNames) }
       : registryTools;
   /*
+    Voice mode's notes for the turn: read the message as speech, and the
+    drafts on the canvas in order. What the message pointed at travels on
+    the message itself (attachPointedContext), never here, so it is sent
+    once.
+  */
+  const voiceContextLine = joinVoiceContextLines({
+    inputMode,
+    canvasDrafts,
+    activeDocumentId: documentId,
+    spokenReferencesContextLine: null,
+  });
+  /*
     Message order for Gemini implicit context caching: static system text
     FIRST (stable prefix), conversation next, per-request document context as
     the LAST user message (fresh tokens that never invalidate the prefix).
@@ -682,11 +712,15 @@ async function runStreamingPipeline(
       brandImageStyleBlock: resolvedBrandContext?.imageStyleBlock ?? null,
       savedSectionsContext,
       htmlImportContextLine,
+      voiceContextLine,
       routedSkillNames,
       toolLoadedSkillNames,
       markupLevel,
     });
-    staticInstructions = assembledPrompt.system;
+    staticInstructions =
+      inputMode === "voice" && voicePromptVariant === "slim"
+        ? toSlimVoiceInstructions(assembledPrompt.system)
+        : assembledPrompt.system;
     modelMessages = assembledPrompt.messages;
   } else {
     const { staticInstructions: singlePassStaticInstructions, documentContext: baseDocumentContext } =
@@ -696,6 +730,7 @@ async function runStreamingPipeline(
         brandContextLine: resolvedBrandContext?.block ?? null,
         savedSectionsContext,
         htmlImportContextLine,
+        voiceContextLine,
       });
     staticInstructions = isUsingSkills
       ? buildSkillsStaticInstructions(singlePassStaticInstructions)
@@ -720,10 +755,9 @@ async function runStreamingPipeline(
     ? model
     : wrapModelWithTransientOverloadRetry(wrapModelWithBudget(model, { priority: "chat" }));
 
-  const result = streamText({
+  const streamOptions = {
     model: modelWithTransientOverloadRetry,
     system: staticInstructions,
-    messages: modelMessages,
     tools,
     toolApproval,
     maxRetries: MAX_MODEL_CALL_RETRIES,
@@ -800,11 +834,26 @@ async function runStreamingPipeline(
         usage,
       });
     },
-  });
+  } satisfies Omit<Parameters<typeof streamText<ToolSet>>[0], "messages" | "prompt">;
+  const result = streamText({ ...streamOptions, messages: modelMessages });
+  /*
+    A fresh request that has changed nothing yet is guarded against a
+    reply that reports a change without making one (false-claim-guard.ts).
+  */
+  const isGuarded = getIsFalseClaimGuardOn() && convertedMessages.at(-1)?.role === "user" && !getHasActedSinceUserMessage(convertedMessages);
+  const stream = isGuarded
+    ? toReadableStream(
+        guardFalseClaims({
+          stream: result.stream,
+          retry: (heldText) => streamText({ ...streamOptions, messages: buildRetryMessages({ messages: modelMessages, heldText }) }).stream,
+          report: ({ outcome, heldText }) => logRecord({ tag: "flock.chat.falseClaim", traceId, model: modelId, outcome, heldText: heldText.slice(0, 200) }),
+        }),
+      )
+    : result.stream;
 
   writer.merge(
     toUIMessageStream<ToolSet, FlockChatMessage>({
-      stream: result.stream,
+      stream,
       tools,
       /*
         Model-stream errors funnel through here (createUIMessageStream's

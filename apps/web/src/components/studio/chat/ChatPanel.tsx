@@ -30,6 +30,7 @@ import { updatePanelPreferences, usePanelPreferences } from "../panel-preference
 import { RightRailTabButton } from "../PropertyPanelSlot";
 import { ShortcutKbd } from "../shortcuts/ShortcutKbd";
 import { publishAgentBusyState } from "./agent-status";
+import { getChatMessageText } from "./durable-chat";
 import { ChatMessageList } from "./ChatMessageList";
 import { LayersPanel } from "./LayersPanel";
 import { getPromptDispatchAction } from "./chat-submit";
@@ -45,8 +46,10 @@ import { collectSpokenReferences, useSpokenReferencesStore } from "../voice/spok
 import { useSpokenReferences } from "../voice/use-spoken-references";
 import { AreaPickLayer } from "../pointing/AreaPickLayer";
 import { RecordLayer } from "../pointing/RecordLayer";
+import { HoldPointLayer } from "../pointing/HoldPointLayer";
 import { PickedChips } from "../pointing/PickedChips";
 import { EMPTY_ATTACHMENT, takePicked, usePointingStore, type MessageAttachment } from "../pointing/pointing-store";
+import { useVoiceModeStore } from "../voice-mode/voice-mode-store";
 import { useFlockChat } from "./use-flock-chat";
 import { BrandKitChatArtifact } from "./widgets/BrandKitChatArtifact";
 import { buildTurnArtifactNodes, getPersistedBrandKitJobIds } from "./persisted-turn-artifacts";
@@ -72,6 +75,7 @@ const COLLAPSED_WIDTH_PX = 48;
   - "Busy" includes a pending sendTestEmail approval — queued messages hold
     until the user approves/denies, and hold again if a turn errors.
 */
+
 export function ChatPanel() {
   /*
     Persisted per-browser expand state — collapsed on a fresh profile, the
@@ -152,6 +156,18 @@ export function ChatPanel() {
         settlementCallbacksRef.current.push(onTurnSettled);
         submitPromptTextRef.current(prompt);
       },
+      /*
+        Voice mode: the same send path, no expand. The person is talking to
+        the agent from the canvas, and the thread keeps the record.
+      */
+      sendVoicePrompt: ({ prompt, spokenReferences }) => {
+        setActiveView("chat");
+        /*
+          What was clicked or dragged over while holding Space goes with
+          the words.
+        */
+        submitPromptTextRef.current(prompt, { ...EMPTY_ATTACHMENT, ...takePicked(), spokenReferences, inputMode: "voice" });
+      },
     });
   }, [setIsExpanded]);
   /*
@@ -229,7 +245,21 @@ export function ChatPanel() {
   const sendUserMessage = (text: string, attachment?: MessageAttachment): void => {
     promptHistory.recordPrompt(text);
     promptHistory.resetNavigation();
-    sendChatMessage(text, attachment);
+    /*
+      Voice mode's own state (the bar, the turn) follows how this message
+      was entered. Set on every send, so a typed follow-up never inherits
+      "voice" from the command before it. The message itself carries the
+      mode and its prompt arm, so a retry reads the same.
+    */
+    const inputMode = attachment?.inputMode ?? "typed";
+    useVoiceModeStore.getState().setSentInputMode(inputMode);
+    const voicePromptVariant = useVoiceModeStore.getState().sentPromptVariant;
+    sendChatMessage(
+      text,
+      inputMode === "voice" && voicePromptVariant !== null
+        ? { ...EMPTY_ATTACHMENT, ...attachment, voicePromptVariant }
+        : attachment,
+    );
   };
 
   const isAgentBusy =
@@ -240,8 +270,18 @@ export function ChatPanel() {
     see agent-status.ts.
   */
   useEffect(() => {
+    /*
+      Voice mode shows the agent's answer in its bar. Hand it over BEFORE
+      the busy signal drops, since that drop is what the bar waits for.
+    */
+    if (!isAgentBusy && useVoiceModeStore.getState().sentInputMode === "voice") {
+      const lastMessage = messages.at(-1);
+      if (lastMessage?.role === "assistant") {
+        useVoiceModeStore.getState().setLastReply(getChatMessageText(lastMessage));
+      }
+    }
     publishAgentBusyState(isAgentBusy);
-  }, [isAgentBusy]);
+  }, [isAgentBusy, messages]);
   /*
     Queues are scoped per document: the panel survives drafts-bar switches,
     so an unscoped queue would fire into whichever draft is active when the
@@ -338,9 +378,15 @@ export function ChatPanel() {
     agent as resolved ids with the message.
   */
   const spokenReferences = useSpokenReferences({ text: draftText, isListening });
-  const hasSpokenPills = useSpokenReferencesStore(
-    (state) => state.fromIndex !== null && state.matches.length > 0,
-  );
+  /*
+    Voice mode's hold-to-talk opens a session on the same store with its own
+    transcript (voice-mode/VoiceModeLayer.tsx). Those pills belong to the
+    voice bar, so the composer shows pills only for its own dictation.
+  */
+  const isVoiceModeCapturing = useVoiceModeStore((state) => state.phase === "listening");
+  const hasSpokenPills =
+    useSpokenReferencesStore((state) => state.fromIndex !== null && state.matches.length > 0) &&
+    !isVoiceModeCapturing;
   const [isEditingTranscript, setIsEditingTranscript] = useState(false);
   const isShowingSpokenTranscript = hasSpokenPills && !isEditingTranscript;
   const { endSession: endSpokenSession } = spokenReferences;
@@ -426,6 +472,8 @@ export function ChatPanel() {
     <aside
       className="relative shrink-0 overflow-hidden border-r bg-background transition-[width] duration-300 ease-in-out"
       style={{ width: isExpanded ? EXPANDED_WIDTH_PX : COLLAPSED_WIDTH_PX }}
+      data-expanded={isExpanded}
+      data-testid="chat-panel"
     >
       {/*
         Collapsed rail
@@ -505,7 +553,7 @@ export function ChatPanel() {
             <BoxSelectIcon />
           </Button>
         </IconButtonTooltip>
-        <IconButtonTooltip label="Record a message" side="right">
+        <IconButtonTooltip label="Record a message. Shift+R adds screen video." side="right">
           <Button
             variant="ghost"
             size="icon-sm"
@@ -790,7 +838,7 @@ export function ChatPanel() {
                           <BoxSelectIcon />
                         </Button>
                       </IconButtonTooltip>
-                      <IconButtonTooltip label="Record a message">
+                      <IconButtonTooltip label="Record a message. Shift+R adds screen video.">
                         <Button
                           variant="ghost"
                           size="icon-sm"
@@ -844,6 +892,7 @@ export function ChatPanel() {
       <SpokenReferenceHighlights />
       <AreaPickLayer />
       <RecordLayer />
+      <HoldPointLayer />
     </aside>
   );
 }
