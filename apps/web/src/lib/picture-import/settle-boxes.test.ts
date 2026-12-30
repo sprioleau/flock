@@ -136,6 +136,15 @@ describe("matchType with narrow boxes", () => {
     expect(Math.abs(reading!.items[0]!.size! - 30)).toBeLessThanOrEqual(1);
   });
 
+  it("finds every line below a heavy letter's tail", async () => {
+    const lines = ["Holds two cups and keeps", "them warm until noon."];
+    const svg = `<rect x="150" y="20" width="34" height="38" fill="${NAVY}"/>${lines.map((text, index) => words({ text, x: 40, y: 82 + index * 26, size: 17 })).join("")}`;
+    const pixels = await readPicture({ height: 150, svg });
+    const copy = item({ pixels, at: [40, 66, 240, 50], words: lines.join(" "), size: 19 });
+    const [reading] = await matchType({ bands: [{ reading: { background: YELLOW, items: [copy] }, pixels }], loadFace: async () => face });
+    expect(reading!.items[0]!.size).toBe(17);
+  });
+
   it("knows how wide a column can get before a word moves up", async () => {
     const lines = ["The fog rolls in before the first", "boat leaves, so we roast while the", "harbor is still asleep."];
     const pixels = await readPicture({ height: 160, svg: lines.map((text, index) => words({ text, x: 40, y: 50 + index * 28, size: 20 })).join("") });
