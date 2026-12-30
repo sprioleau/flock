@@ -175,9 +175,11 @@ const SAFE_CSS_PROPERTIES = new Set([
   "background-position",
   "background-repeat",
   "background-size",
+  "border-collapse",
 ]);
 
 const INHERITED_CSS_PROPERTIES = new Set([
+  "border-collapse",
   "color",
   "font-family",
   "font-size",
@@ -187,8 +189,14 @@ const INHERITED_CSS_PROPERTIES = new Set([
   "text-transform",
 ]);
 
-const MAX_STYLESHEET_RULES = 256;
-const MAX_STYLESHEET_DECLARATIONS = 2048;
+/*
+  Bounds on the work a stylesheet can cause. Email frameworks ship several
+  hundred selectors, and the brand's own rules come after them, so a low cap
+  silently dropped exactly the rules that style the email.
+*/
+const MAX_STYLESHEET_RULES = 2048;
+const OWN_TEXT_ALIGN = "--own-text-align";
+const MAX_STYLESHEET_DECLARATIONS = 8192;
 const UNREPRESENTED_CSS_PROPERTIES = new Set([
   "margin",
   "margin-bottom",
@@ -249,6 +257,7 @@ interface StyleMap {
 
 interface StyleRule {
   selector: string;
+  tokens: string[];
   declarations: StyleMap;
   specificity: number;
   order: number;
@@ -385,9 +394,10 @@ function safeCssValue(property: string, value: string): string | undefined {
       : undefined;
   }
   if (property === "font-weight") return /^(normal|bold|bolder|lighter|[1-9]00)$/i.test(normalized) ? normalized.toLowerCase() : undefined;
-  if (property === "line-height") return /^(?:\d+(?:\.\d+)?|\d+(?:\.\d+)?px)$/i.test(normalized) ? normalized : undefined;
+  if (property === "line-height") return /^(?:\d+(?:\.\d+)?|\d+(?:\.\d+)?(?:px|%))$/i.test(normalized) ? normalized : undefined;
   if (property === "text-transform") return /^(none|uppercase|lowercase|capitalize)$/i.test(normalized) ? normalized.toLowerCase() : undefined;
   if (property === "text-align") return /^(left|center|right)$/i.test(normalized) ? normalized.toLowerCase() : undefined;
+  if (property === "border-collapse") return /^(collapse|separate)$/i.test(normalized.replace(/\s*!important\s*$/i, "")) ? normalized.replace(/\s*!important\s*$/i, "").toLowerCase() : undefined;
   if (property.startsWith("padding") || property.startsWith("margin")) {
     if (property === "padding" || property === "margin") {
       const values = normalized.split(/\s+/);
@@ -451,19 +461,85 @@ function safeInlineDeclarations(rawStyle: string, report: MutableReport): StyleM
   return declarations;
 }
 
-function selectorSpecificity(selector: string): number | null {
-  if (!/^(?:[a-z][a-z\d_-]*)?(?:#[a-z\d_-]+)?(?:\.[a-z\d_-]+)*$/i.test(selector)) return null;
-  return (selector.match(/#/g)?.length ?? 0) * 100 + (selector.match(/\./g)?.length ?? 0) * 10 + (/^[a-z]/i.test(selector) ? 1 : 0);
+const COMPOUND_SELECTOR = /^(?:[a-z][a-z\d_-]*)?(?:#[a-z\d_-]+)?(?:\.[a-z\d_-]+)*$/i;
+const MAX_SELECTOR_COMPOUNDS = 6;
+
+/*
+  A selector split into compound selectors and the combinators between them,
+  read right to left: tokens[0] is the compound that must match the element.
+  Only descendant (space) and child (>) combinators are understood; anything
+  else (attributes, pseudo-classes, siblings) returns null so the rule is
+  reported and left out.
+*/
+function selectorTokens(selector: string): string[] | null {
+  const tokens = selector.trim().replace(/\s*>\s*/g, " > ").split(/\s+/).filter(Boolean);
+  if (tokens.length === 0 || tokens[0] === ">" || tokens[tokens.length - 1] === ">") return null;
+  let compounds = 0;
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    if (token === ">") {
+      if (tokens[index + 1] === ">") return null;
+      continue;
+    }
+    if (token.length === 0 || !COMPOUND_SELECTOR.test(token)) return null;
+    compounds += 1;
+  }
+  return compounds <= MAX_SELECTOR_COMPOUNDS ? tokens.reverse() : null;
 }
 
-function selectorMatches(selector: string, element: Element): boolean {
-  const tagMatch = /^([a-z][a-z\d_-]*)/i.exec(selector);
+function selectorSpecificity(tokens: string[]): number {
+  return tokens
+    .filter((token) => token !== ">")
+    .reduce((total, compound) => total + (compound.match(/#/g)?.length ?? 0) * 100 + (compound.match(/\./g)?.length ?? 0) * 10 + (/^[a-z]/i.test(compound) ? 1 : 0), 0);
+}
+
+function compoundMatches(compound: string, element: Element): boolean {
+  const tagMatch = /^([a-z][a-z\d_-]*)/i.exec(compound);
   if (tagMatch !== null && tagMatch[1].toLowerCase() !== element.name.toLowerCase()) return false;
-  const idMatch = /#([a-z\d_-]+)/i.exec(selector);
+  const idMatch = /#([a-z\d_-]+)/i.exec(compound);
   if (idMatch !== null && idMatch[1] !== (element.attribs.id ?? "")) return false;
-  const expectedClasses = [...selector.matchAll(/\.([a-z\d_-]+)/gi)].map((match) => match[1]);
+  const expectedClasses = [...compound.matchAll(/\.([a-z\d_-]+)/gi)].map((match) => match[1]);
   const classes = new Set((element.attribs.class ?? "").split(/\s+/).filter(Boolean));
   return expectedClasses.every((className) => classes.has(className));
+}
+
+/*
+  Whether the element satisfies tokens[index..], walking up the tree. A
+  descendant combinator tries every ancestor in turn, so ".a .b p" still
+  matches when the nearest .b has no .a above it but a farther one does.
+*/
+function tokensMatchFrom(tokens: string[], index: number, element: Element): boolean {
+  if (!compoundMatches(tokens[index], element)) return false;
+  if (index === tokens.length - 1) return true;
+  if (tokens[index + 1] === ">") {
+    const parent = parentElement(element);
+    return parent !== null && tokensMatchFrom(tokens, index + 2, parent);
+  }
+  for (let ancestor = parentElement(element); ancestor !== null; ancestor = parentElement(ancestor)) {
+    if (tokensMatchFrom(tokens, index + 1, ancestor)) return true;
+  }
+  return false;
+}
+
+/*
+  The bucket a rule is filed under: the most selective part of the compound
+  that must match the element itself, so each element only tests rules that
+  could apply to it.
+*/
+function ruleIndexKey(tokens: string[]): string {
+  const compound = tokens[0];
+  const id = /#([a-z\d_-]+)/i.exec(compound)?.[1];
+  if (id !== undefined) return `#${id}`;
+  const className = /\.([a-z\d_-]+)/i.exec(compound)?.[1];
+  if (className !== undefined) return `.${className}`;
+  return /^([a-z][a-z\d_-]*)/i.exec(compound)?.[1]?.toLowerCase() ?? "*";
+}
+
+function candidateRules(index: Map<string, StyleRule[]>, element: Element): StyleRule[] {
+  const keys = [element.name.toLowerCase(), "*"];
+  if (element.attribs.id) keys.push(`#${element.attribs.id}`);
+  for (const className of new Set((element.attribs.class ?? "").split(/\s+/).filter(Boolean))) keys.push(`.${className}`);
+  return keys.flatMap((key) => index.get(key) ?? []);
 }
 
 function parseStylesheetRules(nodes: ChildNode[], report: MutableReport): StyleRule[] {
@@ -532,13 +608,13 @@ function parseStylesheetRules(nodes: ChildNode[], report: MutableReport): StyleR
           }
           order += Object.keys(declarations).length;
           for (const selector of selectors) {
-            const specificity = selectorSpecificity(selector);
-            if (specificity === null) {
+            const tokens = selectorTokens(selector);
+            if (tokens === null) {
               report.unsupportedFeatures.add("stylesheet");
               warn(report, "unsupported-feature", `The stylesheet selector ${selector} was omitted.`);
               continue;
             }
-            rules.push({ selector, declarations, specificity, order });
+            rules.push({ selector, tokens, declarations, specificity: selectorSpecificity(tokens), order });
           }
         }
       }
@@ -588,17 +664,51 @@ function safeColor(value: string | undefined): string | undefined {
 
 function buildComputedStyles(nodes: ChildNode[], rules: StyleRule[], report: MutableReport): WeakMap<Element, StyleMap> {
   const computedStyles = new WeakMap<Element, StyleMap>();
+  const ruleIndex = new Map<string, StyleRule[]>();
+  for (const rule of rules) {
+    const key = ruleIndexKey(rule.tokens);
+    const bucket = ruleIndex.get(key);
+    if (bucket === undefined) ruleIndex.set(key, [rule]);
+    else bucket.push(rule);
+  }
   function visit(children: ChildNode[], inherited: StyleMap): void {
     for (const node of children) {
       if (node.type !== "tag") continue;
-      const matchedRules = rules
-        .filter((rule) => selectorMatches(rule.selector, node))
+      const matchedRules = candidateRules(ruleIndex, node)
+        .filter((rule) => tokensMatchFrom(rule.tokens, 0, node))
         .sort((left, right) => left.specificity - right.specificity || left.order - right.order);
       const declarations: StyleMap = { ...inherited };
       for (const rule of matchedRules) Object.assign(declarations, rule.declarations);
       const inlineDeclarations = safeInlineDeclarations(node.attribs.style ?? "", report);
       Object.assign(declarations, inlineDeclarations);
-      const computed = { ...declarations, ...expandSpacing(declarations, "padding") };
+      const computed: StyleMap = { ...declarations, ...expandSpacing(declarations, "padding") };
+      /*
+        Whether this element sets text-align itself (a rule that matches it
+        or its inline style), as opposed to inheriting it. Kept under a name
+        no CSS property can have, read by readInheritedAlign.
+      */
+      const ownTextAlign = inlineDeclarations["text-align"] ?? [...matchedRules].reverse().find((rule) => rule.declarations["text-align"] !== undefined)?.declarations["text-align"];
+      if (ownTextAlign !== undefined) computed[OWN_TEXT_ALIGN] = ownTextAlign;
+      /*
+        A percentage line height computes to a length on the element that
+        declares it, and children inherit that length (not the percentage).
+        An inherited value is already in px, so only an own declaration can
+        still end in %.
+      */
+      const lineHeight = computed["line-height"];
+      if (lineHeight?.endsWith("%")) {
+        const fontSize = Number.parseFloat(computed["font-size"] ?? "16px");
+        computed["line-height"] = `${Math.round(fontSize * Number.parseFloat(lineHeight)) / 100}px`;
+      }
+      /*
+        A table in the collapsing border model has no padding (CSS 2.1
+        17.6.2), so browsers ignore it. Email resets set collapse on every
+        table, which made stylesheet padding on wrapper tables add space the
+        source never shows.
+      */
+      if (node.name.toLowerCase() === "table" && computed["border-collapse"] === "collapse") {
+        for (const property of ["padding", "padding-top", "padding-right", "padding-bottom", "padding-left"]) delete computed[property];
+      }
       computedStyles.set(node, computed);
       const nextInherited: StyleMap = {};
       for (const property of INHERITED_CSS_PROPERTIES) {
@@ -764,9 +874,16 @@ function readInheritedAlign(element: Element, context: ConversionContext, isTabl
       node itself (it differs from the parent's) or its align attribute
       speaks for it.
     */
+    const own = context.computedStyles.get(node);
     const computed = readComputedStyles(node, context, SAFE_CSS_PROPERTIES)["text-align"];
     const inherited = parentElement === null ? undefined : readComputedStyles(parentElement, context, SAFE_CSS_PROPERTIES)["text-align"];
-    const declared = computed !== inherited ? computed : undefined;
+    /*
+      A cell's own text-align beats any align attribute above it, even when
+      it matches what it would inherit (td { text-align: left } under a
+      centered wrapper). Elements made during the import have no computed
+      styles and fall back to comparing with the parent.
+    */
+    const declared = own !== undefined ? own[OWN_TEXT_ALIGN] : computed !== inherited ? computed : undefined;
     const attribute = node.name.toLowerCase() === "table" && !isTablePlacementIncluded ? undefined : node.name.toLowerCase() === "center" ? "center" : node.attribs.align;
     const value = (declared ?? attribute ?? "").toLowerCase();
     if (value === "left" || value === "center" || value === "right") return value;
@@ -812,6 +929,27 @@ function readButtonAlign(element: Element, context: ConversionContext): { align?
   }
   const align = readInheritedAlign(start, context);
   return align === undefined ? {} : { align };
+}
+
+/*
+  The "bulletproof" button draws its box with a fixed width and a line
+  height instead of padding. The editor's button is sized by padding, so
+  the padding that gives the same box is estimated from the label: about
+  0.55em per character across and 1.2em of line inside the line height.
+  Without it the 24px default made narrow buttons (a row of 1-10 ratings)
+  far wider than the source.
+*/
+function boxSizedButtonPadding(link: Element, context: ConversionContext): Record<string, number> {
+  const styles = context.computedStyles.get(link) ?? {};
+  const width = pixelValue(styles.width);
+  const lineHeight = styles["line-height"]?.endsWith("px") ? pixelValue(styles["line-height"]) : undefined;
+  if (width === undefined && lineHeight === undefined) return {};
+  const fontSize = pixelValue(styles["font-size"]) ?? 14;
+  const label = textContent(link.children).trim();
+  return {
+    ...(width === undefined ? {} : { horizontalPadding: Math.max(0, Math.round((width - label.length * fontSize * 0.55) / 2)) }),
+    ...(lineHeight === undefined ? {} : { verticalPadding: Math.max(0, Math.round((lineHeight - fontSize * 1.2) / 2)) }),
+  };
 }
 
 function readButtonPadding(element: Element, context: ConversionContext): Record<string, number> {
@@ -1050,7 +1188,7 @@ function blankLine(element: Element, context: ConversionContext): string | null 
   }
   const raw = rawText(element.children);
   if (borderRule(element.attribs.style ?? "") !== null) return spacerFromCell(element, "pending", context);
-  if (element.name.toLowerCase() !== "p" || !raw.includes("\u00a0") || raw.replace(/[\s\u00a0]/g, "") !== "") return null;
+  if (!["p", "div"].includes(element.name.toLowerCase()) || !raw.includes("\u00a0") || raw.replace(/[\s\u00a0]/g, "") !== "") return null;
   const styles = context.computedStyles.get(element) ?? {};
   const fontSize = Number.parseFloat(styles["font-size"] ?? "");
   const size = Number.isFinite(fontSize) && fontSize > 0 ? fontSize : 14;
@@ -1350,13 +1488,14 @@ function addLeaf(element: Element, parentId: string, context: ConversionContext,
     const button = readButtonBox(element, context);
     const isButton = button !== null;
     /*
-      Templates and archived sends often blank their links to "#". The
-      button or link keeps the placeholder so the person can set the real
-      link.
+      Templates and archived sends often blank their links to "#" or leave
+      a stub such as "http://". The button or link keeps a "#" placeholder
+      so the person can set the real link; an unusable URL (malformed,
+      relative with no source URL, or not a web link) is dropped and
+      reported, never kept.
     */
     const isPlaceholderHref = /^#?$/.test((element.attribs.href ?? "").trim());
-    const href = isPlaceholderHref ? "#" : safeUrl(element.attribs.href, context);
-    if (href === null) return null;
+    const href = isPlaceholderHref ? "#" : safeUrl(element.attribs.href, context) ?? "#";
     const blockId = context.ids.next(isButton ? "button" : "link");
     context.document[blockId] = isButton
       ? {
@@ -1690,7 +1829,7 @@ function readButtonBox(link: Element, context: ConversionContext): Record<string
   const border = surfaces.find((surface) => typeof surface.borderSize === "number");
   if (backgroundColor === undefined && border === undefined) return null;
   const radius = surfaces.find((surface) => typeof surface.borderRadius === "number")?.borderRadius;
-  const padding = chain.map((node) => readButtonPadding(node, context)).find((values) => Object.keys(values).length > 0) ?? {};
+  const padding = chain.map((node) => readButtonPadding(node, context)).find((values) => Object.keys(values).length > 0) ?? boxSizedButtonPadding(link, context);
   return {
     ...(backgroundColor === undefined ? {} : { backgroundColor }),
     ...(border === undefined ? {} : { borderSize: border.borderSize, borderColor: border.borderColor, ...(border.borderStyle === undefined ? {} : { borderStyle: border.borderStyle }) }),
@@ -1923,10 +2062,18 @@ function readCellSpacing(table: Element, context: ConversionContext): number {
   their pixels and the open cells share the rest of the row's measured
   width.
 */
-function cellWidthShares(cells: Element[], available: number): number[] {
+/*
+  The width a cell declares: any CSS width (inline or from the stylesheet)
+  wins over the width attribute, as in browsers.
+*/
+function declaredCellWidth(cell: Element, context: ConversionContext): string {
+  return (context.computedStyles.get(cell)?.width ?? cell.attribs.width ?? /(?:^|;)\s*width\s*:\s*([^;]+)/i.exec(cell.attribs.style ?? "")?.[1] ?? "").trim();
+}
+
+function cellWidthShares(cells: Element[], available: number, context: ConversionContext): number[] {
   const equal = cells.map(() => Math.round((1000 / Math.max(cells.length, 1))) / 10);
   if (cells.length < 2) return cells.map(() => 100);
-  const declared = cells.map((cell) => (cell.attribs.width ?? /(?:^|;)\s*width\s*:\s*([^;]+)/i.exec(cell.attribs.style ?? "")?.[1] ?? "").trim());
+  const declared = cells.map((cell) => declaredCellWidth(cell, context));
   const percents = declared.map((value) => /^(\d+(?:\.\d+)?)%$/.exec(value)?.[1]);
   const pixels = declared.map((value) => /^(\d+(?:\.\d+)?)(?:px)?$/.exec(value)?.[1]);
   const isPixelLayout = declared.every((value, index) => value === "" || value === "auto" || pixels[index] !== undefined);
@@ -2172,12 +2319,12 @@ function convertRowInto(
     context,
   );
   const rowWidth = (placement.width ?? available) - (isSurfaceOnColumn ? 0 : borderWidth(surface)) - gap * (cells.length - 1);
-  const shares = cellWidthShares(cells, rowWidth);
+  const shares = cellWidthShares(cells, rowWidth, context);
   cells.forEach((cell, index) => {
     const cellBox = cellBoxes[index]!;
     const share = shares[index]!;
     const pixels = Math.round((share * rowWidth) / 100);
-    const declaredPixels = pixelValue(cell.attribs.width) ?? pixelValue(styleDeclarations(cell.attribs.style ?? "").width);
+    const declaredPixels = pixelValue(declaredCellWidth(cell, context));
     const width: number | "fit" | undefined = !isPlaced ? undefined : placement.width !== undefined ? pixels : declaredPixels ?? "fit";
     const verticalAlign = cellBox.verticalAlign ?? (cells.length > 1 || cellBox.minHeight !== undefined ? "middle" : undefined);
     const columnId = createColumn(
@@ -2816,45 +2963,83 @@ function wrapCssColumns(nodes: ParsedNode[], rules: Map<string, ClassRule>): voi
         (child.name.toLowerCase() === "table" &&
           (/(?:^|;)\s*float\s*:\s*(?:left|right)/i.test(child.attribs.style ?? "") || /^(?:left|right)$/i.test(child.attribs.align ?? ""))));
     }
-    if (significant.length < 2 || !significant.every(isColumn)) continue;
-    const columns = (significant as Element[]).filter((column) => hasVisibleContent(column));
-    const widths = columns.map((column) => columnWidth(column, rules));
-    const lines: Element[][] = [];
-    let lineTotal = 0;
-    columns.forEach((column, index) => {
-      const width = widths[index];
-      const percent = width !== null && "percent" in width ? width.percent : 0;
-      if (lines.length === 0 || (percent > 0 && lineTotal + percent > 100.5)) {
-        lines.push([]);
-        lineTotal = 0;
-      }
-      lines.at(-1)!.push(column);
-      lineTotal += percent;
-    });
-    const nextChildren: ParsedNode[] = [];
-    for (const line of lines) {
-      if (line.length < 2) {
-        nextChildren.push(...line);
-        continue;
-      }
-      const lineWidths = line.map((column) => widths[columns.indexOf(column)]);
-      const values = lineWidths.map((width) => (width === null ? 0 : "percent" in width ? width.percent : width.px));
-      const isSameUnit = lineWidths.every((width) => width !== null && "percent" in width) || lineWidths.every((width) => width !== null && "px" in width);
-      const total = isSameUnit ? values.reduce((sum, value) => sum + value, 0) : 0;
-      const table = { type: "tag", name: "table", attribs: { width: "100%", role: "presentation" }, children: [] as ParsedNode[], parent: node } as unknown as Element;
-      const row = { type: "tag", name: "tr", attribs: {}, children: [] as ParsedNode[], parent: table } as unknown as Element;
-      table.children.push(row);
-      line.forEach((column, index) => {
-        const width = total > 0 ? `${Math.round((values[index]! / total) * 1000) / 10}%` : `${Math.round(1000 / line.length) / 10}%`;
-        const floated = /float\s*:\s*right/i.test(column.attribs.style ?? "") || /^right$/i.test(column.attribs.align ?? "") ? "right" : undefined;
-        const valign = (/(?:^|;)\s*vertical-align\s*:\s*(top|middle|bottom)/i.exec(column.attribs.style ?? "")?.[1] ?? "top").toLowerCase();
-        const cell = { type: "tag", name: "td", attribs: { width, valign, ...(floated === undefined ? {} : { align: floated }) }, children: [column], parent: row } as unknown as Element;
-        (column as Element & { parent?: unknown }).parent = cell;
-        row.children.push(cell);
+    if (significant.filter(isColumn).length < 2) continue;
+    /*
+      A run of columns side by side, rewritten into the rows its lines
+      stand for. Columns are grouped in runs of neighbors, so a <br> or a
+      block before or after the floats (a common clearing pattern) no
+      longer stops the pair from being read as columns.
+    */
+    function rewriteRun(run: Element[]): ParsedNode[] {
+      const columns = run.filter((column) => hasVisibleContent(column));
+      const widths = columns.map((column) => columnWidth(column, rules));
+      const lines: Element[][] = [];
+      let lineTotal = 0;
+      columns.forEach((column, index) => {
+        const width = widths[index];
+        const percent = width !== null && "percent" in width ? width.percent : 0;
+        if (lines.length === 0 || (percent > 0 && lineTotal + percent > 100.5)) {
+          lines.push([]);
+          lineTotal = 0;
+        }
+        lines.at(-1)!.push(column);
+        lineTotal += percent;
       });
-      nextChildren.push(table);
+      const nextChildren: ParsedNode[] = [];
+      for (const line of lines) {
+        if (line.length < 2) {
+          nextChildren.push(...line);
+          continue;
+        }
+        const lineWidths = line.map((column) => widths[columns.indexOf(column)]);
+        const values = lineWidths.map((width) => (width === null ? 0 : "percent" in width ? width.percent : width.px));
+        const isSameUnit = lineWidths.every((width) => width !== null && "percent" in width) || lineWidths.every((width) => width !== null && "px" in width);
+        const total = isSameUnit ? values.reduce((sum, value) => sum + value, 0) : 0;
+        const table = { type: "tag", name: "table", attribs: { width: "100%", role: "presentation" }, children: [] as ParsedNode[], parent: node } as unknown as Element;
+        const row = { type: "tag", name: "tr", attribs: {}, children: [] as ParsedNode[], parent: table } as unknown as Element;
+        table.children.push(row);
+        line.forEach((column, index) => {
+          const width = total > 0 ? `${Math.round((values[index]! / total) * 1000) / 10}%` : `${Math.round(1000 / line.length) / 10}%`;
+          const floated = /float\s*:\s*right/i.test(column.attribs.style ?? "") || /^right$/i.test(column.attribs.align ?? "") ? "right" : undefined;
+          const valign = (/(?:^|;)\s*vertical-align\s*:\s*(top|middle|bottom)/i.exec(column.attribs.style ?? "")?.[1] ?? "top").toLowerCase();
+          const cell = { type: "tag", name: "td", attribs: { width, valign, ...(floated === undefined ? {} : { align: floated }) }, children: [column], parent: row } as unknown as Element;
+          (column as Element & { parent?: unknown }).parent = cell;
+          /*
+            The cell now carries the column's share of the line, so a
+            percentage width or a float on the column itself would apply a
+            second time inside it.
+          */
+          if (/%\s*$/.test(column.attribs.width ?? "")) column.attribs.width = "100%";
+          if (column.attribs.style !== undefined) {
+            column.attribs.style = column.attribs.style
+              .replace(/(^|;)\s*width\s*:\s*[\d.]+%\s*(?:!important)?/gi, "$1width:100%")
+              .replace(/(^|;)\s*float\s*:\s*(?:left|right)\s*(?:!important)?/gi, "$1");
+          }
+          if (column.name.toLowerCase() === "table") delete column.attribs.align;
+          row.children.push(cell);
+        });
+        nextChildren.push(table);
+      }
+      return nextChildren;
     }
-    node.children = nextChildren;
+    const rewritten: ParsedNode[] = [];
+    let run: Element[] = [];
+    function flush(): void {
+      rewritten.push(...(run.length >= 2 ? rewriteRun(run) : run));
+      run = [];
+    }
+    for (const child of node.children) {
+      if (isColumn(child)) {
+        run.push(child);
+      } else if (run.length > 0 && (child.type === "comment" || (child.type === "text" && child.data.trim().length === 0))) {
+        continue;
+      } else {
+        flush();
+        rewritten.push(child);
+      }
+    }
+    flush();
+    node.children = rewritten;
   }
 }
 
