@@ -1,0 +1,225 @@
+{
+  "nodes": [
+    [
+      "paragraph",
+      {
+        "content": "inline*",
+        "group": "block",
+        "attrs": {
+          "textAlign": {
+            "default": null
+          }
+        },
+        "parseDOM": [
+          {
+            "tag": "p"
+          }
+        ]
+      }
+    ],
+    [
+      "heading",
+      {
+        "content": "inline*",
+        "group": "block",
+        "defining": true,
+        "attrs": {
+          "textAlign": {
+            "default": null
+          },
+          "level": {
+            "default": 1
+          }
+        },
+        "parseDOM": [
+          {
+            "tag": "h1",
+            "attrs": {
+              "level": 1
+            }
+          },
+          {
+            "tag": "h2",
+            "attrs": {
+              "level": 2
+            }
+          },
+          {
+            "tag": "h3",
+            "attrs": {
+              "level": 3
+            }
+          }
+        ]
+      }
+    ],
+    [
+      "doc",
+      {
+        "content": "block+"
+      }
+    ],
+    [
+      "hardBreak",
+      {
+        "group": "inline",
+        "inline": true,
+        "selectable": false,
+        "linebreakReplacement": true,
+        "parseDOM": [
+          {
+            "tag": "br"
+          }
+        ]
+      }
+    ],
+    [
+      "text",
+      {
+        "group": "inline"
+      }
+    ]
+  ],
+  "marks": [
+    [
+      "link",
+      {
+        "inclusive": true,
+        "attrs": {
+          "href": {
+            "default": null
+          },
+          "target": {
+            "default": "_blank"
+          },
+          "rel": {
+            "default": "noopener noreferrer nofollow"
+          },
+          "class": {
+            "default": "node-link"
+          },
+          "title": {
+            "default": null
+          },
+          "ses:no-track": {
+            "default": null
+          }
+        },
+        "parseDOM": [
+          {
+            "tag": "a[target]:not([data-id=\"react-email-button\"])"
+          },
+          {
+            "tag": "a[href]:not([data-id=\"react-email-button\"])"
+          }
+        ]
+      }
+    ],
+    [
+      "textStyle",
+      {
+        "attrs": {
+          "fontFamily": {
+            "default": null
+          },
+          "color": {
+            "default": null
+          },
+          "fontSize": {
+            "default": null
+          }
+        },
+        "parseDOM": [
+          {
+            "tag": "span",
+            "consuming": false
+          }
+        ]
+      }
+    ],
+    [
+      "highlight",
+      {
+        "attrs": {
+          "color": {
+            "default": null
+          }
+        },
+        "parseDOM": [
+          {
+            "tag": "mark"
+          }
+        ]
+      }
+    ],
+    [
+      "italic",
+      {
+        "parseDOM": [
+          {
+            "tag": "em"
+          },
+          {
+            "tag": "i"
+          },
+          {
+            "style": "font-style=normal"
+          },
+          {
+            "style": "font-style=italic"
+          }
+        ]
+      }
+    ],
+    [
+      "bold",
+      {
+        "parseDOM": [
+          {
+            "tag": "strong"
+          },
+          {
+            "tag": "b"
+          },
+          {
+            "style": "font-weight=400"
+          }
+        ]
+      }
+    ],
+    [
+      "strike",
+      {
+        "parseDOM": [
+          {
+            "tag": "s"
+          },
+          {
+            "tag": "del"
+          },
+          {
+            "tag": "strike"
+          },
+          {
+            "style": "text-decoration",
+            "consuming": false
+          }
+        ]
+      }
+    ],
+    [
+      "underline",
+      {
+        "parseDOM": [
+          {
+            "tag": "u"
+          },
+          {
+            "style": "text-decoration",
+            "consuming": false
+          }
+        ]
+      }
+    ]
+  ]
+}
