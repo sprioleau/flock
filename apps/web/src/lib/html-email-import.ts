@@ -2194,11 +2194,35 @@ function cellWidthShares(cells: Element[], available: number, context: Conversio
     return widths.map((value) => Math.max(1, Math.round((value / total) * 1000) / 10));
   }
   const values = percents.every((value) => value !== undefined) ? percents : pixels.every((value) => value !== undefined) ? pixels : null;
-  if (values === null) return equal;
+  if (values === null) return declared.every((value) => value === "" || value === "auto") ? paddedMinimumShares(cells, available, context) ?? equal : equal;
   const numbers = values.map(Number);
   const total = numbers.reduce((sum, value) => sum + value, 0);
   if (total <= 0 || numbers.some((value) => value <= 0)) return equal;
   return numbers.map((value) => Math.max(1, Math.round((value / total) * 1000) / 10));
+}
+
+/*
+  Open cells are split evenly, unless that would leave
+  one narrower than its side padding plus its longest word. A browser never
+  squeezes a cell below that, so such a cell gets its minimum first and the
+  others share what is left. Undefined when the even split already fits.
+*/
+function paddedMinimumShares(cells: Element[], available: number, context: ConversionContext): number[] | undefined {
+  if (available <= 0) return undefined;
+  const minimums = cells.map((cell) => {
+    const padding = readPaddingValues(cell, context);
+    const side = (padding.left ?? 0) + (padding.right ?? 0);
+    const fontSize = Number.parseFloat(context.computedStyles.get(cell)?.["font-size"] ?? "") || 16;
+    const words = textContent(cell.children).replace(/\u00a0/g, " ").trim().split(/\s+/).filter(Boolean);
+    const longest = words.reduce((most, word) => Math.max(most, word.length), 0);
+    return side + longest * fontSize * 0.6;
+  });
+  const even = available / cells.length;
+  if (minimums.every((minimum) => minimum <= even)) return undefined;
+  const total = minimums.reduce((sum, minimum) => sum + minimum, 0);
+  if (total >= available) return minimums.map((minimum) => Math.max(1, Math.round((minimum / total) * 1000) / 10));
+  const spare = (available - total) / cells.length;
+  return minimums.map((minimum) => Math.max(1, Math.round(((minimum + spare) / available) * 1000) / 10));
 }
 
 function createRow(parentId: string, properties: Record<string, unknown>, context: ConversionContext): string {
@@ -3412,6 +3436,90 @@ function removeHiddenElements(nodes: ParsedNode[], report: MutableReport): void 
   }
 }
 
+interface HidingRule {
+  isHidden: boolean;
+  isImportant: boolean;
+  order: number;
+}
+
+/*
+  Display set by single-class rules at the top level of the stylesheets.
+  Rules inside any @media block are left out: those reveal or hide content
+  on phones, or in dark mode, and never apply to the desktop render alone.
+*/
+function readTopLevelDisplayRules(nodes: ParsedNode[]): Map<string, HidingRule[]> {
+  const rules = new Map<string, HidingRule[]>();
+  const texts: string[] = [];
+  (function walk(children: ParsedNode[]) {
+    for (const node of children) {
+      if (node.type === "style") texts.push(cssTextContent(node.children as ChildNode[]));
+      if (node.type === "tag" || node.type === "script" || node.type === "style") walk(node.children as ParsedNode[]);
+    }
+  })(nodes);
+  let order = 0;
+  for (const raw of texts) {
+    const css = raw.replace(/\/\*[\s\S]*?\*\//g, "");
+    let depth = 0;
+    let headerStart = 0;
+    let header = "";
+    for (let index = 0; index < css.length; index++) {
+      const character = css[index];
+      if (character === "{") {
+        if (depth === 0) header = css.slice(headerStart, index).trim();
+        depth += 1;
+        if (depth === 1) headerStart = index + 1;
+      } else if (character === "}") {
+        depth -= 1;
+        if (depth < 0) depth = 0;
+        if (depth === 0) {
+          const body = css.slice(headerStart, index);
+          headerStart = index + 1;
+          if (header.startsWith("@") || body.includes("{")) continue;
+          const display = styleDeclarations(body).display;
+          if (display === undefined) continue;
+          const rule: HidingRule = {
+            isHidden: /^none\b/i.test(display.trim()),
+            isImportant: /!important/i.test(display),
+            order: order++,
+          };
+          for (const selector of header.split(",")) {
+            const className = /^\s*(?:[a-z]+)?\.([\w-]+)\s*$/i.exec(selector)?.[1];
+            if (className === undefined) continue;
+            rules.set(className, [...(rules.get(className) ?? []), rule]);
+          }
+        }
+      } else if (character === ";" && depth === 0) {
+        headerStart = index + 1;
+      }
+    }
+  }
+  return rules;
+}
+
+/*
+  Content a top-level class rule hides never shows in a desktop inbox:
+  mobile-only bands, and copies kept for one client. An inline display
+  wins over a rule that is not !important, as in a browser.
+*/
+function removeStylesheetHiddenElements(nodes: ParsedNode[], rules: Map<string, HidingRule[]>, report: MutableReport): void {
+  if (rules.size === 0) return;
+  for (let index = nodes.length - 1; index >= 0; index--) {
+    const node = nodes[index]!;
+    if (node.type !== "tag") continue;
+    const classRules = (node.attribs.class ?? "").split(/\s+/).filter(Boolean).flatMap((name) => rules.get(name) ?? []);
+    if (classRules.length > 0) {
+      const winner = [...classRules].sort((left, right) => Number(left.isImportant) - Number(right.isImportant) || left.order - right.order).at(-1)!;
+      const hasInlineDisplay = /(?:^|;)\s*display\s*:/i.test(node.attribs.style ?? "");
+      if (winner.isHidden && (winner.isImportant || !hasInlineDisplay)) {
+        nodes.splice(index, 1);
+        warn(report, "hidden-content-removed", "Content the stylesheet hides on desktop (a mobile-only copy) was left out.");
+        continue;
+      }
+    }
+    removeStylesheetHiddenElements(node.children, rules, report);
+  }
+}
+
 function hasVisibleContent(element: Element): boolean {
   return element.children.some(
     (child) =>
@@ -3428,6 +3536,7 @@ export function importHtmlEmail({ html, baseUrl }: { html: string; baseUrl?: str
   const parsed = parseAsBrowsersDo(html);
   recordActiveNodes(parsed.children, report);
   removeHiddenElements(parsed.children, report);
+  removeStylesheetHiddenElements(parsed.children, readTopLevelDisplayRules(parsed.children), report);
   wrapCssColumns(parsed.children, readClassRules(parsed.children));
   const stylesheetRules = parseStylesheetRules(parsed.children, report);
   const context: ConversionContext = {

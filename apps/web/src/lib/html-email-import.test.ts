@@ -290,6 +290,21 @@ describe("importHtmlEmail", () => {
     expect(shares.reduce((sum, share) => sum + share, 0)).toBeCloseTo(100, 0);
   });
 
+  it("keeps a short label whole when its open cell carries wide padding", () => {
+    const result = importHtmlEmail({
+      html: `<html><head><style>.left { text-align: right; padding-right: 325px; } .right { text-align: left; padding-right: 45px; }</style></head><body><table width="600"><tr><td style="padding:20px"><table width="100%"><tr><td class="left">Not likely</td><td class="right">Very likely</td></tr></table></td></tr></table></body></html>`,
+    });
+
+    const label = textWith(result.document, "Not likely");
+    const column = ancestorsOf(result.document, label.id).filter((block) => block.type === "column").at(-1)!;
+    /*
+      An even split leaves the left cell 280px for 325px of padding, which
+      stacked the label a letter a line. A browser gives the cell its
+      padding plus the label's width first.
+    */
+    expect(column.properties.widthPercent).toBeGreaterThan(65);
+  });
+
   it("gives an open cell the room a fixed-width neighbor leaves, as browsers do", () => {
     const result = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td style="padding:20px 20px 0"><h1>Upgrade to a full account!</h1><p>By upgrading you'll be able to enjoy unlimited downloads.</p></td><td style="padding-top:20px"><table width="100%"><tr><td width="220" style="padding-right:20px"><img src="https://cdn.test/phone.png" width="174" height="294" alt="phone"></td></tr></table></td></tr></table></body></html>`,
@@ -511,6 +526,22 @@ describe("importHtmlEmail", () => {
     expect(text).toContain("Desktop header");
     expect(text).not.toContain("Hidden preheader");
     expect(text).not.toContain("Mobile header copy");
+  });
+
+  it("leaves out content a stylesheet hides on desktop and keeps what a phone-only rule hides", () => {
+    const result = importHtmlEmail({
+      html: `<html><head><style>.mobileversion, .preheader { display: none !important; } .soft { display: none; } @media screen and (max-width: 480px) { .desk { display: none !important; } .mobileversion { display: block !important; } }</style></head><body><table width="600"><tr class="mobileversion"><td><p>Mobile footer band</p></td></tr><tr><td><p class="desk">Desktop copy</p></td></tr><tr><td><p class="soft" style="display:block">Shown inline</p></td></tr><tr><td><p class="soft">Soft hidden</p></td></tr></table></body></html>`,
+    });
+    const text = JSON.stringify(result.document);
+    /*
+      A top-level rule hides the mobile band in every desktop inbox; the
+      phone-only rule inside the media query does not apply there. An
+      inline display beats a rule that is not !important.
+    */
+    expect(text).not.toContain("Mobile footer band");
+    expect(text).not.toContain("Soft hidden");
+    expect(text).toContain("Desktop copy");
+    expect(text).toContain("Shown inline");
   });
 
   it("keeps the dark band behind light copy in a table nested in a dark cell", () => {
