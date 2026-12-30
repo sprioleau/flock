@@ -1,0 +1,47 @@
+/*
+  Both canvases reach past the block to leave room for the glow. Sizes are
+  divided by the canvas zoom to keep their screen size. The reach matches
+  REACH_PX in AgentOutline.tsx.
+*/
+@keyframes agent-outline-enter {
+  from { opacity: 0; }
+}
+
+@keyframes agent-outline-land {
+  35% { opacity: 1; }
+  to { opacity: 0; }
+}
+
+.agent-outline {
+  position: absolute;
+  inset: 0;
+  transition: opacity 300ms;
+  animation: agent-outline-enter 250ms ease-out;
+}
+
+.agent-outline canvas {
+  --agent-outline-reach: calc(18px / var(--canvas-zoom, 1));
+  position: absolute;
+  top: calc(-1 * var(--agent-outline-reach));
+  left: calc(-1 * var(--agent-outline-reach));
+  width: calc(100% + 2 * var(--agent-outline-reach));
+  height: calc(100% + 2 * var(--agent-outline-reach));
+  max-width: none;
+}
+
+.agent-outline canvas[data-layer="glow"] {
+  opacity: 0.6;
+  filter: blur(calc(3px / var(--canvas-zoom, 1)));
+}
+
+.agent-outline canvas[data-layer="stroke"] {
+  opacity: 0.88;
+}
+
+.agent-outline[data-phase="leaving"] {
+  opacity: 0;
+}
+
+.agent-outline[data-phase="landing"] {
+  animation: agent-outline-land 900ms linear both;
+}

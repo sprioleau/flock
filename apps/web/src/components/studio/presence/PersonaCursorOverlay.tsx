@@ -41,7 +41,9 @@ import { AgentPointer } from "./AgentPointer";
 import { AgentPresencePill } from "./AgentPresencePill";
 import { usePersonaAvatars, type AgentAvatarValue } from "@/components/studio/personas/AgentAvatar";
 import { getClampedOutlineRect, getEmailContentBounds } from "./outline-geometry";
+import { readOverlayZoom } from "./overlay-zoom";
 import { resolvePointerPosition } from "./PointerPresenceOverlay";
+import { AgentWorkCursor } from "../agent-work/AgentWorkCursor";
 import { useAgentHandoffFlight } from "./useAgentHandoffFlight";
 import "./pointer-presence.css";
 
@@ -235,19 +237,6 @@ export function PersonaCursorOverlay() {
 }
 
 /*
-  The overlay's CSS zoom (draft frames render at the canvas zoom level):
-  screen pixels per overlay pixel. 1 when the overlay is not zoomed.
-*/
-function readOverlayZoom(overlayElement: HTMLElement): number {
-  const layoutWidth = overlayElement.offsetWidth;
-  if (layoutWidth <= 0) {
-    return 1;
-  }
-  const zoom = overlayElement.getBoundingClientRect().width / layoutWidth;
-  return Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
-}
-
-/*
   Several agents at once: read every visible pill's resting box (from the
   cursor's TARGET position, not its mid-glide one), keep each inside the
   overlay (the whole cursor parks further left near the right edge), then stack the ones
@@ -306,6 +295,13 @@ function restackPresencePills(overlayElement: HTMLElement): void {
   const offsets = stackPresencePills({ pills, pointers, gapPx: PILL_STACK_GAP_PX });
   for (const cursorElement of cursorElements) {
     const slug = cursorElement.dataset.personaSlug ?? "";
+    /*
+      A cursor that is fading out keeps its place, or its pill would slide
+      back past the edge on the way.
+    */
+    if (!offsets.has(slug)) {
+      continue;
+    }
     cursorElement.style.setProperty("--cursor-shift-x", `${shiftsBySlug.get(slug) ?? 0}px`);
     cursorElement.style.setProperty("--pill-offset-y", `${offsets.get(slug) ?? 0}px`);
   }
@@ -364,6 +360,7 @@ function PersonaCursorLayer({
     return () => {
       if (restackFrameRef.current !== null) {
         window.cancelAnimationFrame(restackFrameRef.current);
+        restackFrameRef.current = null;
       }
     };
   }, []);
@@ -437,6 +434,15 @@ function PersonaCursorLayer({
           onPositioned={requestRestack}
         />
       ))}
+      {/*
+        Flock's own cursor shares the layer, so its pill stacks with theirs.
+      */}
+      <AgentWorkCursor
+        roster={roster}
+        layoutVersion={layoutVersion}
+        zIndex={personaCursors.length + 1}
+        onPositioned={requestRestack}
+      />
     </div>
   );
 }

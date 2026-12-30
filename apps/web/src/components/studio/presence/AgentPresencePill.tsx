@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { AgentAvatar, type AgentAvatarValue } from "@/components/studio/personas/AgentAvatar";
 
 /*
@@ -17,12 +18,17 @@ export function AgentPresencePill({
   name,
   color,
   avatar,
+  icon,
   status,
   isWorking,
 }: {
   name: string;
   color: string;
   avatar?: AgentAvatarValue | null;
+  /*
+    Drawn instead of the avatar: Flock itself has a mark, not a persona.
+  */
+  icon?: ReactNode;
   status: string;
   isWorking: boolean;
 }) {
@@ -34,7 +40,7 @@ export function AgentPresencePill({
       data-is-working={isWorking}
     >
       <span className="flock-agent-pill__avatar">
-        <AgentAvatar name={name} color={color} avatar={avatar ?? undefined} size={AVATAR_SIZE_PX} />
+        {icon ?? <AgentAvatar name={name} color={color} avatar={avatar ?? undefined} size={AVATAR_SIZE_PX} />}
       </span>
       <span className="flock-agent-pill__name">{name}</span>
       <span className="flock-agent-pill__status" data-testid="agent-presence-status">

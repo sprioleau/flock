@@ -15,6 +15,7 @@ import { getBlockLevel, getBlockOutlineClassName, type BlockOutlineState } from 
 import { useEditorStore } from "@/lib/editor-store";
 import { cn } from "@/lib/utils";
 import { BlockActionRow } from "./BlockActionRow";
+import { CANVAS_ZOOM_CHANGE_EVENT } from "./canvas-zoom-event";
 import { BLOCK_CHROME_ATTRIBUTE } from "./shortcuts/use-block-tree-keyboard";
 import { BlockSuggestionPill } from "./BlockSuggestionPill";
 import { buildCanvasDraggableId, useCanvasDragStore } from "./dnd/drag-drop-store";
@@ -219,18 +220,12 @@ export function BlockShell({ block, children, className }: BlockShellProps) {
         blockId={block.id}
         isLocallySelected={isSelected}
         isSection={block.type === "section"}
+        isImage={block.type === "image"}
       />
       {children}
     </div>
   );
 }
-
-/*
-  Fired on window by DraftFramesCanvas when the canvas zoom changes, so
-  screen-size chrome can re-measure (a zoom change resizes nothing in CSS
-  pixels, so no ResizeObserver sees it).
-*/
-export const CANVAS_ZOOM_CHANGE_EVENT = "flock:canvas-zoom-change";
 
 /*
   Counter-scales canvas chrome to SCREEN size: the canvas scene is zoomed

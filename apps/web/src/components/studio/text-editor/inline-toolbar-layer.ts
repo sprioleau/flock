@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { CANVAS_ZOOM_CHANGE_EVENT } from "../BlockShell";
+import { CANVAS_ZOOM_CHANGE_EVENT } from "../canvas-zoom-event";
 
 /*
   The top layer the inline formatting toolbar renders into (owner review,

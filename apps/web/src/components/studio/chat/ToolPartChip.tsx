@@ -6,7 +6,6 @@ import {
   FilePlusIcon,
   HistoryIcon,
   LayoutTemplateIcon,
-  LoaderCircleIcon,
   MailIcon,
   MessageCircleQuestionIcon,
   MonitorIcon,
@@ -25,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import type { FlockChatTools } from "@/lib/chat-contract";
 import { useEditorStore } from "@/lib/editor-store";
 import { cn } from "@/lib/utils";
+import { DotTide } from "../agent-work/DotTide";
 import { useIsDesignCheckRunning } from "./design-check-activity";
 import {
   getActivityLabel,
@@ -61,6 +61,18 @@ function getToolName(part: FlockToolPart): string {
 */
 function getIsPartComplete(part: FlockToolPart): boolean {
   return part.state === "output-available";
+}
+
+/*
+  The step is happening right now: the chip becomes a plain line led by the
+  dot tide, and gets its box, icon and check once it lands.
+*/
+function getIsPartRunning(part: FlockToolPart): boolean {
+  return (
+    part.state === "input-streaming" ||
+    part.state === "input-available" ||
+    (part.state === "approval-responded" && part.approval.approved)
+  );
 }
 
 function getToolIcon(part: FlockToolPart): React.ReactNode {
@@ -166,17 +178,10 @@ function FailedToolPart({
 
 function StateBadge({ part }: { part: FlockToolPart }) {
   switch (part.state) {
-    case "input-streaming":
-    case "input-available":
-      return <LoaderCircleIcon className="size-3 animate-spin text-muted-foreground" />;
     case "output-available":
       return <CheckIcon className="size-3 text-green-600" />;
     case "approval-responded":
-      return part.approval.approved ? (
-        <LoaderCircleIcon className="size-3 animate-spin text-muted-foreground" />
-      ) : (
-        <XIcon className="size-3 text-muted-foreground" />
-      );
+      return part.approval.approved ? null : <XIcon className="size-3 text-muted-foreground" />;
     case "output-denied":
       return <XIcon className="size-3 text-muted-foreground" />;
     default:
@@ -219,6 +224,7 @@ export function ToolPartChip({ part, onApprovalResponse, isRetryPending = false 
   const targetLabel =
     getBlockTypeLabel(targetBlockType) ?? getNonBlockTargetLabel({ toolName, input: part.input });
   const isReadOnlyTool = READ_ONLY_TOOL_NAMES.has(toolName);
+  const isRunning = getIsPartRunning(part);
   const statusText = getStatusText(part);
   const isApprovalRequested = part.state === "approval-requested";
   const isCheckingDesign = useIsDesignCheckRunning(part.toolCallId);
@@ -236,12 +242,13 @@ export function ToolPartChip({ part, onApprovalResponse, isRetryPending = false 
       className={cn(
         "flex flex-col gap-1.5 rounded-md border px-2 py-1.5 text-xs",
         isReadOnlyTool && "border-dashed text-muted-foreground",
+        isRunning && "border-transparent text-muted-foreground",
       )}
       data-tool-chip={toolName}
       data-tool-state={part.state}
     >
-      <div className="flex items-center gap-1.5">
-        {getToolIcon(part)}
+      <div className={cn("flex items-center", isRunning ? "gap-2" : "gap-1.5")}>
+        {isRunning ? <DotTide variant="glyph" /> : getToolIcon(part)}
         <span className="min-w-0">
           {getActivityLabel({
             toolName,

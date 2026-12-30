@@ -62,6 +62,7 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
   --color-canvas-selection: var(--canvas-selection);
+  --color-agent-working: var(--agent-working);
   --color-canvas-selection-foreground: var(--canvas-selection-foreground);
   --color-canvas-guide: var(--canvas-guide);
   --color-canvas-drop: var(--canvas-drop);
@@ -126,6 +127,11 @@
   --checker-b: oklch(0.925 0 0);
   --checker-dark-a: oklch(0.3 0 0);
   --checker-dark-b: oklch(0.26 0 0);
+  /*
+    The agent-working marks in the app chrome (chat, draft header): the
+    primary indigo, lighter in dark mode so the small dots stay visible.
+  */
+  --agent-working: var(--primary);
   /*
     Canvas chrome tokens. Each state owns one colour so selection, drop
     targets, comments and agents never read as each other. Outline colours
@@ -192,6 +198,7 @@
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
+  --agent-working: oklch(0.72 0.15 277);
   --primary: oklch(0.511 0.262 276.966);
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.269 0 0);

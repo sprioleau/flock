@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { cn } from "@/lib/utils";
+import { DotTide } from "../agent-work/DotTide";
 import { describeTurnActivity, type TurnPart } from "./turn-activity";
 
 /*
@@ -75,23 +75,13 @@ export function TurnActivityIndicator({ isTurnInProgress, parts }: TurnActivityI
 
   return (
     <div
-      className="flex w-fit items-center gap-2 rounded-lg border bg-muted/30 px-3 py-1.5"
+      className="flex w-fit items-center gap-2 px-2 py-1.5"
       data-chat-pending
       data-turn-activity={activity.phase}
       role="status"
       aria-live="polite"
     >
-      <span
-        className={cn(
-          "size-1.5 shrink-0 animate-pulse rounded-full",
-          /*
-            The waiting pulse is the agent's own colour; once it is stepping
-            through work the line recedes to a quiet neutral so the chips
-            above it stay the loudest thing in the turn.
-          */
-          activity.phase === "waiting" ? "bg-primary" : "bg-muted-foreground",
-        )}
-      />
+      <DotTide variant="glyph" />
       <span className="text-xs text-muted-foreground">{activity.message}</span>
     </div>
   );

@@ -66,6 +66,14 @@
     opacity 400ms ease;
 }
 
+/* Flock's own cursor (agent-work/AgentWorkCursor) hops between blocks as fast
+ * as it edits them, so it glides quicker than a reviewer reading. */
+.flock-agent-cursor {
+  transition:
+    transform 520ms cubic-bezier(0.3, 0, 0.15, 1),
+    opacity 300ms ease;
+}
+
 /* The same cursor on its trip to the suggestions inbox and back
  * (useAgentHandoffFlight): drawn above the page in screen pixels, since the
  * canvas overlay clips at the email's scrollport. */
@@ -197,6 +205,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .flock-persona-cursor,
+  .flock-agent-cursor,
   .flock-persona-cursor__body,
   .flock-persona-cursor__pill,
   .flock-persona-outline {

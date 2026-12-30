@@ -47,3 +47,11 @@ export function useIsDesignCheckRunning(toolCallId: string): boolean {
     () => false,
   );
 }
+
+export function useIsAnyDesignCheckRunning(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => runningToolCallIds.size > 0,
+    () => false,
+  );
+}
