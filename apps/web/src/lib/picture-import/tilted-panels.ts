@@ -118,6 +118,12 @@ export function gatherTiltedPanels({ items, pixels, grow }: { items: readonly Pi
         cluster.box = join(cluster.box, item.box);
       }
     }
+    const photo = findPhotoUnder({ cluster, items: left });
+    if (photo !== undefined) {
+      const signs = [...own];
+      left = left.filter((item) => item !== photo && !own.has(item));
+      return [{ ...photo, box: signs.reduce((all, { box: next }) => join(all, next), photo.box), words: [photo.words, ...signs.map((item) => item.words)].filter((words) => words !== "").join("\n"), keptBecause: "on-photo" }];
+    }
     const others = left.filter((item) => !own.has(item));
     const heldBack = others.filter((item) => isWords(item) && getOverlap(item.box, cluster.box) === 0 && !getIsOnPanel({ item, cluster, pixels })).map((item) => item.box);
     /*
@@ -161,6 +167,18 @@ export function gatherTiltedPanels({ items, pixels, grow }: { items: readonly Pi
     ];
   });
   return [...left, ...panels].sort((a, b) => a.box.y - b.box.y);
+}
+
+/*
+  A small tilted tag stuck on a big photo is part of the photo. Bringing the
+  whole photo in as a panel would cut it out of what is around it.
+*/
+const MIN_PHOTO_TO_TAG = 6;
+const MIN_TAG_ON_PHOTO = 0.3;
+
+function findPhotoUnder({ cluster, items }: { cluster: Cluster; items: readonly PictureItem[] }): PictureItem | undefined {
+  const area = cluster.box.width * cluster.box.height;
+  return items.find((item) => item.kind === "photo" && item.box.width * item.box.height > area * MIN_PHOTO_TO_TAG && getOverlap(item.box, cluster.box) > area * MIN_TAG_ON_PHOTO);
 }
 
 function getIsOnPanel({ item, cluster, pixels }: { item: PictureItem; cluster: Cluster; pixels: BandPixels }): boolean {
@@ -387,13 +405,14 @@ function keepOwnLines({ found, item, items, frame, pixels }: { found: TextLines;
 
 const DEFAULT_FAMILY = "Inter";
 const MARKER_DISTANCE = 24;
+const MARKER_REACHES = [0.6, 0.2] as const;
 const MARKER = /^[Oo○•◦]\s+(?=\S)/;
 
 /*
   A small ring before the words reads like a letter O. It is one when its
   inside is not the color of the sign.
 */
-function findMarker({ item, line, frame, pixels, ground, size }: { item: PictureItem; line: InkLine; frame: Frame; pixels: BandPixels; ground: Rgb; size: number }): { rect: FramedRect; inside: Rgb; edge: Rgb; textLeft: number } | null {
+function findMarker({ item, line, frame, pixels, ground, size, reach }: { item: PictureItem; line: InkLine; frame: Frame; pixels: BandPixels; ground: Rgb; size: number; reach: number }): { rect: FramedRect; inside: Rgb; edge: Rgb; textLeft: number } | null {
   if (!MARKER.test(item.words)) {
     return null;
   }
@@ -402,7 +421,7 @@ function findMarker({ item, line, frame, pixels, ground, size }: { item: Picture
     return readPixel({ pixels, x: Math.min(pixels.width - 1, Math.max(0, Math.round(x))), y: Math.min(pixels.height - 1, Math.max(0, Math.round(y))) });
   };
   const isBusy = (u: number) => Array.from({ length: Math.ceil(size) }, (_, step) => line.baseline - size * 0.8 + step).some((v) => getColorDistance(read(u, v), ground) > MARKER_DISTANCE);
-  let left = line.left - size * 0.6;
+  let left = line.left - size * reach;
   while (left < line.left + size && !isBusy(left)) left += 0.5;
   let right = left;
   while (right < left + size * 1.2 && isBusy(right)) right += 0.5;
@@ -525,7 +544,15 @@ export async function planPanelLayers({ panel, box, pixels, getFace }: { panel: 
     }
     const { lines, color } = found;
     const measure = (text: string) => face.measure({ text, size: 100, tracking: 0 });
-    const marker = findMarker({ item, line: lines[0]!, frame, pixels, ground: found.ground, size });
+    if (within !== null && lines.length > 1 && lines.at(-1)!.baseline - lines[0]!.baseline > within.height) {
+      return null;
+    }
+    /*
+      The edge of the tag can be taken for the ring, so a second look starts
+      closer to the words.
+    */
+    const markerAt = { item, line: lines[0]!, frame, pixels, ground: found.ground, size };
+    const marker = findMarker({ ...markerAt, reach: MARKER_REACHES[0] }) ?? findMarker({ ...markerAt, reach: MARKER_REACHES[1] });
     if (marker !== null) {
       plan.layers.push({
         ...LAYER_DEFAULTS,
@@ -543,7 +570,7 @@ export async function planPanelLayers({ panel, box, pixels, getFace }: { panel: 
       });
       lines[0] = { ...lines[0]!, left: marker.textLeft };
     }
-    const words = marker === null ? item.words : item.words.replace(MARKER, "");
+    const words = marker === null && face.canDraw(item.words) ? item.words : item.words.replace(MARKER, "");
     const texts = breakToLines({ words: words.replace(/\*\*/g, ""), widths: lines.map((line) => line.right - line.left), measure });
     if (texts === null) {
       return null;

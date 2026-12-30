@@ -371,7 +371,7 @@ function findStrips({ items, pixels, background }: { items: readonly PictureItem
   const { width, height } = pixels;
   const columns = Array.from({ length: 100 }, (_, step) => Math.floor(((step + 0.5) / 100) * width));
   return items.map((item) => {
-    if ((item.kind !== "text" && item.kind !== "heading") || item.fill !== null) {
+    if ((item.kind !== "text" && item.kind !== "heading") || (item.fill !== null && item.box.width < NEARLY_FULL_WIDTH)) {
       return item;
     }
     const [from, to] = [Math.round(item.box.y * height), Math.min(height, Math.round((item.box.y + item.box.height) * height))];

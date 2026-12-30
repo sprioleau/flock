@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildDividerSvg, DEFAULT_DIVIDER_SPEC, emailDocumentSchema, type DividerSpec } from "@flock/email-sdk";
 import { buildPictureDocument, type BandInput } from "./build-document";
 import { importPicture, preparePicture } from "./import-picture";
-import { normalizeReading, type PictureItem, type PictureReadingModelOutput } from "./reading";
+import { normalizeReading, type PictureItem, type PictureReadingModelOutput, toPlainWords } from "./reading";
 import { getIsPartLive, setPartLive, summarizeParts, toImportWarnings } from "./report";
 
 const WHITE = "#ffffff";
@@ -137,6 +137,19 @@ describe("buildPictureDocument", () => {
   });
 });
 
+describe("toPlainWords", () => {
+  it("turns HTML the model wrote into plain words", () => {
+    expect(toPlainWords("it's not you.<br>it's your<br />blender.")).toBe("it's not you.\nit's your\nblender.");
+    expect(toPlainWords("SHOP &nbsp; HELP")).toBe("SHOP   HELP");
+    expect(toPlainWords("FREE SHIPPING  •  ROASTED")).toBe("FREE SHIPPING • ROASTED");
+    expect(toPlainWords("Salt &amp; <strong>pepper</strong>")).toBe("Salt & **pepper**");
+  });
+
+  it("leaves ordinary symbols alone", () => {
+    expect(toPlainWords("Under 3 < 5 & AT&T <3")).toBe("Under 3 < 5 & AT&T <3");
+  });
+});
+
 describe("importPicture", () => {
   async function run(readBands: Parameters<typeof importPicture>[0]["readBands"]) {
     const prepared = await preparePicture(await makePicture([{ color: WHITE, height: 150 }, { color: GREEN, height: 250 }]));
@@ -150,6 +163,26 @@ describe("importPicture", () => {
       const outcome = await run(readBands);
       expect(outcome).toMatchObject({ isOk: true, result: { isRead: false, liveWords: 0, parts: [{ reason: "unread" }, { reason: "unread" }] } });
     }
+  });
+
+  it("asks again when the model is busy for a moment", async () => {
+    let calls = 0;
+    const outcome = await run(async () => {
+      calls += 1;
+      if (calls === 1) throw Object.assign(new Error("This model is currently experiencing high demand."), { statusCode: 503 });
+      return { bands: [{ band: 1, background: WHITE, items: [modelItem({ kind: "text", words: "Hello there", box: [300, 200, 600, 800] })] }] };
+    });
+    expect(calls).toBe(2);
+    expect(outcome).toMatchObject({ isOk: true, result: { isRead: true, liveWords: 2 } });
+  });
+
+  it("asks once when the quota is used up", async () => {
+    let calls = 0;
+    await run(async () => {
+      calls += 1;
+      throw Object.assign(new Error("Quota exceeded"), { statusCode: 429 });
+    });
+    expect(calls).toBe(1);
   });
 
   it("says so when the cut-outs can't be saved", async () => {

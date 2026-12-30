@@ -22,7 +22,7 @@ const { importPicture, preparePicture } = await import("./import-picture");
 const { matchType } = await import("./match-type");
 const { measureColors } = await import("./measure-colors");
 const { fitShape, liftLogo } = await import("./measure-shapes");
-const { findUnderline } = await import("./tilted-panels");
+const { findUnderline, gatherTiltedPanels } = await import("./tilted-panels");
 
 const YELLOW = "#ffc94d";
 const NAVY = "#17324d";
@@ -111,6 +111,30 @@ describe("importing a tilted note", () => {
     });
     const texts = layers.flatMap((layer) => (layer.type === "text" ? [layer] : []));
     expect(texts.map(({ text, size }) => [text, Math.round(size)])).toEqual([[`${lines[0][0]}\n${lines[1][0]}`, 20], [lines[2][0], 20]]);
+  });
+});
+
+describe("repairing a live reading", () => {
+  const base = { kind: "text" as const, column: 0, keptBecause: "" as const, color: NAVY, fill: "", size: 20, isBold: false, align: "center" as const, radius: 0, font: "sans" as const, webFont: "Inter", description: "", words: "" };
+
+  it("finds the paragraphs and the left edge the model missed", async () => {
+    const lines = [["We roast on the harbor every single day.", 40], ["Come and say hello to all of us.", 66], ["The boats go out before the sun is up.", 112], ["Take a warm cup along with you.", 138]] as const;
+    const prepared = await preparePicture(new Uint8Array(await drawPicture({ height: 200, svg: lines.map(([text, y]) => words({ text, x: 60, y, size: 20 })).join("") }).png().toBuffer()));
+    if (!prepared.isOk) throw new Error(prepared.message);
+    const outcome = await importPicture({ picture: prepared.picture, sessionId: "s", readBands: async () => ({ bands: [{ band: 1, background: YELLOW, items: [{ ...base, box: [80, 90, 760, 800], words: lines.map(([text]) => text).join(" ") }] }] }), storeCut: async () => "https://cdn.test/a.png" });
+    if (!outcome.isOk) throw new Error(outcome.message);
+    const texts = Object.values(outcome.result.document).filter((block) => block.type === "text");
+    expect(texts).toHaveLength(2);
+    expect(texts.every((block) => block.properties.textAlign === "left")).toBe(true);
+  });
+
+  it("leaves a small tilted tag on the photo it is stuck to", async () => {
+    const pixels = await readPicture({ height: 500, svg: `<rect x="60" y="40" width="380" height="420" fill="#6b4a2f"/><g transform="rotate(6 440 160)"><rect x="350" y="138" width="180" height="44" rx="22" fill="${RED}"/>${words({ text: "the new one", x: 376, y: 167, size: 22, color: "#ffffff" })}</g>` });
+    const photo = item({ at: [60, 40, 380, 420], pixels, kind: "photo", description: "A mug" });
+    const tag = item({ at: [350, 128, 180, 64], pixels, kind: "label", words: "the new one", color: "#ffffff", fill: RED, size: 22 });
+    const gather = (items: PictureItem[]) => gatherTiltedPanels({ items, pixels, grow: ({ box }) => box });
+    expect(gather([tag])[0]?.panel).toBeDefined();
+    expect(gather([photo, tag])).toMatchObject([{ kind: "photo", words: "the new one", keptBecause: "on-photo" }]);
   });
 });
 

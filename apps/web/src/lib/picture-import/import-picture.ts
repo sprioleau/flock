@@ -2,6 +2,7 @@ import "server-only";
 import { google } from "@ai-sdk/google";
 import { generateObject } from "ai";
 import sharp from "sharp";
+import { withTransientRetry } from "@/app/api/personas/transient-retry";
 import { reserveModelBudget } from "@/lib/model-budget";
 import { createTraceId, hashIdentifier, logFailure, summarizeError } from "@/lib/observability/log";
 import { modelTelemetryFor } from "@/lib/observability/model-telemetry";
@@ -74,7 +75,12 @@ async function readAllBands({ bands, sessionId, readBands }: { bands: Uint8Array
   }
   try {
     const small = await Promise.all(bands.map(async (bytes) => new Uint8Array(await sharp(bytes).resize({ width: READING_WIDTH_PX, withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer())));
-    return normalizeReading({ output: await readBands({ bands: small, sessionId }), bandCount: bands.length });
+    /*
+      A model that is busy for a moment is asked again: without a reading the
+      whole email comes in as pictures.
+    */
+    const output = await withTransientRetry({ attempt: () => readBands({ bands: small, sessionId }) });
+    return normalizeReading({ output, bandCount: bands.length });
   } catch (error) {
     const summary = summarizeError(error);
     logFailure({ tag: "flock.pictureImport.readFailed", errorCode: summary.code, errorName: summary.name, statusCode: summary.statusCode, message: summary.message });

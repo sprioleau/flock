@@ -371,6 +371,47 @@ function findParagraphs({ item, sample, size, lineHeight, face }: { item: Pictur
   return found.every((one) => one !== null) ? found : null;
 }
 
+const MIN_PARAGRAPH_GAP = 1.3;
+
+/*
+  Copy read as one piece still shows its paragraphs in the picture: a wider
+  gap after a full stop starts a new one.
+*/
+function markParagraphs({ item, sample }: { item: PictureItem; sample: Sample }): PictureItem {
+  const { lines, allLines } = sample;
+  if (lines.length < 4 || /\n\s*\n|\*\*/.test(item.words)) {
+    return item;
+  }
+  const gaps = allLines.slice(1).map((line, index) => line.baseline - allLines[index]!.baseline);
+  const usual = getMedian(gaps);
+  let words = lines[0]!;
+  for (const [index, line] of lines.slice(1).entries()) {
+    const isNew = gaps[index]! > usual * MIN_PARAGRAPH_GAP && /[.!?:"”)]$/.test(words);
+    words += `${isNew ? "\n\n" : " "}${line}`;
+  }
+  return { ...item, words };
+}
+
+const MIN_ALIGN_SPREAD = 6;
+
+/*
+  Which edge the lines share. Null when they are about as long and share
+  every edge, or when there is only one.
+*/
+function findAlign({ allLines, pixels }: Sample): PictureItem["align"] | null {
+  if (allLines.length < 2) {
+    return null;
+  }
+  const toEmail = EMAIL_WIDTH_PX / pixels.width;
+  const getSpread = (values: readonly number[]) => (Math.max(...values) - Math.min(...values)) * toEmail;
+  const spreads = [
+    { align: "left" as const, spread: getSpread(allLines.map(({ left }) => left)) },
+    { align: "center" as const, spread: getSpread(allLines.map(({ left, right }) => (left + right) / 2)) },
+    { align: "right" as const, spread: getSpread(allLines.map(({ right }) => right)) },
+  ].sort((a, b) => a.spread - b.spread);
+  return spreads[1]!.spread - spreads[0]!.spread > MIN_ALIGN_SPREAD ? spreads[0]!.align : null;
+}
+
 const WIDE_GAP = 0.7;
 const SEPARATOR = /[•·|]/;
 
@@ -411,6 +452,7 @@ interface MeasuredItem {
     Copy with empty lines in it, as one piece for each paragraph.
   */
   paragraphs: { words: string; box: PictureItem["box"] }[] | null;
+  align: PictureItem["align"] | null;
   /*
     A row of links, with the room between them as spaces.
   */
@@ -452,10 +494,11 @@ function measureItem({ entry, face }: { entry: Entry; face: GraphicFontFace }): 
   return {
     size,
     isUnderlined: sample.isUnderlined,
+    align: findAlign(sample),
     letterSpacing,
     segments: segments === null ? null : segments.words.join(" ".repeat(Math.min(12, Math.max(2, Math.round((segments.gap * toEmail) / (measure(" ") * size + letterSpacing)))))),
     box: getSetBox({ sample, size: size / toEmail, lineHeight, face }),
-    paragraphs: item.kind === "text" ? findParagraphs({ item, sample, size: size / toEmail, lineHeight, face }) : null,
+    paragraphs: item.kind === "text" ? findParagraphs({ item: markParagraphs({ item, sample }), sample, size: size / toEmail, lineHeight, face }) : null,
     wordsWidth: Math.max(...lines.map((text) => measure(text) * size + letterSpacing * text.length)),
     lines,
     lineHeight,
@@ -533,7 +576,8 @@ export async function matchType({ bands, loadFace }: { bands: readonly { reading
             ...(own.letterSpacing > 0 ? { letterSpacing: own.letterSpacing } : {}),
             lineHeight: own.lineHeight,
           }),
-      ...(own !== undefined && (item.kind === "text" || item.kind === "heading" || (item.kind === "button" && item.fill === null)) && item.tilt === undefined && item.isStrip !== true ? { box: own.box } : {}),
+      ...(own !== undefined && (item.kind === "text" || item.kind === "heading" || ((item.kind === "button" || item.kind === "label") && item.fill === null)) && item.tilt === undefined && item.isStrip !== true ? { box: own.box } : {}),
+      ...(own?.align == null || item.tilt !== undefined || (item.kind !== "text" && item.kind !== "heading") ? {} : { align: own.align }),
       ...(own?.segments == null ? {} : { words: own.segments }),
       ...(item.kind === "heading" && own !== undefined && !item.words.includes("**") ? { words: own.lines.join("\n") } : {}),
     };
