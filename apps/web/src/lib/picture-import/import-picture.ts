@@ -10,6 +10,7 @@ import { cutSlice, sampleEdgeColor } from "@/lib/slice-rebuild/slice-image";
 import { findPictureBands, type PictureBand } from "./bands";
 import { makeBackdrop } from "./backdrop";
 import { buildPictureDocument, listBandCuts, type BandCut, type BandInput } from "./build-document";
+import { findCards } from "./cards";
 import { EMAIL_WIDTH_PX } from "./email-width";
 import { getColorDistance, toRgb } from "./ink";
 import { MAX_PICTURE_SIDE_RATIO, MIN_PICTURE_WIDTH } from "./limits";
@@ -259,6 +260,8 @@ function growBox({ pixels, box, background, others, canTrim = false, isPanel = f
   return { x: edges.left / width, y: edges.top / height, width: (edges.right + 1 - edges.left) / width, height: (edges.bottom + 1 - edges.top) / height };
 }
 
+const SAME_GROUND = 8;
+
 const WHOLE_BOX = { x: 0, y: 0, width: 1, height: 1 };
 
 const MAX_BLANK_SPREAD = 2;
@@ -303,11 +306,15 @@ export async function importPicture({
     readAllBands({ bands: toRead.map((band) => band.bytes), sessionId, readBands }),
     Promise.all(bands.map(async (band) => snapToWhite(await sampleEdgeColor(band.bytes)))),
   ]);
+  const getIsSameGround = (one: number, other: number) => {
+    const [a, b] = [edgeColors[one] ?? null, edgeColors[other] ?? null];
+    return a !== null && b !== null && getColorDistance(toRgb(a), toRgb(b)) <= SAME_GROUND;
+  };
   const tidyBand = async ({ reading, index }: { reading: BandReading; index: number }) => {
     const pixels = await readPixels(bands[index]!.bytes);
     const background = edgeColors[index]!;
     const items = storeImage === null ? reading.items : gatherTiltedPanels({ items: reading.items, pixels, grow: ({ box, others }) => growBox({ pixels, box, background, others, isPanel: true }) });
-    const tidied = tidyReading({ reading: { ...reading, items: items.map((item) => fitShape({ item, pixels })) }, pixels, background });
+    const tidied = tidyReading({ reading: { ...reading, items: items.map((item) => fitShape({ item, pixels })) }, pixels, background, isOpen: { top: getIsSameGround(index, index - 1), bottom: getIsSameGround(index, index + 1) } });
     return {
       pixels,
       meetingColor: findMeetingColor({ items: tidied.items, pixels }),
@@ -378,11 +385,23 @@ export async function importPicture({
       return made === null ? null : storeCut({ bytes: new Uint8Array(await sharp(made.data, { raw: { width: made.width, height: made.height, channels: 3 } }).jpeg({ quality: 88 }).toBuffer()), contentType: "image/jpeg" });
     }),
   );
+  /*
+    A backdrop already shows whatever is drawn behind the words.
+  */
+  const withCards = readings.map((reading, index) => {
+    const [pixels, page] = [read[index]?.pixels, read[index]?.meetingColor ?? edgeColors[index]!];
+    if (reading === null || pixels === undefined || backdrops[index] !== null || page === null) {
+      return { reading, cards: [] };
+    }
+    const { items, cards } = findCards({ items: reading.items, pixels, background: page });
+    return { reading: { ...reading, items }, cards };
+  });
   const inputs: BandInput[] = bands.map((band, index) => ({
     height: band.height * scale,
     edgeColor: read[index]?.meetingColor ?? edgeColors[index]!,
-    reading: readings[index]!,
+    reading: withCards[index]!.reading,
     backdropSrc: backdrops[index]!,
+    cards: withCards[index]!.cards,
     ...(band.dividerBelow === undefined ? {} : { dividerBelow: band.dividerBelow }),
   }));
 

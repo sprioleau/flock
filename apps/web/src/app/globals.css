@@ -434,6 +434,14 @@
 .email-canvas td[style*="white-space: nowrap"] table {
   table-layout: auto;
 }
+/*
+ * 4. Tailwind's reset collapses table borders, and a collapsed cell with an
+ *    outline can't have round corners. Emails keep them separate.
+ */
+.email-canvas table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
 
 ::selection {
   background-color: var(--background);

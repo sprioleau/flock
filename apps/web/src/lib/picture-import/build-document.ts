@@ -11,8 +11,9 @@ import {
   type TextDoc,
 } from "@flock/email-sdk";
 import { copyToTextDoc } from "@/lib/copy-to-text-doc";
+import { getIsOnCard, type PictureCard } from "./cards";
 import { EMAIL_WIDTH_PX } from "./email-width";
-import { breakLabel, getIsOneLine, getLean, groupItems, matchSizes, stretchCopy, type PlacedItem } from "./layout";
+import { breakLabel, evenOutCards, getIsOneLine, getLean, groupItems, matchSizes, stretchCopy, type PlacedItem } from "./layout";
 import type { BandReading, PictureFont, PictureItem } from "./reading";
 import { countWords, describeReason, LAYERED_COPY, type KeptPart, type PictureImportResult } from "./report";
 
@@ -67,6 +68,7 @@ export interface BandInput {
     A picture behind the whole section, without the words.
   */
   backdropSrc?: string | null;
+  cards?: readonly PictureCard[];
   dividerBelow?: DividerSpec;
 }
 
@@ -87,6 +89,21 @@ function place({ item, height }: { item: PictureItem; height: number }): PlacedI
     top: y * height,
     bottom: (y + boxHeight) * height,
   };
+}
+
+/*
+  Everything on a card moves as one.
+*/
+function gatherCards({ items, cards, height }: { items: readonly PlacedItem[]; cards: readonly PictureCard[]; height: number }): PlacedItem[] {
+  return cards.reduce<PlacedItem[]>((left, style) => {
+    const own = left.filter(({ item, card }) => card === undefined && getIsOnCard({ box: item.box, card: style }));
+    const [first] = own;
+    if (first === undefined) {
+      return left;
+    }
+    const box = { left: style.box.x * EMAIL_WIDTH_PX, right: (style.box.x + style.box.width) * EMAIL_WIDTH_PX, top: style.box.y * height, bottom: (style.box.y + style.box.height) * height };
+    return [...left.filter((placed) => !own.includes(placed)), { ...box, item: { ...first.item, kind: "art" as const }, card: { style, items: own } }];
+  }, [...items]);
 }
 
 interface Frame {
@@ -263,7 +280,7 @@ export function buildPictureDocument({
       Words that ran from edge to edge keep the room they had.
     */
     const spare = placed.item.wordsWidth === undefined || !getIsOneLine(placed) ? MIN_SIDE_PADDING_PX : clampPx(Math.max(0, (EMAIL_WIDTH_PX - placed.item.wordsWidth - WRAP_SLACK_PX) / 2));
-    const floor = frame.right - frame.left >= EMAIL_WIDTH_PX ? Math.min(MIN_SIDE_PADDING_PX, spare) : 0;
+    const floor = placed.item.kind !== "rule" && frame.right - frame.left >= EMAIL_WIDTH_PX ? Math.min(MIN_SIDE_PADDING_PX, spare) : 0;
     /*
       One line, or a headline that carries its own line breaks, gets all the
       room there is, so a slightly wider font can't add one.
@@ -435,9 +452,56 @@ export function buildPictureDocument({
       const placed = group.kind === "single" ? [group.placed] : group.columns.flat();
       const gap = Math.min(...placed.map((one) => one.top)) - cursor;
       cursor = Math.max(cursor, ...placed.map((one) => one.bottom + getDrop(one)));
+      const cards = placed.filter((one) => one.card !== undefined);
+      if (cards.length === placed.length) {
+        return addCards({ cards, bandIndex, parentId, frame, gap });
+      }
       return group.kind === "single" ? addItem({ placed: group.placed, bandIndex, parentId, frame, gap }) : addRow({ columns: group.columns, bandIndex, parentId, frame, gap });
     });
     return { childrenIds, bottom: cursor };
+  }
+
+  /*
+    Cards side by side: one row whose columns are the cards themselves, so
+    they stay equally tall whatever is written on them.
+  */
+  function addCards({ cards, bandIndex, parentId, frame, gap }: { cards: readonly PlacedItem[]; bandIndex: number; parentId: string; frame: Frame; gap: number }): string {
+    const rowId = allocate("row");
+    const [top, bottom] = [Math.min(...cards.map((card) => card.top)), Math.max(...cards.map((card) => card.bottom))];
+    const width = cards.reduce((sum, card) => sum + card.right - card.left, 0);
+    const columnIds = evenOutCards(cards).map(({ card, left, right }) => {
+      const { style, items } = card!;
+      const { border, shadow, fill, radius } = style;
+      const outline = border?.size ?? 0;
+      const columnId = allocate("column");
+      const { childrenIds, bottom: end } = addGroups({ items, bandIndex, parentId: columnId, frame: { left: left + outline, right: right - outline }, top: top + outline });
+      add({
+        id: columnId,
+        type: "column",
+        parentId: rowId,
+        childrenIds,
+        properties: {
+          ...NO_PADDING,
+          paddingBottom: clampPx(bottom - outline - end),
+          ...(cards.length === 1 ? {} : { widthPercent: Math.round(((right - left) / width) * 10_000) / 100 }),
+          verticalAlign: "top",
+          backgroundColor: fill,
+          ...(radius > 0 ? { borderRadius: radius } : {}),
+          ...(border === null ? {} : { borderSize: border.size, borderColor: border.color }),
+          ...(shadow === null ? {} : { shadow }),
+        },
+      } as Block);
+      return columnId;
+    });
+    const room = cards.slice(1).map((card, index) => card.left - cards[index]!.right);
+    add({
+      id: rowId,
+      type: "row",
+      parentId,
+      childrenIds: columnIds,
+      properties: { ...NO_PADDING, paddingTop: clampPx(gap), paddingLeft: clampPx(cards[0]!.left - frame.left), paddingRight: clampPx(frame.right - cards.at(-1)!.right), ...(room.length === 0 ? {} : { gap: clampPx(room.reduce((sum, value) => sum + value, 0) / room.length) }) },
+    } as Block);
+    return rowId;
   }
 
   function addRow({ columns, bandIndex, parentId, frame, gap }: { columns: PlacedItem[][]; bandIndex: number; parentId: string; frame: Frame; gap: number }): string {
@@ -486,7 +550,7 @@ export function buildPictureDocument({
         live: [],
       });
     } else {
-      const items = stretchCopy({ items: placedBands[bandIndex]!, height: band.height });
+      const items = gatherCards({ items: stretchCopy({ items: placedBands[bandIndex]!, height: band.height }), cards: band.cards ?? [], height: band.height });
       const { childrenIds: made, bottom } = addGroups({ items, bandIndex, parentId: sectionId, frame: { left: 0, right: EMAIL_WIDTH_PX }, top: 0 });
       childrenIds.push(...made);
       cursor = bottom;

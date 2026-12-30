@@ -1,3 +1,4 @@
+import type { PictureCard } from "./cards";
 import type { PictureItem } from "./reading";
 
 /*
@@ -14,6 +15,10 @@ export interface PlacedItem {
   top: number;
   right: number;
   bottom: number;
+  /*
+    Set for a card, which is laid out as one thing. `item` is then its first.
+  */
+  card?: { style: PictureCard; items: PlacedItem[] };
 }
 
 /*
@@ -53,7 +58,8 @@ export function groupItems(items: readonly PlacedItem[]): LayoutGroup[] {
   const lines: PlacedItem[][] = [];
   for (const line of splitDown(items)) {
     const above = lines.at(-1);
-    if (above !== undefined && splitAcross(above).length > 1 && splitAcross(line).length > 1 && splitAcross([...above, ...line]).length > 1) {
+    const isCards = [...(above ?? []), ...line].some((placed) => placed.card !== undefined);
+    if (above !== undefined && !isCards && splitAcross(above).length > 1 && splitAcross(line).length > 1 && splitAcross([...above, ...line]).length > 1) {
       above.push(...line);
     } else {
       lines.push(line);
@@ -203,4 +209,45 @@ export function breakLabel({ words, size, room }: { words: string; size: number;
     }
   }
   return lines.join("\n");
+}
+
+const MAX_CARD_DRIFT_PX = 5;
+const MAX_LINE_DRIFT = 0.35;
+
+function getMedian(values: readonly number[]): number {
+  return [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
+}
+
+/*
+  Cards in one row are drawn alike, so small differences between them are
+  only measuring noise: corners, shadows, the left edge of their words and
+  the line spacing of the same type.
+*/
+export function evenOutCards(cards: readonly PlacedItem[]): PlacedItem[] {
+  const [first] = cards;
+  const styles = cards.map(({ card }) => card!.style);
+  const isAlike = styles.every(({ border, shadow }) => (border === null) === (styles[0]!.border === null) && (shadow === null) === (styles[0]!.shadow === null) && Math.abs((shadow?.blur ?? 0) - (styles[0]!.shadow?.blur ?? 0)) <= MAX_CARD_DRIFT_PX);
+  const words = cards.flatMap(({ card }) => card!.items.filter(({ item }) => item.kind === "text"));
+  const settleLines = (placed: PlacedItem): PlacedItem => {
+    const { item, top, bottom } = placed;
+    if (item.kind !== "text" || item.lineHeight === undefined || item.size === null) {
+      return placed;
+    }
+    const alike = words.flatMap(({ item: other }) => (other.lineHeight !== undefined && other.size === item.size && other.isBold === item.isBold && Math.abs(other.lineHeight - item.lineHeight!) < MAX_LINE_DRIFT ? [other.lineHeight] : []));
+    const lineHeight = Math.max(item.lineHeight, ...alike);
+    const count = Math.max(1, Math.round((bottom - top) / (item.size * item.lineHeight)));
+    return { ...placed, bottom: bottom + (lineHeight - item.lineHeight) * item.size * count, item: { ...item, lineHeight } };
+  };
+  return cards.map((placed): PlacedItem => {
+    const { style, items } = placed.card!;
+    const lefts = items.filter(({ item }) => item.align === "left" && (item.kind === "text" || item.kind === "heading")).map(({ left }) => left);
+    const left = lefts.length === 0 || Math.max(...lefts) - Math.min(...lefts) > MAX_CARD_DRIFT_PX ? null : getMedian(lefts);
+    return {
+      ...placed,
+      card: {
+        style: isAlike ? { ...style, border: first!.card!.style.border, shadow: first!.card!.style.shadow, radius: Math.min(...styles.map(({ radius }) => radius)) } : style,
+        items: items.map((one) => settleLines(left !== null && lefts.includes(one.left) && (one.item.kind === "text" || one.item.kind === "heading") ? { ...one, left } : one)),
+      },
+    };
+  });
 }
