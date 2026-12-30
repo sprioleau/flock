@@ -107,16 +107,16 @@
   filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.28));
 }
 
-/* Pill fully below and right of the pointer: its outlined body ends about
- * 26px right and 28px down from the tip, so the pill's 6px corner starts
- * 3px past that and points back at the pointer. The
+/* Pill below and right of the pointer, tucked close: the line from the tip
+ * through the notch meets the center of the avatar circle (pill-offset.ts
+ * holds the same numbers). The
  * restack pass shifts the whole body by --cursor-shift-x to keep the pill
  * inside the overlay and the pill by --pill-offset-y so clustered pills
  * never cover each other. */
 .flock-persona-cursor__pill {
   position: absolute;
-  top: 30px;
-  left: 29px;
+  top: 23px;
+  left: 14px;
   display: block;
   transform: translateY(var(--pill-offset-y, 0px));
   transition: transform 300ms cubic-bezier(0.45, 0, 0.2, 1);

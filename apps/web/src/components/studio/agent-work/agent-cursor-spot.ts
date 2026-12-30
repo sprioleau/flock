@@ -19,18 +19,19 @@ export interface SpotRect {
   (pointer-presence.css) with a little air.
 */
 const EDGE_OVERLAP_PX = 10;
-const CURSOR_HEIGHT_PX = 62;
+const CURSOR_HEIGHT_PX = 55;
 const TALL_BLOCK_PX = 150;
 /*
   The pill ends in the gap between a selected block and its toolbar.
 */
-const ABOVE_TOOLBAR_PX = 50;
+const ABOVE_TOOLBAR_PX = 43;
 /*
-  On a selected one-line block the pointer comes in from above instead, off
-  the label being changed.
+  On a selected one-line block the pointer comes in from above instead, and
+  further right, off the label being changed.
 */
 const ONE_LINE_BLOCK_PX = 70;
 const ABOVE_LABEL_PX = 24;
+const BESIDE_LABEL_SHARE = 0.16;
 
 /*
   A person's hand is never still: while it works, the cursor moves a little
@@ -62,13 +63,16 @@ export function getAgentCursorSpot({
   const drift = DRIFT[driftStep % DRIFT.length] ?? { x: 0.56, up: 0 };
   const bottom = block.top + block.height;
   const isInside = !isText && block.height >= TALL_BLOCK_PX;
-  const restingTop = isSelected
-    ? block.height < ONE_LINE_BLOCK_PX
-      ? block.top - ABOVE_LABEL_PX
-      : bottom - ABOVE_TOOLBAR_PX
-    : isInside ? bottom - CURSOR_HEIGHT_PX : bottom - Math.min(EDGE_OVERLAP_PX, block.height / 2);
+  const isBesideLabel = isSelected && block.height < ONE_LINE_BLOCK_PX;
+  const restingTop = isBesideLabel
+    ? block.top - ABOVE_LABEL_PX
+    : isSelected
+      ? bottom - ABOVE_TOOLBAR_PX
+      : isInside
+        ? bottom - CURSOR_HEIGHT_PX
+        : bottom - Math.min(EDGE_OVERLAP_PX, block.height / 2);
   return {
-    left: block.left + block.width * drift.x,
+    left: block.left + block.width * (drift.x + (isBesideLabel ? BESIDE_LABEL_SHARE : 0)),
     top: Math.max(0, Math.min(restingTop, overlayHeight - CURSOR_HEIGHT_PX) - drift.up),
   };
 }
