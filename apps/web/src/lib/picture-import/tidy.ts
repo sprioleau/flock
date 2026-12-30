@@ -209,6 +209,15 @@ function makeMissedPicture({ run, pixels }: { run: { from: number; to: number; l
   };
 }
 
+/*
+  Whether the section above or below has the same color, so the ground runs
+  on past the end of the band.
+*/
+export interface OpenEnds {
+  top: boolean;
+  bottom: boolean;
+}
+
 const RULE_NOISE = 8;
 const MIN_RULE_WIDTH = 0.6;
 const MAX_RULE_HEIGHT = 0.006;
@@ -219,7 +228,7 @@ const RULE_CLEARANCE = 0.012;
   to sit above and below, so grain in a photo or the edge of a section is not
   taken for a line.
 */
-function findRules({ items, pixels, background }: { items: readonly PictureItem[]; pixels: BandPixels; background: string }): PictureItem[] {
+function findRules({ items, pixels, background, isOpen }: { items: readonly PictureItem[]; pixels: BandPixels; background: string; isOpen: OpenEnds }): PictureItem[] {
   const { width, height, data, channels } = pixels;
   const isPlain = createMatcher({ pixels, hex: background, tolerance: RULE_NOISE });
   const step = 4;
@@ -229,11 +238,11 @@ function findRules({ items, pixels, background }: { items: readonly PictureItem[
     return last - first >= MIN_RULE_WIDTH * width && xs.length >= ((last - first) / step) * 0.98 ? { left: first, right: Math.min(width, last + step) } : null;
   };
   const clearance = Math.max(4, Math.round(RULE_CLEARANCE * width));
-  const isRowPlain = (y: number) => y >= 0 && y < height && Array.from({ length: Math.floor(width / step) }, (_, index) => index * step).every((x) => isPlain(x, y));
+  const isRowPlain = (y: number) => y < 0 ? isOpen.top : y >= height ? isOpen.bottom : Array.from({ length: Math.floor(width / step) }, (_, index) => index * step).every((x) => isPlain(x, y));
   const getIsClear = ({ from, direction }: { from: number; direction: 1 | -1 }) =>
     Array.from({ length: clearance }, (_, index) => from + direction * (index + 2)).every(isRowPlain);
   const rules: PictureItem[] = [];
-  for (let y = 1; y < height - 1; y += 1) {
+  for (let y = isOpen.top ? 0 : 1; y < (isOpen.bottom ? height : height - 1); y += 1) {
     const line = isLine(y);
     if (line === null) continue;
     let end = y + 1;
@@ -337,7 +346,9 @@ function joinSplitCopy(items: readonly PictureItem[]): PictureItem[] {
   }, []);
 }
 
-export function tidyReading({ reading, pixels, background }: { reading: BandReading; pixels: BandPixels; background: string | null }): BandReading {
+const CLOSED: OpenEnds = { top: false, bottom: false };
+
+export function tidyReading({ reading, pixels, background, isOpen = CLOSED }: { reading: BandReading; pixels: BandPixels; background: string | null; isOpen?: OpenEnds }): BandReading {
   const copy = joinSplitCopy(reading.items).map((item) => growOverLetters({ item, pixels, background }));
   const signs = copy.map((item) => growOverCopy({ item, items: copy, pixels })).map((item): PictureItem =>
     (item.kind === "label" || item.kind === "heading") && getIsTilted({ item, pixels }) ? { ...item, kind: "art", keptBecause: "tilted" } : item,
@@ -353,7 +364,7 @@ export function tidyReading({ reading, pixels, background }: { reading: BandRead
   const items = joinStacked(found.map((item) => spreadPhoto({ item, items: found, pixels, background })));
   const wide = items.map(snapToSides);
   const grown = wide.map((item) => growToBandEdges({ item, items: wide, pixels, background }));
-  return { ...reading, items: [...grown, ...findRules({ items: grown, pixels, background })].sort((a, b) => a.box.y - b.box.y) };
+  return { ...reading, items: [...grown, ...findRules({ items: grown, pixels, background, isOpen })].sort((a, b) => a.box.y - b.box.y) };
 }
 
 const STRIP_NOISE = 14;
