@@ -290,6 +290,35 @@ describe("importHtmlEmail", () => {
     expect(shares.reduce((sum, share) => sum + share, 0)).toBeCloseTo(100, 0);
   });
 
+  it("keeps a short label whole when its open cell carries wide padding", () => {
+    const result = importHtmlEmail({
+      html: `<html><head><style>.left { text-align: right; padding-right: 325px; } .right { text-align: left; padding-right: 45px; }</style></head><body><table width="600"><tr><td style="padding:20px"><table width="100%"><tr><td class="left">Not likely</td><td class="right">Very likely</td></tr></table></td></tr></table></body></html>`,
+    });
+
+    const label = textWith(result.document, "Not likely");
+    const column = ancestorsOf(result.document, label.id).filter((block) => block.type === "column").at(-1)!;
+    /*
+      An even split leaves the left cell 280px for 325px of padding, which
+      stacked the label a letter a line. A browser gives the cell its
+      padding plus the label's width first.
+    */
+    expect(column.properties.widthPercent).toBeGreaterThan(65);
+  });
+
+  it("gives an open cell the room a fixed-width neighbor leaves, as browsers do", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td style="padding:20px 20px 0"><h1>Upgrade to a full account!</h1><p>By upgrading you'll be able to enjoy unlimited downloads.</p></td><td style="padding-top:20px"><table width="100%"><tr><td width="220" style="padding-right:20px"><img src="https://cdn.test/phone.png" width="174" height="294" alt="phone"></td></tr></table></td></tr></table></body></html>`,
+    });
+
+    const copy = textWith(result.document, "By upgrading");
+    const copyColumn = ancestorsOf(result.document, copy.id).filter((block) => block.type === "column").at(-1)!;
+    /*
+      The right cell's content is 220px wide, so the open left cell takes
+      about 380 of 600px rather than half.
+    */
+    expect(copyColumn.properties.widthPercent).toBeGreaterThan(60);
+  });
+
   it("keeps late rules in a framework-sized stylesheet", () => {
     /*
       Email frameworks ship several hundred selectors (grid classes for every
@@ -305,17 +334,51 @@ describe("importHtmlEmail", () => {
     expect(JSON.stringify(textWith(result.document, "Shipped").properties.text)).toContain("#f7931d");
   });
 
+  it("keeps a heading the source sets in a regular weight from turning bold", () => {
+    const result = importHtmlEmail({
+      html: `<html><head><style>td, h1, h2 { font-weight: 400; } h1 { font-size: 35px; } h2 { font-size: 22px; font-weight: bold; }</style></head><body><table width="600"><tr><td><h1>Your account settings have been updated!</h1><h2>Hi there</h2><h3>Plain heading</h3></td></tr></table></body></html>`,
+    });
+
+    const light = textWith(result.document, "Your account settings");
+    /*
+      Headings always draw bold, so a regular-weight one becomes copy set
+      at its own size; headings the source keeps bold stay headings.
+    */
+    function firstNodeType(block: ImportedBlock): string | undefined {
+      return (block.properties.text as { content: Array<{ type: string }> }).content[0]?.type;
+    }
+    expect(firstNodeType(light)).toBe("paragraph");
+    expect(JSON.stringify(light.properties.text)).toContain('"fontSize":"35px"');
+    expect(firstNodeType(textWith(result.document, "Hi there"))).toBe("heading");
+    expect(firstNodeType(textWith(result.document, "Plain heading"))).toBe("heading");
+  });
+
+  it("sets copy with no line height of its own at the browser's normal spacing", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td style="font-size:14px;padding:10px 0">Expected Delivery Date</td></tr><tr><td style="font-size:14px;line-height:20px">Monday, 13th November</td></tr></table></body></html>`,
+    });
+
+    /*
+      Left unset, the editor's text would take its own 24px lines; the
+      source's browser draws "normal", about 1.2 of the font size across email fonts.
+    */
+    expect(textWith(result.document, "Expected Delivery Date").properties.lineHeight).toBe(1.2);
+    expect(textWith(result.document, "Monday, 13th November").properties.lineHeight).toBe(1.43);
+  });
+
   it("reads percentage line heights against the font size where they are declared", () => {
     const result = importHtmlEmail({
       html: `<html><head><style>
         .preheader div { font-size: 10px; line-height: 100%; }
         .body div { font-size: 14px; line-height: 150%; }
+        .note { font-size: 16px; line-height: 1.5em; }
       </style></head><body><table><tr><td class="preheader"><div>Teaser copy</div></td></tr>
-      <tr><td class="body"><div>Body copy</div></td></tr></table></body></html>`,
+      <tr><td class="body"><div>Body copy</div></td></tr><tr><td class="note">Em copy</td></tr></table></body></html>`,
     });
 
     expect(textWith(result.document, "Teaser copy").properties.lineHeight).toBe(1);
     expect(textWith(result.document, "Body copy").properties.lineHeight).toBe(1.5);
+    expect(textWith(result.document, "Em copy").properties.lineHeight).toBe(1.5);
   });
 
   it("lets a cell's own stylesheet text-align win over an ancestor's align attribute", () => {
@@ -463,6 +526,22 @@ describe("importHtmlEmail", () => {
     expect(text).toContain("Desktop header");
     expect(text).not.toContain("Hidden preheader");
     expect(text).not.toContain("Mobile header copy");
+  });
+
+  it("leaves out content a stylesheet hides on desktop and keeps what a phone-only rule hides", () => {
+    const result = importHtmlEmail({
+      html: `<html><head><style>.mobileversion, .preheader { display: none !important; } .soft { display: none; } @media screen and (max-width: 480px) { .desk { display: none !important; } .mobileversion { display: block !important; } }</style></head><body><table width="600"><tr class="mobileversion"><td><p>Mobile footer band</p></td></tr><tr><td><p class="desk">Desktop copy</p></td></tr><tr><td><p class="soft" style="display:block">Shown inline</p></td></tr><tr><td><p class="soft">Soft hidden</p></td></tr></table></body></html>`,
+    });
+    const text = JSON.stringify(result.document);
+    /*
+      A top-level rule hides the mobile band in every desktop inbox; the
+      phone-only rule inside the media query does not apply there. An
+      inline display beats a rule that is not !important.
+    */
+    expect(text).not.toContain("Mobile footer band");
+    expect(text).not.toContain("Soft hidden");
+    expect(text).toContain("Desktop copy");
+    expect(text).toContain("Shown inline");
   });
 
   it("keeps the dark band behind light copy in a table nested in a dark cell", () => {
@@ -1031,7 +1110,11 @@ describe("generic layout mapping", () => {
     expect(texts[0].lineHeight).toBeCloseTo(15 / 11, 2);
     expect(texts[1].lineHeight).toBeCloseTo(1.6, 2);
     expect(texts[1].letterSpacing).toBe(3);
-    expect(texts[2].lineHeight).toBeUndefined();
+    /*
+      Copy that sets no line height keeps the browser's normal spacing
+      rather than the editor's 24px default.
+    */
+    expect(texts[2].lineHeight).toBe(1.2);
     expect(texts[2].letterSpacing).toBeUndefined();
   });
 
@@ -1182,8 +1265,62 @@ describe("generic layout mapping", () => {
     });
     const row = blocksOf(document).find((block) => block.type === "row")!;
     expect(row.properties.align).toBe("center");
-    expect(row.childrenIds.map((id) => blockOf(document, id).properties.width)).toEqual(["fit", "fit", "fit"]);
+    /*
+      Each column is as wide as its icon: a "fit" column would shrink an
+      image capped at max-width:100% to nothing.
+    */
+    expect(row.childrenIds.map((id) => blockOf(document, id).properties.width)).toEqual([24, 24, 24]);
     expect(row.childrenIds.map((id) => blockOf(document, blockOf(document, id).childrenIds[0]!).properties.alt)).toEqual(["facebook", "instagram", "x"]);
+  });
+
+  it("keeps inline images side by side when line breaks pad them above and below", () => {
+    const image = (name: string, width: number) => `<img src="https://cdn.test/${name}.gif" width="${width}" height="56">`;
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td style="text-align:center;font-size:16px"><br>${image("a", 62)} ${image("b", 68)} ${image("c", 61)}<br><br></td></tr></table></body></html>`,
+    });
+
+    const row = blocksOf(document).find((block) => block.type === "row")!;
+    expect(row.childrenIds.map((id) => blockOf(document, id).properties.width)).toEqual([62, 68, 61]);
+    /*
+      The spaces between the images draw a gap a quarter of the font size
+      wide; images written back to back touch.
+    */
+    expect(row.properties.gap).toBe(4);
+    const touching = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td style="font-size:16px">${image("a", 62)}${image("b", 68)} </td></tr></table></body></html>`,
+    });
+    expect(blocksOf(touching.document).find((block) => block.type === "row")!.properties.gap).toBe(0);
+    /*
+      One break above makes one blank line; of the two below, the last ends
+      the line the images sit on, so one blank line there too.
+    */
+    const section = blocksOf(document).find((block) => block.type === "section")!;
+    expect(section.childrenIds.map((id) => blockOf(document, id).type)).toEqual(["spacer", "row", "spacer"]);
+  });
+
+  it("turns line breaks standing alone between blocks into blank lines", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td style="font-size:18px"><br><table width="100%"><tr><td><p>Steps</p></td></tr></table><br><br><table width="100%"><tr><td><p>Thanks</p></td></tr></table></td></tr></table></body></html>`,
+    });
+
+    const spacers = blocksOf(document).filter((block) => block.type === "spacer").map((block) => block.properties.height);
+    /*
+      One break alone is one blank line of the cell's text (18px at 1.2);
+      two in a row are two.
+    */
+    expect(spacers).toEqual([22, 43]);
+  });
+
+  it("gives line breaks no height in a cell set to font-size 0", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td style="font-size:0px;line-height:0px"><table width="100%"><tr><td style="font-size:16px"><p>Shop now</p></td></tr></table><br/><br/><table width="100%"><tr><td style="font-size:16px"><p>Products</p></td></tr></table></td></tr></table></body></html>`,
+    });
+
+    /*
+      Builders zero the font size around a layout table, so the breaks
+      between its tables draw nothing in a browser.
+    */
+    expect(blocksOf(document).filter((block) => block.type === "spacer")).toEqual([]);
   });
 
   it("keeps loose text between headings as paragraphs of its own", () => {
@@ -1225,6 +1362,41 @@ describe("generic layout mapping", () => {
     */
     expect(rating).toMatchObject({ label: "1", horizontalPadding: 11, verticalPadding: 5 });
     expect(account).toMatchObject({ label: "My Account", horizontalPadding: 39, verticalPadding: 14 });
+  });
+
+  it("sizes a button from the line height its label sets, not one it inherits", () => {
+    const result = importHtmlEmail({
+      html: `<html><head><style>body { font-size: 14px; line-height: 1.5em; }</style></head><body><table width="600"><tr><td width="229"><div style="text-align:center;background-color:#48be19"><a href="#"><table width="100%"><tr><td style="background-color:#48be19;color:#ffffff;font-size:16px;line-height:45px;text-align:center;width:229px"><span style="color:#ffffff">Review Account Settings</span></td></tr></table></a></div></td></tr></table></body></html>`,
+    });
+
+    const button = blocksOf(result.document).find((block) => block.type === "button");
+    /*
+      The 45px line around the 16px label draws the button; the body's
+      inherited 21px line would shrink it to a thin bar.
+    */
+    expect(button?.properties).toMatchObject({ label: "Review Account Settings", verticalPadding: 13 });
+  });
+
+  it("sizes a button from the line height set on the wrapper that hugs its link", () => {
+    const result = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td align="center"><table><tr><td bgcolor="#d2973b"><div style="color:#ffffff;font-size:16px;line-height:20px;text-align:center;background-color:#d2973b"><a href="#" style="color:#ffffff;text-decoration:none">LET'S CELEBRATE</a></div></td></tr></table></td></tr></table></body></html>`,
+    });
+
+    const button = blocksOf(result.document).find((block) => block.type === "button");
+    /*
+      The wrapper sets a 20px line around the 16px label, so the button is
+      drawn tight rather than with the 12px default.
+    */
+    expect(button?.properties).toMatchObject({ label: "LET'S CELEBRATE", verticalPadding: 0 });
+  });
+
+  it("colors a button label with the color set on the label inside the link", () => {
+    const result = importHtmlEmail({
+      html: `<html><head><style>a { color: #89898d; }</style></head><body><table width="600"><tr><td width="229"><div style="text-align:center;background-color:#48be19"><a href="#"><table width="100%"><tr><td style="background-color:#48be19;font-size:16px;line-height:45px;text-align:center;width:229px"><span style="color:#ffffff">Review Account Settings</span></td></tr></table></a></div></td></tr></table></body></html>`,
+    });
+
+    const button = blocksOf(result.document).find((block) => block.type === "button");
+    expect(button?.properties).toMatchObject({ label: "Review Account Settings", textColor: expect.stringMatching(/^#ffffff$/i) });
   });
 
   it("keeps a lone link with a placeholder href so its text is not lost", () => {
