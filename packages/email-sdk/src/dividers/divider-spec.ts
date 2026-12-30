@@ -46,6 +46,21 @@ export const DIVIDER_LINE_WIDTH_RANGE = { min: 0, max: 12 } as const;
 export const DIVIDER_BASE_WIDTH = 600;
 export const DIVIDER_PIXEL_RATIO = 2;
 
+/*
+  How full a curve is, in percent. 0 (or unset) is the soft arc every curve
+  started as; higher values are a wider slice of an ellipse, up to a true
+  half-ellipse dome at 100.
+*/
+export const DIVIDER_ROUNDNESS_RANGE = { min: 0, max: 100 } as const;
+
+/*
+  The side whose section is a photo the edge cuts into. That side of the
+  picture is see-through and the divider is drawn on top of the photo.
+*/
+export const DIVIDER_CUTS_INTO = ["above", "below"] as const;
+
+export type DividerCutsInto = (typeof DIVIDER_CUTS_INTO)[number];
+
 const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/;
 
 const dividerHexColorSchema = z
@@ -87,6 +102,19 @@ export const dividerSpecSchema = z
       .max(DIVIDER_LINE_WIDTH_RANGE.max)
       .optional()
       .describe("Width of the accent line in pixels. Omit or 0 for no line."),
+    roundness: z
+      .number()
+      .int()
+      .min(DIVIDER_ROUNDNESS_RANGE.min)
+      .max(DIVIDER_ROUNDNESS_RANGE.max)
+      .optional()
+      .describe("How full a curve is, 0 (soft arc) to 100 (half-ellipse dome). Curve only. Omit for the soft arc."),
+    cutsInto: z
+      .enum(DIVIDER_CUTS_INTO)
+      .optional()
+      .describe(
+        'The neighbor whose background photo the edge cuts into: "above" or "below". That side is see-through and drawn over the photo, so the photo itself ends in the shape. Omit when both neighbors are flat colors.',
+      ),
   })
   .describe(
     "Written by the section divider editor and the addSectionDivider action: the shape this image draws between two sections. The renderer derives the image from it, so leave src alone.",
@@ -173,11 +201,28 @@ export function getEffectiveLineWidth(spec: DividerSpec): number {
 }
 
 /*
+  Roundness only shapes a curve; every other shape ignores it.
+*/
+export function getEffectiveRoundness(spec: DividerSpec): number {
+  return spec.shape === "curve" ? (spec.roundness ?? 0) : 0;
+}
+
+/*
+  What shows on the cut side when there is no photo to cut into (the photo
+  was removed, or a client blocks it): that side's own color.
+*/
+export function getDividerFallbackColor(spec: DividerSpec): string {
+  return spec.cutsInto === "above" ? spec.topColor : spec.bottomColor;
+}
+
+/*
   ---------------------------------------------------------------------------
   URL encoding
   ---------------------------------------------------------------------------
 
-  /d/v1/<shape>-<direction>-<depth>-<count>-<top>-<bottom>[-<line>-<lineWidth>].png
+  /d/v1/<shape>-<direction>-<depth>-<count>-<top>-<bottom>[-<line>-<lineWidth>][-r<roundness>].png
+
+  A side that cuts into a photo is spelled "clear" in place of its color.
 
   Readable on purpose (a person looking at the email's HTML can tell what
   the image is), strict on purpose (one spec has exactly one spelling, so
@@ -193,22 +238,31 @@ export const DIVIDER_IMAGE_PATH_PREFIX = "/d/v1/";
 */
 export const DIVIDER_IMAGE_ORIGIN = "https://flockto.email";
 
+const CLEAR_SIDE = "clear";
+
+/*
+  A clear side has no color in the file name; the picture never shows this.
+*/
+const CLEAR_SIDE_PLACEHOLDER = "#000000";
+
 export function encodeDividerFileName(spec: DividerSpec): string {
   const lineWidth = getEffectiveLineWidth(spec);
+  const roundness = getEffectiveRoundness(spec);
   const parts = [
     spec.shape,
     spec.direction,
     String(spec.depth),
     String(spec.count),
-    spec.topColor.slice(1),
-    spec.bottomColor.slice(1),
+    spec.cutsInto === "above" ? CLEAR_SIDE : spec.topColor.slice(1),
+    spec.cutsInto === "below" ? CLEAR_SIDE : spec.bottomColor.slice(1),
     ...(lineWidth > 0 && spec.lineColor !== undefined ? [spec.lineColor.slice(1), String(lineWidth)] : []),
+    ...(roundness > 0 ? [`r${roundness}`] : []),
   ];
   return `${parts.join("-")}.png`;
 }
 
 const FILE_NAME_PATTERN =
-  /^([a-z]+)-(down|up)-(\d{1,3})-(\d{1,2})-([0-9a-f]{6})-([0-9a-f]{6})(?:-([0-9a-f]{6})-(\d{1,2}))?\.png$/;
+  /^([a-z]+)-(down|up)-(\d{1,3})-(\d{1,2})-([0-9a-f]{6}|clear)-([0-9a-f]{6}|clear)(?:-([0-9a-f]{6})-(\d{1,2}))?(?:-r(\d{1,3}))?\.png$/;
 
 /*
   The inverse of encodeDividerFileName. Returns null for anything that is
@@ -220,15 +274,17 @@ export function decodeDividerFileName(fileName: string): DividerSpec | null {
   if (match === null) {
     return null;
   }
-  const [, shape, direction, depth, count, top, bottom, line, lineWidth] = match;
+  const [, shape, direction, depth, count, top, bottom, line, lineWidth, roundness] = match;
   const candidate = {
     shape,
     direction,
     depth: Number(depth),
     count: Number(count),
-    topColor: `#${top}`,
-    bottomColor: `#${bottom}`,
+    topColor: top === CLEAR_SIDE ? CLEAR_SIDE_PLACEHOLDER : `#${top}`,
+    bottomColor: bottom === CLEAR_SIDE ? CLEAR_SIDE_PLACEHOLDER : `#${bottom}`,
+    ...(top === CLEAR_SIDE ? { cutsInto: "above" } : bottom === CLEAR_SIDE ? { cutsInto: "below" } : {}),
     ...(line === undefined ? {} : { lineColor: `#${line}`, lineWidth: Number(lineWidth) }),
+    ...(roundness === undefined ? {} : { roundness: Number(roundness) }),
   };
   const parsed = dividerSpecSchema.safeParse(candidate);
   if (!parsed.success) {

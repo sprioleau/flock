@@ -2,6 +2,7 @@
 
 import {
   BORDER_STYLES,
+  BUTTON_FONT_SIZE_RANGE,
   CODE_BLOCK_LANGUAGES,
   getDoesShapeOverrideFillRow,
   getImageAvailableWidth,
@@ -44,6 +45,7 @@ import { RemoveBackgroundField } from "./RemoveBackgroundField";
 import { AnimateImagesField } from "./AnimateImagesField";
 import { FontSizeField } from "./FontSizeField";
 import { HeadingFitField } from "./HeadingFitField";
+import { GraphicField } from "./GraphicField";
 import { ImageSourceField } from "./ImageSourceField";
 import { ImageFillRowField } from "./ImageFillRowField";
 import { ImageFocalPointField } from "./ImageFocalPointField";
@@ -53,7 +55,7 @@ import { getImageWidthForPercent, getImageWidthSliderState, MIN_IMAGE_WIDTH_PERC
 import { measureFillRowForBlock } from "@/components/studio/use-fill-row-measure";
 import { useEditorStore } from "@/lib/editor-store";
 import { PaddingFields } from "./PaddingFields";
-import { BadgeFields, BoxStyleFields } from "./BoxStyleFields";
+import { BadgeFields, BoxStyleFields, GradientFields, ShadowFields } from "./BoxStyleFields";
 import { TextareaField } from "./TextareaField";
 import { BackgroundImageFields, type BackgroundImageProperties } from "./BackgroundImageFields";
 import { BackgroundOverlayFields } from "./BackgroundOverlayFields";
@@ -98,6 +100,14 @@ const BORDER_STYLE_OPTIONS: ReadonlyArray<{ value: BorderStyle; label: string }>
   ---------------------------------------------------------------------------
 */
 
+const BUTTON_FONT_WEIGHT_OPTIONS = [
+  { value: "400", label: "Regular" },
+  { value: "500", label: "Medium" },
+  { value: "600", label: "Semibold" },
+  { value: "700", label: "Bold" },
+  { value: "800", label: "Extra bold" },
+];
+
 export function ButtonPanel({ block }: { block: ButtonBlock }) {
   const commit = useCommitBlockProperties(block.id);
   const globals = useResolvedGlobals();
@@ -134,6 +144,12 @@ export function ButtonPanel({ block }: { block: ButtonBlock }) {
         isClearable
         helpText={helpFor("backgroundColor")}
         onCommit={(value) => commit({ backgroundColor: value })}
+      />
+      <GradientFields
+        gradient={properties.backgroundGradient}
+        backgroundColor={resolved.backgroundColor}
+        helpText={helpFor("backgroundGradient")}
+        onCommit={(backgroundGradient) => commit({ backgroundGradient })}
       />
       <ColorField
         label="Text color"
@@ -203,6 +219,45 @@ export function ButtonPanel({ block }: { block: ButtonBlock }) {
         isFontPreview
         helpText={helpFor("fontFamily")}
         onCommit={(value) => commit({ fontFamily: value })}
+      />
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField
+          label="Text size"
+          value={properties.fontSize}
+          isClearable
+          min={BUTTON_FONT_SIZE_RANGE.min}
+          max={BUTTON_FONT_SIZE_RANGE.max}
+          unit="px"
+          placeholder="16"
+          helpText={helpFor("fontSize")}
+          onCommit={(value) => commit({ fontSize: value })}
+        />
+        <NumberField
+          label="Letter spacing"
+          value={properties.letterSpacing}
+          isClearable
+          min={TEXT_LETTER_SPACING_RANGE.min}
+          max={TEXT_LETTER_SPACING_RANGE.max}
+          step={0.5}
+          unit="px"
+          placeholder="0"
+          helpText={helpFor("letterSpacing")}
+          onCommit={(value) => commit({ letterSpacing: value })}
+        />
+      </div>
+      <DropdownField
+        label="Text weight"
+        value={String(properties.fontWeight ?? 400)}
+        options={BUTTON_FONT_WEIGHT_OPTIONS}
+        helpText={helpFor("fontWeight")}
+        onCommit={(value) =>
+          commit({ fontWeight: value === "400" ? undefined : (Number(value) as ButtonBlock["properties"]["fontWeight"]) })
+        }
+      />
+      <ShadowFields
+        shadow={properties.shadow}
+        helpText={helpFor("shadow")}
+        onCommit={(shadow) => commit({ shadow })}
       />
       <PaddingFields blockType="button" properties={properties} resolvedPadding={resolved} onCommitPadding={commit} />
     </div>
@@ -344,6 +399,7 @@ export function ImagePanel({ block }: { block: ImageBlock }) {
                 <CheckerboardIcon />
                 Remove background
               </Button>
+              {properties.role === "logo" ? null : <GraphicField key={block.id} src={properties.src} alt={properties.alt} onCommit={commit} />}
             </>
           }
         />

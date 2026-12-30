@@ -1061,6 +1061,13 @@ export default defineSchema({
       never analysed, and every crop then behaves as before.
     */
     ...imageAnalysisFields,
+    /*
+      ADDITIVE + OPTIONAL: the recipe this image was baked from, as JSON
+      (apps/web/src/lib/graphics/recipe.ts). Present only on graphics. It is
+      what makes one editable again. Small by design (a couple of KB at
+      most, capped in assets.register), because library lists read it.
+    */
+    graphicRecipe: v.optional(v.string()),
     createdAtMs: v.number(),
     updatedAtMs: v.number(),
   })

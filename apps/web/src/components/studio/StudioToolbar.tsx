@@ -77,7 +77,7 @@ export function StudioToolbar({
         {leading}
         {/*
           ONE Brand menu (owner, toolbar option A): the theme list, then
-          Brand kit, Asset library and Import HTML email. Those three keep
+          Brand kit, Asset library and Import an email. Those three keep
           their dialogs mounted here with their own buttons hidden; the menu
           opens them by name. When Brand folds, the menu stays mounted and
           opens from the More button instead.

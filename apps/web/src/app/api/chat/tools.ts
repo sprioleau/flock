@@ -96,6 +96,10 @@ export interface BuildChatToolsInput {
   */
   sessionId: string | null;
   /*
+    The open draft, so a graphic wears the kit its canvas is bound to.
+  */
+  documentId?: string;
+  /*
     True when this turn runs on the deterministic mock model. The person
     pipeline reads it to skip the live public-web search entirely — a mock
     run must cost no quota AND must never fabricate research results.
@@ -368,6 +372,7 @@ export function buildChatTools({
   actionContext,
   doc,
   sessionId,
+  documentId,
   isUsingMockModel,
   brandGenerationContext = null,
   chargeImageCredits,
@@ -515,6 +520,7 @@ export function buildChatTools({
               command,
               doc,
               sessionId,
+              ...(documentId === undefined ? {} : { documentId }),
               isUsingMockModel,
               brandGenerationContext,
               ...(chargeImageCredits === undefined ? {} : { chargeImageCredits }),

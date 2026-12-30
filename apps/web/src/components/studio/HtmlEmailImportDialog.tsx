@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { useConvex } from "convex/react";
-import { AlertTriangleIcon, FileUpIcon, UploadIcon } from "lucide-react";
+import { AlertTriangleIcon, ImageUpIcon, Loader2, UploadIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import posthog from "posthog-js";
 import { api } from "@convex/_generated/api";
@@ -24,7 +24,12 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import type { EmailDocument } from "@flock/email-sdk";
+import { isPictureFile, MAX_PICTURE_BYTES } from "@/lib/picture-import/limits";
+import { toImportWarnings, type PictureImportResult } from "@/lib/picture-import/report";
+import { cn } from "@/lib/utils";
 import { ReadOnlyEmailPreview } from "./history/ReadOnlyEmailPreview";
+import { PictureImportPreview } from "./PictureImportPreview";
 
 interface HtmlImportPreviewContentProps {
   result: HtmlEmailImportResult;
@@ -104,6 +109,14 @@ export function HtmlImportPreviewContent({
   );
 }
 
+/*
+  "waay-email_final.png" makes the draft "waay email final".
+*/
+export function getDraftNameFromFile(fileName: string | null): string {
+  const name = (fileName ?? "").replace(/\.[a-z]+$/i, "").replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+  return name === "" ? "Imported picture" : name;
+}
+
 export function isHtmlImportFile(file: Pick<File, "name" | "type" | "size">): boolean {
   return (
     file.size <= MAX_HTML_IMPORT_BYTES &&
@@ -130,11 +143,17 @@ export function HtmlEmailImportDialog({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isPreviewPending, setIsPreviewPending] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [pictureResult, setPictureResult] = useState<PictureImportResult | null>(null);
+  const [pictureName, setPictureName] = useState<string | null>(null);
+  const [isDragOver, setIsDragOver] = useState(false);
   const previewRequestIdRef = useRef(0);
 
   function reset(): void {
     setSourceHtml("");
     setResult(null);
+    setPictureResult(null);
+    setPictureName(null);
+    setIsDragOver(false);
     setErrorMessage(null);
     setIsPreviewPending(false);
     setIsSaving(false);
@@ -149,14 +168,13 @@ export function HtmlEmailImportDialog({
   }
   useToolbarSurfaceOpenRequest("html-import", () => handleOpenChange(true));
 
-  async function handleFileChange(event: ChangeEvent<HTMLInputElement>): Promise<void> {
-    const file = event.target.files?.[0];
-    if (file === undefined) {
+  async function openFile(file: File): Promise<void> {
+    if (isPictureFile(file)) {
+      requestPicturePreview(file);
       return;
     }
     if (!isHtmlImportFile(file)) {
-      setErrorMessage("Choose an .html file no larger than 512 KB.");
-      event.target.value = "";
+      setErrorMessage("Choose a PNG or JPEG up to 10 MB, or an .html file up to 512 KB.");
       return;
     }
     setErrorMessage(null);
@@ -169,9 +187,63 @@ export function HtmlEmailImportDialog({
     }
   }
 
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>): void {
+    const file = event.target.files?.[0];
+    /*
+      Cleared so choosing the same file again still counts as a change.
+    */
+    event.target.value = "";
+    if (file !== undefined) {
+      void openFile(file);
+    }
+  }
+
+  function handleDrop(event: DragEvent<HTMLElement>): void {
+    event.preventDefault();
+    setIsDragOver(false);
+    const file = event.dataTransfer.files[0];
+    if (file !== undefined && !isPreviewPending) {
+      void openFile(file);
+    }
+  }
+
+  function requestPicturePreview(file: File): void {
+    if (file.size > MAX_PICTURE_BYTES) {
+      setErrorMessage("That picture is larger than 10 MB. Save a smaller copy and try again.");
+      return;
+    }
+    setIsPreviewPending(true);
+    setPictureName(file.name);
+    setErrorMessage(null);
+    const requestId = previewRequestIdRef.current + 1;
+    previewRequestIdRef.current = requestId;
+    getOrCreateSessionId();
+    void fetch("/api/picture-import/preview", { method: "POST", body: file })
+      .then(async (response) => {
+        const payload = (await response.json()) as PictureImportResult & { message?: string };
+        if (!response.ok) {
+          throw new Error(payload.message ?? "That picture could not be imported.");
+        }
+        if (previewRequestIdRef.current === requestId) {
+          setPictureResult(payload);
+        }
+      })
+      .catch((error: unknown) => {
+        if (previewRequestIdRef.current === requestId) {
+          setPictureName(null);
+          setErrorMessage(error instanceof Error ? error.message : "That picture could not be imported.");
+        }
+      })
+      .finally(() => {
+        if (previewRequestIdRef.current === requestId) {
+          setIsPreviewPending(false);
+        }
+      });
+  }
+
   function requestPreview(): void {
     if (sourceHtml.trim().length === 0 || isPreviewPending) {
-      setErrorMessage("Paste an HTML email or upload a .html file first.");
+      setErrorMessage("Paste an HTML email or choose a file first.");
       return;
     }
     setIsPreviewPending(true);
@@ -208,8 +280,20 @@ export function HtmlEmailImportDialog({
       });
   }
 
-  async function confirmImport(): Promise<void> {
-    if (result === null || canvasId === null || documentId === null || isSaving) {
+  async function saveDraft({
+    doc,
+    sourceHtml: savedSource,
+    warnings,
+    unsupportedFeatures,
+    name,
+  }: {
+    doc: EmailDocument;
+    sourceHtml: string;
+    warnings: { code: string; detail: string }[];
+    unsupportedFeatures: string[];
+    name: string | null;
+  }): Promise<void> {
+    if (canvasId === null || documentId === null || isSaving) {
       setErrorMessage("The current canvas is not ready for an import yet.");
       return;
     }
@@ -220,14 +304,20 @@ export function HtmlEmailImportDialog({
         sessionId: getOrCreateSessionId(),
         canvasId,
         sourceDocumentId: documentId,
-        doc: result.document,
-        sanitizedHtml: result.sanitizedHtml,
-        warnings: result.report.warnings,
-        unsupportedFeatures: result.report.unsupportedFeatures,
+        doc,
+        sanitizedHtml: savedSource,
+        warnings,
+        unsupportedFeatures,
       });
-      posthog.capture("html_email_imported", {
-        warning_count: result.report.warnings.length,
-        unsupported_feature_count: result.report.unsupportedFeatures.length,
+      if (name !== null) {
+        /*
+          The draft is saved either way; its name is a nicety.
+        */
+        await convexClient.mutation(api.documents.renameDocument, { documentId: created.documentId, name }).catch(() => undefined);
+      }
+      posthog.capture(name === null ? "html_email_imported" : "picture_email_imported", {
+        warning_count: warnings.length,
+        unsupported_feature_count: unsupportedFeatures.length,
       });
       setIsOpen(false);
       router.push(`/studio?doc=${created.documentId}`);
@@ -237,11 +327,35 @@ export function HtmlEmailImportDialog({
     }
   }
 
+  function confirmHtmlImport(): void {
+    if (result !== null) {
+      void saveDraft({
+        doc: result.document,
+        sourceHtml: result.sanitizedHtml,
+        warnings: result.report.warnings,
+        unsupportedFeatures: result.report.unsupportedFeatures,
+        name: null,
+      });
+    }
+  }
+
+  function confirmPictureImport(doc: EmailDocument): void {
+    if (pictureResult !== null) {
+      void saveDraft({
+        doc,
+        sourceHtml: pictureResult.sourceHtml,
+        warnings: toImportWarnings({ result: pictureResult, doc }),
+        unsupportedFeatures: [],
+        name: getDraftNameFromFile(pictureName),
+      });
+    }
+  }
+
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       {!isTriggerHidden && (
         <DialogTrigger
-          render={<Button variant="ghost" size="icon-sm" aria-label="Import HTML email" title="Import HTML email" />}
+          render={<Button variant="ghost" size="icon-sm" aria-label="Import an email" title="Import an email" />}
           data-testid="html-import-trigger"
         >
           <UploadIcon />
@@ -249,43 +363,58 @@ export function HtmlEmailImportDialog({
       )}
       <DialogContent className="grid h-[88vh] w-[min(96vw,78rem)] grid-rows-[auto_minmax(0,1fr)] max-w-none sm:max-w-[78rem]">
         <DialogHeader>
-          <DialogTitle>Import HTML email</DialogTitle>
+          <DialogTitle>Import an email</DialogTitle>
           <DialogDescription>
-            Paste HTML or upload a .html file to inspect a best-effort editable conversion. A new editable draft is saved only after you confirm the preview.
+            Bring in a picture of an email or its HTML. You see what can be edited before anything is saved.
           </DialogDescription>
         </DialogHeader>
-        {result === null ? (
+        {pictureResult !== null ? (
+          <PictureImportPreview result={pictureResult} isSaving={isSaving} errorMessage={errorMessage} onConfirm={confirmPictureImport} />
+        ) : pictureName !== null ? (
+          <div className="flex min-h-0 flex-col items-center justify-center gap-3 text-center" role="status" data-testid="picture-import-reading">
+            <Loader2 className="size-6 animate-spin text-muted-foreground" />
+            <p className="text-sm font-medium">Reading {pictureName}</p>
+            <p className="text-xs text-muted-foreground">Finding the words, buttons and photos. This can take up to a minute.</p>
+          </div>
+        ) : result === null ? (
           <div className="min-h-0 overflow-y-auto">
             <div className="mx-auto flex max-w-2xl flex-col gap-4">
+              <label
+                className={cn(
+                  "flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed px-6 py-8 text-center transition-colors hover:bg-muted/50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+                  isDragOver && "border-primary bg-primary/5",
+                )}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setIsDragOver(true);
+                }}
+                onDragLeave={() => setIsDragOver(false)}
+                onDrop={handleDrop}
+                data-testid="email-import-drop"
+              >
+                <ImageUpIcon className="size-6 text-muted-foreground" />
+                <span className="text-sm font-medium">Drop a file here or choose one</span>
+                <span className="text-xs text-muted-foreground">PNG or JPEG up to 10 MB (uses 1 credit), or .html up to 512 KB</span>
+                <input
+                  type="file"
+                  accept=".png,.jpg,.jpeg,.html,image/png,image/jpeg,text/html"
+                  onChange={handleFileChange}
+                  className="sr-only"
+                  aria-label="Choose an email file"
+                />
+              </label>
+              {errorMessage !== null && <p className="text-sm text-destructive">{errorMessage}</p>}
               <label htmlFor="html-email-import-source" className="text-sm font-medium">
-                Paste HTML
+                Or paste its HTML
               </label>
               <textarea
                 id="html-email-import-source"
                 value={sourceHtml}
                 onChange={(event) => setSourceHtml(event.target.value)}
                 placeholder="<html><body>…</body></html>"
-                className="min-h-64 w-full resize-y rounded-md border bg-background p-3 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="min-h-48 w-full resize-y rounded-md border bg-background p-3 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 spellCheck={false}
-                aria-describedby="html-email-import-limit"
               />
-              <div className="flex flex-wrap items-center gap-3">
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted">
-                  <FileUpIcon className="size-4" />
-                  Upload .html
-                  <input
-                    type="file"
-                    accept=".html,text/html"
-                    onChange={(event) => void handleFileChange(event)}
-                    className="sr-only"
-                    aria-label="Upload HTML file"
-                  />
-                </label>
-                <span id="html-email-import-limit" className="text-xs text-muted-foreground">
-                  HTML only · maximum 512 KB
-                </span>
-              </div>
-              {errorMessage !== null && <p className="text-sm text-destructive">{errorMessage}</p>}
               <Button type="button" onClick={requestPreview} disabled={isPreviewPending} className="self-start">
                 {isPreviewPending ? "Converting…" : "Preview conversion"}
               </Button>
@@ -296,7 +425,7 @@ export function HtmlEmailImportDialog({
             result={result}
             isSaving={isSaving}
             errorMessage={errorMessage}
-            onConfirm={() => void confirmImport()}
+            onConfirm={confirmHtmlImport}
           />
         )}
         <DialogFooter>

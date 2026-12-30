@@ -6,11 +6,15 @@ import {
   CodeBlockView,
   ColumnBlockView,
   DividerBlockView,
+  findPhotoSeams,
+  getFixedRowGroupWidth,
+  getShouldShrinkRowToContent,
   ImageBlockView,
   inflate,
   LinkBlockView,
   resolveBlockStyles,
   resolveColumnStylesInRow,
+  resolveJoinedDividerStyles,
   resolveRootBlockStyles,
   RowBlockView,
   SectionBlockView,
@@ -19,7 +23,9 @@ import {
   type EmailDocument,
   type EmailTreeNode,
   type GlobalStyles,
+  type PhotoSectionEdges,
 } from "@flock/email-sdk";
+import { EmailWebFonts } from "../EmailWebFonts";
 
 /*
   A historical document rendered through the SAME SDK block views the canvas
@@ -86,6 +92,8 @@ export function ReadOnlyNode({
   node,
   globals,
   parentRow,
+  photoEdges,
+  isJoinedDivider = false,
 }: {
   node: EmailTreeNode;
   globals: GlobalStyles | undefined;
@@ -93,8 +101,22 @@ export function ReadOnlyNode({
     For a column: the row it sits in, which decides its gutter.
   */
   parentRow?: EmailTreeNode;
+  /*
+    For a section with a photo: the dividers that cut into it.
+  */
+  photoEdges?: PhotoSectionEdges;
+  isJoinedDivider?: boolean;
 }) {
   const { block } = node;
+  /*
+    Stamps each block with its id and type, so spoken references ("this
+    section" with the pointer over a sibling draft) can find it by geometry:
+    the preview has pointer-events off, so elementFromPoint never reaches it.
+  */
+  const annotation = {
+    "data-flock-block-id": block.id,
+    "data-flock-block-type": block.type,
+  } as { "data-flock-block-id": string };
   const children = node.children.map((child) => (
     <ReadOnlyNode
       key={child.block.id}
@@ -105,21 +127,44 @@ export function ReadOnlyNode({
   ));
 
   switch (block.type) {
-    case "section":
+    case "section": {
+      const sectionStyles = resolveBlockStyles(globals, block);
+      const renderEdge = (edge: EmailTreeNode | undefined) =>
+        edge === undefined ? undefined : <ReadOnlyNode node={edge} globals={globals} isJoinedDivider />;
       return (
-        <SectionBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)}>
+        <SectionBlockView
+          block={block}
+          resolvedStyles={isJoinedDivider ? resolveJoinedDividerStyles(sectionStyles) : sectionStyles}
+          annotation={annotation}
+          topEdge={renderEdge(photoEdges?.top)}
+          bottomEdge={renderEdge(photoEdges?.bottom)}
+        >
           {children}
         </SectionBlockView>
       );
+    }
     case "row":
       return (
-        <RowBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)}>
+        <RowBlockView
+          block={block}
+          resolvedStyles={resolveBlockStyles(globals, block)}
+          annotation={annotation}
+          shouldShrinkToContent={getShouldShrinkRowToContent(node.children.map((child) => child.block))}
+          fixedGroupWidth={getFixedRowGroupWidth({
+            columns: node.children
+              .map((child) => child.block)
+              .filter((child) => child.type === "column")
+              .map((column) => resolveColumnStylesInRow({ globals, row: node, column })),
+            gap: block.properties.gap,
+          })}
+        >
           {children}
         </RowBlockView>
       );
     case "column":
       return (
         <ColumnBlockView
+          annotation={annotation}
           block={block}
           resolvedStyles={
             parentRow === undefined
@@ -131,19 +176,19 @@ export function ReadOnlyNode({
         </ColumnBlockView>
       );
     case "text":
-      return <TextBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} />;
+      return <TextBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} annotation={annotation} />;
     case "button":
-      return <ButtonBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} />;
+      return <ButtonBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} annotation={annotation} />;
     case "image":
-      return <ImageBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} />;
+      return <ImageBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} annotation={annotation} />;
     case "divider":
-      return <DividerBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} />;
+      return <DividerBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} annotation={annotation} />;
     case "link":
-      return <LinkBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} />;
+      return <LinkBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} annotation={annotation} />;
     case "code":
-      return <CodeBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} />;
+      return <CodeBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} annotation={annotation} />;
     case "spacer":
-      return <SpacerBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} />;
+      return <SpacerBlockView block={block} resolvedStyles={resolveBlockStyles(globals, block)} annotation={annotation} />;
     case "root":
       /*
         The root surface is rendered by ReadOnlyEmailPreview itself.
@@ -152,9 +197,29 @@ export function ReadOnlyNode({
   }
 }
 
-export function ReadOnlyEmailPreview({ doc }: { doc: EmailDocument }) {
+export function ReadOnlyEmailPreview({
+  doc,
+  sectionIds,
+  markedSectionIds,
+}: {
+  doc: EmailDocument;
+  /*
+    Draw only these sections, for a close look at part of an email.
+  */
+  sectionIds?: readonly string[];
+  /*
+    Sections to outline as the ones that changed.
+  */
+  markedSectionIds?: readonly string[];
+}) {
   const tree = useMemo(() => inflate(doc), [doc]);
   const rootStyles = resolveRootBlockStyles(tree.block);
+  /*
+    Worked out over the sections shown, so a divider previewed without its
+    photo still draws on its own.
+  */
+  const visibleSections = tree.children.filter((child) => sectionIds === undefined || sectionIds.includes(child.block.id));
+  const photoSeams = findPhotoSeams(visibleSections);
   const globals = tree.block.properties.globals;
   const { containerRef, zoom } = useFitZoom();
 
@@ -164,6 +229,7 @@ export function ReadOnlyEmailPreview({ doc }: { doc: EmailDocument }) {
       className="overflow-x-hidden rounded-md border"
       data-testid="history-version-preview"
     >
+      <EmailWebFonts webFonts={tree.block.properties.webFonts} />
       {/*
         mx-auto is the robustness backstop (owner ask): if any measurement
         is ever stale (e.g. a platform scrollbar reflow), the residual
@@ -183,9 +249,26 @@ export function ReadOnlyEmailPreview({ doc }: { doc: EmailDocument }) {
           backgroundColor: rootStyles.emailBackgroundColor,
         }}
       >
-        {tree.children.map((child) => (
-          <ReadOnlyNode key={child.block.id} node={child} globals={globals} />
-        ))}
+        {visibleSections
+          .filter((child) => !photoSeams.joinedDividerIds.has(child.block.id))
+          .map((child) =>
+            markedSectionIds?.includes(child.block.id) === true ? (
+              <div key={child.block.id} className="outline-3 -outline-offset-3 outline-primary" data-marked-section>
+                <ReadOnlyNode
+                  node={child}
+                  globals={globals}
+                  photoEdges={photoSeams.edgesBySectionId.get(child.block.id)}
+                />
+              </div>
+            ) : (
+              <ReadOnlyNode
+                key={child.block.id}
+                node={child}
+                globals={globals}
+                photoEdges={photoSeams.edgesBySectionId.get(child.block.id)}
+              />
+            ),
+          )}
       </div>
     </div>
   );

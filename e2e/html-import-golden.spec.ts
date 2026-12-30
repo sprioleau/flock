@@ -84,9 +84,9 @@ test.describe("HTML import golden corpus", () => {
   for (const goldenCase of GOLDEN_CASES) {
     test(`renders ${goldenCase.fixture} as an editable preview`, async ({ page }) => {
       await page.getByTestId("theme-menu-trigger").click();
-      await page.getByRole("menuitem", { name: "Import HTML email" }).click();
+      await page.getByRole("menuitem", { name: "Import an email" }).click();
       await page
-        .getByLabel("Upload HTML file")
+        .getByLabel("Choose an email file")
         .setInputFiles(resolve(FIXTURE_DIRECTORY, goldenCase.fixture));
       await page.getByRole("button", { name: "Preview conversion" }).click();
 
@@ -124,9 +124,9 @@ test.describe("HTML import golden corpus", () => {
     expect(sourceDocumentId).not.toBeNull();
 
     await page.getByTestId("theme-menu-trigger").click();
-    await page.getByRole("menuitem", { name: "Import HTML email" }).click();
+    await page.getByRole("menuitem", { name: "Import an email" }).click();
     await page
-      .getByLabel("Upload HTML file")
+      .getByLabel("Choose an email file")
       .setInputFiles(resolve(FIXTURE_DIRECTORY, "product-catalog.html"));
     await page.getByRole("button", { name: "Preview conversion" }).click();
     await page.getByRole("button", { name: "Import as new draft" }).click();

@@ -23,6 +23,8 @@ export const STUDIO_SHORTCUTS = {
   redo: { combo: "mod+shift+z", label: "Redo" },
   cycleTheme: { combo: "mod+shift+l", label: "Switch theme" },
   quickAddBlock: { combo: "a", label: "Quick-add a block (hold + hover the draft)" },
+  pointAtArea: { combo: "p", label: "Point at an area" },
+  recordMessage: { combo: "r", label: "Record a message" },
   toggleCommentsMode: { combo: "c", label: "Toggle comment mode" },
   /*
     Block tree navigation (Figma style). Bound by useBlockTreeKeyboard, not

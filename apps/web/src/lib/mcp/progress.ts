@@ -38,6 +38,7 @@ export const PROGRESS_STEPS = {
   "headline.art": "Reading the art",
   "headline.font": "Loading the brand font",
   "headline.setting": "Setting the headline into the art",
+  "graphic.making": "Laying out the graphic",
   "image.downloading": "Downloading the image",
   "image.setting": "Putting the image in the email",
   /* Library: your emails and drafts */
@@ -61,7 +62,7 @@ export const PROGRESS_STEPS = {
   "flow.running": "Running step {index} of {count}: {name}",
   /* Import */
   "import.fetching": "Fetching the email from {host}",
-  "import.converting": "Converting the HTML into editable blocks",
+  "import.converting": "Converting the email into editable blocks",
   "import.saving": "Saving the imported draft",
   "import.rendering": "Taking a screenshot of the imported draft",
   /*

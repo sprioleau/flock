@@ -264,3 +264,34 @@ describe("the agent's account of an undo matches what the undo did", () => {
     expect(toolOutput.note).toContain("Do NOT call undo again");
   });
 });
+
+describe("the before and after of one agent turn", () => {
+  it("spans every edit of the turn and leaves out what came later", async () => {
+    const t = createBackend();
+    const documentId = await seedDocument(t);
+    const colorBefore = await readParagraphColor({ t, documentId });
+    const head = (await t.query(api.documents.getDocument, { documentId }))!.headVersion;
+    await makeTheTextGreen(t, documentId);
+    await t.mutation(api.documents.applyOperations, {
+      documentId,
+      ops: [{ name: "updateDocumentSettings", globals: { emailBackgroundColor: "#111111" } }],
+      context: AGENT_TURN_CONTEXT,
+    });
+    await t.mutation(api.history.undo, { documentId, authorId: BROWSER_SESSION_ID });
+
+    const change = await t.query(api.history.getBatchChange, { documentId, batchId: "batch_9f2a" });
+    expect(change).toMatchObject({ beforeVersion: head, afterVersion: head + 2 });
+    const readGlobals = (doc: unknown) => {
+      const root = emailDocumentSchema.parse(doc).root;
+      return root?.type === "root" ? root.properties.globals : undefined;
+    };
+    expect(readGlobals(change!.before)?.paragraphTextColor).toBe(colorBefore);
+    expect(readGlobals(change!.after)).toMatchObject({ paragraphTextColor: GREEN, emailBackgroundColor: "#111111" });
+  });
+
+  it("has nothing for a turn that changed another draft", async () => {
+    const t = createBackend();
+    const documentId = await seedDocument(t);
+    expect(await t.query(api.history.getBatchChange, { documentId, batchId: "batch_elsewhere" })).toBeNull();
+  });
+});
