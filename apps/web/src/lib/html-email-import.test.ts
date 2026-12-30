@@ -304,6 +304,41 @@ describe("importHtmlEmail", () => {
     expect(fills).toContain("#0a3470");
   });
 
+  it("keeps the rule drawn on the edge of a cell that holds content", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td style="padding:12px;border-bottom:1px solid #dddddd"><p>Row one</p></td></tr><tr><td style="padding:12px"><p>Row two</p></td></tr></table></body></html>`,
+    });
+
+    const sections = (document.root as unknown as ImportedBlock).childrenIds.map((id) => blockOf(document, id));
+    const kinds = sections.map((section) => section.childrenIds.map((id) => blockOf(document, id).type).join(","));
+    /*
+      The line sits between the two rows, full width.
+    */
+    expect(kinds).toEqual(["text", "divider", "text"]);
+    const divider = blocksOf(document).find((block) => block.type === "divider");
+    expect(divider?.properties).toMatchObject({ color: "#dddddd", thickness: 1 });
+    expect(sections[1]?.properties.paddingLeft ?? 0).toBe(0);
+  });
+
+  it("keeps a rule every cell of a row draws on the same edge", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td style="padding:12px;border-top:2px solid #111111"><p>Total</p></td><td style="padding:12px;border-top:2px solid #111111"><p>$40</p></td></tr></table></body></html>`,
+    });
+
+    const sections = (document.root as unknown as ImportedBlock).childrenIds.map((id) => blockOf(document, id));
+    expect(blockOf(document, sections[0]!.childrenIds[0]!)).toMatchObject({ type: "divider", properties: { color: "#111111", thickness: 2 } });
+    expect(blockOf(document, sections[1]!.childrenIds[0]!).type).toBe("row");
+  });
+
+  it("keeps a horizontal rule's own color and thickness", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td><p>Above</p><hr style="border:0;border-top:3px solid #e5e5e5"><p>Below</p></td></tr></table></body></html>`,
+    });
+
+    const divider = blocksOf(document).find((block) => block.type === "divider");
+    expect(divider?.properties).toMatchObject({ color: "#e5e5e5", thickness: 3 });
+  });
+
   it("reads a fill or text color marked !important", () => {
     const { document } = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td align="center"><table><tr><td style="border:1px solid #ffffff;background-color:#000000!important"><a href="https://example.com" style="display:inline-block;padding:12px 28px;color:#ffffff!important;background-color:#000000!important;text-decoration:none">DISCOVER</a></td></tr></table></td></tr></table></body></html>`,

@@ -155,6 +155,8 @@ const SAFE_TEXT_STYLE_PROPERTIES = new Set(["color", "font-family", "font-size"]
 */
 const BOX_CSS_PROPERTIES = new Set([
   "border",
+  "border-bottom",
+  "border-top",
   "border-color",
   "border-radius",
   "border-spacing",
@@ -1524,7 +1526,17 @@ function addLeaf(element: Element, parentId: string, context: ConversionContext,
   }
   if (name === "hr") {
     const dividerId = context.ids.next("divider");
-    context.document[dividerId] = { id: dividerId, type: "divider", parentId, childrenIds: [], properties: {} } as never;
+    /*
+      A rule styled with a border keeps that line's color and thickness.
+    */
+    const rule = edgeRule(element, "top", context) ?? edgeRule(element, "bottom", context);
+    context.document[dividerId] = {
+      id: dividerId,
+      type: "divider",
+      parentId,
+      childrenIds: [],
+      properties: rule === null ? {} : { color: rule.color, thickness: rule.thickness },
+    } as never;
     return dividerId;
   }
   if (name === "a") {
@@ -2901,7 +2913,50 @@ function createSection(state: BandState, properties: Record<string, unknown>, co
   return sectionId;
 }
 
+/*
+  A solid line a cell draws along its top or bottom edge, read from the
+  computed styles so a stylesheet rule counts too.
+*/
+function edgeRule(element: Element, side: "top" | "bottom", context: ConversionContext): ReturnType<typeof borderRule> {
+  const value = readComputedStyles(element, context, SAFE_CSS_PROPERTIES)[`border-${side}`];
+  return value === undefined ? null : borderRule(`border-${side}:${value.replace(/!important/i, "")}`);
+}
+
+function isSameRule(first: ReturnType<typeof borderRule>, second: ReturnType<typeof borderRule>): boolean {
+  return first !== null && second !== null && first.thickness === second.thickness && isSameColor(first.color, second.color);
+}
+
+/*
+  A band of its own holding just the line, at the width of the box that
+  drew it.
+*/
+function ruleSection(rule: NonNullable<ReturnType<typeof borderRule>>, state: BandState, context: ConversionContext): string {
+  const sectionId = createSection(state, {}, context);
+  const dividerId = context.ids.next("divider");
+  context.document[dividerId] = {
+    id: dividerId,
+    type: "divider",
+    parentId: sectionId,
+    childrenIds: [],
+    properties: { color: rule.color, thickness: rule.thickness, paddingTop: 0, paddingBottom: 0 },
+  } as never;
+  (context.document[sectionId] as { childrenIds: string[] }).childrenIds.push(dividerId);
+  return sectionId;
+}
+
+/*
+  A cell that holds content and draws a line along its top or bottom edge
+  keeps that line as a band just above or below its own.
+*/
 function convertBand(element: Element, inherited: BandState, context: ConversionContext): string[] {
+  const sections = convertBandContent(element, inherited, context);
+  if (!["td", "th"].includes(element.name.toLowerCase()) || isEmptyCell(element) || sections.length === 0) return sections;
+  const top = edgeRule(element, "top", context);
+  const bottom = edgeRule(element, "bottom", context);
+  return [...(top === null ? [] : [ruleSection(top, inherited, context)]), ...sections, ...(bottom === null ? [] : [ruleSection(bottom, inherited, context)])];
+}
+
+function convertBandContent(element: Element, inherited: BandState, context: ConversionContext): string[] {
   const box = ["td", "th"].includes(element.name.toLowerCase()) ? readCellBox(element, context) : readBoxStyle(element, context);
   const isEntering = !inherited.isInsideContent && isContentBox(box, context);
   const state: BandState = isEntering ? { ...inherited, isInsideContent: true, paddingLeft: 0, paddingRight: 0 } : inherited;
@@ -2924,9 +2979,18 @@ function convertBand(element: Element, inherited: BandState, context: Conversion
       if (cells.length === 1) {
         sections.push(...convertBand(cells[0]!, rowState, context));
       } else if (cells.length > 1) {
+        /*
+          A line every cell draws on the same edge runs across the row.
+        */
+        const [top, bottom] = (["top", "bottom"] as const).map((side) => {
+          const rules = cells.map((cell) => edgeRule(cell, side, context));
+          return rules.every((rule) => isSameRule(rule, rules[0]!)) ? rules[0]! : null;
+        });
+        if (top !== null) sections.push(ruleSection(top, rowState, context));
         const sectionId = createSection(rowState, {}, context);
         convertRowInto(row, sectionId, 0, availableWidth(rowState, context), { placement: { isShrink: false, align: "left" }, gap: readCellSpacing(element, context) }, context);
         sections.push(sectionId);
+        if (bottom !== null) sections.push(ruleSection(bottom, rowState, context));
       }
     }
   } else {
