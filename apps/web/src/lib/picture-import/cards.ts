@@ -124,7 +124,11 @@ function growToCard({ start, fill, rects, photos, pixels }: { start: PixelRect; 
           break;
         }
         if (met === undefined && getLineGap({ pixels, side, at, from, to, fill }) >= MIN_EDGE) {
-          edge = isOut ? at : at + 1;
+          /*
+            A photo's box can stop just short of the photo.
+          */
+          const cap = side === "top" ? photos.find((photo) => photo.bottom <= at + 1 && at + 1 - photo.bottom <= MAX_CAP_GAP && Math.min(photo.right, edges.right) - Math.max(photo.left, edges.left) >= (edges.right - edges.left) * MIN_CAP_WIDTH) : undefined;
+          edge = cap?.top ?? (isOut ? at : at + 1);
           break;
         }
         if (met !== undefined) {
@@ -146,6 +150,7 @@ function growToCard({ start, fill, rects, photos, pixels }: { start: PixelRect; 
 
 const MIN_STRETCH = 4;
 const MIN_CAP_WIDTH = 0.9;
+const MAX_CAP_GAP = 8;
 const MAX_TRIM = 0.03;
 const MIN_PHOTO_GAP = 8;
 
@@ -160,7 +165,7 @@ function trimCap({ photo, card, fill, page, pixels }: { photo: PixelRect; card: 
     const moved = Array.from({ length: reach }, (_, index) => start + index * step).find((at) => at >= 0 && at < pixels.height && getMaxGap(getLine({ pixels, side: "top", at, from, to }), ground) >= MIN_PHOTO_GAP);
     return moved ?? start;
   };
-  return { left: card.left, right: card.right, top: find({ start: photo.top, step: 1, ground: page }), bottom: find({ start: photo.bottom - 1, step: -1, ground: fill }) + 1 };
+  return { left: card.left, right: card.right, top: find({ start: photo.top, step: 1, ground: page }), bottom: find({ start: photo.bottom - 1 + MAX_CAP_GAP, step: -1, ground: fill }) + 1 };
 }
 
 const MAX_BORDER_PX = 3;

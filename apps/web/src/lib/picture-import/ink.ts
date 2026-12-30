@@ -286,18 +286,35 @@ export function breakToLines({ words, widths, measure }: { words: string; widths
   const allInk = widths.reduce((sum, width) => sum + width, 0);
   const spaces = widths.length - 1;
   const scale = allInk / Math.max(1, measure(parts.join(" ")) - spaces * measure(" "));
+  /*
+    Measuring words is slow, so every stretch is measured once.
+  */
+  const known = new Map<string, number>();
+  const measureOnce = (from: number, to: number) => {
+    const key = `${from}|${to}`;
+    const width = known.get(key) ?? measure(parts.slice(from, to).join(" ")) * scale;
+    known.set(key, width);
+    return width;
+  };
   const costs = new Map<string, { cost: number; lines: string[] }>();
   const solve = (from: number, line: number): { cost: number; lines: string[] } => {
     const key = `${from}|${line}`;
-    const known = costs.get(key);
-    if (known !== undefined) return known;
+    const solved = costs.get(key);
+    if (solved !== undefined) return solved;
     let best = { cost: Infinity, lines: [] as string[] };
     const isLast = line === widths.length - 1;
     for (let to = isLast ? parts.length : from + 1; to <= parts.length - (widths.length - 1 - line); to += 1) {
-      const text = parts.slice(from, to).join(" ");
-      const own = (measure(text) * scale - widths[line]!) ** 2;
+      const over = measureOnce(from, to) - widths[line]!;
+      const own = over ** 2;
+      if (own >= best.cost) {
+        /*
+          More words only make a line that is too long longer.
+        */
+        if (over > 0) break;
+        continue;
+      }
       const rest = isLast ? { cost: 0, lines: [] } : solve(to, line + 1);
-      if (own + rest.cost < best.cost) best = { cost: own + rest.cost, lines: [text, ...rest.lines] };
+      if (own + rest.cost < best.cost) best = { cost: own + rest.cost, lines: [parts.slice(from, to).join(" "), ...rest.lines] };
     }
     costs.set(key, best);
     return best;

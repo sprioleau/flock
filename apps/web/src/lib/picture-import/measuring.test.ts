@@ -91,6 +91,41 @@ describe("importing a tilted sign", () => {
   });
 });
 
+describe("importing a tilted tag", () => {
+  const importTag = async ({ hasRing }: { hasRing: boolean }) => {
+    const ring = hasRing ? `<circle cx="141" cy="100" r="6" fill="#ffffff" stroke="${RED}" stroke-width="1.5"/>` : "";
+    const tag = `<g transform="rotate(-3 300 110)"><rect x="110" y="70" width="380" height="74" rx="8" fill="#ffffff"/>${ring}${words({ text: "For the friend who is always", x: 160, y: 106, size: 20 })}${words({ text: "cold", x: 160, y: 132, size: 20 })}</g>`;
+    const prepared = await preparePicture(new Uint8Array(await drawPicture({ height: 220, svg: tag }).png().toBuffer()));
+    if (!prepared.isOk) throw new Error(prepared.message);
+    const layers: LayeredArt["layers"] = [];
+    await importPicture({
+      picture: prepared.picture,
+      sessionId: "s",
+      readBands: async () => ({ bands: [{ band: 1, background: YELLOW, items: [{ kind: "label", box: [280, 180, 690, 820], column: 0, words: "For the friend who is always\ncold", keptBecause: "", color: NAVY, fill: "#ffffff", size: 20, isBold: false, align: "left", radius: 8, font: "sans", webFont: "Inter", description: "" }] }] }),
+      storeCut: async () => "https://cdn.test/tag.png",
+      storeImage: async ({ registration }) => {
+        layers.push(...(JSON.parse(registration!.graphicRecipe!) as LayeredArt).layers);
+        return { isStored: true, src: "https://cdn.test/layers.png" };
+      },
+    });
+    return layers;
+  };
+
+  it("keeps the small ring the reading left out", async () => {
+    const layers = await importTag({ hasRing: true });
+    const dot = layers.find(({ name }) => name === "Dot");
+    expect(dot!.width).toBeCloseTo(dot!.height, 5);
+    expect(Math.abs(dot!.width - 14)).toBeLessThan(3);
+    expect(layers.flatMap((layer) => (layer.type === "text" ? [[layer.text, Math.round(layer.size)]] : []))).toEqual([["For the friend who is always\ncold", 20]]);
+  });
+
+  it("adds no ring to a tag without one", async () => {
+    const layers = await importTag({ hasRing: false });
+    expect(layers.length).toBeGreaterThan(1);
+    expect(layers.some(({ name }) => name === "Dot")).toBe(false);
+  });
+});
+
 describe("importing a tilted note", () => {
   it("keeps each line with its own words when the boxes overlap", async () => {
     const lines = [["No more early starts and no more", 120], ["cold floors.", 148], ["See you never, Night Ferry", 192]] as const;
@@ -158,6 +193,13 @@ describe("matchType with loose boxes", () => {
     const [reading] = await matchType({ bands: [{ reading: { background: YELLOW, items: [copy] }, pixels }], loadFace: async () => face });
     expect(reading!.items[0]!.size).toBe(20);
     expect(reading!.items[0]!.box.height * pixels.height).toBeCloseTo(4 * 28, -1);
+  });
+
+  it("measures a title whose box stops halfway down its last line", async () => {
+    const pixels = await readPicture({ height: 200, svg: [words({ text: "Harborlight", x: 40, y: 70, size: 34 }), words({ text: "Night Ferry", x: 40, y: 110, size: 34 })].join("") });
+    const title = item({ pixels, at: [40, 42, 240, 55], kind: "heading", words: "Harborlight\nNight Ferry", size: 30, webFont: "Inter" });
+    const [reading] = await matchType({ bands: [{ reading: { background: YELLOW, items: [title] }, pixels }], loadFace: async () => face });
+    expect(reading!.items[0]).toMatchObject({ size: 34, words: "Harborlight\nNight Ferry" });
   });
 
   it("keeps two short lines in their order when their boxes sit high", async () => {

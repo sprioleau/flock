@@ -587,7 +587,7 @@ export function buildPictureDocument({
   return {
     document: document as EmailDocument,
     parts,
-    isRead: bands.some((band) => band.reading !== null),
+    isRead: bands.some((band) => band.reading !== null && band.reading.items.length > 0),
     liveWords,
     sourceHtml: buildSourceHtml(bands),
   };

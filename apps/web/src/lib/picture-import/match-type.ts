@@ -5,7 +5,7 @@ import { loadGraphicFontFile } from "@/lib/graphics/fonts-server";
 import { EMAIL_WIDTH_PX } from "./email-width";
 import { breakToLines, fromFrame, getColorDistance, getInkShare, insetRect, readPixel, type Frame, type InkLine } from "./ink";
 import type { BandReading, PictureItem } from "./reading";
-import { findTextLines, toPixelRect } from "./tilted-panels";
+import { findMarker, findTextLines, stripMarker, toPixelRect } from "./tilted-panels";
 import type { BandPixels } from "./tidy";
 
 /*
@@ -75,6 +75,12 @@ function findSample({ entry, face }: { entry: Entry; face: GraphicFontFace }): S
     A box that stops too early cuts off the last lines, and then the words
     don't fit the ones that are left.
   */
+  const lineCount = item.words.trim().split(/\s*\n\s*/).length;
+  if (item.kind === "heading" && item.fill === null && item.tilt === undefined && floor !== undefined && lineCount > 1 && (found?.lines.length ?? 0) < lineCount) {
+    const height = Math.min(floor - item.box.y, (lineCount * MAX_HEADING_PITCH * (item.size ?? 16) * entry.pixels.width) / EMAIL_WIDTH_PX / entry.pixels.height);
+    const whole = height <= item.box.height ? null : findSampleIn({ entry: { ...entry, item: { ...item, box: { ...item.box, height } } }, face });
+    return whole !== null && whole.lines.length === lineCount ? whole : found;
+  }
   const isShort = item.kind === "text" && item.fill === null && item.tilt === undefined && floor !== undefined && floor > item.box.y + item.box.height;
   if (!isShort || cleanWords(item).split(" ").length < MIN_COPY_WORDS) {
     return found;
@@ -84,6 +90,7 @@ function findSample({ entry, face }: { entry: Entry; face: GraphicFontFace }): S
 }
 
 const MIN_COPY_WORDS = 12;
+const MAX_HEADING_PITCH = 1.5;
 const MAX_UNEVEN = 0.12;
 
 /*
@@ -104,7 +111,12 @@ function findSampleIn({ entry: { item, pixels, behind = null, rivals = [] }, fac
   if (found === null) {
     return null;
   }
-  const words = cleanWords(item);
+  /*
+    A ring before the words of a tilted tag is not one of its letters.
+  */
+  const marker = item.tilt === undefined || item.fill === null ? null : findMarker({ item, line: found.lines[0]!, frame, pixels, ground: found.ground, size });
+  if (marker !== null) found.lines[0] = { ...found.lines[0]!, left: marker.textLeft };
+  const words = marker === null ? cleanWords(item) : stripMarker(cleanWords(item));
   const measure = (text: string) => face.measure({ text, size: 100, tracking: 0 });
   const inside = found.lines.filter((line) => {
     const middle = fromFrame({ frame, u: 0, v: line.middle }).y;

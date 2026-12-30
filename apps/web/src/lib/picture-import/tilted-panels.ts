@@ -352,10 +352,16 @@ export function findTextLines({ item, frame, pixels, size, within, behind = null
   const below = item.kind === "button" && item.fill === null ? size : slack.y;
   const rect = clampRect({ rect: within ?? { left: box.left - slack.x, top: box.top - slack.y, right: box.right + slack.x, bottom: box.bottom + below }, pixels });
   const reach = getColorDistance(ink.ground, ink.color);
+  /*
+    On a tag, everything that isn't the tag is part of its line, such as a
+    first word or a ring in another color.
+  */
+  const isAnyColor = within !== null && item.tilt !== undefined;
   const points: { u: number; v: number }[] = [];
   for (let y = rect.top; y < rect.bottom; y += 1) {
     for (let x = rect.left; x < rect.right; x += 1) {
-      if (getColorDistance(readPixel({ pixels, x, y }), ink.color) < reach * 0.5) points.push(toFrame({ frame, x, y }));
+      const color = readPixel({ pixels, x, y });
+      if (isAnyColor ? getColorDistance(color, ink.ground) > reach * 0.5 : getColorDistance(color, ink.color) < reach * 0.5) points.push(toFrame({ frame, x, y }));
     }
   }
   const underline = frame.degrees === 0 && item.panel === undefined && (box.bottom - box.top) < size * MAX_ONE_LINE_BOX ? findUnderline({ points, size }) : null;
@@ -413,11 +419,13 @@ const MARKER_REACHES = [0.6, 0.2] as const;
 const MARKER = /^[Oo○•◦]\s+(?=\S)/;
 
 /*
-  A small ring before the words reads like a letter O. It is one when its
-  inside is not the color of the sign.
+  A small ring before the words reads like a letter O, or is not read at all.
+  Then it is one when a round shape with a gap after it comes before words
+  that don't start with a single letter.
 */
-function findMarker({ item, line, frame, pixels, ground, size, reach }: { item: PictureItem; line: InkLine; frame: Frame; pixels: BandPixels; ground: Rgb; size: number; reach: number }): { rect: FramedRect; inside: Rgb; edge: Rgb; textLeft: number } | null {
-  if (!MARKER.test(item.words)) {
+function findMarkerFrom({ item, line, frame, pixels, ground, size, reach }: { item: PictureItem; line: InkLine; frame: Frame; pixels: BandPixels; ground: Rgb; size: number; reach: number }): { rect: FramedRect; inside: Rgb; edge: Rgb; textLeft: number } | null {
+  const isNamed = MARKER.test(item.words);
+  if (!isNamed && item.words.replace(/\*\*/g, "").trim().split(/\s+/)[0]!.length < 2) {
     return null;
   }
   const read = (u: number, v: number) => {
@@ -439,8 +447,27 @@ function findMarker({ item, line, frame, pixels, ground, size, reach }: { item: 
   const [top, bottom] = [rows[0]!, rows.at(-1)! + 1];
   const inside = read(middle, (top + bottom) / 2);
   const rim = Array.from({ length: Math.ceil((right - left) / 2) }, (_, step) => read(left + step * 0.5, (top + bottom) / 2)).reduce((best, color) => (getColorDistance(color, ground) > getColorDistance(best, ground) ? color : best));
-  const isRing = Math.abs(bottom - top - (right - left)) < size * 0.35;
-  return isRing ? { rect: { u: left, v: top, width: right - left, height: bottom - top }, inside, edge: rim, textLeft } : null;
+  const isRing = isNamed ? Math.abs(bottom - top - (right - left)) < size * 0.35 : Math.abs(bottom - top - (right - left)) < size * MAX_RING_SKEW && textLeft - right > size * MIN_RING_GAP;
+  /*
+    Blur reaches further along the line than across it, and a ring is round.
+  */
+  const across = Math.min(right - left, bottom - top);
+  return isRing ? { rect: { u: middle - across / 2, v: (top + bottom - across) / 2, width: across, height: across }, inside, edge: rim, textLeft } : null;
+}
+
+const MAX_RING_SKEW = 0.15;
+const MIN_RING_GAP = 0.25;
+
+/*
+  The edge of the tag can be taken for the ring, so a second look starts
+  closer to the words.
+*/
+export function findMarker(args: Omit<Parameters<typeof findMarkerFrom>[0], "reach">): ReturnType<typeof findMarkerFrom> {
+  return findMarkerFrom({ ...args, reach: MARKER_REACHES[0] }) ?? findMarkerFrom({ ...args, reach: MARKER_REACHES[1] });
+}
+
+export function stripMarker(words: string): string {
+  return words.replace(MARKER, "");
 }
 
 /*
@@ -551,12 +578,7 @@ export async function planPanelLayers({ panel, box, pixels, getFace }: { panel: 
     if (within !== null && lines.length > 1 && lines.at(-1)!.baseline - lines[0]!.baseline > within.height) {
       return null;
     }
-    /*
-      The edge of the tag can be taken for the ring, so a second look starts
-      closer to the words.
-    */
-    const markerAt = { item, line: lines[0]!, frame, pixels, ground: found.ground, size };
-    const marker = findMarker({ ...markerAt, reach: MARKER_REACHES[0] }) ?? findMarker({ ...markerAt, reach: MARKER_REACHES[1] });
+    const marker = findMarker({ item, line: lines[0]!, frame, pixels, ground: found.ground, size });
     if (marker !== null) {
       plan.layers.push({
         ...LAYER_DEFAULTS,
@@ -574,7 +596,7 @@ export async function planPanelLayers({ panel, box, pixels, getFace }: { panel: 
       });
       lines[0] = { ...lines[0]!, left: marker.textLeft };
     }
-    const words = marker === null && face.canDraw(item.words) ? item.words : item.words.replace(MARKER, "");
+    const words = marker === null && face.canDraw(item.words) ? item.words : stripMarker(item.words);
     const texts = breakToLines({ words: words.replace(/\*\*/g, ""), widths: lines.map((line) => line.right - line.left), measure });
     if (texts === null) {
       return null;
