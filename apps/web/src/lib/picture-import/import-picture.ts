@@ -11,6 +11,7 @@ import { buildPictureDocument, EMAIL_WIDTH_PX, listBandCuts, type BandCut, type 
 import { MAX_PICTURE_SIDE_RATIO, MIN_PICTURE_WIDTH } from "./limits";
 import { normalizeReading, PICTURE_READING_PROMPT, pictureReadingModelSchema, type BandReading, type PictureBox, type PictureReadingModelOutput } from "./reading";
 import type { PictureImportResult } from "./report";
+import { tidyReading } from "./tidy";
 
 /*
   A PNG or JPEG of an email, turned into a Flock email. The picture is split
@@ -114,13 +115,16 @@ export async function preparePicture(bytes: Uint8Array): Promise<{ isOk: true; p
 
 /*
   How far a cut may grow past the box it was given, as a share of the
-  width: a loose box would otherwise clip a sign's corner.
+  width: a loose box would otherwise clip a sign's corner or half a photo.
+  A side that never reaches plain background is left where it was.
 */
-const MAX_CUT_GROWTH = 0.04;
+const MAX_CUT_GROWTH = 0.25;
+const MAX_CUT_TRIM = 0.03;
 /*
   Channel distance that still counts as the band's own background.
 */
 const BACKGROUND_NOISE = 22;
+const FLAT_NOISE = 5;
 
 function toChannels(hex: string): [number, number, number] {
   return [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16)) as [number, number, number];
@@ -130,16 +134,16 @@ function toChannels(hex: string): [number, number, number] {
   Push each side of a box out until it runs along plain background, or
   leave that side alone when it never does (a photo that fills the band).
 */
-export async function growToBackground({ bytes, box, background, others }: { bytes: Uint8Array; box: PictureBox; background: string | null; others: readonly PictureBox[] }): Promise<PictureBox> {
+export async function growToBackground({ bytes, box, background, others, canTrim = false }: { bytes: Uint8Array; box: PictureBox; background: string | null; others: readonly PictureBox[]; canTrim?: boolean }): Promise<PictureBox> {
   if (background === null) {
     return box;
   }
   const { data, info } = await sharp(bytes).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const { width, height, channels } = info;
   const color = toChannels(background);
-  const isPlain = (x: number, y: number) => {
+  const createIsPlain = (noise: number) => (x: number, y: number) => {
     const offset = (y * width + x) * channels;
-    return color.every((value, channel) => Math.abs(data[offset + channel]! - value) <= BACKGROUND_NOISE);
+    return color.every((value, channel) => Math.abs(data[offset + channel]! - value) <= noise);
   };
   const edges = {
     left: Math.round(box.x * width),
@@ -148,7 +152,8 @@ export async function growToBackground({ bytes, box, background, others }: { byt
     bottom: Math.min(height, Math.round((box.y + box.height) * height)) - 1,
   };
   const start = { ...edges };
-  const isLinePlain = (side: keyof typeof edges, at: number) => {
+  const createIsLinePlain = (noise: number) => (side: keyof typeof edges, at: number) => {
+    const isPlain = createIsPlain(noise);
     const isAcross = side === "top" || side === "bottom";
     const [from, to] = isAcross ? [start.left, start.right] : [start.top, start.bottom];
     for (let step = from; step <= to; step += 2) {
@@ -165,18 +170,34 @@ export async function growToBackground({ bytes, box, background, others }: { byt
     );
   };
   const reach = Math.round(MAX_CUT_GROWTH * width);
+  const isFlat = createIsLinePlain(FLAT_NOISE);
+  const isNearlyFlat = createIsLinePlain(BACKGROUND_NOISE);
+  const trim = canTrim ? Math.round(MAX_CUT_TRIM * width) : 0;
   for (const side of ["left", "top", "right", "bottom"] as const) {
     const direction = side === "left" || side === "top" ? -1 : 1;
-    const limit = side === "right" ? width - 1 : side === "bottom" ? height - 1 : 0;
-    for (let step = 0; step <= reach; step += 1) {
-      const at = start[side] + step * direction;
-      if (direction === 1 ? at > limit : at < limit) break;
-      if (isTaken(side, at)) break;
-      if (isLinePlain(side, at)) {
-        edges[side] = at;
-        break;
-      }
+    /*
+      Plain background just inside the box means a sliver of the next thing
+      came along.
+    */
+    const inner = Array.from({ length: trim }, (_, step) => start[side] - (step + 1) * direction).find((at) => isFlat(side, at));
+    if (inner !== undefined && !isFlat(side, start[side])) {
+      edges[side] = inner;
+      continue;
     }
+    const limit = side === "right" ? width - 1 : side === "bottom" ? height - 1 : 0;
+    /*
+      A pale photo on a pale ground only ends where the ground is truly flat,
+      so that is tried before a looser match.
+    */
+    const findEdge = (isLinePlain: typeof isFlat) => {
+      for (let step = 0; step <= reach; step += 1) {
+        const at = start[side] + step * direction;
+        if ((direction === 1 ? at > limit : at < limit) || isTaken(side, at)) return null;
+        if (isLinePlain(side, at)) return at;
+      }
+      return null;
+    };
+    edges[side] = findEdge(isFlat) ?? findEdge(isNearlyFlat) ?? edges[side];
   }
   return { x: edges.left / width, y: edges.top / height, width: (edges.right + 1 - edges.left) / width, height: (edges.bottom + 1 - edges.top) / height };
 }
@@ -220,8 +241,10 @@ export async function importPicture({
       if (reading === null) {
         return null;
       }
+      const raw = await sharp(band.bytes).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      const tidied = tidyReading({ reading, pixels: { data: raw.data, width: raw.info.width, height: raw.info.height, channels: raw.info.channels }, background: edgeColors[index]! });
       const items = await Promise.all(
-        reading.items.map(async (item) =>
+        tidied.items.map(async (item) =>
           item.kind === "photo" || item.kind === "art"
             ? {
                 ...item,
@@ -229,7 +252,11 @@ export async function importPicture({
                   bytes: band.bytes,
                   box: item.box,
                   background: edgeColors[index]!,
-                  others: reading.items.filter((other) => other !== item).map((other) => other.box),
+                  /*
+                    Art has gaps of its own, such as the lines of a logo.
+                  */
+                  canTrim: item.kind === "photo",
+                  others: tidied.items.filter((other) => other !== item).map((other) => other.box),
                 }),
               }
             : item,

@@ -11,6 +11,7 @@ import {
   type TextDoc,
 } from "@flock/email-sdk";
 import { copyToTextDoc } from "@/lib/copy-to-text-doc";
+import { breakLabel, getIsOneLine, getLean, groupItems, matchSizes, stretchCopy, type PlacedItem } from "./layout";
 import type { BandReading, PictureFont, PictureItem } from "./reading";
 import { countWords, describeReason, type KeptPart, type PictureImportResult } from "./report";
 
@@ -24,9 +25,20 @@ export const EMAIL_WIDTH_PX = 600;
 const MIN_SIDE_PADDING_PX = 16;
 const MAX_WEB_FONTS = 8;
 /*
+  Email folds plain spaces, so the room between links in a row needs these.
+*/
+const LINK_GAP = " \u00a0 \u00a0 ";
+/*
   Room for type that runs a little wider than the picture's.
 */
 const WRAP_SLACK_PX = 8;
+const WRAP_SLACK_SHARE = 0.06;
+
+/*
+  Tight headline lines let a "g" hang below the text, so it gets a little
+  room before whatever comes next.
+*/
+const HEADING_DROP_SHARE = 0.15;
 
 const FONT_STACKS: Record<PictureFont, string> = {
   sans: "Helvetica, Arial, sans-serif",
@@ -65,17 +77,6 @@ export function listBandCuts(bands: readonly BandInput[]): BandCut[] {
   );
 }
 
-interface PlacedItem {
-  item: PictureItem;
-  /*
-    In email pixels, from the band's top left corner.
-  */
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-
 function place({ item, height }: { item: PictureItem; height: number }): PlacedItem {
   const { x, y, width, height: boxHeight } = item.box;
   return {
@@ -87,48 +88,16 @@ function place({ item, height }: { item: PictureItem; height: number }): PlacedI
   };
 }
 
-/*
-  Items the width to themselves, and runs of items that share it.
-*/
-type Group = { kind: "single"; placed: PlacedItem } | { kind: "row"; columns: PlacedItem[][] };
-
-function groupItems(items: readonly PlacedItem[]): Group[] {
-  const groups: Group[] = [];
-  let run: PlacedItem[] = [];
-  const closeRun = () => {
-    const numbers = [...new Set(run.map(({ item }) => item.column))].sort((a, b) => a - b);
-    if (numbers.length < 2) {
-      groups.push(...run.map((placed) => ({ kind: "single" as const, placed })));
-    } else {
-      const columns = numbers.map((number) => run.filter(({ item }) => item.column === number).sort((a, b) => a.top - b.top));
-      groups.push({ kind: "row", columns });
-    }
-    run = [];
-  };
-  for (const placed of [...items].sort((a, b) => a.top - b.top)) {
-    /*
-      A second row of columns starts below everything in the first.
-    */
-    const isBelowRun = run.length > 0 && placed.top >= Math.max(...run.map(({ bottom }) => bottom)) && new Set(run.map(({ item }) => item.column)).size > 1;
-    if (placed.item.column === 0 || isBelowRun) {
-      closeRun();
-    }
-    if (placed.item.column === 0) {
-      groups.push({ kind: "single", placed });
-    } else {
-      run.push(placed);
-    }
-  }
-  closeRun();
-  return groups;
-}
-
 interface Frame {
   left: number;
   right: number;
 }
 
 const NO_PADDING = { paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0 };
+
+function getDrop({ item }: PlacedItem): number {
+  return item.kind === "heading" ? Math.round((item.size ?? 0) * HEADING_DROP_SHARE) : 0;
+}
 
 function clampPx(value: number): number {
   return Math.max(0, Math.round(value));
@@ -190,7 +159,7 @@ export function buildPictureDocument({
       /*
         All-bold copy needs no bold runs inside it.
       */
-      text: item.isBold ? item.words.replace(/\*\*/g, "") : item.words,
+      text: (item.isBold ? item.words.replace(/\*\*/g, "") : item.words).replace(/ {2,}/g, LINK_GAP),
       marks,
       makeNode: (content) => (isHeading ? { type: "heading", attrs: { level }, content } : { type: "paragraph", content }) as TextDoc["content"][number],
     });
@@ -227,12 +196,12 @@ export function buildPictureDocument({
     A few words on a filled shape: a row that hugs one colored cell. First
     block is the row.
   */
-  function labelBlocks({ item, fill, parentId, properties }: { item: PictureItem; fill: string; parentId: string; properties: Record<string, number> }): Block[] {
+  function labelBlocks({ item, fill, parentId, textAlign = "center", properties }: { item: PictureItem; fill: string; parentId: string; textAlign?: PictureItem["align"]; properties: Record<string, number> }): Block[] {
     const rowId = allocate("row");
     const columnId = allocate("column");
     const size = item.size ?? 14;
     const color = item.color ?? getReadableOn(fill);
-    const text = textBlock({ item: { ...item, kind: "label", color, align: "center" }, parentId: columnId, properties: NO_PADDING });
+    const text = textBlock({ item: { ...item, kind: "label", color, align: textAlign }, parentId: columnId, properties: NO_PADDING });
     return [
       { id: rowId, type: "row", parentId, childrenIds: [columnId], properties: { ...properties, ...getHugPadding({ item, properties }), align: item.align } } as Block,
       {
@@ -280,33 +249,45 @@ export function buildPictureDocument({
     const right = frame.right - placed.right;
     const floor = frame.right - frame.left >= EMAIL_WIDTH_PX ? MIN_SIDE_PADDING_PX : 0;
     /*
-      A headline that carries its own line breaks gets all the room there is,
-      so a slightly wider font can't add one.
+      One line, or a headline that carries its own line breaks, gets all the
+      room there is, so a slightly wider font can't add one.
     */
-    if (placed.item.words.includes("\n")) {
+    if (getIsOneLine(placed) || placed.item.words.includes("\n")) {
       return {
         paddingLeft: placed.item.align === "left" ? clampPx(left) : floor,
         paddingRight: placed.item.align === "right" ? clampPx(right) : floor,
       };
     }
+    const slack = Math.max(WRAP_SLACK_PX, (placed.right - placed.left) * WRAP_SLACK_SHARE);
     if (placed.item.align === "center") {
-      const even = clampPx(Math.max(floor, Math.min(left, right) - WRAP_SLACK_PX));
+      const even = clampPx(Math.max(floor, Math.min(left, right) - slack));
       return { paddingLeft: even, paddingRight: even };
     }
-    const loose = (value: number) => clampPx(Math.max(floor, value - WRAP_SLACK_PX));
+    const loose = (value: number) => clampPx(Math.max(floor, value - slack));
     return placed.item.align === "right" ? { paddingLeft: loose(left), paddingRight: clampPx(right) } : { paddingLeft: clampPx(left), paddingRight: loose(right) };
   }
 
   /*
     One item under `parentId`. `gap` is the empty space above it.
   */
-  function addItem({ placed, bandIndex, parentId, frame, gap }: { placed: PlacedItem; bandIndex: number; parentId: string; frame: Frame; gap: number }): string {
+  function addItem({ placed: found, bandIndex, parentId, frame, gap }: { placed: PlacedItem; bandIndex: number; parentId: string; frame: Frame; gap: number }): string {
+    /*
+      Shapes stand where they stood. Only words have an alignment of their own.
+      A label with words set left keeps its left edge.
+    */
+    const isShape = found.item.kind !== "heading" && found.item.kind !== "text";
+    const isLeftLabel = found.item.kind === "label" && found.item.align === "left";
+    const placed = isShape && !isLeftLabel ? { ...found, item: { ...found.item, align: getLean({ placed: found, frame }) } } : found;
     const { item } = placed;
+    const cut = { bandIndex, item: found.item };
     const side = getSidePadding({ placed, frame });
     const properties = { paddingTop: clampPx(gap), paddingBottom: 0, ...side };
 
+    if (item.kind === "rule") {
+      const block = { id: allocate("divider"), type: "divider", parentId, childrenIds: [], properties: { ...properties, ...(item.color === null ? {} : { color: item.color }), thickness: Math.max(1, Math.round(placed.bottom - placed.top)) } };
+      return add(block as Block).id;
+    }
     if (item.kind === "photo" || item.kind === "art") {
-      const cut = { bandIndex, item };
       const width = placed.right - placed.left;
       const isEdgeToEdge = width >= (frame.right - frame.left) * 0.97;
       const image = add(
@@ -345,6 +326,26 @@ export function buildPictureDocument({
     }
 
     liveWords += countWords(item.words);
+    if (item.kind === "button" && item.fill === null) {
+      /*
+        A call to action with no shape behind it is a text link.
+      */
+      return add({
+        id: allocate("link"),
+        type: "link",
+        parentId,
+        childrenIds: [],
+        properties: {
+          ...properties,
+          text: item.words.replace(/\*\*/g, "").replace(/\s+/g, " "),
+          href: "https://example.com",
+          ...(item.color === null ? {} : { textColor: item.color }),
+          ...(item.size === null ? {} : { fontSize: item.size }),
+          fontFamily: getFontFamily(item),
+          align: item.align,
+        },
+      } as Block).id;
+    }
     if (item.kind === "button") {
       const size = Math.min(Math.max(item.size ?? 16, BUTTON_FONT_SIZE_RANGE.min), BUTTON_FONT_SIZE_RANGE.max);
       const fill = item.fill ?? "#1f1f1f";
@@ -377,23 +378,31 @@ export function buildPictureDocument({
       } as Block).id;
     }
     if (item.kind === "label" && item.fill !== null) {
-      const blocks = labelBlocks({ item, fill: item.fill, parentId, properties });
+      const size = item.size ?? 14;
+      const words = breakLabel({ words: item.words, size, room: placed.right - placed.left - Math.min(size, 28) * 2 + WRAP_SLACK_PX });
+      const blocks = labelBlocks({ item: { ...item, words }, fill: item.fill, parentId, textAlign: found.item.align, properties });
       blocks.forEach(add);
       return blocks[0]!.id;
     }
-    return add(textBlock({ item, parentId, properties })).id;
+    return add(textBlock({ item, parentId, properties: { ...properties, paddingBottom: getDrop(placed) } })).id;
   }
 
-  function addStack({ items, bandIndex, parentId, frame, top }: { items: PlacedItem[]; bandIndex: number; parentId: string; frame: Frame; top: number }): string[] {
+  /*
+    Everything in a frame from `top` down, as the blocks to put in it and
+    where they end.
+  */
+  function addGroups({ items, bandIndex, parentId, frame, top }: { items: readonly PlacedItem[]; bandIndex: number; parentId: string; frame: Frame; top: number }): { childrenIds: string[]; bottom: number } {
     let cursor = top;
-    return items.map((placed) => {
-      const id = addItem({ placed, bandIndex, parentId, frame, gap: placed.top - cursor });
-      cursor = Math.max(cursor, placed.bottom);
-      return id;
+    const childrenIds = groupItems(items).map((group) => {
+      const placed = group.kind === "single" ? [group.placed] : group.columns.flat();
+      const gap = Math.min(...placed.map((one) => one.top)) - cursor;
+      cursor = Math.max(cursor, ...placed.map((one) => one.bottom + getDrop(one)));
+      return group.kind === "single" ? addItem({ placed: group.placed, bandIndex, parentId, frame, gap }) : addRow({ columns: group.columns, bandIndex, parentId, frame, gap });
     });
+    return { childrenIds, bottom: cursor };
   }
 
-  function addRow({ columns, bandIndex, parentId, gap }: { columns: PlacedItem[][]; bandIndex: number; parentId: string; gap: number }): string {
+  function addRow({ columns, bandIndex, parentId, frame, gap }: { columns: PlacedItem[][]; bandIndex: number; parentId: string; frame: Frame; gap: number }): string {
     const rowId = allocate("row");
     const top = Math.min(...columns.flat().map((placed) => placed.top));
     const extents = columns.map((items) => ({
@@ -403,18 +412,20 @@ export function buildPictureDocument({
     /*
       Neighbors meet halfway between their contents.
     */
-    const edges = [0, ...extents.slice(1).map(({ left }, index) => Math.round((extents[index]!.right + left) / 2)), EMAIL_WIDTH_PX];
+    const edges = [frame.left, ...extents.slice(1).map(({ left }, index) => Math.round((extents[index]!.right + left) / 2)), frame.right];
     const columnIds = columns.map((items, index) => {
-      const frame = { left: edges[index]!, right: edges[index + 1]! };
+      const inner = { left: edges[index]!, right: edges[index + 1]! };
       const columnId = allocate("column");
-      const childrenIds = addStack({ items, bandIndex, parentId: columnId, frame, top });
-      const widthPercent = Math.round(((frame.right - frame.left) / EMAIL_WIDTH_PX) * 10_000) / 100;
+      const { childrenIds } = addGroups({ items, bandIndex, parentId: columnId, frame: inner, top });
+      const widthPercent = Math.round(((inner.right - inner.left) / (frame.right - frame.left)) * 10_000) / 100;
       add({ id: columnId, type: "column", parentId: rowId, childrenIds, properties: { ...NO_PADDING, widthPercent, verticalAlign: "top" } } as Block);
       return columnId;
     });
     add({ id: rowId, type: "row", parentId, childrenIds: columnIds, properties: { ...NO_PADDING, paddingTop: clampPx(gap) } } as Block);
     return rowId;
   }
+
+  const placedBands = matchSizes(bands.map((band) => (band.reading?.items ?? []).map((item) => place({ item, height: band.height }))));
 
   const sectionIds = bands.flatMap((band, bandIndex) => {
     const sectionId = allocate("section");
@@ -436,16 +447,10 @@ export function buildPictureDocument({
         live: [],
       });
     } else {
-      for (const group of groupItems(band.reading.items.map((item) => place({ item, height: band.height })))) {
-        const placed = group.kind === "single" ? [group.placed] : group.columns.flat();
-        const gap = Math.min(...placed.map(({ top }) => top)) - cursor;
-        childrenIds.push(
-          group.kind === "single"
-            ? addItem({ placed: group.placed, bandIndex, parentId: sectionId, frame: { left: 0, right: EMAIL_WIDTH_PX }, gap })
-            : addRow({ columns: group.columns, bandIndex, parentId: sectionId, gap }),
-        );
-        cursor = Math.max(cursor, ...placed.map(({ bottom }) => bottom));
-      }
+      const items = stretchCopy({ items: placedBands[bandIndex]!, height: band.height });
+      const { childrenIds: made, bottom } = addGroups({ items, bandIndex, parentId: sectionId, frame: { left: 0, right: EMAIL_WIDTH_PX }, top: 0 });
+      childrenIds.push(...made);
+      cursor = bottom;
     }
     add({
       id: sectionId,

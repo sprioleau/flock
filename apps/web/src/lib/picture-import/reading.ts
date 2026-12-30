@@ -8,7 +8,10 @@ import { z } from "zod";
 */
 
 export const PICTURE_ITEM_KINDS = ["heading", "text", "label", "button", "photo", "art"] as const;
-export type PictureItemKind = (typeof PICTURE_ITEM_KINDS)[number];
+/*
+  A rule is a thin line across the email. Flock finds those itself.
+*/
+export type PictureItemKind = (typeof PICTURE_ITEM_KINDS)[number] | "rule";
 
 /*
   Why an item has to stay a picture. "unread" is Flock's own: nobody read it.
@@ -80,6 +83,9 @@ export interface PictureBox {
 export interface PictureItem {
   kind: PictureItemKind;
   box: PictureBox;
+  /*
+    The model's own guess. The layout goes by the boxes instead.
+  */
   column: number;
   words: string;
   keptBecause: KeptReason | null;
