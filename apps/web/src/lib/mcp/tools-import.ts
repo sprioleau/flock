@@ -12,10 +12,12 @@ import {
   type HtmlEmailImportResult,
 } from "@/lib/html-email-import";
 import { fetchRemoteImage } from "@/lib/remote-image-fetch";
+import { summarizeError } from "@/lib/observability/log";
 import { importPicture, preparePicture } from "@/lib/picture-import/import-picture";
 import { toImportWarnings } from "@/lib/picture-import/report";
 import type { McpCaller } from "./caller";
 import { McpToolError } from "./errors";
+import { storeInContentStudio } from "./images";
 import { silentProgress, type ToolProgress } from "./progress";
 import {
   createProgress,
@@ -178,6 +180,28 @@ async function convertPicture({ caller, imageUrl }: { caller: McpCaller; imageUr
     picture: prepared.picture,
     sessionId: caller.sessionId,
     storeCut: ({ bytes, contentType }) => storePictureCut({ caller, bytes, contentType }),
+    /*
+      A picture that can't be saved with its layers still comes in flat.
+    */
+    storeImage: async ({ base64, mimeType, registration }) => {
+      try {
+        const src = await storeInContentStudio({
+          caller,
+          bytes: new Uint8Array(Buffer.from(base64, "base64")),
+          mimeType,
+          kind: "generated",
+          name: registration?.name ?? null,
+          alt: registration?.alt ?? null,
+          prompt: null,
+          sourceUrl: null,
+          ...(registration?.graphicRecipe === undefined ? {} : { graphicRecipe: registration.graphicRecipe }),
+          progress: silentProgress,
+        });
+        return { isStored: true, src };
+      } catch (error) {
+        return { isStored: false, message: summarizeError(error).message };
+      }
+    },
   });
   if (!outcome.isOk) {
     throw new McpToolError(outcome.message, { code: "UPSTREAM_FAILED", next: "Try the import again in a moment." });
@@ -399,7 +423,7 @@ export const registerImportTools: RegisterTools = ({ server, caller, origin }) =
     {
       title: "Import an existing email",
       description:
-        "Bring an email that already exists into Flock as an editable draft. Pass exactly one of html (the email's HTML, up to 512 KB), url (a public https page of the email, such as its view in browser link) or imageUrl (a PNG or JPEG of the whole email, which costs 1 credit). A picture comes back with live text, buttons and dividers where Flock can match them; tilted, overlapped or drawn words stay cut-out pictures and the result says which and why, so tell the person. Compare the draft with the picture and fix any misread words. The HTML is converted to Flock blocks with the same importer as the Import an email dialog. It is a best-effort conversion: the result lists what could not be mapped (scripts, unsupported tags, background images, tracking pixels, relative links), so tell the person. Remote images keep their links. By default a new email is created (name it with emailName); pass emailId to add the draft to an email the person already has. Optionally pass brandKitId to bind a brand to the email. To learn a brand's style from several past campaigns, import them into one email (pass the first import's emailId to the rest), then call analyze_campaigns. Returns the draft id, email id, editor link and a screenshot.",
+        "Bring an email that already exists into Flock as an editable draft. Pass exactly one of html (the email's HTML, up to 512 KB), url (a public https page of the email, such as its view in browser link) or imageUrl (a PNG or JPEG of the whole email, which costs 1 credit). A picture comes back with live text, buttons and dividers where Flock can match them; a tilted note, card or sign comes back as a picture with layers, so its words, colors and tilt can still be changed with layer_picture (pass its block id or image URL). Overlapped or drawn words stay cut-out pictures. The result says which and why, so tell the person. Compare the draft with the picture and fix any misread words. The HTML is converted to Flock blocks with the same importer as the Import an email dialog. It is a best-effort conversion: the result lists what could not be mapped (scripts, unsupported tags, background images, tracking pixels, relative links), so tell the person. Remote images keep their links. By default a new email is created (name it with emailName); pass emailId to add the draft to an email the person already has. Optionally pass brandKitId to bind a brand to the email. To learn a brand's style from several past campaigns, import them into one email (pass the first import's emailId to the rest), then call analyze_campaigns. Returns the draft id, email id, editor link and a screenshot.",
       inputSchema: z.object({
         html: z.string().min(1).max(MAX_HTML_INPUT_CHARS).optional().describe("The email's full HTML. Use this or url."),
         url: z.string().min(1).max(2048).optional().describe("Public https link to the email as a web page. Use this or html."),

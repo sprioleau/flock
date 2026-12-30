@@ -1,3 +1,5 @@
+import { EMAIL_WIDTH_PX } from "./email-width";
+import { getColorDistance, getCommonColor, readPixel, toHexColor, type Rgb } from "./ink";
 import type { BandReading, PictureBox, PictureItem } from "./reading";
 
 /*
@@ -14,7 +16,10 @@ export interface BandPixels {
   channels: number;
 }
 
-const isPicture = (item: PictureItem) => item.kind === "photo" || item.kind === "art";
+/*
+  A tilted panel has its own box and its own words, so nothing here joins it.
+*/
+const isPicture = (item: PictureItem) => (item.kind === "photo" || item.kind === "art") && item.panel === undefined;
 
 function getOverlap(a: PictureBox, b: PictureBox): number {
   const width = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
@@ -41,7 +46,7 @@ function absorbWordsOnPhotos(items: readonly PictureItem[]): PictureItem[] {
     if (item.kind !== "photo") {
       return item;
     }
-    const inside = items.filter((other) => !isPicture(other) && !taken.has(other) && getOverlap(item.box, other.box) > other.box.width * other.box.height * INSIDE_SHARE);
+    const inside = items.filter((other) => !isPicture(other) && other.panel === undefined && !taken.has(other) && getOverlap(item.box, other.box) > other.box.width * other.box.height * INSIDE_SHARE);
     inside.forEach((other) => taken.add(other));
     const [first] = [...inside].sort((a, b) => (b.size ?? 0) - (a.size ?? 0));
     return first === undefined
@@ -249,8 +254,8 @@ const RING = 0.008;
 /*
   How much of the thin frame just outside a box is the band's background.
 */
-function getPlainAround({ box, pixels, background }: { box: PictureBox; pixels: BandPixels; background: string }): number {
-  const isPlain = createMatcher({ pixels, hex: background, tolerance: BACKGROUND_NOISE });
+function getPlainAround({ box, pixels, background, tolerance = BACKGROUND_NOISE }: { box: PictureBox; pixels: BandPixels; background: string; tolerance?: number }): number {
+  const isPlain = createMatcher({ pixels, hex: background, tolerance });
   const gap = Math.round(RING * pixels.width);
   const [left, right] = [Math.round(box.x * pixels.width) - gap, Math.round((box.x + box.width) * pixels.width) + gap];
   const [top, bottom] = [Math.round(box.y * pixels.height) - gap, Math.round((box.y + box.height) * pixels.height) + gap];
@@ -277,6 +282,16 @@ function getIsScrap({ item, pixels, background }: { item: PictureItem; pixels: B
 }
 
 const FULL_WIDTH = 0.97;
+const NEARLY_FULL_WIDTH = 0.93;
+
+/*
+  A picture this wide runs from side to side. Cut a little narrower it would
+  be stretched and no longer meet the picture under it.
+*/
+function snapToSides(item: PictureItem): PictureItem {
+  return isPicture(item) && item.box.width >= NEARLY_FULL_WIDTH ? { ...item, box: { ...item.box, x: 0, width: 1 } } : item;
+}
+
 
 /*
   A photo as wide as the email often runs on behind the words above or below
@@ -287,7 +302,7 @@ function growOverWords({ items, pixels, background }: { items: readonly PictureI
     if (item.kind !== "photo" || item.box.width < FULL_WIDTH) {
       return item;
     }
-    const behind = items.filter((other) => !isPicture(other) && other.fill === null && getOverlap(item.box, other.box) === 0 && getPlainAround({ box: other.box, pixels, background }) < 0.2);
+    const behind = items.filter((other) => !isPicture(other) && other.panel === undefined && other.fill === null && getOverlap(item.box, other.box) === 0 && getPlainAround({ box: other.box, pixels, background }) < 0.2);
     return behind.reduce((grown, other) => {
       const box = joinBoxes(grown.box, other.box);
       const isClear = items.every((one) => one === item || behind.includes(one) || getOverlap(box, one.box) === 0);
@@ -296,35 +311,154 @@ function growOverWords({ items, pixels, background }: { items: readonly PictureI
   });
 }
 
+const MAX_LEFT_DRIFT = 0.01;
+
+/*
+  A paragraph read as two pieces: the first stops mid-sentence and the second
+  goes on in lowercase right under it.
+*/
+function joinSplitCopy(items: readonly PictureItem[]): PictureItem[] {
+  return items.reduce<PictureItem[]>((done, item) => {
+    const last = done.at(-1);
+    const isOne =
+      last !== undefined &&
+      last.kind === "text" &&
+      item.kind === "text" &&
+      last.panel === undefined &&
+      item.panel === undefined &&
+      last.size === item.size &&
+      last.color === item.color &&
+      Math.abs(last.box.x - item.box.x) < MAX_LEFT_DRIFT &&
+      item.box.y >= last.box.y &&
+      /[\p{Ll},]$/u.test(last.words) &&
+      /^\p{Ll}/u.test(item.words);
+    return isOne ? [...done.slice(0, -1), { ...last, box: joinBoxes(last.box, item.box), words: `${last.words}${/\n/.test(last.words) ? "\n" : " "}${item.words}` }] : [...done, item];
+  }, []);
+}
+
 export function tidyReading({ reading, pixels, background }: { reading: BandReading; pixels: BandPixels; background: string | null }): BandReading {
-  const signs = reading.items.map((item): PictureItem =>
+  const copy = joinSplitCopy(reading.items);
+  const signs = copy.map((item) => growOverCopy({ item, items: copy, pixels })).map((item): PictureItem =>
     (item.kind === "label" || item.kind === "heading") && getIsTilted({ item, pixels }) ? { ...item, kind: "art", keptBecause: "tilted" } : item,
   );
   if (background === null) {
     return { ...reading, items: joinOverlappingPictures(absorbWordsOnPhotos(signs)) };
   }
-  const whole = signs.filter((item) => !getIsScrap({ item, pixels, background }));
+  const ready = findStrips({ items: signs, pixels, background });
+  const whole = ready.filter((item) => !getIsScrap({ item, pixels, background }));
   const joined = joinOverlappingPictures(absorbWordsOnPhotos(growOverWords({ items: whole, pixels, background })));
   const missed = findMissedPictures({ items: joined, pixels, background });
-  const items = joinStacked([...joined, ...missed].sort((a, b) => a.box.y - b.box.y));
-  const grown = items.map((item) => growToBandEnd({ item, items, pixels, background }));
+  const found = [...joined, ...missed].sort((a, b) => a.box.y - b.box.y);
+  const items = joinStacked(found.map((item) => spreadPhoto({ item, items: found, pixels, background })));
+  const wide = items.map(snapToSides);
+  const grown = wide.map((item) => growToBandEdges({ item, items: wide, pixels, background }));
   return { ...reading, items: [...grown, ...findRules({ items: grown, pixels, background })].sort((a, b) => a.box.y - b.box.y) };
 }
 
+const STRIP_NOISE = 14;
+const MAX_STRIP_HEIGHT = 0.16;
 /*
-  A full-width photo that nearly reaches the end of its band runs to it, so
-  a curve over its foot stays in the picture.
+  Letters cover the rest of a row.
 */
-function growToBandEnd({ item, items, pixels, background }: { item: PictureItem; items: readonly PictureItem[]; pixels: BandPixels; background: string }): PictureItem {
-  const end = item.box.y + item.box.height;
-  const rest = { x: 0, y: end, width: 1, height: 1 - end };
-  if (item.kind !== "photo" || item.box.width < FULL_WIDTH || rest.height <= 0 || rest.height * pixels.height >= MIN_MISSED_HEIGHT * pixels.width || items.some((other) => other !== item && getOverlap(rest, other.box) > 0)) {
+const MIN_STRIP_SHARE = 0.25;
+const MIN_STRIP_DISTANCE = 40;
+
+/*
+  Words on a band of their own color that runs from edge to edge. The words
+  may run off the edge too, so it is the most common color there that counts.
+*/
+function findStrips({ items, pixels, background }: { items: readonly PictureItem[]; pixels: BandPixels; background: string }): PictureItem[] {
+  const { width, height } = pixels;
+  const columns = Array.from({ length: 100 }, (_, step) => Math.floor(((step + 0.5) / 100) * width));
+  return items.map((item) => {
+    if ((item.kind !== "text" && item.kind !== "heading") || (item.fill !== null && item.box.width < NEARLY_FULL_WIDTH)) {
+      return item;
+    }
+    const [from, to] = [Math.round(item.box.y * height), Math.min(height, Math.round((item.box.y + item.box.height) * height))];
+    const rows = Array.from({ length: Math.max(0, to - from) }, (_, step) => from + step);
+    const findEdge = (xs: readonly number[]) => getCommonColor({ colors: rows.flatMap((y) => xs.map((x) => readPixel({ pixels, x, y }))) });
+    const [left, right] = [findEdge([1, 3, 5]), findEdge([width - 6, width - 4, width - 2])];
+    if (left === null || right === null || getColorDistance(left, right) > STRIP_NOISE || getColorDistance(left, toChannels(background) as Rgb) < MIN_STRIP_DISTANCE) {
+      return item;
+    }
+    const isStrip = (y: number) => columns.filter((x) => getColorDistance(readPixel({ pixels, x, y }), left) <= STRIP_NOISE * 3).length > columns.length * MIN_STRIP_SHARE;
+    let [top, bottom] = [Math.round((from + to) / 2), Math.round((from + to) / 2)];
+    while (top > 0 && isStrip(top - 1)) top -= 1;
+    while (bottom < height - 1 && isStrip(bottom + 1)) bottom += 1;
+    const box = { x: 0, y: top / height, width: 1, height: (bottom - top + 1) / height };
+    const isAlone = items.every((other) => other === item || getOverlap(other.box, box) === 0);
+    return isAlone && top <= from && bottom >= to - 1 && box.height * height < MAX_STRIP_HEIGHT * width ? { ...item, isStrip: true, fill: toHexColor(left), align: "center" as const, box } : item;
+  });
+}
+
+const MAX_FLAT_AROUND = 0.5;
+
+/*
+  A photo whose surroundings are not plain either fades into its band, so a
+  tight cut would show its edges. It takes the full width and all the room
+  down to what comes next.
+*/
+function spreadPhoto({ item, items, pixels, background }: { item: PictureItem; items: readonly PictureItem[]; pixels: BandPixels; background: string }): PictureItem {
+  if (item.kind !== "photo" || item.box.width >= FULL_WIDTH || item.box.width < 0.45 || getPlainAround({ box: item.box, pixels, background, tolerance: RULE_NOISE }) > MAX_FLAT_AROUND) {
+    return item;
+  }
+  const others = items.filter((other) => other !== item).map((other) => other.box);
+  const top = Math.max(0, ...others.filter((box) => box.y + box.height <= item.box.y + 0.02).map((box) => box.y + box.height));
+  const bottom = Math.min(1, ...others.filter((box) => box.y >= item.box.y + item.box.height - 0.02).map((box) => box.y));
+  const box = { x: 0, y: Math.min(top, item.box.y), width: 1, height: Math.max(bottom, item.box.y + item.box.height) - Math.min(top, item.box.y) };
+  return others.every((other) => getOverlap(box, other) === 0) ? { ...item, box, radius: 0 } : item;
+}
+
+const MIN_DRAWN_COLUMNS = 2;
+
+/*
+  A full-width photo that nearly reaches the start or end of its band runs to
+  it when something is still drawn there, so a curve or a torn edge stays in
+  the picture.
+*/
+function growToBandEdges({ item, items, pixels, background }: { item: PictureItem; items: readonly PictureItem[]; pixels: BandPixels; background: string }): PictureItem {
+  if (item.kind !== "photo" || item.box.width < FULL_WIDTH) {
     return item;
   }
   const isPlain = createMatcher({ pixels, hex: background, tolerance: BACKGROUND_NOISE });
-  const y = Math.min(pixels.height - 1, Math.round((end + rest.height / 2) * pixels.height));
-  const busy = Array.from({ length: 50 }, (_, step) => Math.floor((step / 50) * pixels.width)).filter((x) => !isPlain(x, y)).length;
-  return busy > 25 ? { ...item, box: { ...item.box, height: 1 - item.box.y } } : item;
+  const columns = Array.from({ length: 50 }, (_, step) => Math.floor((step / 50) * pixels.width));
+  const getIsPart = ({ from, to }: { from: number; to: number }) => {
+    const room = { x: 0, y: from, width: 1, height: to - from };
+    const [first, last] = [Math.round(from * pixels.height), Math.round(to * pixels.height)];
+    if (last <= first || last - first >= MIN_MISSED_HEIGHT * pixels.width || items.some((other) => other !== item && getOverlap(room, other.box) > 0)) {
+      return false;
+    }
+    return Array.from({ length: last - first }, (_, step) => first + step).some((y) => columns.filter((x) => !isPlain(x, y)).length > MIN_DRAWN_COLUMNS);
+  };
+  const end = item.box.y + item.box.height;
+  const top = getIsPart({ from: 0, to: item.box.y }) ? 0 : item.box.y;
+  const bottom = getIsPart({ from: end, to: 1 }) ? 1 : end;
+  return { ...item, box: { ...item.box, y: top, height: bottom - top } };
+}
+
+/*
+  The room words take at the least, in lines of their own size.
+*/
+const TIGHT_LINE_HEIGHT = 1.2;
+const TIGHT_GAP = 0.4;
+
+/*
+  Long copy is at times boxed around its first lines only. The box then grows
+  toward what comes next, so the rest of the lines are found.
+*/
+function growOverCopy({ item, items, pixels }: { item: PictureItem; items: readonly PictureItem[]; pixels: BandPixels }): PictureItem {
+  const lines = item.words.split("\n");
+  if (item.kind !== "text" || item.size === null || lines.length < 3) {
+    return item;
+  }
+  const line = (item.size * pixels.width) / EMAIL_WIDTH_PX / pixels.height;
+  const needed = lines.reduce((sum, words) => sum + line * (words.trim() === "" ? TIGHT_GAP : TIGHT_LINE_HEIGHT), 0);
+  if (item.box.height >= needed) {
+    return item;
+  }
+  const end = item.box.y + item.box.height;
+  const next = Math.min(1, ...items.filter((other) => other !== item && other.box.y >= end - 0.01 && other.box.x < item.box.x + item.box.width && other.box.x + other.box.width > item.box.x).map((other) => other.box.y));
+  return { ...item, box: { ...item.box, height: Math.max(item.box.height, next - line / 2 - item.box.y) } };
 }
 
 /*

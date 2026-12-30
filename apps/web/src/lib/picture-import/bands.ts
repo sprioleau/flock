@@ -197,20 +197,44 @@ function findShapedSeams({ picture, scale, sides }: { picture: RawPicture; scale
   return seams;
 }
 
+const MAX_RAGGED_PX = 18;
+
+/*
+  A torn edge ends lower in some places than at the sides. The section above
+  then keeps all of it.
+*/
+function skipRaggedEdge({ picture, y, reach }: { picture: RawPicture; y: number; reach: number }): number {
+  for (let row = y; row <= Math.min(picture.height - 1, y + reach); row += 1) {
+    if (getIsQuietRow(picture, row)) {
+      return row;
+    }
+  }
+  return y;
+}
+
 /*
   A long section is read in pieces, cut where nothing is drawn. With no
   empty row to cut at it stays whole.
 */
 function findQuietCut({ picture, top, bottom, minBand }: { picture: RawPicture; top: number; bottom: number; minBand: number }): number | null {
   const middle = (top + bottom) / 2;
-  let best: number | null = null;
+  const runs: { from: number; to: number }[] = [];
   for (let y = Math.ceil(top + minBand); y <= bottom - minBand; y += 1) {
-    if ((best === null || Math.abs(y - middle) < Math.abs(best - middle)) && getIsQuietRow(picture, y)) {
-      best = y;
-    }
+    if (!getIsQuietRow(picture, y)) continue;
+    const last = runs.at(-1);
+    if (last?.to === y - 1) last.to = y;
+    else runs.push({ from: y, to: y });
   }
-  return best;
+  /*
+    The room between two lines of a paragraph is quiet too, so taller gaps
+    win over ones closer to the middle.
+  */
+  const getScore = ({ from, to }: { from: number; to: number }) => (to - from) / picture.width - (Math.abs((from + to) / 2 - middle) / (bottom - top)) * MIDDLE_WEIGHT;
+  const best = [...runs].sort((a, b) => getScore(b) - getScore(a))[0];
+  return best === undefined ? null : Math.round((best.from + best.to) / 2);
 }
+
+const MIDDLE_WEIGHT = 0.1;
 
 export function findPictureBands(picture: RawPicture): PictureBand[] {
   const scale = picture.width / EMAIL_WIDTH_PX;
@@ -218,7 +242,9 @@ export function findPictureBands(picture: RawPicture): PictureBand[] {
   const shaped = findShapedSeams({ picture, scale, sides });
   const edges: { top: number; bottom: number; spec?: DividerSpec | null }[] = [
     ...shaped,
-    ...findJumps({ picture, scale, sides, taken: shaped }).map((y) => ({ top: y, bottom: y })),
+    ...findJumps({ picture, scale, sides, taken: shaped })
+      .map((y) => skipRaggedEdge({ picture, y, reach: Math.round(MAX_RAGGED_PX * scale) }))
+      .map((y) => ({ top: y, bottom: y })),
   ].sort((a, b) => a.top - b.top);
   const queue = [...edges, { top: picture.height, bottom: picture.height }].flatMap((edge, index) => {
     const band = { top: edges[index - 1]?.bottom ?? 0, bottom: edge.top };

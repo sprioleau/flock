@@ -12,7 +12,7 @@ import type { GraphicBrand } from "./recipe";
 */
 
 const FALLBACK_FAMILY = "Inter";
-const MAX_CACHED_FONTS = 24;
+const MAX_CACHED_FONTS = 64;
 const fileCache = new Map<string, Promise<ArrayBuffer | null>>();
 
 async function loadFile({ font, weight: wanted }: { font: GraphicBrand["font"]; weight: number }): Promise<ArrayBuffer | null> {

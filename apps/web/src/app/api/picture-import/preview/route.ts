@@ -17,7 +17,8 @@ import { getSessionIdFromCookieHeader } from "@/lib/session-cookie";
 
   Costs one credit, charged once the picture is known to be readable. The
   cut-outs go to storage but not to the asset library, so a preview nobody
-  keeps doesn't clutter it.
+  keeps doesn't clutter it. Pictures with layers do join the library, because
+  that is where their layers are kept.
 */
 
 export const runtime = "nodejs";
@@ -57,6 +58,7 @@ export async function POST(request: Request): Promise<Response> {
       const stored = await storeImageInConvex({ base64: Buffer.from(cut).toString("base64"), mimeType: contentType });
       return stored.isStored ? stored.src : null;
     },
+    storeImage: storeImageInConvex,
   });
   return outcome.isOk ? Response.json(outcome.result satisfies PictureImportResult) : failure(422, outcome.message);
 }

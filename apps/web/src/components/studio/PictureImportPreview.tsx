@@ -31,13 +31,16 @@ function KeptPartRow({ part, isLive, onChange }: { part: KeptPart; isLive: boole
         <img src={part.src} alt="" className="max-h-full max-w-full object-contain" />
       </span>
       <div className="min-w-0 flex-1 space-y-1.5">
-        <p className="text-sm font-medium break-words">{part.title}</p>
+        <p className="text-sm font-medium break-words">
+          {part.title}
+          {part.isLayered && !isLive && <span className="ml-2 inline-block rounded-full bg-primary/10 px-2 py-0.5 align-middle text-xs font-medium text-primary">Layers</span>}
+        </p>
         <p className="text-xs text-muted-foreground">
-          {isLive ? "Now editable text. It sits level and loses the picture's special look." : part.why}
+          {isLive ? (part.isLayered ? "Now level text in the email. It loses its tilt." : "Now editable text. It sits level and loses the picture's special look.") : part.why}
         </p>
         {part.live.length > 0 && (
           <Button type="button" size="sm" variant="outline" onClick={() => onChange(!isLive)}>
-            {isLive ? "Use the picture" : "Make it editable"}
+            {isLive ? (part.isLayered ? "Bring back the layers" : "Use the picture") : part.isLayered ? "Make it level text" : "Make it editable"}
           </Button>
         )}
       </div>
