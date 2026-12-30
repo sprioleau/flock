@@ -62,7 +62,7 @@ export const PROGRESS_STEPS = {
   "flow.running": "Running step {index} of {count}: {name}",
   /* Import */
   "import.fetching": "Fetching the email from {host}",
-  "import.converting": "Converting the HTML into editable blocks",
+  "import.converting": "Converting the email into editable blocks",
   "import.saving": "Saving the imported draft",
   "import.rendering": "Taking a screenshot of the imported draft",
   /*

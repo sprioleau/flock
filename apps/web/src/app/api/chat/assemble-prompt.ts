@@ -52,6 +52,11 @@ export interface AssembleMarkupPromptInput {
   savedSectionsContext: string | null;
   htmlImportContextLine: string | null;
   /*
+    What a dictated message pointed at (lib/voice-references), or null for a
+    typed one. Left out by callers that predate dictation.
+  */
+  voiceContextLine?: string | null;
+  /*
     Skills the router picked for this request.
   */
   routedSkillNames: readonly string[];
@@ -90,6 +95,7 @@ export function assembleMarkupPrompt({
   brandImageStyleBlock = null,
   savedSectionsContext,
   htmlImportContextLine,
+  voiceContextLine = null,
   routedSkillNames,
   toolLoadedSkillNames,
   markupLevel = DEFAULT_MARKUP_LEVEL,
@@ -98,6 +104,7 @@ export function assembleMarkupPrompt({
     doc,
     selectedBlockId,
     htmlImportContextLine,
+    voiceContextLine,
   });
   const usesImages = [...routedSkillNames, ...toolLoadedSkillNames].includes(IMAGES_SKILL_NAME);
   /*

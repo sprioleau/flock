@@ -190,6 +190,108 @@ describe("addSectionDivider", () => {
   });
 });
 
+const PHOTO_URL = "https://example.com/hero.jpg";
+
+function createPhotoDocument(): EmailDocument {
+  const doc = createRedBandDocument();
+  const first = doc.sec_a1b2 as SectionBlock;
+  doc.sec_a1b2 = { ...first, properties: { ...first.properties, backgroundImageUrl: PHOTO_URL, paddingBottom: 33 } };
+  return doc;
+}
+
+function addCurve(doc: EmailDocument, input: Record<string, unknown> = {}) {
+  const result = dispatchContentAction({
+    registry: emailActionRegistry,
+    doc,
+    name: "addSectionDivider",
+    input: { name: "addSectionDivider", sectionId: "sec_a1b2", edge: "bottom", shape: "curve", direction: "up", ...input },
+    context: agentContext,
+  });
+  if (!result.isOk) throw new Error("divider failed");
+  return { doc: result.doc, section: getTopLevelSections(result.doc)[1]! };
+}
+
+describe("rounder curves", () => {
+  it("keeps today's arc without roundness and gets fuller as roundness grows", () => {
+    const curve: DividerSpec = { ...DEFAULT_DIVIDER_SPEC, shape: "curve", direction: "down", depth: 100, count: 1 };
+    const heightNearEdge = (spec: DividerSpec) => buildDividerEdge(spec)[60]!.y;
+    expect(heightNearEdge(curve)).toBeCloseTo(100 * Math.sin(Math.PI * 0.1), 5);
+    const [soft, full, dome] = [20, 80, 100].map((roundness) => heightNearEdge({ ...curve, roundness }));
+    expect(full).toBeGreaterThan(soft!);
+    expect(dome).toBeGreaterThan(full!);
+    for (const roundness of [1, 80, 100]) {
+      const edge = buildDividerEdge({ ...curve, roundness });
+      expect(edge[0]!.y).toBeCloseTo(0, 5);
+      expect(edge[300]!.y).toBeCloseTo(100, 5);
+      expect(edge.at(-1)!.y).toBeCloseTo(0, 5);
+    }
+  });
+
+  it("spells roundness in the URL only for a curve that has some", () => {
+    const curve: DividerSpec = { ...DEFAULT_DIVIDER_SPEC, shape: "curve", count: 1, roundness: 80 };
+    expect(encodeDividerFileName(curve)).toBe("curve-down-40-1-111827-ffffff-r80.png");
+    expect(decodeDividerFileName(encodeDividerFileName(curve))).toEqual(curve);
+    expect(encodeDividerFileName({ ...curve, roundness: 0 })).toBe("curve-down-40-1-111827-ffffff.png");
+    expect(encodeDividerFileName({ ...curve, shape: "wave" })).toBe("wave-down-40-1-111827-ffffff.png");
+    expect(decodeDividerFileName("curve-down-40-1-111827-ffffff-r0.png")).toBeNull();
+    expect(decodeDividerFileName("curve-down-40-1-111827-ffffff-r101.png")).toBeNull();
+    expect(decodeDividerFileName("wave-down-40-4-111827-ffffff-r80.png")).toBeNull();
+  });
+});
+
+describe("dividers that cut into a photo", () => {
+  it("leaves the photo's side undrawn and has one spelling for it", () => {
+    const above: DividerSpec = { ...DEFAULT_DIVIDER_SPEC, topColor: "#e8790f", bottomColor: "#b3135e", cutsInto: "above" };
+    expect(encodeDividerFileName(above)).toBe("slant-down-40-6-clear-b3135e.png");
+    expect(encodeDividerFileName(decodeDividerFileName("slant-down-40-6-clear-b3135e.png")!)).toBe(
+      "slant-down-40-6-clear-b3135e.png",
+    );
+    expect(buildDividerSvg(above)).not.toContain("#e8790f");
+    expect(buildDividerSvg(above)).not.toContain("<rect");
+    const below = buildDividerSvg({ ...above, cutsInto: "below" });
+    expect(below).toContain("#e8790f");
+    expect(below).not.toContain("#b3135e");
+    expect(decodeDividerFileName("slant-down-40-6-clear-clear.png")).toBeNull();
+  });
+
+  it("cuts into the photo on its own, and draws inside the photo section", async () => {
+    const { doc, section } = addCurve(createPhotoDocument());
+    const image = getDividerImage(doc, section)!;
+    expect(image.properties.divider).toMatchObject({ cutsInto: "above", bottomColor: "#c8102e" });
+    const html = await renderToHTML(doc);
+    const dividerUrl = buildDividerImageUrl(image.properties.divider!);
+    expect(html.split(dividerUrl)).toHaveLength(2);
+    /*
+      The photo's own table is still open where the divider is drawn, and
+      the padding moved to a cell inside it so the edge runs full width.
+    */
+    const fromPhoto = html.slice(html.indexOf(PHOTO_URL), html.indexOf(dividerUrl));
+    expect(fromPhoto.split("</table>").length).toBeLessThan(fromPhoto.split("<table").length + 1);
+    const photoTable = html.slice(html.lastIndexOf("<table", html.indexOf(PHOTO_URL)), html.indexOf(PHOTO_URL));
+    expect(photoTable).not.toContain("33px");
+    expect(fromPhoto).toContain("33px");
+  });
+
+  it("keeps a flat color when asked, or when there is no photo", async () => {
+    const flat = addCurve(createPhotoDocument(), { cutIntoPhoto: false });
+    expect(getDividerImage(flat.doc, flat.section)!.properties.divider).not.toHaveProperty("cutsInto");
+    const plain = addCurve(createRedBandDocument());
+    expect(getDividerImage(plain.doc, plain.section)!.properties.divider).not.toHaveProperty("cutsInto");
+  });
+
+  it("falls back to the photo side's color when the photo is removed", async () => {
+    const { doc, section } = addCurve(createPhotoDocument());
+    const first = doc.sec_a1b2 as SectionBlock;
+    const properties = { ...first.properties };
+    delete properties.backgroundImageUrl;
+    const html = await renderToHTML({ ...doc, sec_a1b2: { ...first, properties } });
+    const spec = getDividerImage(doc, section)!.properties.divider!;
+    expect(section.properties.innerBackgroundColor).toBe(spec.topColor);
+    expect(html).toContain(buildDividerImageUrl(spec));
+    expect(html).toContain(`background-color:${spec.topColor}`);
+  });
+});
+
 describe("automatic dividers in composed drafts", () => {
   function sectionOp({ id, innerBackgroundColor, index = 0 }: { id: string; innerBackgroundColor?: string; index?: number }): AddSectionOperation {
     return {

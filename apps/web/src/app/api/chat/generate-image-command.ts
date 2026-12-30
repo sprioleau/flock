@@ -3,6 +3,7 @@ import type { BrandGenerationContext } from "@/lib/brand-generation-context";
 import { IMAGE_GENERATION_CREDIT_COST } from "../generate-image/constants";
 import { deriveImageAltFromPrompt, generateAndStoreImages, isImageGenerationMocked } from "../generate-image/generation";
 import { makeGraphicForSession } from "@/lib/graphics/agent-graphic";
+import { makeLayersForSession } from "@/lib/graphics/layers/create-layered-art";
 import { createProductShot } from "@/lib/product-shot/create-product-shot";
 import { DEFAULT_PRODUCT_SHOT_SIZE_ID } from "@/lib/product-shot/presets";
 
@@ -38,6 +39,7 @@ export interface FulfillGenerateImageInput {
   generate?: typeof generateAndStoreImages;
   makeProductShot?: typeof createProductShot;
   makeGraphic?: typeof makeGraphicForSession;
+  makeLayers?: typeof makeLayersForSession;
   env?: Record<string, string | undefined>;
 }
 
@@ -52,6 +54,7 @@ export async function fulfillGenerateImageCommand({
   generate = generateAndStoreImages,
   makeProductShot = createProductShot,
   makeGraphic = makeGraphicForSession,
+  makeLayers = makeLayersForSession,
   env = process.env,
 }: FulfillGenerateImageInput): Promise<GenerateImageCommand> {
   const targetBlock = doc[command.blockId];
@@ -98,6 +101,22 @@ export async function fulfillGenerateImageCommand({
       throw new Error(`The graphic for ${command.blockId} wasn't made: ${graphic.message}`);
     }
     return { ...command, src: graphic.src, alt: graphic.alt };
+  }
+  /*
+    Layered art is free as well: shapes, photos and words are stacked and
+    tilted, and the words stay editable.
+  */
+  if (command.layers !== undefined) {
+    const picture = await makeLayers({
+      patch: command.layers,
+      currentSrc: targetBlock.properties.src ?? null,
+      sessionId,
+      documentId: documentId ?? null,
+    });
+    if (!picture.isOk) {
+      throw new Error(`The picture for ${command.blockId} wasn't made: ${picture.message}`);
+    }
+    return { ...command, src: picture.src, alt: picture.alt || deriveImageAltFromPrompt(command.prompt) };
   }
   const isImageMocked = isImageGenerationMocked({ isMockForced: isUsingMockModel, env });
   if (!isImageMocked && chargeImageCredits !== undefined) {

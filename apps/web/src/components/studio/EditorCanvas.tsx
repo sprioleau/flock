@@ -2,13 +2,14 @@
 
 import { useMemo, type CSSProperties } from "react";
 import { PlusIcon } from "lucide-react";
-import { inflate, previousSectionOf, resolveRootBlockStyles, ROOT_BLOCK_ID } from "@flock/email-sdk";
+import { findPhotoSeams, inflate, previousSectionOf, resolveRootBlockStyles, ROOT_BLOCK_ID } from "@flock/email-sdk";
 import { Button } from "@/components/ui/button";
 import { useEditorStore, useEditorStoreApi } from "@/lib/editor-store";
 import { cn } from "@/lib/utils";
 import { createDefaultSection, generateUniqueBlockId } from "./block-defaults";
 import { resolveSectionInsertPosition } from "./add-blocks/section-insert-position";
 import { useSectionHoverPreviewStore } from "./add-blocks/section-hover-preview-store";
+import { EmailWebFonts } from "./EmailWebFonts";
 import { CanvasNode } from "./CanvasNode";
 import { DividerSeamButton } from "./dividers/DividerSeamButton";
 import { getDividableSeamIds } from "@/lib/dividers/divider-editing";
@@ -70,13 +71,18 @@ export function EditorCanvas() {
     [doc, editorStoreApi, hoverPreviewTemplateId],
   );
   const dividableSeamIds = useMemo(() => getDividableSeamIds(doc), [doc]);
+  const photoSeams = findPhotoSeams(tree.children);
   const sectionNodes = tree.children.flatMap((child, index) => {
+    if (photoSeams.joinedDividerIds.has(child.block.id)) {
+      return [];
+    }
     const node = (
       <CanvasNode
         key={child.block.id}
         node={child}
         globals={globals}
         previousSection={previousSectionOf(tree.children, index)}
+        photoEdges={photoSeams.edgesBySectionId.get(child.block.id)}
       />
     );
     /*
@@ -89,9 +95,13 @@ export function EditorCanvas() {
   });
   if (hoverPreviewTemplateId !== null && hoverPreviewIndex !== null) {
     /*
-      The preview index counts sections; the list also holds seam buttons.
+      The preview index counts sections; the list also holds seam buttons,
+      and leaves out a divider drawn inside its photo, where the next
+      section in the list stands in for it.
     */
-    const anchorKey = tree.children[hoverPreviewIndex]?.block.id;
+    const anchorKey = tree.children
+      .slice(hoverPreviewIndex)
+      .find((child) => !photoSeams.joinedDividerIds.has(child.block.id))?.block.id;
     const anchorPosition = sectionNodes.findIndex((element) => element.key === anchorKey);
     sectionNodes.splice(
       anchorPosition === -1 ? sectionNodes.length : anchorPosition,
@@ -139,6 +149,7 @@ export function EditorCanvas() {
       onClick={() => selectBlock(null)}
       data-testid="editor-canvas"
     >
+      <EmailWebFonts webFonts={tree.block.properties.webFonts} />
       <div
         className={cn(
           "relative mx-auto flex min-h-full flex-col transition-[width] duration-200",

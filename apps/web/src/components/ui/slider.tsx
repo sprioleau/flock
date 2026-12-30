@@ -5,7 +5,12 @@ import { Slider as SliderPrimitive } from "@base-ui/react/slider"
 
 import { cn } from "@/lib/utils"
 
-function Slider({ className, ...props }: SliderPrimitive.Root.Props) {
+function Slider({
+  className,
+  "aria-label": ariaLabel,
+  "aria-valuetext": ariaValueText,
+  ...props
+}: SliderPrimitive.Root.Props) {
   return (
     <SliderPrimitive.Root data-slot="slider" className={cn("w-full", className)} {...props}>
       <SliderPrimitive.Control
@@ -22,6 +27,9 @@ function Slider({ className, ...props }: SliderPrimitive.Root.Props) {
           />
           <SliderPrimitive.Thumb
             data-slot="slider-thumb"
+            // The focusable control is the thumb's input, so it carries the name and the readout.
+            getAriaLabel={ariaLabel ? () => ariaLabel : null}
+            getAriaValueText={ariaValueText ? () => ariaValueText : null}
             className={cn(
               /*
                 A white knob with a primary rim: solid, no glow. Hover grows

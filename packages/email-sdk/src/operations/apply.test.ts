@@ -159,7 +159,7 @@ describe("applyOperation — updateBlockProperties", () => {
   it("rejects unknown property keys via the merged block's strict schema", () => {
     expectErrorCode({
       document: createSampleDocument(),
-      operation: { name: "updateBlockProperties", blockId: "btn_t9u0", properties: { fontSize: 12 } },
+      operation: { name: "updateBlockProperties", blockId: "btn_t9u0", properties: { glow: 12 } },
       code: "schema_validation_failed",
     });
   });

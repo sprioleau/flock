@@ -7,6 +7,7 @@ import {
   DIVIDER_COUNT_RANGE,
   DIVIDER_DEPTH_RANGE,
   DIVIDER_LINE_WIDTH_RANGE,
+  DIVIDER_ROUNDNESS_RANGE,
   getDividerAngleDegrees,
   getDividerDepthForAngle,
   normalizeHexColor,
@@ -25,11 +26,13 @@ import {
   buildDividerSvgDataUri,
   buildWriteDividerOps,
   countDividers,
+  getDividerPhotoSide,
   matchDividerToSeam,
+  withCutsInto,
   type DividerSeam,
 } from "@/lib/dividers/divider-editing";
 import { useEditorStore } from "@/lib/editor-store";
-import { ColorField } from "../property-panel/fields";
+import { ColorField, SwitchField } from "../property-panel/fields";
 import { useEndCoalescing } from "../property-panel/usePanelDispatch";
 
 /*
@@ -105,6 +108,15 @@ function SliderRow({
   );
 }
 
+/*
+  The photo behind a cut side, so the panel's preview shows what the canvas
+  shows.
+*/
+function photoBackground(seam: DividerSeam, spec: DividerSpec): string | undefined {
+  const url = (spec.cutsInto === "above" ? seam.above : seam.below)?.properties.backgroundImageUrl;
+  return url === undefined ? undefined : `url(${JSON.stringify(url)})`;
+}
+
 function FieldLabel({ children }: { children: ReactNode }) {
   return <p className="text-xs font-medium text-muted-foreground">{children}</p>;
 }
@@ -119,6 +131,13 @@ export function DividerPanel({ seam }: { seam: DividerSeam }) {
   const otherDividerCount = countDividers(doc) - 1;
   const matched = matchDividerToSeam(doc, seam);
   const isMatched = matched.topColor === spec.topColor && matched.bottomColor === spec.bottomColor;
+  const photoSide = getDividerPhotoSide(doc, seam);
+  /*
+    A cut whose photo has gone draws as a flat color again, so its color
+    can be edited again too.
+  */
+  const isCuttingAbove = spec.cutsInto === "above" && photoSide === "above";
+  const isCuttingBelow = spec.cutsInto === "below" && photoSide === "below";
 
   function write(next: DividerSpec) {
     for (const op of buildWriteDividerOps({ seam, spec: next })) {
@@ -175,7 +194,10 @@ export function DividerPanel({ seam }: { seam: DividerSeam }) {
     <div className="space-y-4 p-4" data-testid="divider-panel">
       <div className="space-y-2">
         <PanelSectionHeading>Section divider</PanelSectionHeading>
-        <div className="overflow-hidden rounded-md border bg-muted">
+        <div
+          className="overflow-hidden rounded-md border bg-muted bg-cover bg-center"
+          style={isCuttingAbove || isCuttingBelow ? { backgroundImage: photoBackground(seam, spec) } : undefined}
+        >
           {/* eslint-disable-next-line @next/next/no-img-element -- a data URI; nothing to optimize */}
           <img
             src={buildDividerSvgDataUri(spec)}
@@ -261,6 +283,33 @@ export function DividerPanel({ seam }: { seam: DividerSeam }) {
         />
       )}
 
+      {spec.shape === "curve" && (
+        <SliderRow
+          label="Roundness"
+          value={spec.roundness ?? 0}
+          readout={`${spec.roundness ?? 0}%`}
+          min={DIVIDER_ROUNDNESS_RANGE.min}
+          max={DIVIDER_ROUNDNESS_RANGE.max}
+          step={1}
+          onChange={(roundness) => {
+            const next: DividerSpec = { ...spec, roundness };
+            if (roundness === 0) {
+              delete next.roundness;
+            }
+            write(next);
+          }}
+        />
+      )}
+
+      {photoSide !== undefined && (
+        <SwitchField
+          label={`Cut into the photo ${photoSide}`}
+          isChecked={spec.cutsInto === photoSide}
+          helpText="The photo itself ends in this shape, instead of a flat color next to it."
+          onCommit={(isChecked) => writeOnce(withCutsInto(spec, isChecked ? photoSide : undefined))}
+        />
+      )}
+
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <PanelSectionHeading>Colors</PanelSectionHeading>
@@ -270,6 +319,7 @@ export function DividerPanel({ seam }: { seam: DividerSeam }) {
               size="xs"
               className="h-6 gap-1 px-1.5 text-xs"
               title="Swap the top and bottom colors"
+              disabled={isCuttingAbove || isCuttingBelow}
               onClick={() => writeOnce({ ...spec, topColor: spec.bottomColor, bottomColor: spec.topColor })}
             >
               <ArrowDownUp className="size-3" aria-hidden />
@@ -288,26 +338,30 @@ export function DividerPanel({ seam }: { seam: DividerSeam }) {
             </Button>
           </div>
         </div>
-        <ColorField
-          label="Top"
-          value={spec.topColor}
-          onCommit={(value) => {
-            const color = normalizeHexColor(value);
-            if (color !== null) {
-              write({ ...spec, topColor: color });
-            }
-          }}
-        />
-        <ColorField
-          label="Bottom"
-          value={spec.bottomColor}
-          onCommit={(value) => {
-            const color = normalizeHexColor(value);
-            if (color !== null) {
-              write({ ...spec, bottomColor: color });
-            }
-          }}
-        />
+        {!isCuttingAbove && (
+          <ColorField
+            label="Top"
+            value={spec.topColor}
+            onCommit={(value) => {
+              const color = normalizeHexColor(value);
+              if (color !== null) {
+                write({ ...spec, topColor: color });
+              }
+            }}
+          />
+        )}
+        {!isCuttingBelow && (
+          <ColorField
+            label="Bottom"
+            value={spec.bottomColor}
+            onCommit={(value) => {
+              const color = normalizeHexColor(value);
+              if (color !== null) {
+                write({ ...spec, bottomColor: color });
+              }
+            }}
+          />
+        )}
       </div>
 
       <div className="space-y-3">

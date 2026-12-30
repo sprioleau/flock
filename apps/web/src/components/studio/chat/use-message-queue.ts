@@ -171,7 +171,17 @@ export function useMessageQueue({
     updateQueuedMessage: ({ id, text }: { id: string; text: string }): void => {
       setQueueForThisDocument(
         getQueueForThisDocument().map((message) =>
-          message.id === id ? { ...message, text } : message,
+          message.id === id
+            ? {
+                ...message,
+                text,
+                /*
+                  What was said while pointing belongs to the old words. Areas,
+                  the recording and how it was entered still hold.
+                */
+                ...(message.attachment === undefined ? {} : { attachment: { ...message.attachment, spokenReferences: [] } }),
+              }
+            : message,
         ),
       );
     },
@@ -184,3 +194,4 @@ export function useMessageQueue({
     sendNextQueuedMessage: dispatchHead,
   };
 }
+

@@ -5,7 +5,7 @@ import { normalizeEditorDoc } from "../apps/web/src/components/studio/text-edito
 import {
   buildEditorSchema,
   Transform,
-} from "../apps/web/src/lib/editorSchema";
+} from "../apps/web/src/lib/editorSchemaServer";
 import { components } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
 import { mutation, type MutationCtx } from "./_generated/server";

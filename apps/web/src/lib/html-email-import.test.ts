@@ -1075,3 +1075,61 @@ describe("generic layout mapping", () => {
     expect(link?.properties).toMatchObject({ text: "Redeem your offer", href: "#", align: "right" });
   });
 });
+
+describe("fractional widths", () => {
+  /*
+    Design tools export widths such as max-width:316.2px on the div around
+    an image. Columns keep whole pixels, so a fractional width once failed
+    the whole import as an invalid document instead of being rounded.
+  */
+  const imageBlock = (width: string) =>
+    `<table width="100%" role="presentation"><tr><td style="width:100%;padding-left:20px;padding-right:20px" align="center"><div style="max-width:${width}px"><a href="https://example.com"><img src="https://example.com/a.png" style="display:block;height:auto;border:0;width:100%" width="${width}" alt="Shop"></a></div></td></tr></table>`;
+  const layouts = {
+    "a narrow image block above copy": `<table width="600" align="center"><tr><td>${imageBlock("316.2")}<p>Shop the sale</p></td></tr></table>`,
+    "image blocks in thirds": `<table width="600" align="center"><tr>${["171.667", "171.667", "171.667"].map((width) => `<td width="33.333333333333336%" style="vertical-align:top;width:33.333333333333336%">${imageBlock(width)}<p>Caption</p></td>`).join("")}</tr></table>`,
+  };
+  for (const [name, html] of Object.entries(layouts)) {
+    it(`imports ${name} with whole-pixel widths`, () => {
+      const { document } = importHtmlEmail({ html: `<body>${html}</body>` });
+      const widths = Object.values(document)
+        .filter((block) => block.type === "column")
+        .map((block) => (block.properties as { width?: unknown }).width)
+        .filter((width) => typeof width === "number");
+      expect(widths.every((width) => Number.isInteger(width))).toBe(true);
+    });
+  }
+});
+
+describe("empty cells in shrink-to-fit tables", () => {
+  /*
+    Foundation-style emails pair every content cell with an empty expander
+    cell inside a table that declares no width. A browser gives that empty
+    cell no width, so it must not turn the content into a shrink-to-fit pair
+    of columns whose copy never wraps (a paragraph once stretched the email
+    to 1,577px).
+  */
+  const copy = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. ".repeat(4);
+  const html = `<html><head><style>table.container { background: #fefefe; width: 580px; } th.large-12 { width: 564px; padding-left: 8px; padding-right: 8px; }</style></head><body>
+    <table class="container"><tbody><tr><td>
+      <table class="row"><tbody><tr><th class="large-12 columns"><table><tr>
+        <th><h5>Welcome!</h5><p>${copy}</p></th>
+        <th class="expander"></th>
+      </tr></table></th></tr></tbody></table>
+    </td></tr></tbody></table></body></html>`;
+
+  it("leaves the empty cell out, so the copy beside it wraps", () => {
+    const { document } = importHtmlEmail({ html });
+    const columns = Object.values(document).filter((block) => block.type === "column");
+    expect(columns.some((column) => (column.properties as { width?: unknown }).width === "fit")).toBe(false);
+  });
+
+  it("keeps an empty cell that declares a width, since it holds space", () => {
+    const { document } = importHtmlEmail({
+      html: `<body><table width="600"><tr><td><table><tr><td width="40"></td><td><p>Indented copy</p></td></tr></table></td></tr></table></body>`,
+    });
+    const shares = Object.values(document)
+      .filter((block) => block.type === "column")
+      .map((block) => (block.properties as { widthPercent?: unknown }).widthPercent);
+    expect(shares).toEqual([6.7, 93.3]);
+  });
+});

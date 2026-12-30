@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { applyOperations, createDemoDocument, type EmailDocument, type Operation } from "@flock/email-sdk";
 import type { UIMessage } from "ai";
-import { applyEditScript, getIsTurnCompleteAfterEdits } from "./apply-edit-script";
+import { applyEditScript, describeAppliedOperations, getIsTurnCompleteAfterEdits } from "./apply-edit-script";
 
 function createFakeStore(initialDoc: EmailDocument) {
   const state = {
@@ -99,5 +99,16 @@ describe("getIsTurnCompleteAfterEdits", () => {
         assistant([{ type: "step-start" }, { type: "text", text: "Reading" }, { type: "step-start" }, editDone]),
       ),
     ).toBe(false);
+  });
+});
+
+describe("describeAppliedOperations", () => {
+  test("lists what each change set, so a left-out label change is visible to the model", () => {
+    expect(
+      describeAppliedOperations([
+        { name: "updateBlockProperties", blockId: "btn_1", properties: { backgroundColor: "#dc2626" } },
+        { name: "removeBlock", blockId: "txt_2" },
+      ] as never),
+    ).toEqual(["updateBlockProperties btn_1: backgroundColor=#dc2626", "removeBlock txt_2"]);
   });
 });

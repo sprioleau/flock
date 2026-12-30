@@ -5,6 +5,7 @@ import {
   DIVIDER_DEPTH_RANGE,
   DIVIDER_DIRECTIONS,
   DIVIDER_LINE_WIDTH_RANGE,
+  DIVIDER_ROUNDNESS_RANGE,
   DIVIDER_SHAPES,
 } from "../dividers/divider-spec";
 import { applyOperation } from "../operations/apply";
@@ -92,6 +93,19 @@ export const addSectionDividerInputSchema = z
       .max(DIVIDER_LINE_WIDTH_RANGE.max)
       .optional()
       .describe("Accent line width in pixels (default 2 when lineColor is set)."),
+    roundness: z
+      .number()
+      .int()
+      .min(DIVIDER_ROUNDNESS_RANGE.min)
+      .max(DIVIDER_ROUNDNESS_RANGE.max)
+      .optional()
+      .describe("Curve only: 0 is a soft arc, 70 to 90 a full rounded dome, 100 a half-ellipse. Omit for the soft arc."),
+    cutIntoPhoto: z
+      .boolean()
+      .optional()
+      .describe(
+        "When a neighbor has a background photo, the photo itself ends in the shape. This happens on its own; pass false to keep a flat color beside the photo.",
+      ),
   })
   .superRefine((input, context) => {
     if (input.sectionId === undefined && input.afterSectionId === undefined) {
@@ -125,7 +139,7 @@ export type AddSectionDividerInput = z.infer<typeof addSectionDividerInputSchema
 export const addSectionDividerAction = defineEmailAction({
   name: "addSectionDivider",
   description:
-    'Add or change a shaped divider (slant, curve, wave or zigzag) on the top or bottom edge of a section, drawn as an image that blends the section above into the one below. Name the section the user means and the edge: "a slant at the top of the features band" is sectionId=<the band> edge="top"; "below the hero" is sectionId=<the hero> edge="bottom". A divider is its own small section in the seam (a section holding only an <image divider=...>); if that edge already has one, this call CHANGES it in place (shape, direction, depth) instead of stacking another, so use this same call to restyle an existing divider. Colors match the two sections automatically. Best where neighboring sections have clearly different backgrounds. Keep every divider in one email the same shape and direction unless the user asks otherwise, and use them on a few seams, not all of them.',
+    'Add or change a shaped divider (slant, curve, wave or zigzag) on the top or bottom edge of a section, drawn as an image that blends the section above into the one below. Name the section the user means and the edge: "a slant at the top of the features band" is sectionId=<the band> edge="top"; "below the hero" is sectionId=<the hero> edge="bottom". A divider is its own small section in the seam (a section holding only an <image divider=...>); if that edge already has one, this call CHANGES it in place (shape, direction, depth) instead of stacking another, so use this same call to restyle an existing divider. Colors match the two sections automatically, and next to a section with a background photo the shape cuts into the photo. Best where neighboring sections have clearly different backgrounds. Keep every divider in one email the same shape and direction unless the user asks otherwise, and use them on a few seams, not all of them.',
   kind: "content",
   schema: addSectionDividerInputSchema,
   readOnly: false,
@@ -146,6 +160,8 @@ export const addSectionDividerAction = defineEmailAction({
         ...(input.count === undefined ? {} : { count: input.count }),
         ...(input.lineColor === undefined ? {} : { lineColor: input.lineColor }),
         ...(input.lineWidth === undefined ? {} : { lineWidth: input.lineWidth }),
+        ...(input.roundness === undefined ? {} : { roundness: input.roundness }),
+        ...(input.cutIntoPhoto === undefined ? {} : { shouldCutIntoPhoto: input.cutIntoPhoto }),
       },
       ...(input.topColor === undefined ? {} : { topColor: input.topColor }),
       ...(input.bottomColor === undefined ? {} : { bottomColor: input.bottomColor }),

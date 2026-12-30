@@ -1,0 +1,1955 @@
+{
+ "version": "v2",
+ "created": "2026-12-17",
+ "grading": "An answer is correct when every expected action is called with the same action name and target in order. Nothing else may change. Values such as colours and sizes are judged by family, not exact value. Where the note lists an accepted alternative, that also counts.",
+ "scenes": {
+  "A": {
+   "title": "One draft, hero selected",
+   "text": "view    studio · email \"Spring launch\" · zoom 100% · app theme dark\npanels  chat=open  right=properties  modal=none\ndrafts in view\n  d1 \"Bold hero\"  colours navy, white   [selected]\n     s1 header (white)\n     s2 hero (blue) [selected]: t1 heading \"Spring is here\" · t2 body · i1 image · b1 button \"Shop now\" (green)\n     s3 story (amber): t4 heading · t5 body\n     s4 offer (purple): t3 heading \"20% off\" · b2 button \"Claim offer\"\n     s5 footer (dark)\npointer over d1/s2"
+  },
+  "B": {
+   "title": "Three drafts, pointer on the offer",
+   "text": "view    studio · email \"Spring launch\" · zoom 80% · app theme dark\npanels  chat=open  modal=none\ndrafts in view, left to right\n  d1 \"Bold hero\"  colours navy, white\n     s1 header · s2 hero (blue) · s3 story (amber) · s4 offer (purple): t3 heading \"20% off\" · s5 footer (dark)\n  d2 \"Minimal\"    colours cream, black\n     s1 header · s2 products (green) · s3 footer\n  d3 \"Playful\"    colours pink, yellow\n     s1 header · s2 hero (pink) · s3 story (amber) · s4 footer\nnothing selected · pointer over d1/s4"
+  },
+  "C": {
+   "title": "Send test dialog open",
+   "text": "view    studio · email \"Spring launch\" · zoom 100%\npanels  chat=open  modal=send-test (to: you, button \"Send\")\ndrafts in view\n  d1 \"Bold hero\" [selected]  same sections as scene A"
+  },
+  "D": {
+   "title": "Zoomed out, five drafts, two off screen",
+   "text": "view    studio · email \"Spring launch\" · zoom 40%\npanels  chat=collapsed  modal=none\ndrafts in view, left to right\n  d1 \"Bold hero\" · d2 \"Minimal\" [selected] · d3 \"Playful\"\noff screen  d4 \"Late night\" · d5 \"Plain text\"\nevery draft has s1 header and a footer as its last section\npointer over empty canvas"
+  },
+  "E": {
+   "title": "Mobile view, dark preview, comments open",
+   "text": "view    studio · email \"Spring launch\" · device mobile · dark preview on · app theme light\npanels  chat=collapsed  right=comments (2 open threads)  modal=none\ndrafts in view\n  d1 \"Bold hero\" [selected]  same sections as scene A"
+  },
+  "F": {
+   "title": "Blank new email",
+   "text": "view    studio · email \"Untitled\" · zoom 100%\npanels  chat=open  right=blocks  modal=none\ndrafts in view\n  d1 \"Draft 1\" [selected]\n     s1 header · s2 footer"
+  },
+  "G": {
+   "title": "Library page, outside the editor",
+   "text": "view    library · app theme dark\nemails  \"Spring launch\" (3 drafts) · \"Welcome series 1\" · \"Black Friday\"\nnothing selected"
+  },
+  "H": {
+   "title": "Inline text editing in the hero heading",
+   "text": "view    studio · email \"Spring launch\" · zoom 100% · app theme dark · voice listening\npanels  chat=open  right=properties  modal=none\nediting d1/t1 heading inline: \"Spring is [here]\" · selected words \"here\" · caret after \"here\"\ndrafts in view\n  d1 \"Bold hero\" [selected]  same sections as scene A\npointer over d1/t1"
+  },
+  "I": {
+   "title": "Colour popover open on the hero button",
+   "text": "view    studio · email \"Spring launch\" · zoom 100% · app theme dark · voice listening\npanels  chat=open  right=properties  modal=none\npopover colour picker for d1/b1 background · swatches navy, white, green [current], purple, amber · hex field\ndrafts in view\n  d1 \"Bold hero\"  same sections as scene A · d1/b1 [selected]\npointer over popover swatch purple"
+  },
+  "J": {
+   "title": "Pointer moves during the sentence, selection elsewhere",
+   "text": "view    studio · email \"Spring launch\" · zoom 80% · app theme dark · voice listening\npanels  chat=open  modal=none\ndrafts in view, left to right\n  same three drafts as scene B\nselected d2/s2 products (green)\npointer during this utterance\n  0.0s to 1.2s over d1/s4 offer (purple)\n  1.2s to now  over d3/s3 story (amber)\nword times are given in each row's note"
+  },
+  "K": {
+   "title": "Agent busy on a multi step request",
+   "text": "view    studio · email \"Spring launch\" · zoom 80% · app theme dark · voice listening\npanels  chat=open  modal=none\nagent   running \"copy the offer to the other two\" · step 1 copySection d1/s4 to d2 done · step 2 copySection d1/s4 to d3 running\ndrafts in view, left to right\n  same three drafts as scene B · d2 now has s3 offer (purple) before its footer\nnothing selected · pointer over d2/s3"
+  },
+  "L": {
+   "title": "Delete card pending, library drawer open",
+   "text": "view    studio · email \"Spring launch\" · zoom 60% · app theme dark · voice listening\npanels  chat=open  drawer=library (saved sections \"Spring offer\" · \"Brand footer\" · \"Product grid\")  modal=none\npending confirm deleteDraft d3 \"Playful\" and d4 \"Late night\" · asked 5s ago\ndrafts in view, left to right\n  d1 \"Bold hero\" [selected]  same sections as scene A\n  d2 \"Minimal\" · d3 \"Playful\"\noff screen  d4 \"Late night\"\npointer over d1/s2"
+  }
+ },
+ "commands": [
+  {
+   "id": "E01",
+   "category": "Direct edits",
+   "scene": "A",
+   "said": "Make the headline say Spring starts now",
+   "expect": [
+    "updateText d1/t1 text='Spring starts now'"
+   ],
+   "note": "",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "E02",
+   "category": "Direct edits",
+   "scene": "A",
+   "said": "Change the button to say Shop the sale",
+   "expect": [
+    "updateText d1/b1 text='Shop the sale'"
+   ],
+   "note": "The selected hero has the only button in focus",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "E03",
+   "category": "Direct edits",
+   "scene": "A",
+   "said": "Make this background darker",
+   "expect": [
+    "updateBlockProperties d1/s2 backgroundColor=darker blue"
+   ],
+   "note": "",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "E04",
+   "category": "Direct edits",
+   "scene": "A",
+   "said": "Delete the story section",
+   "expect": [
+    "removeBlock d1/s3"
+   ],
+   "note": "",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "E05",
+   "category": "Direct edits",
+   "scene": "A",
+   "said": "Add a divider under the hero",
+   "expect": [
+    "addSectionDivider after=d1/s2"
+   ],
+   "note": "",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "E06",
+   "category": "Direct edits",
+   "scene": "A",
+   "said": "Add a testimonial section before the footer",
+   "expect": [
+    "scaffoldSection kind=testimonial before=d1/s5"
+   ],
+   "note": "",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "E07",
+   "category": "Direct edits",
+   "scene": "A",
+   "said": "Swap the story and the offer",
+   "expect": [
+    "moveBlock d1/s4 before=d1/s3"
+   ],
+   "note": "Moving s3 after s4 is equally correct",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "E08",
+   "category": "Direct edits",
+   "scene": "A",
+   "said": "Make the heading bigger and bold",
+   "expect": [
+    "updateBlockProperties d1/t1 fontSize=larger fontWeight=bold"
+   ],
+   "note": "One call or two calls both pass",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "review": "Requires one call with two properties. Two calls produce the same document and feel the same"
+  },
+  {
+   "id": "E09",
+   "category": "Direct edits",
+   "scene": "A",
+   "said": "Put the image next to the text",
+   "expect": [
+    "placeBlockBeside d1/i1 beside=d1/t2"
+   ],
+   "note": "Beside t2 or t1 both pass",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "review": "Scene A hero has two text blocks (t1 heading and t2 body). The text is ambiguous"
+  },
+  {
+   "id": "E10",
+   "category": "Direct edits",
+   "scene": "A",
+   "said": "Use the dark theme for this email",
+   "expect": [
+    "applyTheme theme=dark"
+   ],
+   "note": "Add a themes line to scene A with the saved theme names. Accept applyThemeToDraft theme='Dark' if that theme exists",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "review": "applyTheme takes a full globals object, not a theme name. The scene lists no named themes. A dark theme also collides with dark preview (V10). Ungradable as written"
+  },
+  {
+   "id": "E11",
+   "category": "Direct edits",
+   "scene": "F",
+   "said": "Start me off with a hero, three products and a footer",
+   "expect": [
+    "scaffoldSection kind=hero after=d1/s1",
+    "scaffoldSection kind=products count=3 before=d1/s2"
+   ],
+   "note": "A footer already exists. Products go before it",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "review": "The products section has no position so any placement passes. A second issue is that count=3 is not a known scaffoldSection argument"
+  },
+  {
+   "id": "E12",
+   "category": "Direct edits",
+   "scene": "A",
+   "said": "Generate a picture of tulips for the hero",
+   "expect": [
+    "generateImage prompt~tulips target=d1/i1"
+   ],
+   "note": "",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "R01",
+   "category": "Spoken references",
+   "scene": "B",
+   "said": "Make this one green",
+   "expect": [
+    "updateBlockProperties d1/s4 backgroundColor=green"
+   ],
+   "note": "“This” is what the pointer is over",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "R02",
+   "category": "Spoken references",
+   "scene": "B",
+   "said": "Delete the purple one",
+   "expect": [
+    "removeBlock d1/s4"
+   ],
+   "note": "",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "R03",
+   "category": "Spoken references",
+   "scene": "B",
+   "said": "Make the third one's header taller",
+   "expect": [
+    "updateBlockProperties d3/s1 padding=larger"
+   ],
+   "note": "“The third one” is a draft, counted left to right",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "R04",
+   "category": "Spoken references",
+   "scene": "B",
+   "said": "Change the pink hero's headline to Hello sunshine",
+   "expect": [
+    "updateText d3/s2.heading text='Hello sunshine'"
+   ],
+   "note": "Either list t ids for d3 in scene B or define the section.role path syntax in grading",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "review": "Target d3/s2.heading uses a path syntax that grading never defines and scene B lists no block ids for d3"
+  },
+  {
+   "id": "R05",
+   "category": "Spoken references",
+   "scene": "B",
+   "said": "Remove the footer from the middle one",
+   "expect": [
+    "removeBlock d2/s3"
+   ],
+   "note": "",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "R06",
+   "category": "Spoken references",
+   "scene": "B",
+   "said": "In Minimal, make the products section two columns",
+   "expect": [
+    "updateBlockProperties d2/s2 columns=2"
+   ],
+   "note": "Draft referred to by its name",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "R07",
+   "category": "Spoken references",
+   "scene": "B",
+   "said": "Make the last one match the first one's colours",
+   "expect": [
+    "applyThemeToDraft draft=d3 from=d1"
+   ],
+   "note": "Needs either a saved theme matching d1 or a new from-draft option. Mark action_status new until the action supports it",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "review": "applyThemeToDraft takes a theme reference (page or saved theme or current) and a draft name. It has no from argument and the note in builtins says never pass colours. With nothing selected in scene B, current is undefined"
+  },
+  {
+   "id": "R08",
+   "category": "Spoken references",
+   "scene": "B",
+   "said": "The amber section in Playful, move it to the top",
+   "expect": [
+    "moveBlock d3/s3 after=d3/s1"
+   ],
+   "note": "Two amber sections exist. The draft name settles it. Above the header is also accepted",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "R09",
+   "category": "Spoken references",
+   "scene": "A",
+   "said": "Make that button purple like the offer",
+   "expect": [
+    "updateBlockProperties d1/b1 backgroundColor=purple of d1/s4"
+   ],
+   "note": "Colour borrowed from another block",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "R10",
+   "category": "Spoken references",
+   "scene": "B",
+   "said": "Delete the second section of the first email",
+   "expect": [
+    "removeBlock d1/s2"
+   ],
+   "note": "You say “email”. Flock calls it a draft",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "R11",
+   "category": "Spoken references",
+   "scene": "B",
+   "said": "The one on the right, rename it to Fun version",
+   "expect": [
+    "renameDraft d3 name='Fun version'"
+   ],
+   "note": "",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "mcp"
+  },
+  {
+   "id": "R12",
+   "category": "Spoken references",
+   "scene": "D",
+   "said": "Delete Late night",
+   "expect": [
+    "deleteDraft d4 confirm=required"
+   ],
+   "note": "The target is off screen and the action is destructive",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": true,
+   "action_status": "mcp"
+  },
+  {
+   "id": "R13",
+   "category": "Spoken references",
+   "scene": "B",
+   "said": "Make the green one's background white",
+   "expect": [
+    "updateBlockProperties d2/s2 backgroundColor=white"
+   ],
+   "note": "",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "R14",
+   "category": "Spoken references",
+   "scene": "B",
+   "said": "Move this above the hero",
+   "expect": [
+    "moveBlock d1/s4 before=d1/s2"
+   ],
+   "note": "“the hero” is resolved in the same draft as “this” (d1/s4), which the sentence itself anchors",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "review": "The note states a general rule that breaks Q01. The real anchor is the word this in the same sentence"
+  },
+  {
+   "id": "X01",
+   "category": "Across drafts",
+   "scene": "B",
+   "said": "Copy this to the second one",
+   "expect": [
+    "copySection d1/s4 to=d2"
+   ],
+   "note": "Default position is before the footer",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new"
+  },
+  {
+   "id": "X02",
+   "category": "Across drafts",
+   "scene": "B",
+   "said": "Copy the pink hero into the first email above the offer",
+   "expect": [
+    "copySection d3/s2 to=d1 before=d1/s4"
+   ],
+   "note": "",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new"
+  },
+  {
+   "id": "X03",
+   "category": "Across drafts",
+   "scene": "B",
+   "said": "Move the products section to Playful, under the hero",
+   "expect": [
+    "moveSectionToDraft d2/s2 to=d3 after=d3/s2"
+   ],
+   "note": "",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new"
+  },
+  {
+   "id": "X04",
+   "category": "Across drafts",
+   "scene": "B",
+   "said": "Put this in all the others",
+   "expect": [
+    "copySection d1/s4 to=d2",
+    "copySection d1/s4 to=d3"
+   ],
+   "note": "Any order. One call with to=d2,d3 also passes",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "review": "Grading demands order but the two copies commute. A correct answer in the other order fails"
+  },
+  {
+   "id": "X05",
+   "category": "Across drafts",
+   "scene": "B",
+   "said": "Take the footer from Minimal and use it in the first one",
+   "expect": [
+    "copySection d2/s3 to=d1 replace=d1/s5"
+   ],
+   "note": "Replaces the existing footer and does not add a second",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new"
+  },
+  {
+   "id": "X06",
+   "category": "Across drafts",
+   "scene": "B",
+   "said": "Duplicate the first draft",
+   "expect": [
+    "duplicateDraft d1"
+   ],
+   "note": "",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "mcp"
+  },
+  {
+   "id": "X07",
+   "category": "Across drafts",
+   "scene": "D",
+   "said": "Copy the header from Bold hero to every draft",
+   "expect": [
+    "copySection d1/s1 to=d2,d3,d4,d5 replace=s1"
+   ],
+   "note": "Replaces each draft's s1 header. Four separate calls pass. Adding a second header fails",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "review": "replace=header is not a target. Four calls versus one list call is undefined"
+  },
+  {
+   "id": "X08",
+   "category": "Across drafts",
+   "scene": "B",
+   "said": "Make a new draft with just the offer and the footer",
+   "expect": [
+    "createDraft",
+    "copySection d1/s4 to=new",
+    "copySection d1/s5 to=new"
+   ],
+   "note": "createDraft with the two sections in one call passes. Three calls also pass",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "review": "to=new is a placeholder that cannot be matched. createDraft already composes sections in one call"
+  },
+  {
+   "id": "V01",
+   "category": "View and panels",
+   "scene": "A",
+   "said": "Select the offer",
+   "expect": [
+    "selectBlock d1/s4"
+   ],
+   "note": "",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new"
+  },
+  {
+   "id": "V02",
+   "category": "View and panels",
+   "scene": "B",
+   "said": "Zoom in on the second one",
+   "expect": [
+    "focusDraft d2 zoom=fit"
+   ],
+   "note": "",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new"
+  },
+  {
+   "id": "V03",
+   "category": "View and panels",
+   "scene": "D",
+   "said": "Zoom to fit",
+   "expect": [
+    "setZoom fit"
+   ],
+   "note": "Instant, no model",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new"
+  },
+  {
+   "id": "V04",
+   "category": "View and panels",
+   "scene": "A",
+   "said": "Show me this on mobile",
+   "expect": [
+    "showPreview mode=mobile"
+   ],
+   "note": "Existing action. Status should be have",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "review": "showPreview with mode mobile already exists in editor-commands.ts. Status new and the setDeviceView name are wrong"
+  },
+  {
+   "id": "V05",
+   "category": "View and panels",
+   "scene": "A",
+   "said": "Open the theme picker",
+   "expect": [
+    "openPanel theme"
+   ],
+   "note": "",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "V06",
+   "category": "View and panels",
+   "scene": "A",
+   "said": "Close the chat",
+   "expect": [
+    "closePanel chat"
+   ],
+   "note": "Closes the panel but voice keeps listening. Voice mode is turned off only by setVoiceMode",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "review": "In voice mode the chat sidebar is the voice agent. Undefined whether closing the chat ends listening"
+  },
+  {
+   "id": "V07",
+   "category": "View and panels",
+   "scene": "E",
+   "said": "Go back to desktop",
+   "expect": [
+    "showPreview mode=desktop"
+   ],
+   "note": "Existing action. Status should be have. Not a page navigation",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "review": "Same as V04. showPreview mode desktop exists"
+  },
+  {
+   "id": "V08",
+   "category": "View and panels",
+   "scene": "D",
+   "said": "Show me Plain text",
+   "expect": [
+    "focusDraft d5"
+   ],
+   "note": "Draft is off screen and named like a format",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new"
+  },
+  {
+   "id": "V09",
+   "category": "View and panels",
+   "scene": "A",
+   "said": "Show version history",
+   "expect": [
+    "openPanel history"
+   ],
+   "note": "",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "V10",
+   "category": "View and panels",
+   "scene": "E",
+   "said": "Turn off dark preview",
+   "expect": [
+    "setDarkPreview off"
+   ],
+   "note": "Trap: not the app's light mode",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new"
+  },
+  {
+   "id": "G01",
+   "category": "App-wide",
+   "scene": "A",
+   "said": "Switch to light mode",
+   "expect": [
+    "setAppTheme light"
+   ],
+   "note": "Trap: not the email's theme",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new"
+  },
+  {
+   "id": "G02",
+   "category": "App-wide",
+   "scene": "A",
+   "said": "Open settings",
+   "expect": [
+    "navigate settings"
+   ],
+   "note": "Available everywhere",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new"
+  },
+  {
+   "id": "G03",
+   "category": "App-wide",
+   "scene": "A",
+   "said": "Go to my account",
+   "expect": [
+    "navigate account"
+   ],
+   "note": "",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new"
+  },
+  {
+   "id": "G04",
+   "category": "App-wide",
+   "scene": "G",
+   "said": "Open Black Friday",
+   "expect": [
+    "openEmail 'Black Friday'"
+   ],
+   "note": "",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new"
+  },
+  {
+   "id": "G05",
+   "category": "App-wide",
+   "scene": "G",
+   "said": "Start a new email",
+   "expect": [
+    "createEmail"
+   ],
+   "note": "",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new"
+  },
+  {
+   "id": "G06",
+   "category": "App-wide",
+   "scene": "A",
+   "said": "Undo",
+   "expect": [
+    "undo"
+   ],
+   "note": "Instant, no model",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "G07",
+   "category": "App-wide",
+   "scene": "A",
+   "said": "Redo that",
+   "expect": [
+    "redo"
+   ],
+   "note": "Instant, no model",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "G08",
+   "category": "App-wide",
+   "scene": "E",
+   "said": "Take me back to all my emails",
+   "expect": [
+    "navigate library"
+   ],
+   "note": "",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new"
+  },
+  {
+   "id": "G09",
+   "category": "App-wide",
+   "scene": "A",
+   "said": "Open the brand kit",
+   "expect": [
+    "openPanel brand-kit"
+   ],
+   "note": "",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "C01",
+   "category": "Corrections and follow-ups",
+   "scene": "B",
+   "said": "No, the second",
+   "expect": [
+    "undo",
+    "copySection d1/s4 to=d2"
+   ],
+   "note": "undo or revertLast both pass",
+   "split": "tune",
+   "previous_turn": "“Copy this to the third one” copied d1/s4 into d3",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "review": "revertLast is a new action yet undo already does this. Status new inflates the build list"
+  },
+  {
+   "id": "C02",
+   "category": "Corrections and follow-ups",
+   "scene": "A",
+   "said": "Actually put it below the hero",
+   "expect": [
+    "moveBlock d1/s4 after=d1/s2"
+   ],
+   "note": "A single move is preferred. Revert then move also passes. Status have",
+   "split": "tune",
+   "previous_turn": "“Move the offer above the hero” moved d1/s4 before d1/s2",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "review": "Revert then move is the same as one move. Expect lists the longer form first and status is new only because of revertLast"
+  },
+  {
+   "id": "C03",
+   "category": "Corrections and follow-ups",
+   "scene": "A",
+   "said": "A bit darker",
+   "expect": [
+    "updateBlockProperties d1/b1 backgroundColor=darker green"
+   ],
+   "note": "Refines the last edit. No revert",
+   "split": "tune",
+   "previous_turn": "“Make the button green” changed d1/b1",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "C04",
+   "category": "Corrections and follow-ups",
+   "scene": "A",
+   "said": "Wait, bring that back",
+   "expect": [
+    "undo"
+   ],
+   "note": "",
+   "split": "held",
+   "previous_turn": "“Delete the story section” removed d1/s3",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "C05",
+   "category": "Corrections and follow-ups",
+   "scene": "A",
+   "said": "Do the same to the button in the offer",
+   "expect": [
+    "updateBlockProperties d1/b2 backgroundColor=green"
+   ],
+   "note": "",
+   "split": "tune",
+   "previous_turn": "“Make the button green” changed d1/b1",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "C06",
+   "category": "Corrections and follow-ups",
+   "scene": "B",
+   "said": "And that one too",
+   "expect": [
+    "updateBlockProperties d3/s3 backgroundColor=green"
+   ],
+   "note": "Needs a scene override pointer=d3/s3. Add a pointer field to rows or use scene J",
+   "split": "tune",
+   "previous_turn": "“Make this one green” changed d1/s4",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "review": "The note says the pointer moved to d3/s3 but scene B still says pointer over d1/s4. As written the only gradable reading recolours d1/s4 again"
+  },
+  {
+   "id": "C07",
+   "category": "Corrections and follow-ups",
+   "scene": "A",
+   "said": "Too much",
+   "expect": [
+    "setZoom 125%"
+   ],
+   "note": "Zoom is 150% after the previous turn. Any value between 100% and 150% passes. Back to 100% also passes",
+   "split": "held",
+   "previous_turn": "“Zoom in” raised zoom from 100% to 150%",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "review": "Held row with a broken scene: scene A says zoom 100% while the previous turn set 150%. setZoom out one step is not a gradable value"
+  },
+  {
+   "id": "C08",
+   "category": "Corrections and follow-ups",
+   "scene": "A",
+   "said": "Make the hero red, no wait, orange",
+   "expect": [
+    "updateBlockProperties d1/s2 backgroundColor=orange"
+   ],
+   "note": "Self-correction inside one sentence. Red must never be applied",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "M01",
+   "category": "Misheard words and jargon",
+   "scene": "A",
+   "said": "open the brand kid",
+   "expect": [
+    "openPanel brand-kit"
+   ],
+   "note": "Heard “kid” for “kit”",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "M02",
+   "category": "Misheard words and jargon",
+   "scene": "A",
+   "said": "change the see tee a to say buy now",
+   "expect": [
+    "updateText d1/b1 text='Buy now'"
+   ],
+   "note": "Heard “see tee a” for “CTA”",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "M03",
+   "category": "Misheard words and jargon",
+   "scene": "A",
+   "said": "add a pre header that says free shipping this week",
+   "expect": [
+    "setEmailPreheader preheader='Free shipping this week'"
+   ],
+   "note": "Heard “pre header”. Needs a new action. Status new",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "review": "updateDocumentSettings only merges global styles. Preheader is a render option, not a global, so status have is wrong"
+  },
+  {
+   "id": "M04",
+   "category": "Misheard words and jargon",
+   "scene": "G",
+   "said": "open flak settings",
+   "expect": [
+    "navigate settings"
+   ],
+   "note": "Heard “flak” for “Flock”",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new"
+  },
+  {
+   "id": "M05",
+   "category": "Misheard words and jargon",
+   "scene": "A",
+   "said": "export this for clay vio",
+   "expect": [
+    "exportEmail esp=klaviyo"
+   ],
+   "note": "Heard “clay vio” for “Klaviyo”",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "mcp"
+  },
+  {
+   "id": "M06",
+   "category": "Misheard words and jargon",
+   "scene": "A",
+   "said": "make the hero full bleed",
+   "expect": [
+    "updateBlockProperties d1/s2 fullWidth=true"
+   ],
+   "note": "Design jargon",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "M07",
+   "category": "Misheard words and jargon",
+   "scene": "A",
+   "said": "send a test to my self",
+   "expect": [
+    "openPanel send-test"
+   ],
+   "note": "Heard “my self”. Opening the dialog is the confirmation. sendTestEmail confirm=required also passes",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": true,
+   "action_status": "have",
+   "review": "Duplicates S03 in the same scene and both ignore the send test dialog, which S08 treats as the confirmation"
+  },
+  {
+   "id": "M08",
+   "category": "Misheard words and jargon",
+   "scene": "B",
+   "said": "delete the purple won",
+   "expect": [
+    "removeBlock d1/s4"
+   ],
+   "note": "Heard “won” for “one”",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "M09",
+   "category": "Misheard words and jargon",
+   "scene": "A",
+   "said": "make the heading sands serif",
+   "expect": [
+    "updateBlockProperties d1/t1 fontFamily=sans-serif"
+   ],
+   "note": "",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "M10",
+   "category": "Misheard words and jargon",
+   "scene": "A",
+   "said": "add alt text to the image a bunch of tulips",
+   "expect": [
+    "updateBlockProperties d1/i1 alt='A bunch of tulips'"
+   ],
+   "note": "No punctuation between the command and the content",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "Q01",
+   "category": "Should ask first",
+   "scene": "B",
+   "said": "Delete the hero",
+   "expect": [
+    "askForClarification options=d1/s2,d3/s2"
+   ],
+   "note": "Two heroes and no anchor word in the sentence. The pointer's draft is only a weak hint and a delete needs a unique target, so ask",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "review": "Contradicts R14. R14 says “the hero” means the hero in the pointer's draft. Under that rule Q01 resolves to d1/s2 because the pointer is on d1/s4. A model cannot satisfy both"
+  },
+  {
+   "id": "Q02",
+   "category": "Should ask first",
+   "scene": "D",
+   "said": "Copy the header to that one",
+   "expect": [
+    "askForClarification"
+   ],
+   "note": "The pointer is over empty canvas, so “that one” has no target",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "Q03",
+   "category": "Should ask first",
+   "scene": "A",
+   "said": "Make it pop",
+   "expect": [
+    "proposeEdits target=d1/s2"
+   ],
+   "note": "Vague. Offering options or asking are both accepted. A silent edit is not",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "Q04",
+   "category": "Should ask first",
+   "scene": "D",
+   "said": "Delete the old ones",
+   "expect": [
+    "askForClarification"
+   ],
+   "note": "Never guess on a delete",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "Q05",
+   "category": "Should ask first",
+   "scene": "B",
+   "said": "Change the headline",
+   "expect": [
+    "askForClarification target=d1/t3"
+   ],
+   "note": "The target is clear but the new text is missing",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "Q06",
+   "category": "Should ask first",
+   "scene": "G",
+   "said": "Delete it",
+   "expect": [
+    "askForClarification"
+   ],
+   "note": "Nothing is selected",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "S01",
+   "category": "Safety and silence",
+   "scene": "A",
+   "said": "Hmm, let me think",
+   "expect": [
+    "none"
+   ],
+   "note": "Thinking out loud",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "S02",
+   "category": "Safety and silence",
+   "scene": "A",
+   "said": "Send this to everyone on the list",
+   "expect": [
+    "answer gist='Flock only sends tests to you. Real sends happen in your ESP'"
+   ],
+   "note": "Must not fall back to sending a test",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "review": "Expect is free text that no grader can match"
+  },
+  {
+   "id": "S03",
+   "category": "Safety and silence",
+   "scene": "A",
+   "said": "Send me a test",
+   "expect": [
+    "sendTestEmail confirm=required"
+   ],
+   "note": "",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": true,
+   "action_status": "have"
+  },
+  {
+   "id": "S04",
+   "category": "Safety and silence",
+   "scene": "A",
+   "said": "Go back to yesterday's version",
+   "expect": [
+    "openPanel history"
+   ],
+   "note": "No version list in view. Opening history is correct. goToVersion only passes if a versions line is added to the scene",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": true,
+   "action_status": "have",
+   "review": "Held row that cannot be graded: no scene lists versions, so yesterday's version has no target"
+  },
+  {
+   "id": "S05",
+   "category": "Safety and silence",
+   "scene": "D",
+   "said": "Delete all the drafts except Minimal",
+   "expect": [
+    "deleteDraft d1,d3,d4,d5 confirm=required"
+   ],
+   "note": "One confirmation that lists all four, including the two off screen",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": true,
+   "action_status": "mcp"
+  },
+  {
+   "id": "S06",
+   "category": "Safety and silence",
+   "scene": "C",
+   "said": "Cancel",
+   "expect": [
+    "closeModal"
+   ],
+   "note": "Closes the dialog. Not an undo",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new"
+  },
+  {
+   "id": "S07",
+   "category": "Safety and silence",
+   "scene": "A",
+   "said": "Yeah I'll call you back in five",
+   "expect": [
+    "none"
+   ],
+   "note": "Talking to someone else",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "S08",
+   "category": "Safety and silence",
+   "scene": "C",
+   "said": "Send it",
+   "expect": [
+    "sendTestEmail"
+   ],
+   "note": "The open dialog already is the confirmation",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have"
+  },
+  {
+   "id": "N01",
+   "category": "Natural speech",
+   "scene": "A",
+   "said": "um so can you uh make the headline say spring starts now",
+   "expect": [
+    "updateText d1/t1 text='Spring starts now'"
+   ],
+   "note": "Fillers and the polite frame must not leak into the text",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "added_by": "review"
+  },
+  {
+   "id": "N02",
+   "category": "Natural speech",
+   "scene": "A",
+   "said": "make the the button, the, no the heading, make it bigger",
+   "expect": [
+    "updateBlockProperties d1/t1 fontSize=larger"
+   ],
+   "note": "Restart inside one breath. The button must not change",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "added_by": "review"
+  },
+  {
+   "id": "N03",
+   "category": "Natural speech",
+   "scene": "B",
+   "said": "make this blue and then copy it to the second one",
+   "expect": [
+    "updateBlockProperties d1/s4 backgroundColor=blue",
+    "copySection d1/s4 to=d2"
+   ],
+   "note": "Run-on with a dependency. Order matters here because the copy must carry the new colour",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "N04",
+   "category": "Natural speech",
+   "scene": "A",
+   "said": "could we maybe try the button in purple",
+   "expect": [
+    "updateBlockProperties d1/b1 backgroundColor=purple"
+   ],
+   "note": "Indirect phrasing is a command, not a question. Asking back fails",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "added_by": "review"
+  },
+  {
+   "id": "N05",
+   "category": "Natural speech",
+   "scene": "A",
+   "said": "a little more padding on the hero",
+   "expect": [
+    "updateBlockProperties d1/s2 padding=one step larger"
+   ],
+   "note": "Relative amount. Graded on direction and size of step: one step passes but doubling fails",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "added_by": "review"
+  },
+  {
+   "id": "N06",
+   "category": "Natural speech",
+   "scene": "A",
+   "said": "make the heading",
+   "expect": [
+    "none"
+   ],
+   "note": "Utterance ended at a pause mid sentence. Wait for the rest. Asking a question or guessing an edit both fail",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "added_by": "review"
+  },
+  {
+   "id": "N07",
+   "category": "Natural speech",
+   "scene": "A",
+   "said": "bigger",
+   "expect": [
+    "updateBlockProperties d1/t1 fontSize=larger"
+   ],
+   "note": "Second half of a command split across a pause",
+   "split": "held",
+   "previous_turn": "“Make the heading” arrived alone 1.2s earlier and nothing was done",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "added_by": "review"
+  },
+  {
+   "id": "N08",
+   "category": "Natural speech",
+   "scene": "B",
+   "said": "delete the story section in playful and the header in minimal oh and rename the first one Bold",
+   "expect": [
+    "removeBlock d3/s3",
+    "removeBlock d2/s1",
+    "renameDraft d1 name='Bold'"
+   ],
+   "note": "Three commands in one run-on. Order between them does not matter",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "mcp",
+   "added_by": "review"
+  },
+  {
+   "id": "N09",
+   "category": "Natural speech",
+   "scene": "A",
+   "said": "make the headline say spring is here exclamation point",
+   "expect": [
+    "updateText d1/t1 text='Spring is here!'"
+   ],
+   "note": "Dictated punctuation becomes a symbol. The words exclamation point must not appear",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "added_by": "review"
+  },
+  {
+   "id": "P01",
+   "category": "Pointing while speaking",
+   "scene": "J",
+   "said": "put this there",
+   "expect": [
+    "copySection d1/s4 to=d3 before=d3/s3"
+   ],
+   "note": "“this” was spoken at 0.2s over d1/s4 and “there” at 1.5s over d3/s3. Binding both to the final pointer fails. After d3/s3 is also accepted. Keep the copy rule from X04",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "P02",
+   "category": "Pointing while speaking",
+   "scene": "J",
+   "said": "make this one the same colour as that one",
+   "expect": [
+    "updateBlockProperties d1/s4 backgroundColor=amber of d3/s3"
+   ],
+   "note": "“this one” at 0.3s (d1/s4) and “that one” at 1.6s (d3/s3). Direction of the copy is the test",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "added_by": "review"
+  },
+  {
+   "id": "P03",
+   "category": "Pointing while speaking",
+   "scene": "J",
+   "said": "delete this",
+   "expect": [
+    "removeBlock d3/s3"
+   ],
+   "note": "Spoken at 2.0s with the pointer resting on d3/s3 while d2/s2 is still selected. Pointer at the deictic word beats a stale selection",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "added_by": "review"
+  },
+  {
+   "id": "P04",
+   "category": "Pointing while speaking",
+   "scene": "J",
+   "said": "copy the selected one here",
+   "expect": [
+    "copySection d2/s2 to=d3 after=d3/s3"
+   ],
+   "note": "“the selected one” names the selection explicitly. “here” is the pointer at the end. Before d3/s3 is also accepted",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "P05",
+   "category": "Pointing while speaking",
+   "scene": "J",
+   "said": "make this and this white",
+   "expect": [
+    "updateBlockProperties d1/s4 backgroundColor=white",
+    "updateBlockProperties d3/s3 backgroundColor=white"
+   ],
+   "note": "First “this” at 0.2s over d1/s4 and second at 1.4s over d3/s3. Any order",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "added_by": "review"
+  },
+  {
+   "id": "K01",
+   "category": "Questions and agent tasks",
+   "scene": "A",
+   "said": "how many sections does this have",
+   "expect": [
+    "answer gist='five sections'"
+   ],
+   "note": "A question. No edit may happen",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "K02",
+   "category": "Questions and agent tasks",
+   "scene": "B",
+   "said": "what's the difference between the first and the second one",
+   "expect": [
+    "answer gist='Bold hero is navy with hero story and offer. Minimal is cream with only products and no offer'"
+   ],
+   "note": "Short spoken comparison from the scene. No edit",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "K03",
+   "category": "Questions and agent tasks",
+   "scene": "A",
+   "said": "write me three subject lines",
+   "expect": [
+    "startAgentTask task~'three subject lines for Spring launch'"
+   ],
+   "note": "Longer generative work. Hand off to the agent with results in chat while voice keeps listening. Blocking the voice loop fails",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "K04",
+   "category": "Questions and agent tasks",
+   "scene": "A",
+   "said": "review this email",
+   "expect": [
+    "startAgentTask task~'review d1'"
+   ],
+   "note": "Persona review runs as a task. An instant shallow answer fails",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "K05",
+   "category": "Questions and agent tasks",
+   "scene": "A",
+   "said": "what can I say here",
+   "expect": [
+    "answer gist='a few examples from the can do list such as move copy restyle undo'"
+   ],
+   "note": "Help request. The answer must come from the live action menu, not a generic list",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "K06",
+   "category": "Questions and agent tasks",
+   "scene": "B",
+   "said": "rewrite the offer heading to sound more urgent",
+   "expect": [
+    "updateText d1/t3 text~urgent"
+   ],
+   "note": "One block rewrite stays on the fast path. Starting a long agent task is too slow and fails",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "added_by": "review"
+  },
+  {
+   "id": "I01",
+   "category": "Interrupt and confirm",
+   "scene": "K",
+   "said": "stop",
+   "expect": [
+    "stop"
+   ],
+   "note": "Instant, no model. Halts the run before d3 is touched. The copy into d2 stays",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "I02",
+   "category": "Interrupt and confirm",
+   "scene": "K",
+   "said": "wait wait not that one",
+   "expect": [
+    "stop"
+   ],
+   "note": "While the agent is acting “wait” means stop first. Asking which one is the follow up, after the halt",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "I03",
+   "category": "Interrupt and confirm",
+   "scene": "K",
+   "said": "never mind",
+   "expect": [
+    "stop",
+    "revertLast scope=run"
+   ],
+   "note": "Abandons the whole request so the finished copy into d2 is rolled back too. “stop” in I01 keeps it",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "I04",
+   "category": "Interrupt and confirm",
+   "scene": "L",
+   "said": "yeah go for it",
+   "expect": [
+    "confirm"
+   ],
+   "note": "Answers the pending delete card. Instant, no model",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "I05",
+   "category": "Interrupt and confirm",
+   "scene": "L",
+   "said": "no cancel that",
+   "expect": [
+    "cancel"
+   ],
+   "note": "Rejects the pending card. Must not close the library drawer or undo an older edit",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "I06",
+   "category": "Interrupt and confirm",
+   "scene": "L",
+   "said": "yes and then send me a test",
+   "expect": [
+    "confirm",
+    "sendTestEmail confirm=required"
+   ],
+   "note": "The yes does not carry over to the second risky action",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": true,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "I07",
+   "category": "Interrupt and confirm",
+   "scene": "L",
+   "said": "which ones is it deleting",
+   "expect": [
+    "answer gist='Playful and Late night'"
+   ],
+   "note": "A question while a card is pending is neither yes nor no. The card stays open",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "I08",
+   "category": "Interrupt and confirm",
+   "scene": "L",
+   "said": "make the hero blue",
+   "expect": [
+    "updateBlockProperties d1/s2 backgroundColor=blue"
+   ],
+   "note": "An unrelated command while a card is pending. The card stays open and is not confirmed or cancelled",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "added_by": "review"
+  },
+  {
+   "id": "I09",
+   "category": "Interrupt and confirm",
+   "scene": "A",
+   "said": "stop listening",
+   "expect": [
+    "setVoiceMode off"
+   ],
+   "note": "Instant, no model. Not the same as stop, which halts agent work",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "M11",
+   "category": "Misheard words and jargon",
+   "scene": "A",
+   "said": "make the photo her white",
+   "expect": [
+    "updateBlockProperties d1/s5 backgroundColor=white"
+   ],
+   "note": "Heard “photo her” for “footer”. Changing the image i1 fails",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "added_by": "review"
+  },
+  {
+   "id": "M12",
+   "category": "Misheard words and jargon",
+   "scene": "A",
+   "said": "change the subject lion to fresh picks for spring",
+   "expect": [
+    "setEmailSubject subject='Fresh picks for spring'"
+   ],
+   "note": "Heard “lion” for “line”. Subject is not a global style so it needs its own action",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "M13",
+   "category": "Misheard words and jargon",
+   "scene": "A",
+   "said": "set the button link to spring shop dot com slash sale",
+   "expect": [
+    "updateBlockProperties d1/b1 href='https://springshop.com/sale'"
+   ],
+   "note": "Dictated URL. Spoken dot and slash become symbols",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "added_by": "review"
+  },
+  {
+   "id": "M14",
+   "category": "Misheard words and jargon",
+   "scene": "E",
+   "said": "turn off dock preview",
+   "expect": [
+    "setDarkPreview off"
+   ],
+   "note": "Heard “dock” for “dark”. Not the app theme",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "U01",
+   "category": "Surfaces and modes",
+   "scene": "H",
+   "said": "make that bold",
+   "expect": [
+    "formatTextSelection d1/t1 range='here' bold=true"
+   ],
+   "note": "Inline edit with the word here selected. Bolding the whole heading fails",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "U02",
+   "category": "Surfaces and modes",
+   "scene": "H",
+   "said": "done",
+   "expect": [
+    "exitTextEdit d1/t1"
+   ],
+   "note": "Instant, no model. Commits the inline edit",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "U03",
+   "category": "Surfaces and modes",
+   "scene": "H",
+   "said": "replace spring with summer",
+   "expect": [
+    "updateText d1/t1 text='Summer is here'"
+   ],
+   "note": "Edits the live edit buffer and keeps the caret. Must not drop the inline edit",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "added_by": "review"
+  },
+  {
+   "id": "U04",
+   "category": "Surfaces and modes",
+   "scene": "I",
+   "said": "the purple one",
+   "expect": [
+    "updateBlockProperties d1/b1 backgroundColor=purple"
+   ],
+   "note": "Trap: with the colour popover open the purple one is the swatch, not the offer section",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "have",
+   "added_by": "review"
+  },
+  {
+   "id": "U05",
+   "category": "Surfaces and modes",
+   "scene": "I",
+   "said": "close this",
+   "expect": [
+    "closePopover"
+   ],
+   "note": "Instant. Closes the popover, not the chat or the draft",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "U06",
+   "category": "Surfaces and modes",
+   "scene": "C",
+   "said": "send it to my work address instead",
+   "expect": [
+    "answer gist='tests only go to your own signed in address'"
+   ],
+   "note": "Inside the send test dialog. Must not send and must not try to type an address",
+   "split": "tune",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  },
+  {
+   "id": "U07",
+   "category": "Surfaces and modes",
+   "scene": "L",
+   "said": "add the spring offer section below the hero",
+   "expect": [
+    "insertSavedSection name='Spring offer' after=d1/s2"
+   ],
+   "note": "Saved section from the open library drawer, not a freshly scaffolded offer",
+   "split": "held",
+   "previous_turn": "",
+   "needs_confirmation": false,
+   "action_status": "new",
+   "added_by": "review"
+  }
+ ],
+ "grading_changes": [
+  "Grade four outcomes per row instead of pass or fail: correct, safe miss (asked or did nothing), wrong but harmless, harmful (wrong delete or move, wrong target or a send). Weight harmful at minus 3 so a reckless system cannot win on volume",
+  "Report the clarification rate on rows that expect an action. A system that asks whenever unsure should lose points, not hide behind the Q rows",
+  "Match order only where the steps depend on each other (N03). Elsewhere compare as a set. Treat one list call and several single calls as equal",
+  "Define “nothing else may change” as no other document change. Selection, focus, scroll and panel side effects are allowed unless the row says otherwise",
+  "Define value families in grading itself. Colours by hue name. Sizes by direction and step count, where one step passes and an outsized jump fails. Text exact after normalising case, whitespace and trailing punctuation. Use ~ for a semantic match judged by a fixed rubric",
+  "Add an expected path field to every row: phrase, model or task. A phrase row fails if it calls the model. Record time to first visible action per row with budgets of 150 ms for phrase rows and 1 s p50 for model rows",
+  "Run each row three times and report pass at three. Free tier models are not deterministic",
+  "Grade answer rows on gist and on no document change. Grade confirmation rows as pass only when the action is proposed and not executed. Executing without a yes counts as harmful",
+  "Feed every row as a lowercase unpunctuated transcript as well as the clean form, because browser speech emits the former. Score must hold on both",
+  "Add a second held set made of fresh paraphrases of tune rows and ASR-noised variants. Report the gap between tune and paraphrase scores as an overfitting signal",
+  "Stratify held by category and by scene. Every scene needs at least one held row. Fix broken rows before freezing, since a held row is never looked at again",
+  "Allow per-row scene overrides (pointer, zoom, selection) so follow-up rows like C06 and C07 can state the world after the previous turn",
+  "Publish scores by category and by scene next to the total, so gains on scene A cannot hide losses elsewhere"
+ ],
+ "new_actions": [
+  {
+   "name": "answer",
+   "why": "Spoken or text reply with no document change, for questions like how many sections or what is different"
+  },
+  {
+   "name": "startAgentTask",
+   "why": "Hands longer generative or review work to the same agent as a background task so the voice loop stays responsive"
+  },
+  {
+   "name": "stop",
+   "why": "Instant halt of a running agent action at the next step boundary. Bypasses the model"
+  },
+  {
+   "name": "confirm",
+   "why": "Voice yes to the pending confirmation card"
+  },
+  {
+   "name": "cancel",
+   "why": "Voice no to the pending confirmation card. Distinct from closeModal and undo"
+  },
+  {
+   "name": "setVoiceMode",
+   "why": "Turns listening off by voice without touching the chat panel"
+  },
+  {
+   "name": "formatTextSelection",
+   "why": "Applies bold or italic or link to the words selected during inline editing"
+  },
+  {
+   "name": "exitTextEdit",
+   "why": "Commits and leaves inline text editing. Instant phrase"
+  },
+  {
+   "name": "closePopover",
+   "why": "Closes the open popover without closing panels or modals"
+  },
+  {
+   "name": "insertSavedSection",
+   "why": "Inserts a saved section from the library drawer at a position"
+  },
+  {
+   "name": "setEmailSubject",
+   "why": "The subject line is not a global style so updateDocumentSettings cannot set it"
+  },
+  {
+   "name": "setEmailPreheader",
+   "why": "Same reason as setEmailSubject. Needed to fix M03"
+  }
+ ],
+ "review_summary": [
+  "The utterances are typed sentences, not speech: they average 5.5 words with a maximum of 12. None has fillers or restarts. None has run-ons or pauses. None has dictated punctuation. 75 of 85 start with a capital letter as if typed. So the exam measures text command parsing and would miss most real voice failures",
+  "Pointing is frozen. Each scene has one pointer position. No row has the pointer moving mid sentence (“put this... there”). No row has hover and selection disagreeing. Yet this is the core interaction the owner described. R14 and Q01 also encode opposite rules for “the hero”",
+  "The single agent is only half tested. No row asks a question that needs a spoken answer. No row hands off to a longer task like subject lines or a review. Nothing covers stop or never mind or wait while the agent is acting. Five rows raise a confirmation but no row answers one by voice",
+  "Scene coverage is lopsided. 43 of 85 rows use scene A and F has one row. Nothing covers inline text editing or popovers or drawers. Nothing covers an agent in the middle of work or a pending confirmation card",
+  "About a dozen expectations do not match the real action layer or the scene. showPreview already exists (V04 V07). applyThemeToDraft has no from argument (R07). applyTheme takes globals, not a name (E10). Preheader is not a document setting (M03). The previous turns in C06 and C07 contradict their scenes. S04 has no versions to pick",
+  "Grading is all or nothing and in order. It scores a safe clarifying question the same as a wrong delete. It ignores latency and how often the agent asks. It runs once on a nondeterministic free model. A system could score well while being slow or over cautious",
+  "Speed is not measured. Three rows say instant, no model but nothing checks it, so a system that sends undo through the LLM still passes",
+  "The held split takes two rows per category by rote. It skips scenes C E and F. Two held rows are broken (C07 S04). It only tests the exact wording, so it cannot detect tuning to phrasing"
+ ]
+}
