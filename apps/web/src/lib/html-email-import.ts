@@ -1574,6 +1574,7 @@ function addLeaf(element: Element, parentId: string, context: ConversionContext,
             ...(styles["font-family"] === undefined ? {} : { fontFamily: styles["font-family"] }),
             ...readButtonAlign(element, context),
             ...(isFullWidthButton(element) ? { isFullWidth: true } : {}),
+            ...buttonLabelType(element, context),
           },
         }
       : {
@@ -1885,18 +1886,46 @@ function buttonWrappers(link: Element, context: ConversionContext): Element[] {
   or a border. The fill, border, corners and padding come from the link
   first, then from its wrappers.
 */
+/*
+  The label's own size, weight and letter spacing, read from the link and
+  any element inside it that holds the whole label.
+*/
+function buttonLabelType(link: Element, context: ConversionContext): Record<string, unknown> {
+  const text = textContent(link.children).trim();
+  let node = link;
+  for (;;) {
+    const covering = node.children.find((child): child is Element => child.type === "tag" && textContent(child.children).trim() === text);
+    if (covering === undefined) break;
+    node = covering;
+  }
+  const styles = context.computedStyles.get(node) ?? {};
+  const result: Record<string, unknown> = {};
+  const size = Number.parseFloat(styles["font-size"] ?? "");
+  if (Number.isFinite(size) && /px$/.test(styles["font-size"] ?? "")) result.fontSize = Math.max(10, Math.min(40, Math.round(size)));
+  const weight = (styles["font-weight"] ?? "").replace(/!important/i, "").trim().toLowerCase();
+  const numeric = weight === "bold" || weight === "bolder" ? 700 : Number.parseInt(weight, 10);
+  if (Number.isFinite(numeric) && numeric >= 500) result.fontWeight = Math.min(800, Math.round(numeric / 100) * 100);
+  const { letterSpacing } = readTextRhythm(link, context);
+  if (letterSpacing !== undefined) result.letterSpacing = letterSpacing;
+  return result;
+}
+
 function readButtonBox(link: Element, context: ConversionContext): Record<string, unknown> | null {
   const chain = [link, ...buttonWrappers(link, context)];
   const surfaces = chain.map((node) => readBoxStyle(node, context).surface);
   const backgroundColor = surfaces.find((surface) => typeof surface.backgroundColor === "string")?.backgroundColor;
   const border = surfaces.find((surface) => typeof surface.borderSize === "number");
-  if (backgroundColor === undefined && border === undefined) return null;
+  const gradient = surfaces.find((surface) => surface.backgroundGradient !== undefined)?.backgroundGradient;
+  const shadow = surfaces.find((surface) => surface.shadow !== undefined)?.shadow;
+  if (backgroundColor === undefined && border === undefined && gradient === undefined) return null;
   const radius = surfaces.find((surface) => typeof surface.borderRadius === "number")?.borderRadius;
   const padding = chain.map((node) => readButtonPadding(node, context)).find((values) => Object.keys(values).length > 0) ?? boxSizedButtonPadding(link, context);
   return {
     ...(backgroundColor === undefined ? {} : { backgroundColor }),
     ...(border === undefined ? {} : { borderSize: border.borderSize, borderColor: border.borderColor, ...(border.borderStyle === undefined ? {} : { borderStyle: border.borderStyle }) }),
     ...(radius === undefined ? {} : { borderRadius: radius }),
+    ...(gradient === undefined ? {} : { backgroundGradient: gradient }),
+    ...(shadow === undefined ? {} : { shadow }),
     ...padding,
   };
 }

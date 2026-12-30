@@ -290,6 +290,29 @@ describe("importHtmlEmail", () => {
     expect(shares.reduce((sum, share) => sum + share, 0)).toBeCloseTo(100, 0);
   });
 
+  it("keeps a button label's own size, weight and letter spacing", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td align="center"><table><tr><td bgcolor="#e85a4f" style="border-radius:4px"><a href="https://example.com" style="display:inline-block;padding:10px 24px;color:#ffffff;font-family:Arial,sans-serif;font-size:13px;font-weight:bold;letter-spacing:2px;text-decoration:none">SHOP NOW</a></td></tr></table></td></tr></table></body></html>`,
+    });
+
+    const button = blocksOf(document).find((block) => block.type === "button")!;
+    /*
+      Left out, the label drew at the editor's regular 16px, which made
+      every small bold call to action larger and lighter than the source.
+    */
+    expect(button.properties).toMatchObject({ fontSize: 13, fontWeight: 700, letterSpacing: 2 });
+  });
+
+  it("keeps a button drawn by a gradient with its shadow", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td align="center"><a href="https://example.com" style="display:inline-block;padding:12px 28px;color:#ffffff;background-image:linear-gradient(90deg,#ff7a18,#af002d);box-shadow:0 4px 12px rgba(0,0,0,0.25);border-radius:24px;text-decoration:none">Get started</a></td></tr></table></body></html>`,
+    });
+
+    const button = blocksOf(document).find((block) => block.type === "button");
+    expect(button?.properties.backgroundGradient).toBeDefined();
+    expect(button?.properties.shadow).toBeDefined();
+  });
+
   it("keeps a short label whole when its open cell carries wide padding", () => {
     const result = importHtmlEmail({
       html: `<html><head><style>.left { text-align: right; padding-right: 325px; } .right { text-align: left; padding-right: 45px; }</style></head><body><table width="600"><tr><td style="padding:20px"><table width="100%"><tr><td class="left">Not likely</td><td class="right">Very likely</td></tr></table></td></tr></table></body></html>`,
