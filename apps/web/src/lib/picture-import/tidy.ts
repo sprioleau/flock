@@ -1,6 +1,7 @@
 import { EMAIL_WIDTH_PX } from "./email-width";
 import { getColorDistance, getCommonColor, readPixel, toHexColor, type Rgb } from "./ink";
 import type { BandReading, PictureBox, PictureItem } from "./reading";
+import { settleBoxes, splitHeading } from "./settle-boxes";
 
 /*
   Repairs a reading before anything is cut: words that are already part of a
@@ -349,7 +350,8 @@ function joinSplitCopy(items: readonly PictureItem[]): PictureItem[] {
 const CLOSED: OpenEnds = { top: false, bottom: false };
 
 export function tidyReading({ reading, pixels, background, isOpen = CLOSED }: { reading: BandReading; pixels: BandPixels; background: string | null; isOpen?: OpenEnds }): BandReading {
-  const copy = joinSplitCopy(reading.items).map((item) => growOverLetters({ item, pixels, background }));
+  const settled = settleBoxes({ items: reading.items, pixels });
+  const copy = joinSplitCopy(settled.flatMap((item) => splitHeading({ item, items: settled, pixels }))).map((item) => growOverLetters({ item, pixels, background }));
   const signs = copy.map((item) => growOverCopy({ item, items: copy, pixels })).map((item): PictureItem =>
     (item.kind === "label" || item.kind === "heading") && getIsTilted({ item, pixels }) ? { ...item, kind: "art", keptBecause: "tilted" } : item,
   );

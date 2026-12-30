@@ -14,6 +14,7 @@ import type { BandPixels } from "./tidy";
 */
 const SNAP_DISTANCE = 62;
 const LARGE_SIZE = 30;
+const LARGE_BOLD_SIZE = 26;
 const MAX_NEARER = 25;
 /*
   A color further off than this was not read from the same thing.
@@ -44,7 +45,7 @@ export function measureColors(bands: readonly { reading: BandReading; pixels: Ba
   );
   const palette: Rgb[] = [[255, 255, 255], [0, 0, 0], ...measured.flat().flatMap(({ item, color, fill }) => [...(color !== null && (item.size ?? 0) >= LARGE_SIZE ? [color] : []), ...(fill === null ? [] : [fill])])];
   const snap = ({ item, color, ground }: { item: PictureItem; color: Rgb; ground: Rgb | null }): Rgb => {
-    if ((item.size ?? 0) >= LARGE_SIZE) {
+    if ((item.size ?? 0) >= (item.isBold ? LARGE_BOLD_SIZE : LARGE_SIZE)) {
       return color;
     }
     /*

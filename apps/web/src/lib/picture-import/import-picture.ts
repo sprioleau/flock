@@ -1,4 +1,5 @@
 import "server-only";
+import { findOutline } from "./find-outline";
 import { google } from "@ai-sdk/google";
 import { generateObject } from "ai";
 import sharp from "sharp";
@@ -210,6 +211,11 @@ function growBox({ pixels, box, background, others, canTrim = false, isPanel = f
     }
     return true;
   };
+  const getPlainShare = (x: number) => {
+    const isPlain = createIsPlain(BACKGROUND_NOISE);
+    const rows = Array.from({ length: start.bottom - start.top + 1 }, (_, step) => start.top + step);
+    return rows.filter((y) => isPlain(x, y)).length / rows.length;
+  };
   const isTaken = (side: keyof typeof edges, at: number) => {
     const [x, y] = [at / width, at / height];
     return others.some((other) =>
@@ -245,7 +251,11 @@ function growBox({ pixels, box, background, others, canTrim = false, isPanel = f
     const findEdge = (isLinePlain: typeof isFlat) => {
       for (let step = 0; step <= reach; step += 1) {
         const at = start[side] + step * direction;
-        if (direction === 1 ? at > limit : at < limit) return null;
+        /*
+          A picture on plain ground that is still drawn at the email's side
+          runs off it.
+        */
+        if (direction === 1 ? at > limit : at < limit) return !isPanel && (side === "left" || side === "right") && step > 0 && getPlainShare(limit) > MIN_PLAIN_SIDE ? limit : null;
         /*
           A panel close to the words beside it keeps its corner: walk back
           from those words, past any ink above their box, to clear ground.
@@ -261,6 +271,7 @@ function growBox({ pixels, box, background, others, canTrim = false, isPanel = f
 }
 
 const SAME_GROUND = 8;
+const MIN_PLAIN_SIDE = 0.5;
 
 const WHOLE_BOX = { x: 0, y: 0, width: 1, height: 1 };
 
@@ -314,10 +325,10 @@ export async function importPicture({
     const pixels = await readPixels(bands[index]!.bytes);
     const background = edgeColors[index]!;
     const items = storeImage === null ? reading.items : gatherTiltedPanels({ items: reading.items, pixels, grow: ({ box, others }) => growBox({ pixels, box, background, others, isPanel: true }) });
-    const tidied = tidyReading({ reading: { ...reading, items: items.map((item) => fitShape({ item, pixels })) }, pixels, background, isOpen: { top: getIsSameGround(index, index - 1), bottom: getIsSameGround(index, index + 1) } });
+    const tidied = tidyReading({ reading: { ...reading, items: items.map((item) => findOutline({ item: fitShape({ item, pixels }), pixels })) }, pixels, background, isOpen: { top: getIsSameGround(index, index - 1), bottom: getIsSameGround(index, index + 1) } });
     return {
       pixels,
-      meetingColor: findMeetingColor({ items: tidied.items, pixels }),
+      meetingColor: snapToWhite(findMeetingColor({ items: tidied.items, pixels })),
       reading: {
         ...reading,
         items: tidied.items.map((item) => {

@@ -16,6 +16,10 @@ export interface GraphicFontFace {
     Empty space before the first letter's ink.
   */
   getLeadingSpace: (text: string, size: number) => number;
+  /*
+    Empty space after the last letter's ink.
+  */
+  getTrailingSpace: (text: string, size: number) => number;
   capHeight: number;
   canDraw: (text: string) => boolean;
 }
@@ -51,12 +55,21 @@ function fromFont(font: Font): GraphicFontFace {
     return (glyph.getBoundingBox().x1 * size) / unitsPerEm;
   }
 
+  function getTrailingSpace(text: string, size: number): number {
+    const glyph = font.stringToGlyphs(text.trimEnd()).at(-1);
+    if (glyph === undefined) {
+      return 0;
+    }
+    return (((glyph.advanceWidth ?? 0) - glyph.getBoundingBox().x2) * size) / unitsPerEm;
+  }
+
   const os2 = font.tables.os2 as { sCapHeight?: number } | undefined;
   const capHeight = os2?.sCapHeight !== undefined && os2.sCapHeight > 0 ? os2.sCapHeight / unitsPerEm : FALLBACK_CAP_HEIGHT;
 
   return {
     capHeight,
     getLeadingSpace,
+    getTrailingSpace,
     measure: (input) => layOut(input).width,
     draw: ({ text, x, y, size, tracking }) =>
       layOut({ text, size, tracking })

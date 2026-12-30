@@ -1,5 +1,5 @@
 import "server-only";
-import { findInk, getColorDistance, readPixel, toRgb } from "./ink";
+import { findInk, getColorDistance, readPixel, toRgb, type Rgb } from "./ink";
 import { liftLogo } from "./measure-shapes";
 import type { PictureItem } from "./reading";
 import type { BandPixels } from "./tidy";
@@ -21,6 +21,21 @@ const SHADOW_ROOM = 0.02;
 
 const isPicture = ({ kind }: PictureItem) => kind === "photo" || kind === "art";
 
+const MIN_FADING_SHARE = 0.5;
+
+/*
+  Right past its last row the photo is still there, so it fades out behind
+  the words below it.
+*/
+function getIsFading({ photo, pixels, ground }: { photo: PictureItem; pixels: BandPixels; ground: Rgb }): boolean {
+  const row = Math.round((photo.box.y + photo.box.height) * pixels.height) + 1;
+  if (row >= pixels.height) {
+    return false;
+  }
+  const columns = Array.from({ length: Math.floor(pixels.width / SAMPLE_STEP) }, (_, step) => step * SAMPLE_STEP);
+  return columns.filter((x) => getColorDistance(readPixel({ pixels, x, y: row }), ground) > PLAIN_DISTANCE).length > columns.length * MIN_FADING_SHARE;
+}
+
 export function makeBackdrop({ items, pixels, background }: { items: readonly PictureItem[]; pixels: BandPixels; background: string }): { data: Buffer; width: number; height: number } | null {
   const photos = items.filter((item) => item.kind === "photo" && item.box.width === 1);
   const rest = items.filter((item) => !photos.includes(item));
@@ -38,7 +53,7 @@ export function makeBackdrop({ items, pixels, background }: { items: readonly Pi
       drawn += getColorDistance(readPixel({ pixels, x, y }), ground) > PLAIN_DISTANCE ? 1 : 0;
     }
   }
-  if (drawn < all * MIN_DRAWN_SHARE || all === 0) {
+  if (all === 0 || (drawn < all * MIN_DRAWN_SHARE && !photos.some((photo) => getIsFading({ photo, pixels, ground })))) {
     return null;
   }
   const erase = rest.map((item) => {

@@ -226,6 +226,7 @@ export interface InkLine {
 }
 
 const CORE_SHARE = 0.45;
+const MIN_LINE_SPAN = 0.3;
 
 /*
   Rows through the small letters hold far more ink for their length than rows
@@ -244,15 +245,25 @@ export function findInkLines({ points, size }: { points: readonly FramePoint[]; 
   }
   const reach = Math.max(1, Math.round(size * 0.3));
   const densities = new Map<number, number>();
+  const spans = new Map<number, number>();
   for (const key of keys) {
     let [left, right] = [Infinity, -Infinity];
     for (let near = key - reach; near <= key + reach; near += 1) {
       const row = rows.get(near);
       if (row !== undefined) [left, right] = [Math.min(left, row.left), Math.max(right, row.right)];
     }
+    spans.set(key, right - left);
     densities.set(key, rows.get(key)!.count / Math.max(size, right - left));
   }
-  const sorted = [...densities.values()].sort((a, b) => a - b);
+  /*
+    The tail of one heavy letter from the line above says nothing about how
+    dense these lines are.
+  */
+  const widest = Math.max(...spans.values());
+  const sorted = keys
+    .filter((key) => spans.get(key)! >= widest * MIN_LINE_SPAN)
+    .map((key) => densities.get(key)!)
+    .sort((a, b) => a - b);
   const typical = sorted[Math.floor(sorted.length * 0.9)]!;
   const cores: { from: number; to: number }[] = [];
   for (const key of keys) {
@@ -286,18 +297,35 @@ export function breakToLines({ words, widths, measure }: { words: string; widths
   const allInk = widths.reduce((sum, width) => sum + width, 0);
   const spaces = widths.length - 1;
   const scale = allInk / Math.max(1, measure(parts.join(" ")) - spaces * measure(" "));
+  /*
+    Measuring words is slow, so every stretch is measured once.
+  */
+  const known = new Map<string, number>();
+  const measureOnce = (from: number, to: number) => {
+    const key = `${from}|${to}`;
+    const width = known.get(key) ?? measure(parts.slice(from, to).join(" ")) * scale;
+    known.set(key, width);
+    return width;
+  };
   const costs = new Map<string, { cost: number; lines: string[] }>();
   const solve = (from: number, line: number): { cost: number; lines: string[] } => {
     const key = `${from}|${line}`;
-    const known = costs.get(key);
-    if (known !== undefined) return known;
+    const solved = costs.get(key);
+    if (solved !== undefined) return solved;
     let best = { cost: Infinity, lines: [] as string[] };
     const isLast = line === widths.length - 1;
     for (let to = isLast ? parts.length : from + 1; to <= parts.length - (widths.length - 1 - line); to += 1) {
-      const text = parts.slice(from, to).join(" ");
-      const own = (measure(text) * scale - widths[line]!) ** 2;
+      const over = measureOnce(from, to) - widths[line]!;
+      const own = over ** 2;
+      if (own >= best.cost) {
+        /*
+          More words only make a line that is too long longer.
+        */
+        if (over > 0) break;
+        continue;
+      }
       const rest = isLast ? { cost: 0, lines: [] } : solve(to, line + 1);
-      if (own + rest.cost < best.cost) best = { cost: own + rest.cost, lines: [text, ...rest.lines] };
+      if (own + rest.cost < best.cost) best = { cost: own + rest.cost, lines: [parts.slice(from, to).join(" "), ...rest.lines] };
     }
     costs.set(key, best);
     return best;
