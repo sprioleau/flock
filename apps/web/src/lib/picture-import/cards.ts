@@ -61,6 +61,23 @@ function getLine({ pixels, side, at, from, to }: { pixels: BandPixels; side: Sid
 
 const getMaxGap = (a: Rgb, b: Rgb) => Math.max(...a.map((value, channel) => Math.abs(value - b[channel]!)));
 
+const STRAY_SHARE = 0.2;
+
+/*
+  How far a whole line is from the fill. A letter can poke a little out of its
+  box, so the few pixels that differ most don't count: a real edge runs along
+  the whole line.
+*/
+function getLineGap({ pixels, side, at, from, to, fill }: { pixels: BandPixels; side: Side; at: number; from: number; to: number; fill: Rgb }): number {
+  const colors = Array.from({ length: Math.max(0, to - from) }, (_, step) => (side === "left" || side === "right" ? readPixel({ pixels, x: at, y: from + step }) : readPixel({ pixels, x: from + step, y: at })));
+  const kept = colors
+    .map((color) => ({ color, gap: getMaxGap(color, fill) }))
+    .sort((a, b) => a.gap - b.gap)
+    .slice(0, Math.ceil(colors.length * (1 - STRAY_SHARE)));
+  const average = ([0, 1, 2] as const).map((channel) => kept.reduce((sum, { color }) => sum + color[channel], 0) / Math.max(1, kept.length)) as Rgb;
+  return getMaxGap(average, fill);
+}
+
 /*
   The stretch of a side that is safe to read: the most rows without a photo
   when going sideways, the width between the corners otherwise.
@@ -106,7 +123,7 @@ function growToCard({ start, fill, rects, photos, pixels }: { start: PixelRect; 
           edge = met.top;
           break;
         }
-        if (met === undefined && getMaxGap(getLine({ pixels, side, at, from, to }), fill) >= MIN_EDGE) {
+        if (met === undefined && getLineGap({ pixels, side, at, from, to, fill }) >= MIN_EDGE) {
           edge = isOut ? at : at + 1;
           break;
         }
@@ -219,10 +236,18 @@ const MAX_RADIUS_PX = 40;
   How far in the fill starts on the last rows tells how round the bottom
   corners are.
 */
-function readRadius({ rect, fill, pixels, scale }: { rect: PixelRect; fill: Rgb; pixels: BandPixels; scale: number }): number {
+function readRadius({ rect, fill, border, pixels, scale }: { rect: PixelRect; fill: Rgb; border: PictureCard["border"]; pixels: BandPixels; scale: number }): number {
   const reach = Math.round(Math.min(MAX_RADIUS_PX * scale, (rect.right - rect.left) / 3, (rect.bottom - rect.top) / 2));
   const getInset = ({ depth, isLeft }: { depth: number; isLeft: boolean }) => {
     const colorAt = (step: number) => readPixel({ pixels, x: isLeft ? rect.left + step : rect.right - 1 - step, y: rect.bottom - 1 - depth });
+    if (border !== null) {
+      /*
+        The page outside an outline can have the card's own color, so the line
+        itself is followed.
+      */
+      const line = toRgb(border.color);
+      return 1 + Array.from({ length: reach }, (_, step) => step).findLastIndex((step) => getMaxGap(colorAt(step), line) < getMaxGap(colorAt(step), fill));
+    }
     const found = Array.from({ length: reach }, (_, step) => step).find((step) => [0, 1, 2].every((more) => getMaxGap(colorAt(Math.min(reach, step + more)), fill) < MIN_EDGE));
     return found ?? reach;
   };
@@ -232,7 +257,7 @@ function readRadius({ rect, fill, pixels, scale }: { rect: PixelRect; fill: Rgb;
     const getMiss = (radius: number) => insets.reduce((sum, { depth, inset }) => sum + Math.abs((depth >= radius ? 0 : radius - Math.sqrt(radius ** 2 - (radius - depth) ** 2)) - inset), 0);
     return Array.from({ length: reach + 1 }, (_, radius) => radius).sort((a, b) => getMiss(a) - getMiss(b))[0]!;
   };
-  return Math.round(Math.min(guess(true), guess(false)) / scale);
+  return Math.round(Math.min(guess(true), guess(false)) / scale) + (border?.size ?? 0);
 }
 
 export function findCards({ items, pixels, background }: { items: readonly PictureItem[]; pixels: BandPixels; background: string }): { items: PictureItem[]; cards: PictureCard[] } {
@@ -279,7 +304,7 @@ export function findCards({ items, pixels, background }: { items: readonly Pictu
       card: {
         box: toBox(outer),
         fill: toHexColor(fill),
-        radius: readRadius({ rect, fill, pixels, scale }),
+        radius: readRadius({ rect, fill, border, pixels, scale }),
         border,
         shadow,
       },

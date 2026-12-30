@@ -50,10 +50,16 @@ describe("finding cards", () => {
     }
   });
 
+  it("walks past a letter that pokes out of its box", async () => {
+    const { cards } = await find(`${SOFT}${frames(`fill="${CARD}" filter="url(#s)"`)}${contents}${[LEFT, RIGHT].map((x) => ink([x + 140, 226, 3, 8])).join("")}`);
+    expect(cards.map(({ box }) => Math.round(box.width * WIDTH))).toEqual([261, 261]);
+  });
+
   it("reads an outline and its thickness", async () => {
     const outlined = [item({ at: [200, 120, 200, 24], kind: "heading", align: "center" })];
     const { cards } = await find(`<rect x="31" y="81" width="538" height="198" rx="16" fill="none" stroke="${NAVY}" stroke-width="2"/>${ink([210, 126, 180, 12])}`, outlined);
     expect(cards).toMatchObject([{ border: { size: 2, color: NAVY }, shadow: null }]);
+    expect(Math.abs(cards[0]!.radius - 17)).toBeLessThanOrEqual(3);
   });
 
   it("finds a card that only differs in color", async () => {
