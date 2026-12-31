@@ -348,6 +348,23 @@ describe("importHtmlEmail", () => {
     expect(button?.properties).toMatchObject({ backgroundColor: "#000000", textColor: "#ffffff" });
   });
 
+  it("puts an inline element shown as a block on a line of its own", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><head><style>.num{display:block;font-size:34px}.name{display:block}</style></head><body><table width="600"><tr><td><div><span class="num">21,000</span><span class="name">Members</span></div><p>One <span style="display:block">two</span> three</p><p>Inline <span>stays</span> here</p></td></tr></table></body></html>`,
+    });
+
+    /*
+      A stat's label sits under its number, not beside it.
+    */
+    function pieces(phrase: string): string[] {
+      const text = textWith(document, phrase).properties.text as { content: Array<{ content?: Array<{ type: string; text?: string }> }> };
+      return text.content.flatMap((paragraph) => paragraph.content ?? []).map((node) => (node.type === "text" ? node.text!.trim() : node.type));
+    }
+    expect(pieces("21,000")).toEqual(["21,000", "hardBreak", "Members"]);
+    expect(pieces("One")).toEqual(["One", "hardBreak", "two", "hardBreak", "three"]);
+    expect(pieces("Inline")).not.toContain("hardBreak");
+  });
+
   it("keeps a round photo round and a rounded photo's corners", () => {
     const { document } = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td width="80"><img alt="Ronald" src="https://example.com/person.jpg" width="80" height="80" style="border-radius:50%;width:100%"></td><td><img alt="Dish" src="https://example.com/dish.jpg" width="200" style="border-radius:12px"></td></tr></table></body></html>`,
