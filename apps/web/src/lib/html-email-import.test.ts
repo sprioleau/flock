@@ -377,6 +377,66 @@ describe("importHtmlEmail", () => {
     expect(painted?.properties.backgroundSize).toBe("cover");
   });
 
+  it("makes a button of a link in a filled cell of a table capped only by max-width", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td align="center"><table border="0" cellpadding="0" cellspacing="0" align="center" style="max-width:240px;min-width:120px"><tr><td align="center" style="padding:12px 24px;border-radius:4px" bgcolor="#E9703E"><a style="color:#FFFFFF;font-size:17px" href="https://example.com/get"> Get the template </a></td></tr></table></td></tr></table></body></html>`,
+    });
+
+    const button = blocksOf(document).find((block) => block.type === "button");
+    expect(button?.properties).toMatchObject({ label: "Get the template", backgroundColor: "#E9703E" });
+  });
+
+  it("makes a button of a link wrapped around a filled cell", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td align="center"><a href="https://example.com/get"><table border="0" cellpadding="0" cellspacing="0" align="center"><tr><td align="center" style="padding:12px 24px;border-radius:4px" bgcolor="#E9703E"><a href="https://example.com/get" style="color:#FFFFFF;font-size:17px"> Get the template </a></td></tr></table></a></td></tr></table></body></html>`,
+    });
+
+    const button = blocksOf(document).find((block) => block.type === "button");
+    expect(button?.properties).toMatchObject({ label: "Get the template", backgroundColor: "#E9703E", textColor: "#FFFFFF" });
+  });
+
+  it("keeps a link's own color when the words inside it only inherit", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td><a href="https://example.com/1" style="color:#f7931d"><span style="color:inherit">1</span></a></td></tr></table></body></html>`,
+    });
+
+    const link = blocksOf(document).find((block) => block.type === "link");
+    expect(link?.properties).toMatchObject({ textColor: "#f7931d" });
+  });
+
+  it("colors a standalone link by the text inside it", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td style="color:#37302d"><a href="https://example.com/join"><span style="color:#ffffff">Sign up</span></a></td></tr></table></body></html>`,
+    });
+
+    const link = blocksOf(document).find((block) => block.type === "link");
+    expect(link?.properties).toMatchObject({ text: "Sign up", textColor: "#ffffff" });
+  });
+
+  it("reads a link's color from an a:link rule", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><head><style>.body{color:#505050}.body a:link,.body a:visited{color:#eb4102}</style></head><body><table width="600"><tr><td class="body"><p>Read <a href="https://example.com/a">the guide</a> today</p></td></tr></table></body></html>`,
+    });
+
+    expect(JSON.stringify(textWith(document, "Read").properties.text)).toMatch(/"text":"the guide","marks":\[[^\]]*"color":"#eb4102"/);
+  });
+
+  it("gives a link with no color of its own the link color, not its paragraph's", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><head><style>a{text-decoration:none}</style></head><body><table width="600"><tr><td style="color:#37302d"><p>Please <a href="https://example.com/a">contact us</a> or <a href="https://example.com/b" style="color:#3bcdc3">call</a></p></td></tr></table></body></html>`,
+    });
+
+    /*
+      Browsers draw a link in the link color unless the link sets its own.
+    */
+    const text = textWith(document, "Please").properties.text as { content: Array<{ content: Array<{ text: string; marks?: Array<{ type: string; attrs?: { color?: string } }> }> }> };
+    const runs = text.content.flatMap((paragraph) => paragraph.content);
+    const colorOf = (phrase: string) => runs.find((run) => run.text.includes(phrase))?.marks?.find((mark) => mark.type === "textStyle")?.attrs?.color;
+    expect(colorOf("Please")).toBe("#37302d");
+    expect(colorOf("contact us")).toBeUndefined();
+    expect(colorOf("call")).toBe("#3bcdc3");
+  });
+
   it("keeps a round photo round and a rounded photo's corners", () => {
     const { document } = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td width="80"><img alt="Ronald" src="https://example.com/person.jpg" width="80" height="80" style="border-radius:50%;width:100%"></td><td><img alt="Dish" src="https://example.com/dish.jpg" width="200" style="border-radius:12px"></td></tr></table></body></html>`,

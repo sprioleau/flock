@@ -483,7 +483,11 @@ function safeInlineDeclarations(rawStyle: string, report: MutableReport): StyleM
   return declarations;
 }
 
-const COMPOUND_SELECTOR = /^(?:[a-z][a-z\d_-]*)?(?:#[a-z\d_-]+)?(?:\.[a-z\d_-]+)*$/i;
+/*
+  ":link" is the one pseudo-class understood: in a freshly opened email every
+  link with an href is unvisited, so "a:link" matches it.
+*/
+const COMPOUND_SELECTOR = /^(?:[a-z][a-z\d_-]*)?(?:#[a-z\d_-]+)?(?:\.[a-z\d_-]+)*(?::link)?$/i;
 const MAX_SELECTOR_COMPOUNDS = 6;
 
 /*
@@ -512,10 +516,11 @@ function selectorTokens(selector: string): string[] | null {
 function selectorSpecificity(tokens: string[]): number {
   return tokens
     .filter((token) => token !== ">")
-    .reduce((total, compound) => total + (compound.match(/#/g)?.length ?? 0) * 100 + (compound.match(/\./g)?.length ?? 0) * 10 + (/^[a-z]/i.test(compound) ? 1 : 0), 0);
+    .reduce((total, compound) => total + (compound.match(/#/g)?.length ?? 0) * 100 + ((compound.match(/\./g)?.length ?? 0) + (compound.endsWith(":link") ? 1 : 0)) * 10 + (/^[a-z]/i.test(compound) ? 1 : 0), 0);
 }
 
 function compoundMatches(compound: string, element: Element): boolean {
+  if (compound.endsWith(":link") && (element.name.toLowerCase() !== "a" || element.attribs.href === undefined)) return false;
   const tagMatch = /^([a-z][a-z\d_-]*)/i.exec(compound);
   if (tagMatch !== null && tagMatch[1].toLowerCase() !== element.name.toLowerCase()) return false;
   const idMatch = /#([a-z\d_-]+)/i.exec(compound);
@@ -721,6 +726,13 @@ function buildComputedStyles(nodes: ChildNode[], rules: StyleRule[], report: Mut
       */
       const ownFontWeight = inlineDeclarations["font-weight"] ?? [...matchedRules].reverse().find((rule) => rule.declarations["font-weight"] !== undefined)?.declarations["font-weight"];
       if (ownFontWeight !== undefined) computed[OWN_FONT_WEIGHT] = ownFontWeight;
+      /*
+        A link draws in the browser's link color unless a rule or style sets
+        a color on the link itself; it never takes its paragraph's color.
+      */
+      if (node.name.toLowerCase() === "a" && inlineDeclarations.color === undefined && !matchedRules.some((rule) => rule.declarations.color !== undefined)) {
+        delete computed.color;
+      }
       /*
         A percentage line height computes to a length on the element that
         declares it, and children inherit that length (not the percentage).
@@ -1138,6 +1150,38 @@ function addTextStyleMark(marks: Array<Record<string, unknown>>, attrs: Record<s
   return nextMarks;
 }
 
+/*
+  The color a standalone link's words are drawn in: that of the element
+  holding its first words, which is the link itself unless the words sit in
+  a styled span inside it.
+*/
+function linkLabelColor(link: Element, context: ConversionContext): string | undefined {
+  function holder(element: Element): Element | null {
+    for (const child of element.children) {
+      if (child.type === "text" && (child as unknown as { data: string }).data.trim() !== "") return element;
+      if (child.type === "tag") {
+        const found = holder(child as Element);
+        if (found !== null) return found;
+      }
+    }
+    return null;
+  }
+  const own = readComputedStyles(link, context, SAFE_CSS_PROPERTIES).color;
+  const inner = readComputedStyles(holder(link) ?? link, context, SAFE_CSS_PROPERTIES).color;
+  return inner === undefined || /^(inherit|currentcolor|unset|initial)$/i.test(inner.trim()) ? own : inner;
+}
+
+/*
+  The marks with any text color taken off, so a link shows the link color.
+*/
+function withoutTextColor(marks: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
+  return marks.flatMap((mark) => {
+    if (mark.type !== "textStyle") return [mark];
+    const rest = Object.fromEntries(Object.entries((mark.attrs ?? {}) as Record<string, string>).filter(([key]) => key !== "color"));
+    return Object.keys(rest).length === 0 ? [] : [{ type: "textStyle", attrs: rest }];
+  });
+}
+
 function typographyMarks(styles: StyleMap): Record<string, string> {
   return {
     ...(styles.color === undefined ? {} : { color: styles.color }),
@@ -1175,7 +1219,7 @@ function inlineNodes(nodes: ChildNode[], context: ConversionContext, inheritedMa
       warn(context.report, "active-content-removed", `<${name}> was removed from the import.`);
       continue;
     }
-    let marks = inheritedMarks;
+    let marks = name === "a" && context.computedStyles.get(node)?.color === undefined ? withoutTextColor(inheritedMarks) : inheritedMarks;
     if (name === "strong" || name === "b") marks = addTextMark(marks, { type: "bold" });
     if (name === "em" || name === "i") marks = addTextMark(marks, { type: "italic" });
     if (name === "u" || isUnderlined(node)) marks = addTextMark(marks, { type: "underline" });
@@ -1654,7 +1698,10 @@ function addLeaf(element: Element, parentId: string, context: ConversionContext,
           properties: {
             text: label,
             href,
-            ...(styles.color === undefined ? {} : { textColor: styles.color }),
+            ...(() => {
+              const textColor = linkLabelColor(element, context);
+              return textColor === undefined ? {} : { textColor };
+            })(),
             ...(styles["font-family"] === undefined ? {} : { fontFamily: styles["font-family"] }),
             ...(styles["font-size"] === undefined ? {} : { fontSize: Number.parseFloat(styles["font-size"]) }),
             ...(() => {
@@ -1939,7 +1986,13 @@ function buttonWrappers(link: Element, context: ConversionContext): Element[] {
     if (textContent(node.children) !== label || imageDescendants(node).length > 0) break;
     if (["td", "th"].includes(node.name.toLowerCase())) {
       const table = tableOf(node);
-      if (table !== null && readBoxStyle(table, context).width === undefined) {
+      /*
+        A table with no set width shrinks to its label, so its cell hugs
+        the link; a max-width alone only caps it.
+      */
+      const tableStyles = table === null ? {} : readComputedStyles(table, context, SAFE_CSS_PROPERTIES);
+      const isAutoWidth = (tableStyles.width ?? "auto").replace(/!important/i, "").trim().toLowerCase() === "auto" && (table?.attribs.width ?? "auto").toLowerCase() === "auto";
+      if (table !== null && isAutoWidth) {
         wrappers.push(node);
       }
       break;
@@ -1979,8 +2032,26 @@ function buttonLabelType(link: Element, context: ConversionContext): Record<stri
   return result;
 }
 
+/*
+  Elements inside a link that hold its whole label, outermost first: a link
+  wrapped around a one-cell table puts the button's fill on that cell.
+*/
+function coveringDescendants(link: Element): Element[] {
+  const label = textContent(link.children).trim();
+  const found: Element[] = [];
+  let node = link;
+  for (;;) {
+    const tags = node.children.filter((child): child is Element => child.type === "tag");
+    const covering = tags.length === 1 && textContent(tags[0].children).trim() === label ? tags[0] : undefined;
+    if (covering === undefined) break;
+    found.push(covering);
+    node = covering;
+  }
+  return found;
+}
+
 function readButtonBox(link: Element, context: ConversionContext): Record<string, unknown> | null {
-  const chain = [link, ...buttonWrappers(link, context)];
+  const chain = [...coveringDescendants(link).filter((node) => ["td", "th", "a", "span", "div"].includes(node.name.toLowerCase())).reverse(), link, ...buttonWrappers(link, context)];
   const surfaces = chain.map((node) => readBoxStyle(node, context).surface);
   const backgroundColor = surfaces.find((surface) => typeof surface.backgroundColor === "string")?.backgroundColor;
   const border = surfaces.find((surface) => typeof surface.borderSize === "number");
