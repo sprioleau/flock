@@ -1520,6 +1520,7 @@ function addLeaf(element: Element, parentId: string, context: ConversionContext,
         ...(width === undefined ? {} : { width }),
         ...imageNaturalSize(element),
         ...imageAlign(element, element, context),
+        ...imageCorners(element, width, context),
       },
     } as never;
     return imageId;
@@ -2003,6 +2004,20 @@ function readCellBox(cell: Element, context: ConversionContext): BoxStyle {
   proportion the email holds for it before it loads. Unknown when either
   side is missing or relative.
 */
+/*
+  An image rounded to half its size or more is drawn as a circle, the way
+  builders crop profile photos; smaller radii keep their corners.
+*/
+function imageCorners(image: Element, width: number | undefined, context: ConversionContext): { shape?: "circle"; borderRadius?: number } {
+  const value = (readComputedStyles(image, context, SAFE_CSS_PROPERTIES)["border-radius"] ?? "").replace(/!important/i, "").trim();
+  if (value === "") return {};
+  const percent = /^(\d+(?:\.\d+)?)%$/.exec(uniformToken(value.split("/")[0]) ?? "")?.[1];
+  if (percent !== undefined) return Number(percent) >= 50 ? { shape: "circle" } : {};
+  const radius = readRadius(value);
+  if (radius <= 0) return {};
+  return width !== undefined && radius * 2 >= width ? { shape: "circle" } : { borderRadius: radius };
+}
+
 function imageNaturalSize(image: Element): { naturalSize?: { width: number; height: number } } {
   const declarations = styleDeclarations(image.attribs.style ?? "");
   const width = safeDimension(image.attribs.width) ?? safeDimension(declarations.width);

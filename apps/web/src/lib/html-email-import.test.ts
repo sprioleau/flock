@@ -348,6 +348,16 @@ describe("importHtmlEmail", () => {
     expect(button?.properties).toMatchObject({ backgroundColor: "#000000", textColor: "#ffffff" });
   });
 
+  it("keeps a round photo round and a rounded photo's corners", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td width="80"><img alt="Ronald" src="https://example.com/person.jpg" width="80" height="80" style="border-radius:50%;width:100%"></td><td><img alt="Dish" src="https://example.com/dish.jpg" width="200" style="border-radius:12px"></td></tr></table></body></html>`,
+    });
+
+    const images = blocksOf(document).filter((block) => block.type === "image");
+    expect(images.find((image) => image.properties.alt === "Ronald")?.properties).toMatchObject({ shape: "circle" });
+    expect(images.find((image) => image.properties.alt === "Dish")?.properties).toMatchObject({ borderRadius: 12 });
+  });
+
   it("keeps an outlined button unfilled", () => {
     const { document } = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td align="center" bgcolor="#222222"><a href="https://example.com" style="display:inline-block;padding:8px 16px;border:2px solid #ffffff;color:#ffffff;text-decoration:none">WINTER</a></td></tr></table></body></html>`,
