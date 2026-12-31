@@ -365,6 +365,18 @@ describe("importHtmlEmail", () => {
     expect(pieces("Inline")).not.toContain("hardBreak");
   });
 
+  it("reads a background's size from the background shorthand", () => {
+    const { document } = importHtmlEmail({
+      html: `<html><body><table width="600"><tr><td background="https://example.com/hero.jpg" style="background:#222222 url('https://example.com/hero.jpg') no-repeat center center / cover;height:400px"><h1 style="color:#ffffff">Hero</h1></td></tr></table></body></html>`,
+    });
+
+    /*
+      Without it the photo is drawn at its own size, zoomed far past the band.
+    */
+    const painted = blocksOf(document).find((block) => block.properties.backgroundImageUrl === "https://example.com/hero.jpg");
+    expect(painted?.properties.backgroundSize).toBe("cover");
+  });
+
   it("keeps a round photo round and a rounded photo's corners", () => {
     const { document } = importHtmlEmail({
       html: `<html><body><table width="600"><tr><td width="80"><img alt="Ronald" src="https://example.com/person.jpg" width="80" height="80" style="border-radius:50%;width:100%"></td><td><img alt="Dish" src="https://example.com/dish.jpg" width="200" style="border-radius:12px"></td></tr></table></body></html>`,

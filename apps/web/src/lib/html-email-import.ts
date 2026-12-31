@@ -801,6 +801,15 @@ function safeBackgroundSize(value: string | undefined): string | undefined {
   return /^(cover|contain|auto)$/.test(normalized) ? normalized : undefined;
 }
 
+/*
+  The size a background shorthand gives after its position, as in
+  "url(hero.jpg) center center / cover".
+*/
+function shorthandBackgroundSize(background: string | undefined): string | undefined {
+  if (background === undefined) return undefined;
+  return /\/\s*(cover|contain|auto)\b/i.exec(background.replace(/url\s*\([^)]*\)/gi, " "))?.[1]?.toLowerCase();
+}
+
 function safeBackgroundPosition(value: string | undefined): string | undefined {
   if (value === undefined) return undefined;
   const normalized = value.trim().toLowerCase();
@@ -830,7 +839,7 @@ function readBackgroundProperties(element: Element, context: ConversionContext):
   const declarations = readComputedStyles(element, context, SAFE_CSS_PROPERTIES);
   const rawImage = declarations["background-image"] ?? declarations.background ?? element.attribs.background;
   const backgroundImageUrl = safeBackgroundUrl(rawImage, context, declarations["background-image"] !== undefined || declarations.background !== undefined);
-  const backgroundSize = safeBackgroundSize(declarations["background-size"]);
+  const backgroundSize = safeBackgroundSize(declarations["background-size"] ?? shorthandBackgroundSize(declarations.background));
   const backgroundPosition = safeBackgroundPosition(declarations["background-position"]);
   const backgroundRepeat = safeBackgroundRepeat(declarations["background-repeat"]);
   if (declarations["background-size"] !== undefined && backgroundSize === undefined) {
