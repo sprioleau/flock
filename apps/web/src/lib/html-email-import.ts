@@ -199,6 +199,12 @@ const INHERITED_CSS_PROPERTIES = new Set([
 const MAX_STYLESHEET_RULES = 2048;
 const OWN_TEXT_ALIGN = "--own-text-align";
 const OWN_FONT_WEIGHT = "--own-font-weight";
+/*
+  An element's own display, kept under a name no CSS property can have:
+  read only to break text where an inline element is shown as a block.
+*/
+const OWN_DISPLAY = "--own-display";
+const BLOCK_DISPLAYS = new Set(["block", "flex", "grid", "table", "list-item"]);
 const NORMAL_LINE_HEIGHT = 1.2;
 const MAX_STYLESHEET_DECLARATIONS = 8192;
 const UNREPRESENTED_CSS_PROPERTIES = new Set([
@@ -428,6 +434,13 @@ function safeCssValue(property: string, value: string): string | undefined {
 function sanitizedCssDeclarations(rawStyle: string, report: MutableReport): StyleMap {
   const declarations: StyleMap = {};
   for (const [property, value] of Object.entries(styleDeclarations(rawStyle))) {
+    if (property === "display") {
+      const display = value.replace(/!important\s*$/i, "").trim().toLowerCase();
+      if (BLOCK_DISPLAYS.has(display)) {
+        declarations[OWN_DISPLAY] = display;
+        continue;
+      }
+    }
     if (!SAFE_CSS_PROPERTIES.has(property)) {
       report.unsupportedFeatures.add("stylesheet");
       warn(report, "unsupported-feature", `The stylesheet property ${property} was omitted.`);
@@ -452,6 +465,11 @@ function sanitizedCssDeclarations(rawStyle: string, report: MutableReport): Styl
 function safeInlineDeclarations(rawStyle: string, report: MutableReport): StyleMap {
   const declarations: StyleMap = {};
   for (const [property, value] of Object.entries(styleDeclarations(rawStyle))) {
+    if (property === "display") {
+      const display = value.replace(/!important\s*$/i, "").trim().toLowerCase();
+      if (BLOCK_DISPLAYS.has(display)) declarations[OWN_DISPLAY] = display;
+      continue;
+    }
     if (!SAFE_CSS_PROPERTIES.has(property)) continue;
     const safeValue = safeCssValue(property, value);
     if (safeValue === undefined) continue;
@@ -783,6 +801,15 @@ function safeBackgroundSize(value: string | undefined): string | undefined {
   return /^(cover|contain|auto)$/.test(normalized) ? normalized : undefined;
 }
 
+/*
+  The size a background shorthand gives after its position, as in
+  "url(hero.jpg) center center / cover".
+*/
+function shorthandBackgroundSize(background: string | undefined): string | undefined {
+  if (background === undefined) return undefined;
+  return /\/\s*(cover|contain|auto)\b/i.exec(background.replace(/url\s*\([^)]*\)/gi, " "))?.[1]?.toLowerCase();
+}
+
 function safeBackgroundPosition(value: string | undefined): string | undefined {
   if (value === undefined) return undefined;
   const normalized = value.trim().toLowerCase();
@@ -812,7 +839,7 @@ function readBackgroundProperties(element: Element, context: ConversionContext):
   const declarations = readComputedStyles(element, context, SAFE_CSS_PROPERTIES);
   const rawImage = declarations["background-image"] ?? declarations.background ?? element.attribs.background;
   const backgroundImageUrl = safeBackgroundUrl(rawImage, context, declarations["background-image"] !== undefined || declarations.background !== undefined);
-  const backgroundSize = safeBackgroundSize(declarations["background-size"]);
+  const backgroundSize = safeBackgroundSize(declarations["background-size"] ?? shorthandBackgroundSize(declarations.background));
   const backgroundPosition = safeBackgroundPosition(declarations["background-position"]);
   const backgroundRepeat = safeBackgroundRepeat(declarations["background-repeat"]);
   if (declarations["background-size"] !== undefined && backgroundSize === undefined) {
@@ -1121,10 +1148,21 @@ function typographyMarks(styles: StyleMap): Record<string, string> {
 
 function inlineNodes(nodes: ChildNode[], context: ConversionContext, inheritedMarks: Array<Record<string, unknown>> = []): Array<Record<string, unknown>> {
   const output: Array<Record<string, unknown>> = [];
+  /*
+    Text after an inline element shown as a block starts a new line.
+  */
+  let isBreakPending = false;
+  function breakIfPending(): void {
+    if (isBreakPending && output.length > 0 && output.at(-1)?.type !== "hardBreak") output.push({ type: "hardBreak" });
+    isBreakPending = false;
+  }
   for (const node of nodes) {
     if (node.type === "text") {
       const value = transformedText(node.data.replace(/\s+/g, " "), node, context);
-      if (value.trim().length > 0) output.push({ type: "text", text: value, ...(inheritedMarks.length > 0 ? { marks: inheritedMarks } : {}) });
+      if (value.trim().length > 0) {
+        breakIfPending();
+        output.push({ type: "text", text: value, ...(inheritedMarks.length > 0 ? { marks: inheritedMarks } : {}) });
+      }
       continue;
     }
     const name = elementName(node);
@@ -1153,10 +1191,16 @@ function inlineNodes(nodes: ChildNode[], context: ConversionContext, inheritedMa
     if (name === "span") {
       marks = addTextStyleMark(marks, typographyMarks(readComputedStyles(node, context, SAFE_TEXT_STYLE_PROPERTIES)));
     }
+    const children = inlineNodes(node.children, context, marks);
+    const isBlock = BLOCK_DISPLAYS.has(context.computedStyles.get(node)?.[OWN_DISPLAY] ?? "");
+    if (children.length === 0) continue;
+    if (isBlock) isBreakPending = true;
+    breakIfPending();
     const { before, after } = inlineSideGaps(node, context);
     if (before.length > 0) output.push({ type: "text", text: before });
-    output.push(...inlineNodes(node.children, context, marks));
+    output.push(...children);
     if (after.length > 0) output.push({ type: "text", text: after });
+    if (isBlock) isBreakPending = true;
   }
   return output;
 }
@@ -1520,6 +1564,7 @@ function addLeaf(element: Element, parentId: string, context: ConversionContext,
         ...(width === undefined ? {} : { width }),
         ...imageNaturalSize(element),
         ...imageAlign(element, element, context),
+        ...imageCorners(element, width, context),
       },
     } as never;
     return imageId;
@@ -2003,6 +2048,20 @@ function readCellBox(cell: Element, context: ConversionContext): BoxStyle {
   proportion the email holds for it before it loads. Unknown when either
   side is missing or relative.
 */
+/*
+  An image rounded to half its size or more is drawn as a circle, the way
+  builders crop profile photos; smaller radii keep their corners.
+*/
+function imageCorners(image: Element, width: number | undefined, context: ConversionContext): { shape?: "circle"; borderRadius?: number } {
+  const value = (readComputedStyles(image, context, SAFE_CSS_PROPERTIES)["border-radius"] ?? "").replace(/!important/i, "").trim();
+  if (value === "") return {};
+  const percent = /^(\d+(?:\.\d+)?)%$/.exec(uniformToken(value.split("/")[0]) ?? "")?.[1];
+  if (percent !== undefined) return Number(percent) >= 50 ? { shape: "circle" } : {};
+  const radius = readRadius(value);
+  if (radius <= 0) return {};
+  return width !== undefined && radius * 2 >= width ? { shape: "circle" } : { borderRadius: radius };
+}
+
 function imageNaturalSize(image: Element): { naturalSize?: { width: number; height: number } } {
   const declarations = styleDeclarations(image.attribs.style ?? "");
   const width = safeDimension(image.attribs.width) ?? safeDimension(declarations.width);
