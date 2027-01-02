@@ -12,6 +12,10 @@ Every tool surface change also regenerates `src/app/api/mcp/mcp-tool-manifest.js
 UPDATE_MCP_MANIFEST=1 pnpm vitest run src/app/api/mcp/route.test.ts
 ```
 
+## 1.31.2 (2027-01-02)
+
+- The server no longer offers change notifications for its tool and prompt lists, which only change with a deploy. A client that asks for them gets an answer straight away instead of a stream that stays open until the function times out. No change to the inputs.
+
 ## 1.31.1 (2026-12-30)
 
 - `import_email` with `imageUrl`: tilted notes, cards and signs come back as pictures with layers, so `layer_picture` can change their words, colors or tilt. Fonts, sizes, colors and spacing are measured from the picture instead of guessed, and a textured backdrop behind words becomes the section's background picture. No change to the inputs.

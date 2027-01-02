@@ -148,6 +148,39 @@ describe("/api/mcp", () => {
     );
   });
 
+  /*
+    An open listen stream holds a serverless function until maxDuration. The
+    lists only change with a deploy, so the stream must end by itself.
+  */
+  it("ends a subscriptions/listen stream instead of holding it open", async () => {
+    resolveMcpCallerMock.mockResolvedValue({
+      isOk: true,
+      caller: { convex: {}, userId: "u1", email: "a@b.co", name: "A", isAnonymous: false, sessionId: "u1" },
+    });
+    const protocolVersion = "2026-07-28";
+    const response = await POST(
+      rpc(
+        {
+          jsonrpc: "2.0",
+          id: 3,
+          method: "subscriptions/listen",
+          params: {
+            notifications: { toolsListChanged: true, promptsListChanged: true },
+            _meta: {
+              "io.modelcontextprotocol/protocolVersion": protocolVersion,
+              "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" },
+              "io.modelcontextprotocol/clientCapabilities": {},
+            },
+          },
+        },
+        { "mcp-protocol-version": protocolVersion, "mcp-method": "subscriptions/listen" },
+      ),
+    );
+    expect(response.status).toBe(200);
+    const answer = await readRpcResult(response);
+    expect(answer.result).toMatchObject({ resultType: "complete" });
+  });
+
   it("is on without any configuration", async () => {
     vi.stubEnv("FLOCK_MCP_ENABLED", "");
     resolveMcpCallerMock.mockResolvedValue({ isOk: false, status: 401, message: "Sign in at /mcp/connect" });
