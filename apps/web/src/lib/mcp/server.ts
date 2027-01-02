@@ -136,7 +136,16 @@ function describeContentActions(): string {
 export function buildFlockMcpServer({ caller, origin }: { caller: McpCaller; origin: string }): McpServer {
   const server = new McpServer(
     { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION, title: "Flock" },
-    { instructions: INSTRUCTIONS },
+    {
+      instructions: INSTRUCTIONS,
+      /*
+        The tool and prompt lists only change with a deploy, so there is
+        nothing to notify about. The SDK advertises `listChanged: true` by
+        default, and a client that sees it opens a `subscriptions/listen`
+        stream, which holds a serverless function until it times out.
+      */
+      capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
+    },
   );
   withPreviewLinks(server, { origin, userId: caller.userId });
 
